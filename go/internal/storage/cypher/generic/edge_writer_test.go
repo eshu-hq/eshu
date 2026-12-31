@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package generic
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+)
+
+func TestGenericEdgeWriterMatchMatchMergeAndProvenance(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericEdgeWriter(exec, 500)
+	spec := EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "ExternalPrincipal",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		SourceRowKeys:      []string{"bucket_uid"},
+		TargetRowKeys:      []string{"principal_uid"},
+		EdgeType:           string(edgetype.GrantsAccessTo),
+		Properties:         []string{"actions", "resolution_mode", "optional_note"},
+		PropertyDefaults:   map[string]any{"resolution_mode": "exact"},
+		Phase:              "s3_external_grant",
+	}
+
+	rows := []map[string]any{
+		{
+			"bucket_uid":    "bucket-1",
+			"principal_uid": "principal-1",
+			"actions":       []string{"s3:GetObject"},
+			"attributes":    map[string]any{"raw": "stripped"},
+			"optional_note": map[string]string{"nested": "stripped"},
+		},
+	}
+	prov := Provenance{
+		ScopeID:         "aws:123:us-east-1:s3",
+		GenerationID:    "gen-1",
+		EvidenceSource:  "reducer/s3-external-grant",
+		TruthLevel:      TruthLevelDerived,
+		SourceFactID:    "fact-s3-1",
+		RulePack:        "aws-s3-external-grant",
+		RulePackVersion: "1.0.0",
+	}
+
+	if err := writer.WriteEdges(context.Background(), spec, rows, prov); err != nil {
+		t.Fatalf("WriteEdges() error = %v", err)
+	}
+	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) != 1 {
+		t.Fatalf("groupCalls = %d, executeCalls = %d, want 1 atomic group with 1 statement", len(exec.groupCalls), len(exec.executeCalls))
+	}
+
+	stmt := exec.groupCalls[0][0]
+	if stmt.Operation != sourcecypher.OperationCanonicalUpsert {
+		t.Fatalf("Operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalUpsert)
+	}
+	for _, want := range []string{
+		"UNWIND $rows AS row",
+		"MATCH (source:CloudResource {uid: row.bucket_uid})",
+		"MATCH (target:ExternalPrincipal {uid: row.principal_uid})",
+		"MERGE (source)-[rel:GRANTS_ACCESS_TO]->(target)",
+		"rel.actions = row.actions",
+		"rel.resolution_mode = row.resolution_mode",
+		"rel.optional_note = row.optional_note",
+		"rel.scope_id = row.scope_id",
+		"rel.generation_id = row.generation_id",
+		"rel.evidence_source = row.evidence_source",
+		"rel.truth_level = row.truth_level",
+		"rel.source_fact_id = row.source_fact_id",
+		"rel.rule_pack = row.rule_pack",
+		"rel.rule_pack_version = row.rule_pack_version",
+	} {
+		if !strings.Contains(stmt.Cypher, want) {
+			t.Fatalf("edge upsert cypher missing %q:\n%s", want, stmt.Cypher)
+		}
+	}
+	if strings.Contains(stmt.Cypher, "MERGE (source:") || strings.Contains(stmt.Cypher, "MERGE (target:") {
+		t.Fatalf("edge writer must never fabricate endpoints via node MERGE:\n%s", stmt.Cypher)
+	}
+
+	paramRows := stmt.Parameters["rows"].([]map[string]any)
+	got := paramRows[0]
+	if _, hasAttr := got["attributes"]; hasAttr {
+		t.Fatal("attributes leaked into edge row parameters")
+	}
+	if val, ok := got["optional_note"]; !ok || val != nil {
+		t.Fatalf("nested map optional_note = (%#v, %v), want (nil, true)", val, ok)
+	}
+	if got["resolution_mode"] != "exact" {
+		t.Fatalf("defaulted resolution_mode = %#v, want exact", got["resolution_mode"])
+	}
+	if got[PropTruthLevel] != "derived" || got[PropScopeID] != "aws:123:us-east-1:s3" {
+		t.Fatalf("provenance mismatch: %+v", got)
+	}
+}
+
+func TestGenericEdgeWriterValidationFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{ScopeID: "scope-1", EvidenceSource: "reducer/test", TruthLevel: TruthLevelExact}
+	validRow := []map[string]any{{"source_uid": "s1", "target_uid": "t1"}}
+
+	cases := []struct {
+		name     string
+		executor sourcecypher.Executor
+		spec     EdgeWriteSpec
+		rows     []map[string]any
+		prov     Provenance
+	}{
+		{
+			name:     "nil executor",
+			executor: nil,
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     validRow,
+			prov:     prov,
+		},
+		{
+			name:     "unregistered edge type",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: "AWS_unregistered_edge"},
+			rows:     validRow,
+			prov:     prov,
+		},
+		{
+			name:     "unregistered source label",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "FakeLabel", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     validRow,
+			prov:     prov,
+		},
+		{
+			name:     "unregistered target label",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "FakeLabel", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     validRow,
+			prov:     prov,
+		},
+		{
+			name:     "mismatched source row keys",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, SourceRowKeys: []string{"a", "b"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     validRow,
+			prov:     prov,
+		},
+		{
+			name:     "missing scope_id on edge write",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     validRow,
+			prov:     Provenance{EvidenceSource: "reducer/test", TruthLevel: TruthLevelExact},
+		},
+		{
+			name:     "missing source identity value in row",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     []map[string]any{{"target_uid": "t1"}},
+			prov:     prov,
+		},
+		{
+			name:     "missing target identity value in row",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "CloudResource", TargetLabel: "CloudResource", SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.UsesProfile)},
+			rows:     []map[string]any{{"source_uid": "s1"}},
+			prov:     prov,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := NewGenericEdgeWriter(tc.executor, 100)
+			if err := w.WriteEdges(context.Background(), tc.spec, tc.rows, tc.prov); err == nil {
+				t.Fatalf("WriteEdges(%s) = nil, want error", tc.name)
+			}
+			if rec, ok := tc.executor.(*recordingExecutor); ok && len(rec.calls) != 0 {
+				t.Fatalf("WriteEdges(%s) executed %d calls on failure, want 0", tc.name, len(rec.calls))
+			}
+		})
+	}
+}
+
+func TestGenericEdgeWriterRetractScopeFencedAndSequential(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericEdgeWriter(exec, 2)
+
+	spec := EdgeRetractSpec{
+		SourceLabel:       "CloudResource",
+		TargetLabel:       "CloudResource",
+		EdgeTypes:         []string{string(edgetype.LogsTo), string(edgetype.UsesProfile), string(edgetype.LogsTo)},
+		SourceIdentityKey: "uid",
+		ScopeIDs:          []string{"scope-1", "scope-2"},
+		EvidenceSource:    "reducer/s3-logging",
+		RulePack:          "aws-s3-logging",
+		GenerationID:      "gen-2",
+	}
+
+	if err := writer.RetractEdges(context.Background(), spec); err != nil {
+		t.Fatalf("RetractEdges() error = %v", err)
+	}
+	if len(exec.groupCalls) != 0 || len(exec.executeCalls) != 1 {
+		t.Fatalf("RetractEdges execute=%d group=%d, want 1/0", len(exec.executeCalls), len(exec.groupCalls))
+	}
+	stmt := exec.executeCalls[0]
+	if stmt.Operation != sourcecypher.OperationCanonicalRetract {
+		t.Fatalf("Operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalRetract)
+	}
+	for _, want := range []string{
+		"MATCH (source:CloudResource)-[rel:LOGS_TO|USES_PROFILE]->(:CloudResource)",
+		"WHERE rel.scope_id IN $scope_ids",
+		"AND rel.evidence_source = $evidence_source",
+		"AND rel.rule_pack = $rule_pack",
+		"DELETE rel",
+	} {
+		if !strings.Contains(stmt.Cypher, want) {
+			t.Fatalf("retract cypher missing %q:\n%s", want, stmt.Cypher)
+		}
+	}
+	if strings.Contains(stmt.Cypher, "DETACH DELETE") {
+		t.Fatalf("edge retract must never DETACH DELETE nodes:\n%s", stmt.Cypher)
+	}
+
+	// Anchored retract by source IDs batches cleanly and runs sequentially.
+	exec2 := &recordingGroupExecutor{}
+	writer2 := NewGenericEdgeWriter(exec2, 2)
+	spec2 := EdgeRetractSpec{
+		SourceLabel:       "CloudResource",
+		EdgeTypes:         []string{string(edgetype.LogsTo)},
+		SourceIdentityKey: "uid",
+		ScopeIDs:          []string{"scope-1"},
+		EvidenceSource:    "reducer/s3-logging",
+	}
+	if err := writer2.RetractEdgesBySourceIDs(context.Background(), spec2, []string{"s1", "s2", "s3"}); err != nil {
+		t.Fatalf("RetractEdgesBySourceIDs() error = %v", err)
+	}
+	if len(exec2.groupCalls) != 0 || len(exec2.executeCalls) != 2 {
+		t.Fatalf("RetractEdgesBySourceIDs execute=%d group=%d, want 2/0", len(exec2.executeCalls), len(exec2.groupCalls))
+	}
+	for _, want := range []string{
+		"MATCH (source:CloudResource)-[rel:LOGS_TO]->()",
+		"WHERE source.uid IN $source_ids",
+		"AND rel.scope_id IN $scope_ids",
+		"AND rel.evidence_source = $evidence_source",
+		"DELETE rel",
+	} {
+		if !strings.Contains(exec2.executeCalls[0].Cypher, want) {
+			t.Fatalf("anchored retract cypher missing %q:\n%s", want, exec2.executeCalls[0].Cypher)
+		}
+	}
+
+	// Fail closed on unregistered edge type or missing evidence_source.
+	if err := writer2.RetractEdges(context.Background(), EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		EdgeTypes: []string{"UNREGISTERED_TYPE"}, ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/x",
+	}); err == nil {
+		t.Fatal("RetractEdges(unregistered) = nil, want error")
+	}
+	if err := writer2.RetractEdges(context.Background(), EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		EdgeTypes: []string{string(edgetype.LogsTo)}, ScopeIDs: []string{"s1"},
+	}); err == nil {
+		t.Fatal("RetractEdges(missing evidence_source) = nil, want error")
+	}
+}
+
+func TestValidateRowToken(t *testing.T) {
+	t.Parallel()
+
+	vocab := map[string]struct{}{string(edgetype.CanAssume): {}}
+	got, err := ValidateRowToken(map[string]any{"relationship_type": "CAN_ASSUME"}, "relationship_type", vocab, "edge type")
+	if err != nil || got != "CAN_ASSUME" {
+		t.Fatalf("ValidateRowToken(valid) = (%q, %v), want (CAN_ASSUME, nil)", got, err)
+	}
+	if _, err := ValidateRowToken(map[string]any{"relationship_type": "UNKNOWN"}, "relationship_type", vocab, "edge type"); err == nil {
+		t.Fatal("ValidateRowToken(out of vocab) = nil, want error")
+	}
+	if _, err := ValidateRowToken(map[string]any{"relationship_type": "BAD TOKEN"}, "relationship_type", vocab, "edge type"); err == nil {
+		t.Fatal("ValidateRowToken(unsafe chars) = nil, want error")
+	}
+}

@@ -222,6 +222,13 @@ defines no Cypher types of its own; the write-path contracts live in
   sorted, as fresh slices. The Neo4j entity-context anchor seeks every label in
   them, so adding or removing a uid or id constraint changes that
   anchor's statement text.
+- `IsRegisteredLabel(label string) bool`,
+  `IdentityKeysForLabel(label string) ([]string, bool)`, and
+  `RegisteredLabels() []string` — expose the complete allowlist of
+  schema-registered node labels and each label's uniqueness identity keys
+  derived from `uidConstraintLabels` and `CREATE CONSTRAINT` entries in
+  `schemaConstraints`. `IdentityKeysForLabel` and `RegisteredLabels` return
+  fresh defensive copies so callers cannot mutate package state.
 - `EnsureSchema(ctx, executor, logger)` — creates constraints and indexes for
   the Neo4j backend. Individual failures are logged as warnings and do not
   abort the remaining statements.

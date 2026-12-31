@@ -3,6 +3,12 @@
 
 package graph
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 // This file holds the flat, checked-in schema DDL tables consumed by schema.go.
 // Keeping the data literals here keeps schema.go focused on the EnsureSchema
 // orchestration and backend-dialect logic. Add new graph entity labels, indexes,
@@ -417,4 +423,67 @@ func HasUIDUniquenessConstraint(label string) bool {
 // added to uidConstraintLabels joins that anchor with no hand-listed change.
 func UIDUniquenessConstrainedLabels() []string {
 	return sortedLabels(uidConstrainedLabelSet)
+}
+
+// registeredLabelIdentityKeys maps every schema-registered node label (from
+// uidConstraintLabels and CREATE CONSTRAINT statements in schemaConstraints) to
+// its deduplicated uniqueness identity property names. Labels in
+// uidConstraintLabels place "uid" first, followed by any additional constraint
+// properties from schemaConstraints in DDL order.
+var registeredLabelIdentityKeys = func() map[string][]string {
+	keysByLabel := make(map[string][]string, len(uidConstraintLabels)+len(schemaConstraints))
+	for _, label := range uidConstraintLabels {
+		keysByLabel[label] = []string{"uid"}
+	}
+	for _, stmt := range schemaConstraints {
+		if !strings.HasPrefix(stmt, "CREATE CONSTRAINT ") {
+			continue
+		}
+		parsed, err := parseSchemaIndexKey(stmt)
+		if err != nil {
+			panic(fmt.Sprintf("graph: parse schema constraint %q: %v", stmt, err))
+		}
+		if parsed.IsRelationship {
+			continue
+		}
+		existing := keysByLabel[parsed.Label]
+		for _, prop := range parsed.Properties {
+			if !slices.Contains(existing, prop) {
+				existing = append(existing, prop)
+			}
+		}
+		keysByLabel[parsed.Label] = existing
+	}
+	return keysByLabel
+}()
+
+// IsRegisteredLabel reports whether label is a registered node label in the
+// graph schema (covered by uidConstraintLabels or a CREATE CONSTRAINT entry in
+// schemaConstraints). The match is exact and case-sensitive.
+func IsRegisteredLabel(label string) bool {
+	_, ok := registeredLabelIdentityKeys[label]
+	return ok
+}
+
+// IdentityKeysForLabel returns the uniqueness identity property keys declared
+// for label in uidConstraintLabels and schemaConstraints, as a fresh defensive
+// copy that callers may mutate safely. Returns (nil, false) for unregistered
+// labels.
+func IdentityKeysForLabel(label string) ([]string, bool) {
+	keys, ok := registeredLabelIdentityKeys[label]
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(keys), true
+}
+
+// RegisteredLabels returns every label IsRegisteredLabel reports true for,
+// sorted in ascending order, as a fresh defensive copy.
+func RegisteredLabels() []string {
+	labels := make([]string, 0, len(registeredLabelIdentityKeys))
+	for label := range registeredLabelIdentityKeys {
+		labels = append(labels, label)
+	}
+	slices.Sort(labels)
+	return labels
 }

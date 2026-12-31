@@ -26,6 +26,10 @@
 // UIDUniquenessConstrainedLabels and IDUniquenessConstrainedLabels enumerate
 // the two sets, sorted, so the Neo4j entity-context anchor can seek every
 // constrained label without a hand-kept list (#7212).
+// IsRegisteredLabel, IdentityKeysForLabel, and RegisteredLabels expose the
+// complete schema-registered node label allowlist and per-label uniqueness
+// identity keys derived from uidConstraintLabels and schemaConstraints so
+// schema-driven graph writers validate labels and identity keys fail-closed.
 // Schema setup emits bounded progress logs for every DDL statement and treats context
 // deadline or cancellation as a fail-fast signal. Generic DDL warnings remain
 // non-fatal for permissive callers, while the strict schema helper returns an

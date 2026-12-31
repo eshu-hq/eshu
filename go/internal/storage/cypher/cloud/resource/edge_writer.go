@@ -191,12 +191,16 @@ func canonicalAWSRelationshipCypherType(row map[string]any) (string, error) {
 		}
 		return "", fmt.Errorf("aws relationship_type %q contains unsupported character %q", raw, ch)
 	}
+	candidate := AWSRelationshipCypherTypePrefix + raw
 	if raw == "ecs_task_runs_on_ec2_instance" {
 		if targetType, _ := row["target_type"].(string); strings.EqualFold(strings.TrimSpace(targetType), "aws_ec2_instance") {
-			return string(edgetype.RunsOn), nil
+			candidate = string(edgetype.RunsOn)
 		}
 	}
-	return AWSRelationshipCypherTypePrefix + raw, nil
+	if !edgetype.IsRegistered(candidate) {
+		return "", fmt.Errorf("aws relationship_type %q resolves to unregistered edge type %q", raw, candidate)
+	}
+	return candidate, nil
 }
 
 // RetractCloudResourceEdges removes this reducer's AWS relationship edges for

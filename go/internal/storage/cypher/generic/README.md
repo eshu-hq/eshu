@@ -1,0 +1,91 @@
+# Generic Cypher Writers
+
+## Purpose
+
+`generic` provides schema-driven Neo4j node, edge, and node-property writers
+backed by the `storage/cypher` `Executor` seam. Instead of writing bespoke
+single-purpose Cypher writer structs for each reducer domain or declarative
+`correlation-pack/v1` rule pack, callers supply a validated spec and rows to
+`GenericNodeWriter`, `GenericEdgeWriter`, or `GenericNodePropertyWriter`.
+
+## Ownership boundary
+
+This package owns schema-validated Cypher statement assembly, standardized
+provenance and `truth_level` stamping, nested map stripping, `search.Dialect`
+integration, and upsert/retract dispatch for generic graph writes.
+
+It does not own:
+- node label or identity-key registries (`internal/graph`),
+- edge-type registries (`internal/graph/edgetype`),
+- backend drivers, connection pools, or retry policy (`internal/storage/cypher`),
+- rule-pack evaluation or admission (`internal/correlation`, `internal/reducer`).
+
+## Internal structure
+
+```text
+generic/
+  doc.go             — package godoc contract
+  provenance.go      — TruthLevel, Provenance, nested map stripping, explicit-nil stamping
+  validate.go        — fail-closed label, edge-type, identity-key, and property validators
+  dispatch.go        — GroupExecutor upsert dispatch and sequential Execute retract dispatch
+  node_writer.go     — GenericNodeWriter (batched UNWIND/MERGE/SET, identity/scope DETACH DELETE)
+  edge_writer.go     — GenericEdgeWriter (two-MATCH MERGE, scope-fenced DELETE, anchored source-ID DELETE)
+  property_writer.go — GenericNodePropertyWriter (never-create property SET, prefixed provenance, scope-fenced REMOVE)
+```
+
+## Exported surface
+
+- `TruthLevel` (`TruthLevelExact`, `TruthLevelDerived`, `TruthLevelHeuristic`) and `Provenance`.
+- `ValidateLabel`, `ValidateEdgeType`, `ValidateIdentityKeys`, `ValidatePropertyName`, `ValidateRowToken`.
+- `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `RetractNodes`, `RetractNodesByScope`).
+- `GenericEdgeWriter` (`NewGenericEdgeWriter`, `WriteEdges`, `RetractEdges`, `RetractEdgesBySourceIDs`).
+- `GenericNodePropertyWriter` (`NewGenericNodePropertyWriter`, `NewGenericNodePropertyWriterWithDialect`, `NewGenericNodePropertyWriterWithExistenceReader`, `WriteNodeProperties`, `RetractNodeProperties`, `RetractNodePropertiesByIDs`).
+
+See `doc.go` for the godoc contract.
+
+## Dependencies
+
+- `internal/graph` — `IsRegisteredLabel`, `IdentityKeysForLabel`
+- `internal/graph/edgetype` — `IsRegistered`
+- `internal/storage/cypher` — `Executor`, `GroupExecutor`, `PostureExistenceReader`, `Statement`, `BuildBatchedStatements`, `ChunkStrings`, `ValidateStaticGraphToken`, `WrapRetryableNeo4jError`
+- `internal/storage/cypher/infra/search` — `Dialect`, `MustDialect`, `Statement`, `Fields`
+
+## Telemetry
+
+This package registers no metrics, spans, or loggers directly. Every emitted
+statement sets `StatementMetadataPhaseKey`, `StatementMetadataEntityLabelKey`,
+and `StatementMetadataSummaryKey`, and routes errors through
+`WrapRetryableNeo4jError`, so upstream `InstrumentedExecutor` and reducer
+telemetry observe generic writes identically to bespoke canonical writers.
+
+## Gotchas / invariants
+
+- **Fail-closed schema validation:** every label must satisfy
+  `graph.IsRegisteredLabel`, every identity key must appear in
+  `graph.IdentityKeysForLabel`, every edge type must satisfy
+  `edgetype.IsRegistered`, and every property name must match
+  `[A-Za-z_][A-Za-z0-9_]*` (excluding `"attributes"`).
+- **Standardized provenance and explicit `nil`:** every write stamps
+  `scope_id`, `generation_id`, `evidence_source`, `truth_level`,
+  `source_fact_id`, `rule_pack`, and `rule_pack_version`. Empty optional
+  fields are written as explicit `nil` so Neo4j `SET` clears stale values
+  without missing-key errors.
+- **No nested maps:** `attributes` and any nested map values are stripped
+  before reaching Neo4j without mutating caller input rows.
+- **Never fabricate missing endpoints:** `GenericEdgeWriter` uses two `MATCH`
+  clauses before `MERGE`; `GenericNodePropertyWriter` uses `MATCH ... SET` (or
+  existence-prefiltered `MERGE` when backed by a `PostureExistenceReader`).
+- **Sequential retract dispatch:** every retract (`RetractNodes`,
+  `RetractNodesByScope`, `RetractEdges`, `RetractEdgesBySourceIDs`,
+  `RetractNodeProperties`, `RetractNodePropertiesByIDs`) executes sequentially
+  through `Execute`, never `ExecuteGroup`, with scope- and writer-fenced
+  predicates so foreign-scope or foreign-writer graph state is never touched.
+- **Production dialect wiring:** production code instantiating
+  `GenericNodeWriter` or `GenericNodePropertyWriter` must use the
+  `*WithDialect` constructors with `search.DialectForBackend`.
+
+## Related docs
+
+- `docs/internal/design/ecosystem-scaling-architecture.md` — ADR-007 Pillar 4
+- `go/internal/graph/README.md` — registered label and identity-key allowlists
+- `go/internal/storage/cypher/README.md` — shared `Executor` and retry contracts

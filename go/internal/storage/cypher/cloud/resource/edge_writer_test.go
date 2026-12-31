@@ -20,8 +20,8 @@ func cloudResourceEdgeRows(n int) []map[string]any {
 		rows = append(rows, map[string]any{
 			"source_uid":        "src-" + string(rune('a'+i)),
 			"target_uid":        "tgt-" + string(rune('a'+i)),
-			"relationship_type": "USES_KMS_KEY",
-			"target_type":       "aws_kms_key",
+			"relationship_type": "lambda_function_uses_image",
+			"target_type":       "aws_ecr_image",
 			"resolution_mode":   "arn",
 		})
 	}
@@ -72,8 +72,8 @@ func TestCloudResourceEdgeWriterUsesStaticRelationshipTypeMerge(t *testing.T) {
 	if strings.Contains(cypher, "{relationship_type: row.relationship_type}") {
 		t.Fatalf("relationship_type must not live inside MERGE identity because NornicDB misses the relationship hot path:\n%s", cypher)
 	}
-	if !strings.Contains(cypher, "MERGE (source)-[rel:AWS_USES_KMS_KEY]->(target)") {
-		t.Fatalf("edge MERGE must use the sanitized AWS relationship type as the Cypher relationship type:\n%s", cypher)
+	if !strings.Contains(cypher, "MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)") {
+		t.Fatalf("edge MERGE must use the registered AWS relationship type as the Cypher relationship type:\n%s", cypher)
 	}
 	if !strings.Contains(cypher, "rel.relationship_type = row.relationship_type") {
 		t.Fatalf("edge must keep the original relationship_type as a property for API/readback truth:\n%s", cypher)
@@ -89,15 +89,15 @@ func TestCloudResourceEdgeWriterSplitsSameEndpointByRelationshipType(t *testing.
 		{
 			"source_uid":        "shared-source",
 			"target_uid":        "shared-target",
-			"relationship_type": "ec2_subnet_in_vpc",
-			"target_type":       "aws_vpc",
-			"resolution_mode":   "bare_id",
+			"relationship_type": "lambda_function_uses_image",
+			"target_type":       "aws_ecr_image",
+			"resolution_mode":   "arn",
 		},
 		{
 			"source_uid":        "shared-source",
 			"target_uid":        "shared-target",
-			"relationship_type": "ec2_subnet_routes_to_nat_gateway",
-			"target_type":       "aws_nat_gateway",
+			"relationship_type": "ecs_task_runs_on_ec2_instance",
+			"target_type":       "aws_ec2_instance",
 			"resolution_mode":   "bare_id",
 		},
 	}
@@ -110,12 +110,12 @@ func TestCloudResourceEdgeWriterSplitsSameEndpointByRelationshipType(t *testing.
 	}
 	stmts := executor.groupCalls[0]
 	if len(stmts) != 2 {
-		t.Fatalf("group statement count = %d, want one statement per AWS relationship type", len(stmts))
+		t.Fatalf("group statement count = %d, want one statement per registered AWS relationship type", len(stmts))
 	}
 	gotCypher := stmts[0].Cypher + "\n" + stmts[1].Cypher
 	for _, want := range []string{
-		"MERGE (source)-[rel:AWS_ec2_subnet_in_vpc]->(target)",
-		"MERGE (source)-[rel:AWS_ec2_subnet_routes_to_nat_gateway]->(target)",
+		"MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)",
+		"MERGE (source)-[rel:RUNS_ON]->(target)",
 	} {
 		if !strings.Contains(gotCypher, want) {
 			t.Fatalf("missing relationship-type-specific MERGE %q in:\n%s", want, gotCypher)
@@ -128,41 +128,37 @@ func TestCloudResourceEdgeWriterPreservesRelationshipTypeCaseInIdentity(t *testi
 
 	executor := &recordingGroupExecutor{}
 	writer := NewCloudResourceEdgeWriter(executor, 500)
-	rows := []map[string]any{
+	// Exact registered casing passes; differing case is unregistered and fails closed.
+	validRows := []map[string]any{
 		{
 			"source_uid":        "shared-source",
 			"target_uid":        "shared-target",
-			"relationship_type": "uses_kms_key",
-			"target_type":       "aws_kms_key",
+			"relationship_type": "lambda_function_uses_image",
+			"target_type":       "aws_ecr_image",
 			"resolution_mode":   "arn",
 		},
-		{
-			"source_uid":        "shared-source",
-			"target_uid":        "shared-target",
-			"relationship_type": "USES_KMS_KEY",
-			"target_type":       "aws_kms_key",
-			"resolution_mode":   "arn",
-		},
+	}
+	if err := writer.WriteCloudResourceEdges(context.Background(), validRows, "scope-1", "gen-1", "reducer/aws-relationships"); err != nil {
+		t.Fatalf("WriteCloudResourceEdges(registered case) returned error: %v", err)
+	}
+	if len(executor.groupCalls) != 1 || len(executor.groupCalls[0]) != 1 {
+		t.Fatalf("groupCalls = %+v, want 1 group with 1 statement", executor.groupCalls)
+	}
+	if !strings.Contains(executor.groupCalls[0][0].Cypher, "MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)") {
+		t.Fatalf("missing case-preserving MERGE in:\n%s", executor.groupCalls[0][0].Cypher)
 	}
 
-	if err := writer.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships"); err != nil {
-		t.Fatalf("WriteCloudResourceEdges returned error: %v", err)
+	wrongCaseRows := []map[string]any{
+		{
+			"source_uid":        "shared-source",
+			"target_uid":        "shared-target",
+			"relationship_type": "LAMBDA_FUNCTION_USES_IMAGE",
+			"target_type":       "aws_ecr_image",
+			"resolution_mode":   "arn",
+		},
 	}
-	if len(executor.groupCalls) != 1 {
-		t.Fatalf("len(groupCalls) = %d, want 1 atomic group", len(executor.groupCalls))
-	}
-	stmts := executor.groupCalls[0]
-	if len(stmts) != 2 {
-		t.Fatalf("group statement count = %d, want case-distinct relationship types to stay distinct", len(stmts))
-	}
-	gotCypher := stmts[0].Cypher + "\n" + stmts[1].Cypher
-	for _, want := range []string{
-		"MERGE (source)-[rel:AWS_USES_KMS_KEY]->(target)",
-		"MERGE (source)-[rel:AWS_uses_kms_key]->(target)",
-	} {
-		if !strings.Contains(gotCypher, want) {
-			t.Fatalf("missing case-preserving relationship MERGE %q in:\n%s", want, gotCypher)
-		}
+	if err := writer.WriteCloudResourceEdges(context.Background(), wrongCaseRows, "scope-1", "gen-1", "reducer/aws-relationships"); err == nil {
+		t.Fatal("WriteCloudResourceEdges(wrong case) returned nil, want unregistered edge type error")
 	}
 }
 
@@ -180,36 +176,42 @@ func TestCloudResourceEdgeWriterProjectsCanonicalRunsOnForECSTaskToEC2(t *testin
 			"resolution_mode":   "bare_id",
 		},
 		{
-			"source_uid":        "aws:123456789012:us-east-1:aws_ecs_task:task-1",
-			"target_uid":        "aws:123456789012:us-east-1:aws_ecs_container_instance:ci-1",
-			"relationship_type": "ecs_task_runs_on_ec2_instance",
-			"target_type":       "aws_ecs_container_instance",
+			"source_uid":        "aws:123456789012:us-east-1:aws_lambda_function:fn-1",
+			"target_uid":        "aws:123456789012:us-east-1:aws_ecr_image:img-1",
+			"relationship_type": "lambda_function_uses_image",
+			"target_type":       "aws_ecr_image",
 			"resolution_mode":   "arn",
-		},
-		{
-			"source_uid":        "aws:123456789012:us-east-1:aws_ec2_subnet:subnet-1",
-			"target_uid":        "aws:123456789012:us-east-1:aws_vpc:vpc-1",
-			"relationship_type": "ec2_subnet_in_vpc",
-			"target_type":       "aws_vpc",
-			"resolution_mode":   "bare_id",
 		},
 	}
 
 	if err := writer.WriteCloudResourceEdges(context.Background(), rows, "aws:123456789012:us-east-1:ecs", "gen-1", "reducer/aws-relationships"); err != nil {
 		t.Fatalf("WriteCloudResourceEdges() error = %v", err)
 	}
-	if len(executor.groupCalls) != 1 || len(executor.groupCalls[0]) != 3 {
-		t.Fatalf("groupCalls = %+v, want 1 group with 3 distinct edge-type statements", executor.groupCalls)
+	if len(executor.groupCalls) != 1 || len(executor.groupCalls[0]) != 2 {
+		t.Fatalf("groupCalls = %+v, want 1 group with 2 distinct registered edge-type statements", executor.groupCalls)
 	}
-	allCypher := executor.groupCalls[0][0].Cypher + "\n" + executor.groupCalls[0][1].Cypher + "\n" + executor.groupCalls[0][2].Cypher
+	allCypher := executor.groupCalls[0][0].Cypher + "\n" + executor.groupCalls[0][1].Cypher
 	for _, want := range []string{
 		"MERGE (source)-[rel:RUNS_ON]->(target)",
-		"MERGE (source)-[rel:AWS_ecs_task_runs_on_ec2_instance]->(target)",
-		"MERGE (source)-[rel:AWS_ec2_subnet_in_vpc]->(target)",
+		"MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)",
 	} {
 		if !strings.Contains(allCypher, want) {
 			t.Fatalf("missing expected MERGE %q in:\n%s", want, allCypher)
 		}
+	}
+
+	// Non-EC2 target falls back to AWS_ecs_task_runs_on_ec2_instance, which is unregistered and must fail closed.
+	unregisteredRows := []map[string]any{
+		{
+			"source_uid":        "aws:123456789012:us-east-1:aws_ecs_task:task-1",
+			"target_uid":        "aws:123456789012:us-east-1:aws_ecs_container_instance:ci-1",
+			"relationship_type": "ecs_task_runs_on_ec2_instance",
+			"target_type":       "aws_ecs_container_instance",
+			"resolution_mode":   "arn",
+		},
+	}
+	if err := writer.WriteCloudResourceEdges(context.Background(), unregisteredRows, "aws:123456789012:us-east-1:ecs", "gen-1", "reducer/aws-relationships"); err == nil {
+		t.Fatal("WriteCloudResourceEdges(unregistered container instance edge) returned nil, want fail-closed error")
 	}
 }
 
@@ -227,6 +229,33 @@ func TestCloudResourceEdgeWriterRejectsUnsafeRelationshipType(t *testing.T) {
 	}
 	if len(executor.calls) != 0 {
 		t.Fatalf("len(calls) = %d, want 0 when relationship_type is unsafe", len(executor.calls))
+	}
+}
+
+func TestCloudResourceEdgeWriterRejectsUnregisteredAWSRelationshipType(t *testing.T) {
+	t.Parallel()
+
+	executor := &recordingExecutor{}
+	writer := NewCloudResourceEdgeWriter(executor, 0)
+	rows := []map[string]any{
+		{
+			"source_uid":        "src-a",
+			"target_uid":        "tgt-a",
+			"relationship_type": "unregistered_aws_edge_token",
+			"target_type":       "aws_kms_key",
+			"resolution_mode":   "arn",
+		},
+	}
+
+	err := writer.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships")
+	if err == nil {
+		t.Fatal("WriteCloudResourceEdges returned nil for unregistered AWS_* edge type, want fail-closed error")
+	}
+	if !strings.Contains(err.Error(), "unregistered") {
+		t.Fatalf("error = %q, want message naming unregistered edge type", err.Error())
+	}
+	if len(executor.calls) != 0 {
+		t.Fatalf("len(calls) = %d, want 0 when relationship_type is unregistered", len(executor.calls))
 	}
 }
 

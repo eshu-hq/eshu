@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package generic
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
+)
+
+func TestGenericNodeWriterUpsertStampsProvenanceAndStripsMaps(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericNodeWriterWithDialect(exec, 500, search.On)
+	spec := NodeWriteSpec{
+		Label:                   "CloudResource",
+		IdentityKeys:            []string{"uid"},
+		Properties:              []string{"arn", "name", "region", "tags"},
+		PropertyDefaults:        map[string]any{"region": ""},
+		AliasIDToIdentityKey:    true,
+		PreserveExistingScopeID: true,
+		Phase:                   "test_cloud_resource",
+	}
+
+	inputRow := map[string]any{
+		"uid":        "aws:123:us-east-1:aws_s3_bucket:b1",
+		"arn":        "arn:aws:s3:::b1",
+		"name":       "b1",
+		"tags":       map[string]string{"env": "prod"}, // nested map must be stripped -> explicit nil
+		"attributes": map[string]any{"nested": true},   // attributes must be stripped
+		"extra":      "ignored",
+	}
+	prov := Provenance{
+		ScopeID:         "scope-1",
+		GenerationID:    "gen-1",
+		EvidenceSource:  "reducer/test-pack",
+		TruthLevel:      TruthLevelDerived,
+		SourceFactID:    "fact-1",
+		RulePack:        "aws-s3-posture",
+		RulePackVersion: "1.0.0",
+	}
+
+	if err := writer.WriteNodes(context.Background(), spec, []map[string]any{inputRow}, prov); err != nil {
+		t.Fatalf("WriteNodes() error = %v", err)
+	}
+
+	// Caller row must not be mutated.
+	if _, ok := inputRow["attributes"]; !ok {
+		t.Fatal("WriteNodes mutated caller inputRow by removing attributes")
+	}
+	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) != 1 {
+		t.Fatalf("groupCalls = %d, executeCalls = %d, want 1 atomic group with 1 statement", len(exec.groupCalls), len(exec.executeCalls))
+	}
+
+	stmt := exec.groupCalls[0][0]
+	if stmt.Operation != sourcecypher.OperationCanonicalUpsert {
+		t.Fatalf("Operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalUpsert)
+	}
+	for _, want := range []string{
+		"UNWIND $rows AS row",
+		"MERGE (n:CloudResource {uid: row.uid})",
+		"n.id = row.uid",
+		"n.arn = row.arn",
+		"n.name = row.name",
+		"n.region = row.region",
+		"n.tags = row.tags",
+		"n.scope_id = CASE WHEN coalesce(row.scope_id, '') = '' THEN n.scope_id ELSE row.scope_id END",
+		"n.generation_id = row.generation_id",
+		"n.evidence_source = row.evidence_source",
+		"n.truth_level = row.truth_level",
+		"n.source_fact_id = row.source_fact_id",
+		"n.rule_pack = row.rule_pack",
+		"n.rule_pack_version = row.rule_pack_version",
+		search.Clause("n"),
+	} {
+		if !strings.Contains(stmt.Cypher, want) {
+			t.Fatalf("cypher missing %q:\n%s", want, stmt.Cypher)
+		}
+	}
+
+	rows := stmt.Parameters["rows"].([]map[string]any)
+	if len(rows) != 1 {
+		t.Fatalf("len(rows) = %d, want 1", len(rows))
+	}
+	got := rows[0]
+	if _, hasAttr := got["attributes"]; hasAttr {
+		t.Fatal("attributes key leaked into Neo4j row parameters")
+	}
+	if _, hasExtra := got["extra"]; hasExtra {
+		t.Fatal("undeclared key leaked into Neo4j row parameters")
+	}
+	if got["region"] != "" {
+		t.Fatalf("defaulted region = %#v, want empty string", got["region"])
+	}
+	if val, present := got["tags"]; !present || val != nil {
+		t.Fatalf("nested map tags = (%#v, present=%v), want (nil, true)", val, present)
+	}
+	if got[PropTruthLevel] != "derived" || got[PropRulePack] != "aws-s3-posture" || got[PropRulePackVersion] != "1.0.0" {
+		t.Fatalf("provenance mismatch: %+v", got)
+	}
+	if got[PropSourceFactID] != "fact-1" || got[PropScopeID] != "scope-1" || got[PropGenerationID] != "gen-1" {
+		t.Fatalf("scope/gen/fact mismatch: %+v", got)
+	}
+}
+
+func TestGenericNodeWriterExplicitNilOptionalFieldsAndSearchOff(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	writer := NewGenericNodeWriterWithDialect(exec, 2, search.Off)
+	spec := NodeWriteSpec{
+		Label:        "CloudResource",
+		IdentityKeys: []string{"uid"},
+		Properties:   []string{"name", "optional_note"},
+	}
+	rows := []map[string]any{
+		{"uid": "u1", "name": "a"},
+		{"uid": "u2", "name": "b", "source_fact_id": "row-fact-2"},
+		{"uid": "u3", "name": "c", "optional_note": "present"},
+	}
+	prov := Provenance{
+		EvidenceSource: "reducer/test",
+		TruthLevel:     TruthLevelExact,
+	}
+
+	if err := writer.WriteNodes(context.Background(), spec, rows, prov); err != nil {
+		t.Fatalf("WriteNodes() error = %v", err)
+	}
+	if len(exec.calls) != 2 {
+		t.Fatalf("len(calls) = %d, want 2 batches (batchSize=2 for 3 rows)", len(exec.calls))
+	}
+	if strings.Contains(exec.calls[0].Cypher, "infra_search_key") {
+		t.Fatalf("search.Off must not append infra search key clause:\n%s", exec.calls[0].Cypher)
+	}
+
+	batch0 := exec.calls[0].Parameters["rows"].([]map[string]any)
+	for _, key := range []string{"optional_note", PropScopeID, PropGenerationID, PropSourceFactID, PropRulePack, PropRulePackVersion} {
+		val, present := batch0[0][key]
+		if !present || val != nil {
+			t.Errorf("row[0][%q] = (%#v, present=%v), want explicit (nil, true)", key, val, present)
+		}
+	}
+	if batch0[1][PropSourceFactID] != "row-fact-2" {
+		t.Errorf("row[1][source_fact_id] = %#v, want row-fact-2", batch0[1][PropSourceFactID])
+	}
+}
+
+func TestGenericNodeWriterCompositeIdentityKeysAndNonUIDLabels(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	writer := NewGenericNodeWriter(exec, 500)
+
+	// Non-UID composite-keyed label: Parameter
+	spec := NodeWriteSpec{
+		Label:        "Parameter",
+		IdentityKeys: []string{"name", "path", "function_line_number"},
+		Properties:   []string{"type_name"},
+	}
+	rows := []map[string]any{
+		{"name": "ctx", "path": "a/b.go", "function_line_number": 10, "type_name": "context.Context"},
+	}
+	prov := Provenance{
+		ScopeID:        "scope-repo",
+		GenerationID:   "gen-1",
+		EvidenceSource: "reducer/parser",
+		TruthLevel:     TruthLevelExact,
+	}
+	if err := writer.WriteNodes(context.Background(), spec, rows, prov); err != nil {
+		t.Fatalf("WriteNodes(Parameter) error = %v", err)
+	}
+	if !strings.Contains(exec.calls[0].Cypher, "MERGE (n:Parameter {name: row.name, path: row.path, function_line_number: row.function_line_number})") {
+		t.Fatalf("unexpected composite MERGE cypher:\n%s", exec.calls[0].Cypher)
+	}
+	// Parameter is not an infra search label, so search.On leaves it clean.
+	if strings.Contains(exec.calls[0].Cypher, "infra_search_key") {
+		t.Fatalf("non-infra label Parameter should not carry infra_search_key:\n%s", exec.calls[0].Cypher)
+	}
+}
+
+func TestGenericNodeWriterValidationFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	validProv := Provenance{EvidenceSource: "reducer/test", TruthLevel: TruthLevelHeuristic}
+	validRows := []map[string]any{{"uid": "u1"}}
+
+	cases := []struct {
+		name     string
+		executor sourcecypher.Executor
+		spec     NodeWriteSpec
+		rows     []map[string]any
+		prov     Provenance
+	}{
+		{
+			name:     "nil executor",
+			executor: nil,
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "unregistered label",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "NotARegisteredLabel", IdentityKeys: []string{"uid"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "injection label",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource`) DETACH DELETE n //", IdentityKeys: []string{"uid"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "unregistered identity key for label",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"id"}},
+			rows:     []map[string]any{{"id": "1"}},
+			prov:     validProv,
+		},
+		{
+			name:     "empty identity keys",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource"},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "duplicate identity keys",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid", "uid"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "invalid property name",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"bad-prop"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "reserved attributes property",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"attributes"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "property duplicates identity key",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"uid"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "property duplicates provenance key",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"truth_level"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "duplicate property",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"name", "name"}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "undeclared property default",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, PropertyDefaults: map[string]any{"ghost": ""}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "nested map default value",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"meta"}, PropertyDefaults: map[string]any{"meta": map[string]any{"a": 1}}},
+			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "missing evidence source",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+			rows:     validRows,
+			prov:     Provenance{TruthLevel: TruthLevelExact},
+		},
+		{
+			name:     "invalid truth level",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+			rows:     validRows,
+			prov:     Provenance{EvidenceSource: "reducer/test", TruthLevel: "guessed"},
+		},
+		{
+			name:     "missing row identity value",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+			rows:     []map[string]any{{"name": "no-uid"}},
+			prov:     validProv,
+		},
+		{
+			name:     "blank row identity value",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+			rows:     []map[string]any{{"uid": "   "}},
+			prov:     validProv,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := NewGenericNodeWriter(tc.executor, 100)
+			if err := w.WriteNodes(context.Background(), tc.spec, tc.rows, tc.prov); err == nil {
+				t.Fatalf("WriteNodes(%s) = nil, want error", tc.name)
+			}
+			if rec, ok := tc.executor.(*recordingExecutor); ok && len(rec.calls) != 0 {
+				t.Fatalf("WriteNodes(%s) executed %d calls on validation failure, want 0", tc.name, len(rec.calls))
+			}
+		})
+	}
+}
+
+func TestGenericNodeWriterInvalidDialectPanics(t *testing.T) {
+	t.Parallel()
+
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("NewGenericNodeWriterWithDialect(0) did not panic, want panic")
+		}
+	}()
+	_ = NewGenericNodeWriterWithDialect(&recordingExecutor{}, 100, 0)
+}
+
+func TestGenericNodeWriterRetractUsesSequentialExecuteAndScopeFencing(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericNodeWriter(exec, 2)
+
+	// Identity-keyed retract with scope + evidence + rule_pack fencing.
+	spec := NodeRetractSpec{
+		Label:          "ExternalPrincipal",
+		IdentityKeys:   []string{"uid"},
+		ScopeIDs:       []string{"scope-1"},
+		EvidenceSource: "reducer/s3-grant",
+		RulePack:       "aws-s3-external-grant",
+	}
+	ids := []map[string]any{{"uid": "p1"}, {"uid": "p2"}, {"uid": "p3"}}
+	if err := writer.RetractNodes(context.Background(), spec, ids); err != nil {
+		t.Fatalf("RetractNodes() error = %v", err)
+	}
+	if len(exec.groupCalls) != 0 {
+		t.Fatalf("ExecuteGroup calls = %d, want 0 (retracts must use sequential Execute)", len(exec.groupCalls))
+	}
+	if len(exec.executeCalls) != 2 {
+		t.Fatalf("Execute calls = %d, want 2 batches", len(exec.executeCalls))
+	}
+	stmt := exec.executeCalls[0]
+	if stmt.Operation != sourcecypher.OperationCanonicalRetract {
+		t.Fatalf("Operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalRetract)
+	}
+	for _, want := range []string{
+		"UNWIND $rows AS row",
+		"MATCH (n:ExternalPrincipal {uid: row.uid})",
+		"n.scope_id IN $scope_ids",
+		"n.evidence_source = $evidence_source",
+		"n.rule_pack = $rule_pack",
+		"DETACH DELETE n",
+	} {
+		if !strings.Contains(stmt.Cypher, want) {
+			t.Fatalf("retract cypher missing %q:\n%s", want, stmt.Cypher)
+		}
+	}
+
+	// Scope-fenced node retract.
+	exec2 := &recordingGroupExecutor{}
+	writer2 := NewGenericNodeWriter(exec2, 500)
+	if err := writer2.RetractNodesByScope(context.Background(), spec); err != nil {
+		t.Fatalf("RetractNodesByScope() error = %v", err)
+	}
+	if len(exec2.groupCalls) != 0 || len(exec2.executeCalls) != 1 {
+		t.Fatalf("scope retract execute=%d group=%d, want 1/0", len(exec2.executeCalls), len(exec2.groupCalls))
+	}
+	for _, want := range []string{
+		"MATCH (n:ExternalPrincipal)",
+		"WHERE n.scope_id IN $scope_ids",
+		"AND n.evidence_source = $evidence_source",
+		"AND n.rule_pack = $rule_pack",
+		"DETACH DELETE n",
+	} {
+		if !strings.Contains(exec2.executeCalls[0].Cypher, want) {
+			t.Fatalf("scope retract cypher missing %q:\n%s", want, exec2.executeCalls[0].Cypher)
+		}
+	}
+
+	// Scope retract fails closed without evidence_source.
+	if err := writer2.RetractNodesByScope(context.Background(), NodeRetractSpec{
+		Label:    "ExternalPrincipal",
+		ScopeIDs: []string{"scope-1"},
+	}); err == nil {
+		t.Fatal("RetractNodesByScope without evidence_source = nil, want error")
+	}
+}
+
+func TestGenericNodeWriterEmptyInputsAreNoOpsAndWrapsRetryableErrors(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingExecutor{}
+	writer := NewGenericNodeWriter(exec, 0)
+	if err := writer.WriteNodes(context.Background(), NodeWriteSpec{}, nil, Provenance{}); err != nil {
+		t.Fatalf("WriteNodes(empty) error = %v", err)
+	}
+	if err := writer.RetractNodes(context.Background(), NodeRetractSpec{}, nil); err != nil {
+		t.Fatalf("RetractNodes(empty) error = %v", err)
+	}
+	if err := writer.RetractNodesByScope(context.Background(), NodeRetractSpec{}); err != nil {
+		t.Fatalf("RetractNodesByScope(empty) error = %v", err)
+	}
+	if len(exec.calls) != 0 {
+		t.Fatalf("len(calls) = %d, want 0", len(exec.calls))
+	}
+
+	deadlockErr := &neo4jdriver.Neo4jError{Code: "Neo.TransientError.Transaction.DeadlockDetected", Msg: "lock conflict"}
+	failing := &recordingGroupExecutor{groupErr: deadlockErr, executeErr: deadlockErr}
+	fw := NewGenericNodeWriter(failing, 100)
+	err := fw.WriteNodes(context.Background(), NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}},
+		[]map[string]any{{"uid": "u1"}},
+		Provenance{EvidenceSource: "reducer/test", TruthLevel: TruthLevelExact},
+	)
+	var retryable interface{ Retryable() bool }
+	if !errors.As(err, &retryable) || !retryable.Retryable() {
+		t.Fatalf("WriteNodes transient error = %T (%v), want Retryable() == true", err, err)
+	}
+	retractErr := fw.RetractNodes(context.Background(), NodeRetractSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}}, []map[string]any{{"uid": "u1"}})
+	if !errors.As(retractErr, &retryable) || !retryable.Retryable() {
+		t.Fatalf("RetractNodes transient error = %T (%v), want Retryable() == true", retractErr, retractErr)
+	}
+}
