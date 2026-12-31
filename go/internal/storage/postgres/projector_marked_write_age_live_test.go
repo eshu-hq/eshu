@@ -22,33 +22,42 @@ import (
 // failed while the work returns to pending), and gen-unmarked is live work
 // that never started its graph write.
 const markedWriteOldestAgeSeed = `
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, active_generation_id
+) VALUES ('scope-hb-live', 'repository', 'github', 'proof/hb-live', 'git',
+          'proof/hb-live', now(), now(), 'active', 'gen-marked-live'),
+         ('scope-hb-retry', 'repository', 'github', 'proof/hb-retry', 'git',
+          'proof/hb-retry', now(), now(), 'active', 'gen-marked-retry'),
+         ('scope-hb-unmarked', 'repository', 'github', 'proof/hb-unmarked', 'git',
+          'proof/hb-unmarked', now(), now(), 'active', 'gen-unmarked');
 INSERT INTO scope_generations (
     generation_id, scope_id, trigger_kind, observed_at, ingested_at, status,
     projection_write_started_at
-) VALUES ('gen-marked-live', 'scope-hb', 'push', now() - interval '5 minutes',
+) VALUES ('gen-marked-live', 'scope-hb-live', 'push', now() - interval '5 minutes',
           now() - interval '5 minutes', 'active', now() - interval '90 seconds'),
-         ('gen-marked-retry', 'scope-hb', 'push', now() - interval '4 minutes',
+         ('gen-marked-retry', 'scope-hb-retry', 'push', now() - interval '4 minutes',
           now() - interval '4 minutes', 'active', now() - interval '30 seconds'),
          ('gen-marked-retired', 'scope-hb', 'push', now() - interval '2 hours',
           now() - interval '2 hours', 'completed', now() - interval '1 hour'),
          ('gen-marked-failed', 'scope-hb', 'push', now() - interval '3 hours',
           now() - interval '3 hours', 'failed', now() - interval '2 hours'),
-         ('gen-unmarked', 'scope-hb', 'push', now() - interval '3 minutes',
+         ('gen-unmarked', 'scope-hb-unmarked', 'push', now() - interval '3 minutes',
           now() - interval '3 minutes', 'active', NULL);
 INSERT INTO fact_work_items (
     work_item_id, scope_id, generation_id, stage, domain, status,
     attempt_count, lease_owner, claim_until, visible_at, payload,
     created_at, updated_at
-) VALUES ('projector_scope-hb_gen-marked-live', 'scope-hb', 'gen-marked-live',
+) VALUES ('projector_scope-hb_gen-marked-live', 'scope-hb-live', 'gen-marked-live',
           'projector', 'source_local', 'running', 1, 'proof-worker',
           now() + interval '1 hour', now(), '{}'::jsonb, now(), now()),
-         ('projector_scope-hb_gen-marked-retry', 'scope-hb', 'gen-marked-retry',
+         ('projector_scope-hb_gen-marked-retry', 'scope-hb-retry', 'gen-marked-retry',
           'projector', 'source_local', 'retrying', 2, 'proof-worker',
           now() - interval '1 minute', now(), '{}'::jsonb, now(), now()),
          ('projector_scope-hb_gen-marked-failed', 'scope-hb', 'gen-marked-failed',
           'projector', 'source_local', 'pending', 0, NULL,
           NULL, now(), '{}'::jsonb, now(), now()),
-         ('projector_scope-hb_gen-unmarked', 'scope-hb', 'gen-unmarked',
+         ('projector_scope-hb_gen-unmarked', 'scope-hb-unmarked', 'gen-unmarked',
           'projector', 'source_local', 'pending', 0, NULL,
           NULL, now(), '{}'::jsonb, now(), now());
 `

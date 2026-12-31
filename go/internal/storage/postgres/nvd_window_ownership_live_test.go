@@ -167,13 +167,19 @@ func (p *nvdWindowOwnershipProof) readCursor() (cursor int64, set bool) {
 	return state.CursorUnixMicro, state.Set
 }
 
-// visibleWindowCVEs reads the shipped active_facts fence verbatim (the
-// winners select prefix) with a read-only tail, proving what the query
-// surface sees after the commits.
+// visibleWindowCVEs reads the shipped active_facts fence (targeted at
+// fact_records, which CommitClaimedScopeGenerationWithState populates) with a
+// read-only tail, proving what the query surface sees after the commits.
 func (p *nvdWindowOwnershipProof) visibleWindowCVEs() []string {
 	p.t.Helper()
+	activeFactsOnFactRecords := strings.Replace(
+		supplyChainImpactWinnerActiveFactsSQL,
+		"supply_chain_impact_finding_supports",
+		"fact_records",
+		1,
+	)
 	rows, err := p.database.QueryContext(context.Background(),
-		supplyChainImpactWinnerActiveFactsSQL+`,
+		activeFactsOnFactRecords+`,
 		visible AS (
 		    SELECT DISTINCT payload->>'cve_id' AS cve FROM active_facts WHERE NULLIF(payload->>'cve_id', '') IS NOT NULL
 		)

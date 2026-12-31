@@ -36,7 +36,8 @@ import (
 // from A {keep.go modified, w.go deleted}.
 const deltaUnionLiveSchema = `
 CREATE TABLE ingestion_scopes (
-    scope_id TEXT PRIMARY KEY
+    scope_id TEXT PRIMARY KEY,
+    active_generation_id TEXT NULL
 );
 CREATE TABLE scope_generations (
     generation_id TEXT PRIMARY KEY,
@@ -158,7 +159,7 @@ func seedDeltaUnionLiveScope(t *testing.T, ctx context.Context, db *sql.DB) {
 		query string
 		args  []any
 	}{
-		{`INSERT INTO ingestion_scopes (scope_id) VALUES ('scope-live-1')`, nil},
+		{`INSERT INTO ingestion_scopes (scope_id, active_generation_id) VALUES ('scope-live-1', 'gen-live-delta')`, nil},
 		{`INSERT INTO scope_generations
 			(generation_id, scope_id, trigger_kind, source_commit_sha, is_delta,
 			 observed_at, ingested_at, status, activated_at, delta_baseline_commit_sha)

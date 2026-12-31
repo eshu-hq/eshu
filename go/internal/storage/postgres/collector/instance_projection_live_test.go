@@ -151,30 +151,74 @@ var duplicateKeyDocuments = []string{
 	`{"scan_interval":"bogus","scan_interval":"2h"}`,
 }
 
-func projectionCorpus() []workflow.DesiredCollectorInstance {
+// legacyPreValidationGoldenNames names the golden shapes that predate #13344's
+// write-boundary JSON-object and string-schema_version checks in
+// ReconcileCollectorInstances. They remain in collectorInstanceProjectionGolden
+// so the projection repair sweep and read-side set-equality proof still cover
+// pre-existing legacy rows in collector_instances.
+var legacyPreValidationGoldenNames = map[string]bool{
+	"schema_version number": true,
+	"array":                 true,
+	"string":                true,
+	"null":                  true,
+	"number":                true,
+}
+
+func projectionCorpus() ([]workflow.DesiredCollectorInstance, []workflow.DesiredCollectorInstance) {
 	desired := make([]workflow.DesiredCollectorInstance, 0, len(collectorInstanceProjectionGolden)+len(duplicateKeyDocuments)+2)
-	add := func(id, configuration string, enabled bool) {
-		desired = append(desired, workflow.DesiredCollectorInstance{
+	var legacy []workflow.DesiredCollectorInstance
+	makeInstance := func(id, configuration string, enabled bool) workflow.DesiredCollectorInstance {
+		return workflow.DesiredCollectorInstance{
 			InstanceID: id, CollectorKind: scope.CollectorGit, Mode: workflow.CollectorModeContinuous,
 			Enabled: enabled, Configuration: configuration,
-		})
+		}
 	}
 	for i, row := range collectorInstanceProjectionGolden {
-		add(fmt.Sprintf("golden-%02d", i), row.configuration, true)
+		inst := makeInstance(fmt.Sprintf("golden-%02d", i), row.configuration, true)
+		if legacyPreValidationGoldenNames[row.name] {
+			legacy = append(legacy, inst)
+			continue
+		}
+		desired = append(desired, inst)
 	}
 	for i, document := range duplicateKeyDocuments {
-		add(fmt.Sprintf("dup-%d", i), document, true)
+		inst := makeInstance(fmt.Sprintf("dup-%d", i), document, true)
+		if i == 1 {
+			// dup-1 carries schema_version=eshu.component.instance.v1 without
+			// component_id so activation.IsConfiguration(raw) differs from
+			// Postgres's canonical JSONB; seed it as a pre-#13344 legacy row.
+			legacy = append(legacy, inst)
+			continue
+		}
+		desired = append(desired, inst)
 	}
-	add("disabled", `{"scan_interval": "45m"}`, false)
-	add("to-deactivate", `{"runtime": "x", "scan_interval": "1h"}`, true)
-	return desired
+	desired = append(desired, makeInstance("disabled", `{"scan_interval": "45m"}`, false))
+	desired = append(desired, makeInstance("to-deactivate", `{"runtime": "x", "scan_interval": "1h"}`, true))
+	return desired, legacy
+}
+
+func seedLegacyProjectionRows(
+	t *testing.T, ctx context.Context, database *sql.DB, observedAt time.Time, rows []workflow.DesiredCollectorInstance,
+) {
+	t.Helper()
+	for _, row := range rows {
+		if _, err := database.ExecContext(ctx, `
+INSERT INTO collector_instances (
+    instance_id, collector_kind, mode, enabled, configuration,
+    last_observed_at, created_at, updated_at
+) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $6, $6)`,
+			row.InstanceID, string(row.CollectorKind), string(row.Mode), row.Enabled, row.Configuration, observedAt,
+		); err != nil {
+			t.Fatalf("seed legacy collector instance %s: %v", row.InstanceID, err)
+		}
+	}
 }
 
 func TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive(t *testing.T) {
 	started := time.Now()
 	database, ctx := openIsolatedLiveDB(t, "collector_instance_projection_grant", collectorInstanceProjectionLiveSkip)
 	store := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: database})
-	corpus := projectionCorpus()
+	corpus, legacy := projectionCorpus()
 	observedAt := time.Now().UTC().Truncate(time.Second)
 	if err := store.ReconcileCollectorInstances(ctx, observedAt, corpus); err != nil {
 		t.Fatalf("ReconcileCollectorInstances() error = %v", err)
@@ -184,6 +228,14 @@ func TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive(t *testing.T) 
 	if err := store.ReconcileCollectorInstances(ctx, observedAt.Add(time.Minute), corpus[:len(corpus)-1]); err != nil {
 		t.Fatalf("ReconcileCollectorInstances() second pass error = %v", err)
 	}
+	// Seed the pre-#13344 legacy JSONB shapes directly and repair their
+	// projections through the production repair sweep so set-equality still
+	// covers every golden row without weakening ReconcileCollectorInstances.
+	seedLegacyProjectionRows(t, ctx, database, observedAt, legacy)
+	if _, err := store.RepairCollectorInstanceProjections(ctx); err != nil {
+		t.Fatalf("RepairCollectorInstanceProjections() error = %v", err)
+	}
+	totalRows := len(corpus) + len(legacy)
 
 	reader, role := collectorInstanceProjectionReaderConn(t, ctx, database)
 	for name, statement := range map[string]string{
@@ -206,8 +258,8 @@ func TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive(t *testing.T) 
 		t.Fatalf("has_table_privilege = %t, %v; want the reader to hold column grants only", tablePrivilege, err)
 	}
 	var count int
-	if err := reader.QueryRowContext(ctx, `SELECT count(*) FROM collector_instances`).Scan(&count); err != nil || count != len(corpus) {
-		t.Fatalf("count(*) under the reader role = %d, %v; want %d", count, err, len(corpus))
+	if err := reader.QueryRowContext(ctx, `SELECT count(*) FROM collector_instances`).Scan(&count); err != nil || count != totalRows {
+		t.Fatalf("count(*) under the reader role = %d, %v; want %d", count, err, totalRows)
 	}
 
 	projected := readProjectedInstances(t, ctx, reader)

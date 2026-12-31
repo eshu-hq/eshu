@@ -27,6 +27,7 @@ import (
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // activationFluxSourceYAML is one Flux GitRepository whose remote names the
@@ -58,26 +59,110 @@ func openActivationObligationProofDB(t *testing.T, prefix string) (context.Conte
 	return ctx, database
 }
 
-// commitFluxSourceGeneration parses the Flux YAML with the real parser
-// satellite and commits it as one source generation through the real ingestion
-// store.
-func commitFluxSourceGeneration(
-	t *testing.T, ctx context.Context, store pgingestion.IngestionStore, scopeID, repoID, generationID string,
-) {
+const activationFluxSourceRelativePath = "clusters/prod/git-repository.yaml"
+
+func loadActivationFluxSourceEnvelopes(
+	t *testing.T, ctx context.Context, scopeID, repoID, generationID string, observedAt time.Time,
+) []facts.Envelope {
 	t.Helper()
 	root := t.TempDir()
-	path := filepath.Join(root, "clusters", "prod", "git-repository.yaml")
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatalf("resolve tree path: %v", err)
+	}
+
+	// When ESHU_COLLECTOR_GIT_SATELLITE_BINARY is explicitly configured, invoke
+	// the live satellite binary directly so parity can be re-verified on demand.
+	// Otherwise load the sha256- and content-policy-digest-verified recorded
+	// satellite fixture so live Postgres proofs do not require an uninstalled
+	// /usr/local/bin/eshu-collector-git-satellite binary on the runner.
+	if explicitBin := strings.TrimSpace(os.Getenv("ESHU_COLLECTOR_GIT_SATELLITE_BINARY")); explicitBin != "" {
+		return recordActivationFluxSourceLive(t, ctx, explicitBin, absRoot, scopeID, repoID, generationID, observedAt)
+	}
+
+	fixture := recorded.LoadTree(
+		t,
+		filepath.Join("testdata", "flux_source.recorded.json"),
+		map[string]string{activationFluxSourceRelativePath: activationFluxSourceYAML},
+		absRoot,
+	)
+	replacer := strings.NewReplacer("{{REPO_ID}}", repoID, "{{SCOPE_ID}}", scopeID)
+	sc := fixture.Scope
+	envelopes := make([]facts.Envelope, 0, len(sc.Facts))
+	for _, fct := range sc.Facts {
+		stableKey := replacer.Replace(fct.StableFactKey)
+		collectorKind := strings.TrimSpace(fct.CollectorKind)
+		if collectorKind == "" {
+			collectorKind = sc.CollectorKind
+		}
+		confidence := strings.TrimSpace(fct.SourceConfidence)
+		if confidence == "" {
+			confidence = "observed"
+		}
+		payload, _ := replaceFixturePlaceholders(fct.Payload, replacer).(map[string]any)
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		envelopes = append(envelopes, facts.Envelope{
+			FactID: facts.StableID("GoGitCollectorFact", map[string]any{
+				"fact_key":      stableKey,
+				"fact_kind":     fct.FactKind,
+				"generation_id": generationID,
+				"scope_id":      scopeID,
+			}),
+			ScopeID:          scopeID,
+			GenerationID:     generationID,
+			FactKind:         fct.FactKind,
+			StableFactKey:    stableKey,
+			CollectorKind:    collectorKind,
+			SourceConfidence: confidence,
+			ObservedAt:       observedAt,
+			Payload:          payload,
+			SourceRef: facts.Ref{
+				SourceSystem:   sc.SourceSystem,
+				ScopeID:        scopeID,
+				GenerationID:   generationID,
+				FactKey:        stableKey,
+				SourceURI:      strings.TrimSpace(replacer.Replace(fct.SourceURI)),
+				SourceRecordID: stableKey,
+			},
+		})
+	}
+	return envelopes
+}
+
+func replaceFixturePlaceholders(v any, replacer *strings.Replacer) any {
+	switch typed := v.(type) {
+	case string:
+		return replacer.Replace(typed)
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for k, val := range typed {
+			out[k] = replaceFixturePlaceholders(val, replacer)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, val := range typed {
+			out[i] = replaceFixturePlaceholders(val, replacer)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func recordActivationFluxSourceLive(
+	t *testing.T, ctx context.Context, satBin, absRoot, scopeID, repoID, generationID string, observedAt time.Time,
+) []facts.Envelope {
+	t.Helper()
+	path := filepath.Join(absRoot, filepath.FromSlash(activationFluxSourceRelativePath))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(activationFluxSourceYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		t.Fatalf("resolve tree path: %v", err)
-	}
-	satBin := gitsatellite.ResolveBinaryPath(os.Getenv)
 	cmd := exec.CommandContext(ctx, satBin, "record", "-tree", absRoot, "-repo-id", repoID, "-scope-id", scopeID)
 	cmd.Env = gitsatellite.AllowedChildEnv(os.Environ())
 	var stdout, stderr bytes.Buffer
@@ -86,7 +171,7 @@ func commitFluxSourceGeneration(
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("git satellite %q record failed: %v (stderr=%q)", satBin, err, stderr.String())
 	}
-	var recorded struct {
+	var recordedOut struct {
 		Scope struct {
 			ScopeID       string `json:"scope_id"`
 			SourceSystem  string `json:"source_system"`
@@ -106,11 +191,10 @@ func commitFluxSourceGeneration(
 			} `json:"facts"`
 		} `json:"scope"`
 	}
-	if err := json.Unmarshal(stdout.Bytes(), &recorded); err != nil {
+	if err := json.Unmarshal(stdout.Bytes(), &recordedOut); err != nil {
 		t.Fatalf("decode git satellite output: %v", err)
 	}
-	observedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-	sc := recorded.Scope
+	sc := recordedOut.Scope
 	envelopes := make([]facts.Envelope, 0, len(sc.Facts))
 	for _, fct := range sc.Facts {
 		sourceSystem := strings.TrimSpace(fct.SourceSystem)
@@ -160,6 +244,19 @@ func commitFluxSourceGeneration(
 			},
 		})
 	}
+	return envelopes
+}
+
+// commitFluxSourceGeneration loads the Flux YAML parsed by the real git
+// satellite (from its verified recorded fixture, or live when
+// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set) and commits it as one source
+// generation through the real ingestion store.
+func commitFluxSourceGeneration(
+	t *testing.T, ctx context.Context, store pgingestion.IngestionStore, scopeID, repoID, generationID string,
+) {
+	t.Helper()
+	observedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	envelopes := loadActivationFluxSourceEnvelopes(t, ctx, scopeID, repoID, generationID, observedAt)
 	if len(envelopes) != 1 || envelopes[0].FactKind != "file" ||
 		envelopes[0].ScopeID != scopeID || envelopes[0].GenerationID != generationID {
 		t.Fatalf("parser output = %+v, want one exact source file", envelopes)

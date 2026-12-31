@@ -60,19 +60,12 @@ func openUnchangedSkipSchema(t testing.TB, ctx context.Context, dsn string) *sql
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
 
-	for _, stmt := range append(baselineStatementsForTest(),
-		factRecordSchemaSQL,
-		`ALTER TABLE fact_records ALTER COLUMN domain_family SET NOT NULL`,
-		`ALTER TABLE fact_records DROP CONSTRAINT fact_records_pkey`,
-		`ALTER TABLE fact_records ADD PRIMARY KEY (domain_family, fact_id)`,
-	) {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("apply unchanged schema: %v", err)
-		}
+	if err := execBaselineForTest(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply unchanged schema: %v", err)
 	}
 	return db
 }

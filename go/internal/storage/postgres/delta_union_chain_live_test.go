@@ -112,9 +112,11 @@ func TestChainedDeltaProjectsOverNewestFullLive(t *testing.T) {
 	if got := h.reindexRequests(); got != 0 {
 		t.Fatalf("repository_reindex_requests rows = %d, want 0 (no forced full)", got)
 	}
-	found := strings.Count(logs.String(), `"outcome":"union_base_found"`)
-	if found != 2 || strings.Contains(logs.String(), "union_base_missing_refused") {
-		t.Fatalf("union decisions: %d union_base_found, want 2 (B and D2) and no refusal; log:\n%s", found, logs.String())
+	fastPaths := strings.Count(logs.String(), `"outcome":"fast_path"`)
+	rebuilds := strings.Count(logs.String(), `"outcome":"union_rebuild"`)
+	if fastPaths != 1 || rebuilds != 1 || strings.Contains(logs.String(), "union_base_missing_refused") {
+		t.Fatalf("union decisions: %d fast_path, %d union_rebuild, want 1 fast_path (B) and 1 union_rebuild (cumulative D2) and no refusal; log:\n%s",
+			fastPaths, rebuilds, logs.String())
 	}
 
 	if len(h.canonical.calls) <= canonicalBefore {

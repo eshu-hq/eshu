@@ -12,6 +12,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -135,6 +136,40 @@ func narrowQueueState(t *testing.T, ctx context.Context, db *sql.DB, workItemID 
 type holdBeforeCommitDB struct {
 	SQLDB
 	onBeforeCommit func()
+}
+
+func (d holdBeforeCommitDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.SQLDB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &holdBeforeCommitTx{Transaction: tx, onBeforeCommit: d.onBeforeCommit}, nil
+}
+
+type holdBeforeCommitTx struct {
+	db.Transaction
+	onBeforeCommit func()
+	sawWake        bool
+}
+
+func (t *holdBeforeCommitTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if isWaitingWakeStatement(query) {
+		t.sawWake = true
+	}
+	return t.Transaction.QueryContext(ctx, query, args...)
+}
+
+func (t *holdBeforeCommitTx) Commit() error {
+	if t.sawWake && t.onBeforeCommit != nil {
+		t.onBeforeCommit()
+	}
+	return t.Transaction.Commit()
+}
+
+func isWaitingWakeStatement(query string) bool {
+	return query == reducerqueue.WakeWinnersWatermarkQuery ||
+		query == reducerqueue.ReopenWaitingRowsQuery ||
+		query == reducerqueue.WakeNarrowedCorpusWaitsForScopeQuery
 }
 
 func countNarrowWaits(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) int {

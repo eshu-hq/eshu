@@ -2,7 +2,7 @@
   "files": {
     "config/.npmrc": {
       "content_body": "",
-      "source_sha256": "da654d26fe9393003ea8e6d1b8c61f03dd9348294442ed1681426f0f507d5672"
+      "source_sha256": "2a5601fcae6f3f2bb84a39ea0e8a54e37724e6dd5bef87f09899b93f7b7454e4"
     },
     "infra/terraform.tfvars": {
       "content_body": "db_password = REDACTED_password_literal\napp_secrets = {\n  stripe = REDACTED_value\n  token  = REDACTED_api_token\n}\nuser_data = <<EOT\nREDACTED_password_literal\nEOT\nREDACTED_api_token\nendpoint = REDACTED_password_literal\ninstance_count = 3\n",

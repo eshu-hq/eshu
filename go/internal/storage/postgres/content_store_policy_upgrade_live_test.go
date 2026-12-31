@@ -24,7 +24,7 @@ import (
 const (
 	policyUpgradeSeed = "s3cr3tUpgradeSeed0123456789"
 	policyUpgradePath = "config/.npmrc"
-	policyUpgradeBody = "registry=https://registry.example.com/\n//registry.example.com/:_authToken=" + policyUpgradeSeed + "\n"
+	policyUpgradeBody = "registry=https://registry.acme-corp.dev/\n//registry.acme-corp.dev/:_authToken=" + policyUpgradeSeed + "\n"
 )
 
 // policyUpgradeIntents accepts the reducer intents the projection emits; this
@@ -183,10 +183,10 @@ func TestContentStorePolicyHealsStoredRowsOnTheNextGeneration(t *testing.T) {
 		{
 			name: "redact",
 			storedFor: func(*testing.T) string {
-				return "registry=https://registry.example.com/\n//registry.example.com/:_authToken=REDACTED_api_token\n"
+				return "registry=https://registry.acme-corp.dev/\n//registry.acme-corp.dev/:_authToken=REDACTED_api_token\n"
 			},
 			check: func(t *testing.T, s policyUpgradeState) {
-				const want = "registry=https://registry.example.com/\n//registry.example.com/:_authToken=REDACTED_api_token\n"
+				const want = "registry=https://registry.acme-corp.dev/\n//registry.acme-corp.dev/:_authToken=REDACTED_api_token\n"
 				if s.content != want || s.contentLower != strings.ToLower(want) {
 					t.Errorf("redact body = %q (lower %q), want %q", s.content, s.contentLower, want)
 				}

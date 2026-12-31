@@ -342,8 +342,11 @@ func TestDeltaGenerationProjectsOverUnionBaseLive(t *testing.T) {
 		t.Fatalf("base full A generation status = %q after the delta activated, want superseded", base.generationStatus)
 	}
 
-	// Canonical: the delta's materialization carries the union tree, stamped
-	// with the delta generation and still file-scoped for retraction.
+	// Canonical: under Incremental Indexing v2 (#13395), a live pending delta
+	// over an active predecessor without cross-file Helm/Flux files takes the
+	// O(changed) fast path, emitting only its own changed files and entities
+	// alongside delta_relative_paths / delta_deleted_relative_paths while
+	// leaving untouched base files intact in the graph and content store.
 	if len(h.canonical.calls) <= canonicalBefore {
 		t.Fatal("delta B wrote no canonical materialization")
 	}
@@ -357,26 +360,64 @@ func TestDeltaGenerationProjectsOverUnionBaseLive(t *testing.T) {
 		files = append(files, file.RelativePath)
 	}
 	sort.Strings(files)
-	if got, want := strings.Join(files, ","), "keep.go,other.go,x.go"; got != want {
-		t.Fatalf("canonical files = %s, want %s (the base's untouched other.go must survive)", got, want)
+	if got, want := strings.Join(files, ","), "keep.go,x.go"; got != want {
+		t.Fatalf("fast-path canonical files = %s, want %s (changed files only)", got, want)
+	}
+	if got, want := strings.Join(mat.DeltaDeletedFilePaths, ","), h.repo.LocalPath+"/w.go"; got != want {
+		t.Fatalf("canonical deleted paths = %s, want %s", got, want)
 	}
 
-	// Entities per file: the overlay drops the base's entities for the files
-	// the delta touched (keep.go's old keep, the deleted w.go's w) and keeps
-	// the untouched base file's entity, so the writer sees exactly the union.
 	entitiesByFile := make(map[string][]string)
 	for _, entity := range mat.Entities {
 		entitiesByFile[entity.RelativePath] = append(entitiesByFile[entity.RelativePath], entity.EntityName)
 	}
-	for file, want := range map[string]string{"keep.go": "keepNew", "other.go": "other", "x.go": "x"} {
+	for file, want := range map[string]string{"keep.go": "keepNew", "x.go": "x"} {
 		got := entitiesByFile[file]
 		if len(got) != 1 || got[0] != want {
-			t.Fatalf("canonical entities under %s = %v, want exactly [%s]", file, got, want)
+			t.Fatalf("fast-path canonical entities under %s = %v, want exactly [%s]", file, got, want)
 		}
 	}
-	if len(entitiesByFile) != 3 {
-		t.Fatalf("canonical entities by file = %v, want only keep.go, other.go, and x.go (nothing under deleted w.go)",
+	if len(entitiesByFile) != 2 {
+		t.Fatalf("fast-path canonical entities by file = %v, want only keep.go and x.go (nothing under deleted w.go)",
 			entitiesByFile)
+	}
+
+	// Full-union reader (ListFacts) still overlays delta B on full A so rebuild
+	// and replay callers observe the complete union tree {keep.go, other.go, x.go}.
+	unionFacts, err := NewFactStore(SQLDB{DB: h.proof.db}).ListFacts(context.Background(), h.proof.scope.ScopeID, deltaProjGenB)
+	if err != nil {
+		t.Fatalf("ListFacts(delta B union): %v", err)
+	}
+	var unionFiles []string
+	unionEntities := make(map[string][]string)
+	for _, env := range unionFacts {
+		if env.IsTombstone {
+			continue
+		}
+		switch env.FactKind {
+		case "file":
+			if rel, _ := env.Payload["relative_path"].(string); rel != "" {
+				unionFiles = append(unionFiles, rel)
+			}
+		case "content_entity":
+			rel, _ := env.Payload["relative_path"].(string)
+			name, _ := env.Payload["entity_name"].(string)
+			if rel != "" && name != "" {
+				unionEntities[rel] = append(unionEntities[rel], name)
+			}
+		}
+	}
+	sort.Strings(unionFiles)
+	if got, want := strings.Join(unionFiles, ","), "keep.go,other.go,x.go"; got != want {
+		t.Fatalf("union ListFacts files = %s, want %s (the base's untouched other.go must survive)", got, want)
+	}
+	for file, want := range map[string]string{"keep.go": "keepNew", "other.go": "other", "x.go": "x"} {
+		if got := unionEntities[file]; len(got) != 1 || got[0] != want {
+			t.Fatalf("union ListFacts entities under %s = %v, want exactly [%s]", file, got, want)
+		}
+	}
+	if len(unionEntities) != 3 {
+		t.Fatalf("union ListFacts entities by file = %v, want only keep.go, other.go, and x.go", unionEntities)
 	}
 
 	// Content: the store holds the union tree; w.go's tombstone removed it.
