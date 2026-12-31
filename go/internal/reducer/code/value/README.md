@@ -146,9 +146,10 @@ graph writes. Verified against `go/internal/telemetry/instruments.go` (no
   without checking the wiring first.
 - **`LoadValueFlowFixpointComponents`/`StoreValueFlowFixpointComponents`
   (on `FixpointComponentStore`) also keep their `ValueFlow` infix on
-  purpose**, matching `internal/storage/postgres.ValueFlowFixpointComponentStore`'s
-  method names (an external, structurally-satisfying implementer this
-  package does not own).
+  purpose**, matching `valueflow.ValueFlowFixpointComponentStore`'s
+  method names in `go/internal/storage/postgres/code/valueflow` (an
+  external, structurally-satisfying implementer this package does not
+  own).
 
 ## Related docs
 
@@ -162,7 +163,8 @@ identifier dropped that prefix (for example `ValueFlowFixpointCache` ->
 `FixpointCache`, `BuildValueFlowProgram` -> `BuildProgram`), except the two
 noted under Gotchas above that keep it to satisfy an external structural
 contract (`code/function/summary`'s `ValueFlowFixpointProjector` interface
-and `postgres.ValueFlowFixpointComponentStore`'s method names). The reducer
+and `valueflow.ValueFlowFixpointComponentStore`'s method names in
+`go/internal/storage/postgres/code/valueflow`). The reducer
 root keeps every one of the prior `ValueFlow*` spellings through the
 value-flow stanza of `compat_projection.go`, so no root caller needed a
 source change; the two direct importers (`code/function/summary` and
