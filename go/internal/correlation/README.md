@@ -37,12 +37,15 @@ reporting layer, not the orchestration layer.
 
 ## Exported surface
 
-- `Summary` — counters for evaluated rules, admitted candidates, rejected
-  candidates, conflict count, and low-confidence count.
+- `Summary` — counters for evaluated rules and one counter per admission state
+  (`AdmittedCandidates`, `RejectedCandidates`, `ProvisionalCandidates`,
+  `AmbiguousCandidates`, `MissingEvidenceCandidates`, `ConflictCandidates`,
+  `StaleCandidates`, `SupersededCandidates`), plus the rejection-reason counters
+  `ConflictCount`, `LowConfidenceCount`, and `StructuralMismatchCount`.
 - `BuildSummary(evaluation engine.Evaluation) Summary` — reduces one
   evaluation pass into the counters above. `ConflictCount` increments for
-  each rejection reason `lost_tie_break`; `LowConfidenceCount` increments
-  for each rejection reason `low_confidence`. `EvaluatedRules` is
+  each rejection reason `lost_tie_break`; `LowConfidenceCount` for each
+  `low_confidence`; `StructuralMismatchCount` for each `structural_mismatch`. `EvaluatedRules` is
   `len(evaluation.OrderedRuleNames)`, not the raw pack rule count.
 
 See `doc.go` for the godoc contract.
@@ -60,14 +63,16 @@ reducer status surfaces, structured logs) around the summary they receive.
 ## Gotchas / invariants
 
 - `Summary.EvaluatedRules` is derived from `engine.Evaluation.OrderedRuleNames`
-  (`observability.go:20`), which reflects the sort-by-priority-then-name rule
+  (see `BuildSummary` in `observability.go`), which reflects the sort-by-priority-then-name rule
   order, not the count of rules in the source rule pack.
 - A single candidate can carry both rejection reasons `low_confidence` and
   `lost_tie_break`. `BuildSummary` walks all rejection reasons on every result,
   so one candidate can increment both `LowConfidenceCount` and `ConflictCount`.
-- Candidates in state `provisional` are neither admitted nor rejected in the
-  summary counters. The engine must not emit provisional candidates as final
-  results; if one reaches `BuildSummary`, it is silently skipped.
+- Every candidate state has a counter, so nothing is dropped:
+  the state counters sum to the number of results. The legacy engine never
+  returns `provisional` as a final state; if one reaches `BuildSummary` it is
+  counted in `ProvisionalCandidates` and shows up as a pipeline bug rather than
+  vanishing.
 - `BuildSummary` is a pure reduction over an already-completed evaluation.
   It does not validate the evaluation or re-order results.
 

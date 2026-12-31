@@ -6,6 +6,15 @@ package rules
 import (
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+)
+
+const (
+	// MaxRulesPerPack is the hard ceiling on rules in one pack.
+	MaxRulesPerPack = 64
+	// MaxRuleMatches is the hard ceiling on one match rule's MaxMatches.
+	MaxRuleMatches = 64
 )
 
 // RuleKind identifies a supported DSL primitive.
@@ -45,9 +54,11 @@ type EvidenceRequirement struct {
 
 // Rule is one declarative DSL rule.
 type Rule struct {
-	Name       string
-	Kind       RuleKind
-	Priority   int
+	Name     string
+	Kind     RuleKind
+	Priority int
+	// MaxMatches bounds how many evidence atoms a match rule may count. It is
+	// required (1..MaxRuleMatches) on match rules; other kinds leave it zero.
 	MaxMatches int
 }
 
@@ -113,29 +124,45 @@ func (p RulePack) Validate() error {
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("rule pack name must not be blank")
 	}
-	if p.MinAdmissionConfidence < 0 || p.MinAdmissionConfidence > 1 {
-		return fmt.Errorf("min admission confidence must be within [0,1]")
+	if !model.ConfidenceInRange(p.MinAdmissionConfidence) {
+		return fmt.Errorf("min admission confidence must be a finite number within [0,1]")
 	}
 	if len(p.Rules) == 0 {
 		return fmt.Errorf("rule pack must contain at least one rule")
 	}
+	if len(p.Rules) > MaxRulesPerPack {
+		return fmt.Errorf("rule pack has %d rules, at most %d are allowed", len(p.Rules), MaxRulesPerPack)
+	}
+	requirementNames := make(map[string]struct{}, len(p.RequiredEvidence))
 	for _, requirement := range p.RequiredEvidence {
 		if err := requirement.Validate(); err != nil {
 			return err
 		}
+		if _, dup := requirementNames[requirement.Name]; dup {
+			return fmt.Errorf("duplicate evidence requirement name %q", requirement.Name)
+		}
+		requirementNames[requirement.Name] = struct{}{}
 	}
+	ruleNames := make(map[string]struct{}, len(p.Rules))
 	for _, rule := range p.Rules {
 		if strings.TrimSpace(rule.Name) == "" {
 			return fmt.Errorf("rule name must not be blank")
 		}
+		if _, dup := ruleNames[rule.Name]; dup {
+			return fmt.Errorf("duplicate rule name %q", rule.Name)
+		}
+		ruleNames[rule.Name] = struct{}{}
 		if err := rule.Kind.Validate(); err != nil {
 			return err
 		}
 		if rule.Priority < 0 {
 			return fmt.Errorf("rule priority must be non-negative")
 		}
-		if rule.MaxMatches < 0 {
-			return fmt.Errorf("rule max matches must be non-negative")
+		if rule.Kind == RuleKindMatch && (rule.MaxMatches < 1 || rule.MaxMatches > MaxRuleMatches) {
+			return fmt.Errorf("match rule %q max matches must be within [1,%d]", rule.Name, MaxRuleMatches)
+		}
+		if rule.Kind != RuleKindMatch && rule.MaxMatches != 0 {
+			return fmt.Errorf("rule %q: max matches applies only to match rules", rule.Name)
 		}
 	}
 	return nil

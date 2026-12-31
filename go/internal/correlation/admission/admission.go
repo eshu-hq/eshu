@@ -18,8 +18,8 @@ type Outcome struct {
 
 // Evaluate applies bounded confidence and exact-match evidence requirements without altering identity.
 func Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []rules.EvidenceRequirement) (model.Candidate, Outcome, error) {
-	if threshold < 0 || threshold > 1 {
-		return model.Candidate{}, Outcome{}, fmt.Errorf("threshold must be within [0,1]")
+	if !model.ConfidenceInRange(threshold) {
+		return model.Candidate{}, Outcome{}, fmt.Errorf("threshold must be a finite number within [0,1]")
 	}
 	if err := candidate.Validate(); err != nil {
 		return model.Candidate{}, Outcome{}, err

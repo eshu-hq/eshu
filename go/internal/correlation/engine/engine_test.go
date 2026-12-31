@@ -18,7 +18,7 @@ func TestEvaluateOrdersRulesDeterministicallyByPriorityThenName(t *testing.T) {
 		MinAdmissionConfidence: 0.75,
 		Rules: []rules.Rule{
 			{Name: "z-last", Kind: rules.RuleKindExplain, Priority: 20},
-			{Name: "b-second", Kind: rules.RuleKindMatch, Priority: 10},
+			{Name: "b-second", Kind: rules.RuleKindMatch, Priority: 10, MaxMatches: 4},
 			{Name: "a-first", Kind: rules.RuleKindExtractKey, Priority: 10},
 		},
 	}

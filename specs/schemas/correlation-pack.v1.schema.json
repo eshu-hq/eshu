@@ -1,0 +1,822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Eshu correlation pack v1",
+  "description": "Declarative correlation rule pack. The Go decoder in go/internal/correlation/pack is the enforcing implementation; this schema documents the same shape for authors and editors and is kept in lockstep by a test.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "api_version": {
+      "const": "correlation-pack/v1"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/input"
+      }
+    },
+    "indexes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/index"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "tie_policy": {
+      "enum": [
+        "abstain_ambiguous",
+        "abstain_on_conflict"
+      ],
+      "default": "abstain_ambiguous"
+    },
+    "truth_ceiling": {
+      "enum": [
+        "derived",
+        "partial",
+        "fallback"
+      ],
+      "default": "derived",
+      "description": "Core caps every pack at derived; exact is reserved for authoritative core evidence."
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "outputs": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    },
+    "retraction": {
+      "$ref": "#/$defs/retraction"
+    }
+  },
+  "required": [
+    "api_version",
+    "metadata",
+    "inputs",
+    "rules",
+    "limits",
+    "retraction"
+  ],
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "domain"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "fact_kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "scope": {
+          "enum": [
+            "same_scope",
+            "cross_scope"
+          ],
+          "default": "same_scope"
+        }
+      },
+      "required": [
+        "name",
+        "fact_kind"
+      ]
+    },
+    "index": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "rule": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "conflict_policy": {
+          "enum": [
+            "first_writer_wins",
+            "mark_ambiguous"
+          ],
+          "default": "mark_ambiguous"
+        }
+      },
+      "required": [
+        "name",
+        "rule"
+      ]
+    },
+    "for_each": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        }
+      },
+      "required": [
+        "path",
+        "as",
+        "max"
+      ]
+    },
+    "stable_id": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/expr"
+          }
+        }
+      },
+      "required": [
+        "namespace",
+        "parts"
+      ]
+    },
+    "normalizer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "enum": [
+            "trim",
+            "lower",
+            "upper",
+            "arn_tail",
+            "strip_prefix",
+            "regex_extract"
+          ]
+        },
+        "arg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "RE2, anchored with ^ and $ around the whole pattern."
+        },
+        "group": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "strip_prefix"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "arg"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "regex_extract"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pattern"
+            ]
+          }
+        }
+      ]
+    },
+    "expr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "literal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "coalesce": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/expr"
+          }
+        },
+        "stable_id": {
+          "$ref": "#/$defs/stable_id"
+        },
+        "normalize": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/normalizer"
+          }
+        }
+      },
+      "description": "Exactly one of ref, literal, coalesce, stable_id is set; normalize then runs left to right. Nesting is bounded by limits.max_expression_depth.",
+      "oneOf": [
+        {
+          "required": [
+            "ref"
+          ]
+        },
+        {
+          "required": [
+            "literal"
+          ]
+        },
+        {
+          "required": [
+            "coalesce"
+          ]
+        },
+        {
+          "required": [
+            "stable_id"
+          ]
+        }
+      ]
+    },
+    "predicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "enum": [
+            "equals",
+            "not_equals",
+            "in",
+            "exists",
+            "is_true",
+            "all_of",
+            "any_of",
+            "not",
+            "aggregate"
+          ]
+        },
+        "left": {
+          "$ref": "#/$defs/expr"
+        },
+        "right": {
+          "$ref": "#/$defs/expr"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "of": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/predicate"
+          }
+        },
+        "over": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "mode": {
+          "enum": [
+            "all",
+            "any",
+            "none"
+          ]
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "description": "Three-valued: a missing or unparseable operand is unknown, and unknown never admits."
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "kind": {
+          "enum": [
+            "extract_key",
+            "match",
+            "admit",
+            "derive",
+            "explain"
+          ]
+        },
+        "input": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "key": {
+          "$ref": "#/$defs/expr"
+        },
+        "for_each": {
+          "$ref": "#/$defs/for_each"
+        },
+        "left": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "index": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "max_matches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "match": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "when": {
+          "$ref": "#/$defs/predicate"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "min_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "provisional_min_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "group_by": {
+          "$ref": "#/$defs/expr"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "emit": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          }
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "fields": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expr"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "description": "Only the fields of the rule's kind may be set.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "extract_key"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "input",
+              "key"
+            ],
+            "properties": {
+              "left": false,
+              "index": false,
+              "max_matches": false,
+              "match": false,
+              "when": false,
+              "confidence": false,
+              "min_confidence": false,
+              "provisional_min_confidence": false,
+              "group_by": false,
+              "from": false,
+              "emit": false,
+              "for": false,
+              "message": false,
+              "fields": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "match"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "left",
+              "max_matches"
+            ],
+            "properties": {
+              "input": false,
+              "key": false,
+              "for_each": false,
+              "match": false,
+              "when": false,
+              "confidence": false,
+              "min_confidence": false,
+              "provisional_min_confidence": false,
+              "group_by": false,
+              "from": false,
+              "emit": false,
+              "for": false,
+              "message": false,
+              "fields": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "admit"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "match",
+              "when",
+              "confidence",
+              "min_confidence"
+            ],
+            "properties": {
+              "input": false,
+              "key": false,
+              "for_each": false,
+              "left": false,
+              "index": false,
+              "max_matches": false,
+              "from": false,
+              "emit": false,
+              "for": false,
+              "message": false,
+              "fields": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "derive"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "from",
+              "emit"
+            ],
+            "properties": {
+              "input": false,
+              "key": false,
+              "for_each": false,
+              "left": false,
+              "index": false,
+              "max_matches": false,
+              "match": false,
+              "when": false,
+              "confidence": false,
+              "min_confidence": false,
+              "provisional_min_confidence": false,
+              "group_by": false,
+              "for": false,
+              "message": false,
+              "fields": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "explain"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "for",
+              "message"
+            ],
+            "properties": {
+              "input": false,
+              "key": false,
+              "for_each": false,
+              "left": false,
+              "index": false,
+              "max_matches": false,
+              "match": false,
+              "when": false,
+              "confidence": false,
+              "min_confidence": false,
+              "provisional_min_confidence": false,
+              "group_by": false,
+              "from": false,
+              "emit": false
+            }
+          }
+        }
+      ]
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "kind": {
+          "enum": [
+            "node",
+            "edge",
+            "node_properties",
+            "finding"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "id": {
+          "$ref": "#/$defs/expr"
+        },
+        "from": {
+          "$ref": "#/$defs/expr"
+        },
+        "to": {
+          "$ref": "#/$defs/expr"
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expr"
+          }
+        },
+        "truth_level": {
+          "enum": [
+            "derived",
+            "partial",
+            "fallback"
+          ],
+          "description": "Never above truth_ceiling; core clamps further to the weakest evidence tier."
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "node",
+                  "finding"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "edge"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "from",
+              "to",
+              "label"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "node_properties"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "id",
+              "properties"
+            ]
+          }
+        }
+      ]
+    },
+    "retraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "The key a later run uses to retract what this run wrote."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_rules": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "max_matches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "max_for_each": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "max_intents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "max_expression_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "max_input_facts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "max_rules",
+        "max_matches",
+        "max_for_each",
+        "max_intents",
+        "max_expression_depth",
+        "max_input_facts"
+      ],
+      "description": "Every limit is required. The maximums are core hard caps a pack may lower, never raise."
+    }
+  }
+}

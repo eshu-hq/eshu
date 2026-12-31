@@ -42,14 +42,20 @@ If structure was not met, rejection reason `structural_mismatch` is appended.
 Both reasons can appear on the same candidate.
 
 `MatchCounts` in each `Result` is populated only for `RuleKindMatch` rules.
-The count is bounded by `MaxMatches` when `MaxMatches > 0`; if `MaxMatches <= 0`,
-the count is the full evidence length.
+The count is bounded by `MaxMatches`, which `RulePack.Validate` requires to be
+positive on match rules.
 
 After all candidates are evaluated, `admitWinners` (`engine.go:92`)
 resolves ties among admitted candidates sharing the same `CorrelationKey`.
 Higher `Confidence` wins; equal `Confidence` breaks by lower lexicographic
 `ID`. The losing candidate's state is set to rejected and rejection reason
 `lost_tie_break` is appended.
+
+This binary tie-break is the legacy behaviour the fourteen first-party packs and
+their reducer callers depend on. The `correlation/pack/evaluator` package is the
+successor: it abstains (`ambiguous`) on an equal-confidence tie instead of
+picking by ID, and uses the full eight-state vocabulary. Migrating callers is a
+separate change; do not alter this pass in place.
 
 Results are then sorted by `(CorrelationKey ascending, admitted before
 rejected, ID ascending)` with `slices.SortFunc` (`engine.go:71`).
