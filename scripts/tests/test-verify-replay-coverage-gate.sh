@@ -371,9 +371,9 @@ require "ci registry watches routing stub" "scripts/tests/test-verify-replay-cov
 require "ci registry watches depth requirements" "specs/replay-depth-requirements.v1.yaml" "${ci_gates}"
 require "ci registry watches cypher retract labels" "go/internal/storage/cypher/**" "${ci_gates}"
 require_pr_path "workflow watches depth requirements" "specs/replay-depth-requirements.v1.yaml"
-# The descriptive layer and purpose fields (#7337) sit between category and
+# The descriptive layer and purpose fields sit between category and
 # tier; they are allowed there and nothing else is.
-if ! rg --multiline --quiet 'id: replay-coverage-gate\n    name: C-1/C-8/C-9/C-10/C-13 Replay Coverage Gate\n    category: exactness\n(?:    (?:layer|purpose): [^\n]*\n)*    tier: pre-pr\n    blocking: true' "${ci_gates}"; then
+if ! rg --multiline --quiet 'id: replay-coverage-gate\n    name: Replay coverage gate\n    category: exactness\n(?:    (?:layer|purpose): [^\n]*\n)*    tier: pre-pr\n    blocking: true' "${ci_gates}"; then
 	fail "replay-coverage-gate registry entry must be blocking"
 fi
 
