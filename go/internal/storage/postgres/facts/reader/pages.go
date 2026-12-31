@@ -6,6 +6,7 @@ package reader
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -45,11 +46,7 @@ func (p pager) drain(ctx context.Context, first []any, next func(facts.Envelope)
 }
 
 func (p pager) page(ctx context.Context, args []any) ([]facts.Envelope, error) {
-	bound := make([]any, 0, len(args)+2+len(p.extra))
-	bound = append(bound, overlay.QueryExecMode)
-	bound = append(bound, args...)
-	bound = append(bound, p.limit)
-	bound = append(bound, p.extra...)
+	bound := slices.Concat([]any{overlay.QueryExecMode}, args, []any{p.limit}, p.extra)
 	rows, err := p.queryer.QueryContext(ctx, p.query, bound...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p.label, err)
