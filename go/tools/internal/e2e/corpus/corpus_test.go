@@ -8,18 +8,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 )
 
 func repoRootForTest(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("failed to locate test source path")
+	root, err := reporoot.Root()
+	if err != nil {
+		t.Fatalf("failed to locate repository root: %v", err)
 	}
-	// go/tools/internal/e2e/corpus/corpus_test.go -> repo root is 5 levels up.
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", "..", ".."))
+	return root
 }
 
 func TestVerifyAndBuildUpdateAndVerifyRoundTrip(t *testing.T) {

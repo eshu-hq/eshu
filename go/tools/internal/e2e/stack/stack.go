@@ -29,6 +29,7 @@ const (
 	DefaultPostgresUser = "eshu"
 	// DefaultPostgresPassword is the local-only password used in managed
 	// containers.
+	// #nosec G101 -- disposable local E2E Docker Postgres password, never used in production.
 	DefaultPostgresPassword = "e2e-local-password"
 	// DefaultPostgresDatabase is the Postgres database created in managed
 	// containers.
@@ -37,6 +38,7 @@ const (
 	DefaultNeo4jUser = "neo4j"
 	// DefaultNeo4jPassword is the local-only Neo4j password used in managed
 	// containers.
+	// #nosec G101 -- disposable local E2E Docker Neo4j password, never used in production.
 	DefaultNeo4jPassword = "e2e-local-password"
 	// DefaultNeo4jDatabase is the canonical Neo4j database name.
 	DefaultNeo4jDatabase = "neo4j"

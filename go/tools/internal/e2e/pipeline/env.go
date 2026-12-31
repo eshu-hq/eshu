@@ -15,6 +15,7 @@ import (
 const (
 	// DefaultAPIKey is the local-only shared bearer key used between eshu-api,
 	// eshu-mcp, eshu-cli, and the E2E HTTP evaluator.
+	// #nosec G101 -- disposable local E2E bearer key for ephemeral test stack, never a production secret.
 	DefaultAPIKey = "eshu-e2e-local-api-key"
 
 	// devOnlyAuthEncKey is a fixed, publicly known all-zero placeholder key so

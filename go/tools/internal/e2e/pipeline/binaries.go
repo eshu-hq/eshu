@@ -300,6 +300,7 @@ func verifyExecutable(label, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("pipeline: resolve %s path %q: %w", label, path, err)
 	}
+	// #nosec G703 -- abs is a resolved executable path supplied by CLI/env override for test binaries.
 	info, err := os.Stat(abs)
 	if err != nil {
 		return "", fmt.Errorf("pipeline: stat %s binary %q: %w", label, abs, err)
@@ -365,7 +366,7 @@ func shallowFetchPinnedRef(ctx context.Context, repoURL, ref, destDir string) er
 }
 
 func extractBinaryFromImage(ctx context.Context, image, containerPath, hostPath string) error {
-	// #nosec G204 -- fixed docker CLI with pinned image reference.
+	// #nosec G204,G702 -- fixed docker CLI with pinned image reference.
 	createCmd := exec.CommandContext(ctx, "docker", "create", image)
 	cidBytes, err := createCmd.CombinedOutput()
 	if err != nil {
@@ -373,11 +374,11 @@ func extractBinaryFromImage(ctx context.Context, image, containerPath, hostPath 
 	}
 	cid := strings.TrimSpace(string(cidBytes))
 	defer func() {
-		// #nosec G204 -- cleanup of container created above.
+		// #nosec G204,G702 -- cleanup of container created above.
 		_ = exec.Command("docker", "rm", "-f", cid).Run()
 	}()
 
-	// #nosec G204 -- copy extracted binary from container created above.
+	// #nosec G204,G702 -- copy extracted binary from container created above.
 	cpCmd := exec.CommandContext(ctx, "docker", "cp", cid+":"+containerPath, hostPath)
 	if out, err := cpCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("docker cp %s: %w (%s)", containerPath, err, strings.TrimSpace(string(out)))

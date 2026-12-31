@@ -17,7 +17,8 @@ import (
 var embeddedReadRoleSQL string
 
 const (
-	apiReadRoleName     = "eshu_api_read"
+	apiReadRoleName = "eshu_api_read"
+	// #nosec G101 -- disposable local E2E Postgres test role password, never used in production.
 	apiReadRolePassword = "eshu-e2e-read-only"
 )
 

@@ -8,21 +8,20 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/e2e/corpus"
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 )
 
 func repoRootForTest(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("failed to locate test source path")
+	root, err := reporoot.Root()
+	if err != nil {
+		t.Fatalf("failed to locate repository root: %v", err)
 	}
-	// go/tools/cmd/eshu-e2e/main_test.go -> repo root is 4 levels up.
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
+	return root
 }
 
 func TestRunFailsClosedOnMissingSnapshot(t *testing.T) {
