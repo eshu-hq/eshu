@@ -42,6 +42,7 @@ package store_test
 const activeWorkSummaryPreHistoryGroupsOracle = `
 WITH active_fact_work_items_scope_state AS MATERIALIZED (
   SELECT scope.scope_id,
+         scope.scope_kind,
          scope.active_generation_id,
          active_generation.generation_id AS present_active_generation_id,
          active_generation.ingested_at AS active_ingested_at
@@ -105,6 +106,38 @@ active_fact_work_items AS MATERIALIZED (
         scope_state.active_generation_id IS NULL
         AND stale_generation.status = 'superseded'
       )
+    )
+  )
+  AND NOT (
+    work.stage IN ('reducer', 'projector')
+    AND work.status IN ('failed', 'dead_letter')
+    AND scope_state.active_generation_id IS NULL
+    AND stale_generation.status = 'failed'
+    AND stale_generation.activated_at IS NULL
+    AND stale_generation.ingested_at < $1::timestamptz - INTERVAL '7 days'
+    AND (
+      scope_state.scope_kind = 'vulnerability_intelligence'
+      OR (
+        scope_state.scope_kind = 'repository'
+        AND EXISTS (
+          SELECT 1
+          FROM repository_selection_observations AS sel
+          WHERE sel.scope_id = work.scope_id
+            AND sel.state <> 'selected'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM repository_selection_observations AS sel
+          WHERE sel.scope_id = work.scope_id
+            AND sel.state = 'selected'
+        )
+      )
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM fact_work_items AS live
+      WHERE live.generation_id = work.generation_id
+        AND live.status IN ('pending', 'claimed', 'running', 'retrying')
     )
   )
 ),
@@ -462,4 +495,4 @@ ORDER BY section, ordinal
 // shared #12876 observability-only exemption in the blockage fragment;
 // re-derived for #13681's inclusion of stage = 'projector' in
 // activeFactWorkItemsScopeJoinWhere).
-const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "cb8588709fd09c281e987ad3afbfd715e74ee84ec9b9ce1e23e3b05bb956a7c3"
+const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "582767a4938551b9b94a0743e5fc76002d5175792bcf9ba6dc412adcd7ea047b"

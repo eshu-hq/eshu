@@ -38,13 +38,24 @@ proven by `layering_port_test.go`.
   edges are ready for query truth.
 - Reducer and projector rows on inactive generations are excluded from
   live readiness through the shared active fact-work-item filter in
-  `internal/pgshared`, while durable audit rows stay countable.
+  `internal/pgshared`, while durable audit rows stay countable. Both
+  `generationCountsQuery` and `ActiveWorkSummaryQuery` also exclude
+  superseded `failed` generations (where the scope already has a newer
+  active generation) and abandoned never-activated `failed` generations
+  older than the 7-day failed-generation retention window on one-shot
+  `vulnerability_intelligence` scopes or non-selected `repository` scopes
+  with no live work in progress; recent failures (<=7d), active selected
+  repository failures at any age, and any failed generation with live
+  work stay counted.
 - Pending `workflow_work_items` belonging to disabled, non-claiming, or
   deactivated `collector_instances` (`NOT enabled`, `NOT claims_enabled`,
-  or `deactivated_at IS NOT NULL`) or unclaimed past the 7-day retention
-  window are excluded from coordinator pending counts,
-  `oldest_pending_age_seconds`, and collector backpressure so orphaned
-  items cannot lock status in `stalled` indefinitely.
+  or `deactivated_at IS NOT NULL`) are excluded from coordinator pending
+  counts, `oldest_pending_age_seconds`, collector backpressure, and
+  backpressure failure-class counts while pending items on live enabled,
+  claims-enabled instances remain visible at any age so genuine >7-day
+  backlogs still trigger `stalled`; orphaned pending rows absent from
+  `collector_instances` stay visible for a 7-day startup grace window
+  and are excluded once older than 7 days.
 - Changed-since resolution failures are explicit, never confident
   emptiness: unknown scopes, unresolved since references, missing
   active generations, and non-comparable delta baselines each return

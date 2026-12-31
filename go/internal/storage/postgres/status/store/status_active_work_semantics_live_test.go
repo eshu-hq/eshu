@@ -258,6 +258,7 @@ func TestActiveWorkSummaryDropsTerminalTextFromMaterializedRows(t *testing.T) {
 	ctx := context.Background()
 	conn := openStatusSemanticsSchema(ctx, t, dsn)
 	seedStatusSemanticsFixture(ctx, t, conn)
+	asOf := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
 
 	grouped, err := activeWorkSummaryForcedGate(store.ActiveWorkSummaryQuery, activeWorkForceGrouped)
 	if err != nil {
@@ -285,10 +286,10 @@ SELECT COUNT(*) FILTER (WHERE status = 'succeeded'),
            OR generation_id IS NOT NULL OR domain IS NOT NULL
            OR conflict_domain IS NOT NULL OR conflict_key IS NOT NULL))
 FROM active_fact_work_items`
-	if rows := statusSemanticsRows(ctx, t, conn, prefix+tail); len(rows) != 1 || rows[0] != "0|0|0" {
+	if rows := statusSemanticsRows(ctx, t, conn, prefix+tail, asOf); len(rows) != 1 || rows[0] != "0|0|0" {
 		t.Fatalf("grouped branch: succeeded, superseded, and wide terminal rows = %v, want [0|0|0]", rows)
 	}
-	if rows := statusSemanticsRows(ctx, t, conn, detailPrefix+tail); len(rows) != 1 || rows[0] != "2|1|0" {
+	if rows := statusSemanticsRows(ctx, t, conn, detailPrefix+tail, asOf); len(rows) != 1 || rows[0] != "2|1|0" {
 		t.Fatalf("detail branch: succeeded, superseded, and wide terminal rows = %v, want [2|1|0]", rows)
 	}
 	historyTail := `
@@ -297,14 +298,14 @@ FROM active_fact_work_items`
 SELECT COALESCE(SUM(row_count) FILTER (WHERE status = 'succeeded'), 0),
        COALESCE(SUM(row_count) FILTER (WHERE status = 'superseded'), 0)
 FROM fact_work_history_counts`
-	if rows := statusSemanticsRows(ctx, t, conn, prefix+historyTail); len(rows) != 1 || rows[0] != "2|1" {
+	if rows := statusSemanticsRows(ctx, t, conn, prefix+historyTail, asOf); len(rows) != 1 || rows[0] != "2|1" {
 		t.Fatalf("grouped succeeded and superseded history = %v, want [2|1]", rows)
 	}
 	unfiltered := strings.Replace(prefix, store.ActiveWorkSummaryWorkInput, "FROM (SELECT * FROM fact_work_items OFFSET 0) AS work", 1)
 	if unfiltered == prefix {
 		t.Fatal("seeded unfiltered work input did not change production CTE")
 	}
-	if rows := statusSemanticsRows(ctx, t, conn, unfiltered+tail); len(rows) != 1 || rows[0] != "2|1|0" {
+	if rows := statusSemanticsRows(ctx, t, conn, unfiltered+tail, asOf); len(rows) != 1 || rows[0] != "2|1|0" {
 		t.Fatalf("seeded unfiltered work input = %v, want [2|1|0]", rows)
 	}
 	conditionalID := "CASE WHEN work.status IN ('pending', 'claimed', 'running', 'retrying', 'failed', 'dead_letter') THEN work.work_item_id END AS work_item_id"
@@ -312,7 +313,7 @@ FROM fact_work_history_counts`
 	if unconditional == unfiltered {
 		t.Fatal("seeded unconditional identity projection did not change production CTE")
 	}
-	if rows := statusSemanticsRows(ctx, t, conn, unconditional+tail); len(rows) != 1 || rows[0] != "2|1|3" {
+	if rows := statusSemanticsRows(ctx, t, conn, unconditional+tail, asOf); len(rows) != 1 || rows[0] != "2|1|3" {
 		t.Fatalf("seeded unconditional identity projection = %v, want [2|1|3]", rows)
 	}
 }
@@ -613,11 +614,11 @@ func TestSupersededProjectorDeadLettersExcludedWhileActiveTriggersDegradedLive(t
 
 // TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive is
 // the #13681 regression proof for workflow coordinator status and backpressure:
-// pending workflow_work_items belonging to disabled/non-claiming/deactivated
-// collector_instances or sitting unclaimed past the 7-day TTL are excluded
-// from pending counts, oldest_pending_age_seconds, and backpressure, while
-// pending items for active claiming instances within the 7-day window still
-// report accurately and trigger stalled health past StallAfter.
+// pending workflow_work_items belonging to disabled, non-claiming, or
+// deactivated collector_instances are excluded at any age and orphaned rows
+// absent from collector_instances are excluded once older than 7 days, while
+// pending rows on live enabled, claims-enabled instances remain counted at any
+// age (including >7 days) and trigger stalled health past StallAfter.
 func TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {
@@ -633,7 +634,6 @@ INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, boo
 VALUES
   ('inst-deact', 'sbom_attestation', 'continuous', false, false, false, 'Deactivated', '{}'::jsonb, $1, $2, $3, $2),
   ('inst-noclaim', 'git', 'continuous', true, false, false, 'NonClaiming', '{}'::jsonb, $1, NULL, $3, $1),
-  ('inst-abandoned', 'sbom_attestation', 'continuous', true, false, true, 'Abandoned', '{}'::jsonb, $1, NULL, $3, $1),
   ('inst-active', 'git', 'continuous', true, false, true, 'Active', '{}'::jsonb, $1, NULL, $3, $1)`,
 		asOf.Add(-5*time.Minute), asOf.Add(-5*24*time.Hour), asOf.Add(-60*24*time.Hour))
 
@@ -649,7 +649,7 @@ VALUES
   ('wi-deact-fresh', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2', 'au-2', 'sr-2', 'g-2', 'pending', NULL, '', $2, $2),
   ('wi-deact-backoff', 'run-1', 'sbom_attestation', 'inst-deact', 'sbom', 's-2b', 'au-2b', 'sr-2b', 'g-2b', 'pending', $5, 'rate_limited', $2, $2),
   ('wi-noclaim', 'run-1', 'git', 'inst-noclaim', 'git', 's-3', 'au-3', 'sr-3', 'g-3', 'pending', NULL, '', $3, $3),
-  ('wi-abandoned', 'run-1', 'sbom_attestation', 'inst-abandoned', 'sbom', 's-4', 'au-4', 'sr-4', 'g-4', 'pending', NULL, '', $4, $4)`,
+  ('wi-orphan-abandoned', 'run-1', 'sbom_attestation', 'inst-orphan-gone', 'sbom', 's-4', 'au-4', 'sr-4', 'g-4', 'pending', NULL, '', $4, $4)`,
 		asOf.Add(-52*24*time.Hour),
 		asOf.Add(-2*time.Minute),
 		asOf.Add(-1*time.Hour),
@@ -697,23 +697,24 @@ VALUES
 		t.Fatalf("Health.State = %q (reasons=%v), want healthy", report.Health.State, report.Health.Reasons)
 	}
 
-	// Positive control: a 30-minute-old pending item and a future-backoff
-	// pending item for an active claiming instance MUST be reported accurately
-	// (including FailureClassCounts) and trigger stalled health.
+	// Positive control: a >7-day pending item and a future-backoff pending item
+	// for an active claiming instance MUST be reported accurately (including
+	// FailureClassCounts) and trigger stalled health so a genuine >7d backlog on
+	// a live instance never disappears.
 	historyExec(ctx, t, conn, `
 INSERT INTO workflow_work_items (work_item_id, run_id, collector_kind, collector_instance_id, source_system,
   scope_id, acceptance_unit_id, source_run_id, generation_id, status, visible_at, last_failure_class, created_at, updated_at)
 VALUES
   ('wi-active-stalled', 'run-1', 'git', 'inst-active', 'git', 's-5', 'au-5', 'sr-5', 'g-5', 'pending', NULL, '', $1, $1),
-  ('wi-active-backoff', 'run-1', 'git', 'inst-active', 'git', 's-6', 'au-6', 'sr-6', 'g-6', 'pending', $2, 'upstream_timeout', $1, $1)`,
-		asOf.Add(-30*time.Minute), asOf.Add(5*time.Minute))
+  ('wi-active-backoff', 'run-1', 'git', 'inst-active', 'git', 's-6', 'au-6', 'sr-6', 'g-6', 'pending', $2, 'upstream_timeout', $3, $3)`,
+		asOf.Add(-10*24*time.Hour), asOf.Add(5*time.Minute), asOf.Add(-30*time.Minute))
 
 	coord, err = store.ReadCoordinatorSnapshot(ctx, queryer, asOf, workflow.SourceBackpressureConfig{})
 	if err != nil {
 		t.Fatalf("ReadCoordinatorSnapshot() with active pending error = %v", err)
 	}
-	if coord.OldestPendingAge != 30*time.Minute {
-		t.Fatalf("OldestPendingAge = %v, want 30m", coord.OldestPendingAge)
+	if coord.OldestPendingAge != 10*24*time.Hour {
+		t.Fatalf("OldestPendingAge = %v, want 240h", coord.OldestPendingAge)
 	}
 	pendingCount := 0
 	for _, c := range coord.WorkItemStatusCounts {
@@ -728,8 +729,8 @@ VALUES
 		coord.CollectorBackpressure[0].CollectorInstanceID != "inst-active" ||
 		coord.CollectorBackpressure[0].Pending != 2 ||
 		coord.CollectorBackpressure[0].Retrying != 1 ||
-		coord.CollectorBackpressure[0].OldestPendingAge != 30*time.Minute {
-		t.Fatalf("CollectorBackpressure = %+v, want single inst-active row pending=2 retrying=1 age=30m", coord.CollectorBackpressure)
+		coord.CollectorBackpressure[0].OldestPendingAge != 10*24*time.Hour {
+		t.Fatalf("CollectorBackpressure = %+v, want single inst-active row pending=2 retrying=1 age=240h", coord.CollectorBackpressure)
 	}
 	fcByName := map[string]int{}
 	for _, fc := range coord.CollectorBackpressure[0].FailureClassCounts {
@@ -744,5 +745,122 @@ VALUES
 	}, statuspkg.DefaultOptions())
 	if report.Health.State != "stalled" {
 		t.Fatalf("Health.State = %q (reasons=%v), want stalled", report.Health.State, report.Health.Reasons)
+	}
+}
+
+// TestGenerationAndWorkItemStatusExcludeSupersededAndAbandonedFailedGenerations13681
+// proves the #13681 live PostgreSQL semantics for generationCountsQuery and
+// ActiveWorkSummaryQuery together:
+//   - Superseded failed generations (scope has a newer active_generation_id)
+//     are excluded from both generation_counts["failed"] and queue.dead_letter.
+//   - Never-activated failed generations older than 7 days with no live work
+//     are excluded for one-shot vulnerability_intelligence scopes and for
+//     repository scopes whose latest selection observations are non-selected.
+//   - Recent (<=7d) failures, >7d failures that still have live work, and >7d
+//     failures on selected (or unobserved) repositories remain counted in both
+//     generation_counts["failed"] and queue.dead_letter so live operator
+//     degradation is never hidden.
+func TestGenerationAndWorkItemStatusExcludeSupersededAndAbandonedFailedGenerations13681(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_DSN to run the #13681 failed generation live proof")
+	}
+	ctx := context.Background()
+	conn := openStatusSemanticsSchema(ctx, t, dsn)
+	asOf := time.Date(2026, time.December, 31, 14, 0, 0, 0, time.UTC)
+
+	// 1. Superseded failed generation (newer active generation exists) -> EXCLUDED.
+	historyExec(ctx, t, conn, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES
+  ('pkg-superseded', 'package_registry', 'jfrog', 'pkg-superseded', 'package_registry', 'pkg-superseded', $1, $1, 'active', NULL, '{}'::jsonb),
+  ('vi-old-abandoned', 'vulnerability_intelligence', 'vuln-intel', 'vi-old-abandoned', 'vulnerability_intelligence', 'vi-old-abandoned', $1, $1, 'failed', NULL, '{}'::jsonb),
+  ('repo-unlisted-old', 'repository', 'git', 'repo-unlisted-old', 'git', 'repo-unlisted-old', $1, $1, 'failed', NULL, '{}'::jsonb)`,
+		asOf.Add(-40*24*time.Hour))
+	historyExec(ctx, t, conn, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, status, observed_at, ingested_at, activated_at, projection_write_started_at, payload)
+VALUES
+  ('gen-pkg-old-failed', 'pkg-superseded', 'snapshot', 'failed', $1, $1, $1, $1, '{}'::jsonb),
+  ('gen-pkg-active', 'pkg-superseded', 'snapshot', 'active', $2, $2, $2, $2, '{}'::jsonb),
+  ('gen-vi-old', 'vi-old-abandoned', 'snapshot', 'failed', $1, $1, NULL, $1, '{}'::jsonb),
+  ('gen-repo-unlisted', 'repo-unlisted-old', 'snapshot', 'failed', $1, $1, NULL, $1, '{}'::jsonb)`,
+		asOf.Add(-40*24*time.Hour), asOf.Add(-2*24*time.Hour))
+	historyExec(ctx, t, conn, `
+UPDATE ingestion_scopes SET active_generation_id = 'gen-pkg-active' WHERE scope_id = 'pkg-superseded'`)
+	historyExec(ctx, t, conn, `
+INSERT INTO repository_selection_observations (scope_id, selector_id, selector_kind, selector_owner, state, upstream_classification, state_since, state_cycle_count, evaluated_at, liveness_window_seconds)
+VALUES ('repo-unlisted-old', 'sel-1', 'explicit', 'owner', 'not_listed', 'renamed', $1, 1, $1, 86400)`, asOf.Add(-5*time.Minute))
+	historyExec(ctx, t, conn, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at, failure_class)
+VALUES
+  ('wi-pkg-old', 'pkg-superseded', 'gen-pkg-old-failed', 'projector', 'source_local', 'dead_letter', 3, $1, $1, 'admission_timeout'),
+  ('wi-vi-old', 'vi-old-abandoned', 'gen-vi-old', 'projector', 'source_local', 'dead_letter', 3, $1, $1, 'admission_timeout'),
+  ('wi-repo-unlisted', 'repo-unlisted-old', 'gen-repo-unlisted', 'projector', 'source_local', 'dead_letter', 3, $1, $1, 'admission_timeout')`,
+		asOf.Add(-40*24*time.Hour))
+
+	queryer := sqlConnQueryer{conn: conn}
+	statusStore := store.NewStatusStore(queryer)
+	snap, err := statusStore.ReadRawSnapshot(ctx, asOf)
+	if err != nil {
+		t.Fatalf("ReadRawSnapshot() historical-only error = %v", err)
+	}
+	if snap.GenerationHistory.Failed != 0 {
+		t.Fatalf("GenerationHistory.Failed = %d, want 0 for superseded + abandoned historical failures", snap.GenerationHistory.Failed)
+	}
+	if snap.Queue.DeadLetter != 0 {
+		t.Fatalf("Queue.DeadLetter = %d, want 0 for superseded + abandoned historical dead letters", snap.Queue.DeadLetter)
+	}
+	report := statuspkg.BuildReport(snap, statuspkg.DefaultOptions())
+	if report.Health.State != "healthy" {
+		t.Fatalf("Health.State = %q (reasons=%v), want healthy", report.Health.State, report.Health.Reasons)
+	}
+
+	// Positive controls: MUST STAY VISIBLE and trigger degraded:
+	//  - vi-recent (<=7d failed)
+	//  - vi-old-with-live-work (>7d failed but has retrying work)
+	//  - repo-selected-old (>7d failed on selected repo)
+	//  - repo-unobserved-old (>7d failed on repo with no selection observation)
+	historyExec(ctx, t, conn, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES
+  ('vi-recent', 'vulnerability_intelligence', 'vuln-intel', 'vi-recent', 'vulnerability_intelligence', 'vi-recent', $1, $1, 'failed', NULL, '{}'::jsonb),
+  ('vi-old-live', 'vulnerability_intelligence', 'vuln-intel', 'vi-old-live', 'vulnerability_intelligence', 'vi-old-live', $2, $2, 'failed', NULL, '{}'::jsonb),
+  ('repo-selected-old', 'repository', 'git', 'repo-selected-old', 'git', 'repo-selected-old', $2, $2, 'failed', NULL, '{}'::jsonb),
+  ('repo-unobserved-old', 'repository', 'git', 'repo-unobserved-old', 'git', 'repo-unobserved-old', $2, $2, 'failed', NULL, '{}'::jsonb)`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour))
+	historyExec(ctx, t, conn, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, status, observed_at, ingested_at, activated_at, projection_write_started_at, payload)
+VALUES
+  ('gen-vi-recent', 'vi-recent', 'snapshot', 'failed', $1, $1, NULL, $1, '{}'::jsonb),
+  ('gen-vi-old-live', 'vi-old-live', 'snapshot', 'failed', $2, $2, NULL, $2, '{}'::jsonb),
+  ('gen-repo-selected', 'repo-selected-old', 'snapshot', 'failed', $2, $2, NULL, $2, '{}'::jsonb),
+  ('gen-repo-unobserved', 'repo-unobserved-old', 'snapshot', 'failed', $2, $2, NULL, $2, '{}'::jsonb)`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour))
+	historyExec(ctx, t, conn, `
+INSERT INTO repository_selection_observations (scope_id, selector_id, selector_kind, selector_owner, state, upstream_classification, state_since, state_cycle_count, evaluated_at, liveness_window_seconds)
+VALUES ('repo-selected-old', 'sel-1', 'explicit', 'owner', 'selected', NULL, $1, 1, $1, 86400)`, asOf.Add(-5*time.Minute))
+	historyExec(ctx, t, conn, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count, created_at, updated_at, failure_class)
+VALUES
+  ('wi-vi-recent', 'vi-recent', 'gen-vi-recent', 'projector', 'source_local', 'dead_letter', 3, $1, $1, 'admission_timeout'),
+  ('wi-vi-old-live-dl', 'vi-old-live', 'gen-vi-old-live', 'projector', 'source_local', 'dead_letter', 3, $2, $2, 'admission_timeout'),
+  ('wi-vi-old-live-retry', 'vi-old-live', 'gen-vi-old-live', 'reducer', 'source_local', 'retrying', 1, $3, $3, 'transient'),
+  ('wi-repo-selected', 'repo-selected-old', 'gen-repo-selected', 'projector', 'source_local', 'dead_letter', 3, $2, $2, 'admission_timeout'),
+  ('wi-repo-unobserved', 'repo-unobserved-old', 'gen-repo-unobserved', 'projector', 'source_local', 'dead_letter', 3, $2, $2, 'admission_timeout')`,
+		asOf.Add(-2*24*time.Hour), asOf.Add(-40*24*time.Hour), asOf.Add(-1*time.Minute))
+
+	snap, err = statusStore.ReadRawSnapshot(ctx, asOf)
+	if err != nil {
+		t.Fatalf("ReadRawSnapshot() with live failures error = %v", err)
+	}
+	if snap.GenerationHistory.Failed != 4 {
+		t.Fatalf("GenerationHistory.Failed = %d, want 4", snap.GenerationHistory.Failed)
+	}
+	if snap.Queue.DeadLetter != 4 {
+		t.Fatalf("Queue.DeadLetter = %d, want 4", snap.Queue.DeadLetter)
+	}
+	report = statuspkg.BuildReport(snap, statuspkg.DefaultOptions())
+	if report.Health.State != "degraded" {
+		t.Fatalf("Health.State = %q (reasons=%v), want degraded", report.Health.State, report.Health.Reasons)
 	}
 }

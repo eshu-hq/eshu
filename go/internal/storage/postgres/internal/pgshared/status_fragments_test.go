@@ -46,6 +46,9 @@ func TestActiveFactWorkItemsFragmentsKeepStaleFilter(t *testing.T) {
 	if !strings.Contains(ActiveFactWorkItemsScopeStateCTE, "active_fact_work_items_scope_state AS MATERIALIZED (") {
 		t.Error("ActiveFactWorkItemsScopeStateCTE missing its materialized declaration")
 	}
+	if !strings.Contains(ActiveFactWorkItemsScopeStateCTE, "scope.scope_kind,") {
+		t.Error("ActiveFactWorkItemsScopeStateCTE missing scope.scope_kind projection")
+	}
 	for _, want := range []string{
 		"work.stage IN ('reducer', 'projector')",
 		"work.status IN ('pending', 'retrying', 'failed', 'dead_letter')",
@@ -90,6 +93,33 @@ func TestActiveCollectorScopesCTEKeepsFamilySet(t *testing.T) {
 	} {
 		if !strings.Contains(ActiveCollectorScopesCTE, want) {
 			t.Errorf("ActiveCollectorScopesCTE missing %q", want)
+		}
+	}
+}
+
+// TestAbandonedHistoricalFailedWorkItemsPredicateSQLPinsGuards pins the
+// #13681 abandoned historical failed-generation work-item exclusion predicate:
+// it applies only to unleased terminal failed/dead-letter rows on >7d
+// never-activated failed generations with no live work on
+// vulnerability_intelligence or strictly non-selected repository scopes.
+func TestAbandonedHistoricalFailedWorkItemsPredicateSQLPinsGuards(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"work.stage IN ('reducer', 'projector')",
+		"work.status IN ('failed', 'dead_letter')",
+		"scope_state.active_generation_id IS NULL",
+		"stale_generation.status = 'failed'",
+		"stale_generation.activated_at IS NULL",
+		"stale_generation.ingested_at < $1::timestamptz - INTERVAL '7 days'",
+		"scope_state.scope_kind = 'vulnerability_intelligence'",
+		"scope_state.scope_kind = 'repository'",
+		"AND sel.state <> 'selected'",
+		"AND sel.state = 'selected'",
+		"AND live.status IN ('pending', 'claimed', 'running', 'retrying')",
+	} {
+		if !strings.Contains(AbandonedHistoricalFailedWorkItemsPredicateSQL, want) {
+			t.Errorf("AbandonedHistoricalFailedWorkItemsPredicateSQL missing %q", want)
 		}
 	}
 }

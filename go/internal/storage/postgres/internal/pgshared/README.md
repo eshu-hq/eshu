@@ -50,6 +50,7 @@ the queue lane in Wave 1A-L3.
   winners-wake lock-contention classification the supply lane and the
   queue lane both need.
 - `ActiveFactWorkItemsScopeStateCTE`, `ActiveFactWorkItemsScopeJoinWhere`,
+  `AbandonedHistoricalFailedWorkItemsPredicateSQL`,
   `ActiveFactWorkItemsFromWhere`, `ActiveFactWorkItemsCTE`,
   `ActiveFactWorkItemsPerRowCTE`, `ActiveCollectorScopesCTE`,
   `RetentionHashID` — the active fact-work-item filter family and the

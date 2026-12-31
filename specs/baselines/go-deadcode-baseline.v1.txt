@@ -1584,7 +1584,7 @@ internal/storage/postgres/status/store/operations.go:270:28: unreachable func: L
 internal/storage/postgres/status/store/operations.go:282:28: unreachable func: LiveActivityStore.ReadLiveActivityPage
 internal/storage/postgres/status/store/operations.go:306:28: unreachable func: LiveActivityStore.readLiveActivity
 internal/storage/postgres/status/store/operations.go:369:28: unreachable func: LiveActivityStore.recordOutcome
-internal/storage/postgres/status/store/workflow_status.go:373:6: unreachable func: ReadCoordinatorSummaryEntries
+internal/storage/postgres/status/store/workflow_status.go:380:6: unreachable func: ReadCoordinatorSummaryEntries
 internal/storage/postgres/status/summary/observe.go:122:23: unreachable func: warnLimiter.reset
 internal/storage/postgres/status/summary/reader.go:40:6: unreachable func: NewModelReader
 internal/storage/postgres/status/summary/store.go:103:6: unreachable func: Read

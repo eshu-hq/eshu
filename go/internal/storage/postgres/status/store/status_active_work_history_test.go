@@ -40,9 +40,10 @@ func TestActiveWorkSummaryOracleIsThePinnedBaseline(t *testing.T) {
 // Re-pinned for #12919's shared #12876 observability-only exemption in the
 // blockage fragment, #11233's grouped active_work_stale_candidate_scopes
 // prefilter on active_fact_work_items_scope_state, and #13681's inclusion of
-// stage = 'projector' in the superseded-generation filter and stale candidate
-// prefilter.
-const activeWorkSummaryQuerySHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
+// stage = 'projector' in the superseded-generation filter plus exclusion of
+// abandoned historical never-activated failed generations (>7d) on one-shot
+// vulnerability_intelligence and non-selected repository scopes.
+const activeWorkSummaryQuerySHA256 = "785acf2f3f2ab843522ef8b0b9af9d44e4da330850416bf7135ca381143d47fe"
 
 // TestActiveWorkSummaryQueryIsThePinnedRender keeps the calibrated production
 // statement equal to the reviewed render.

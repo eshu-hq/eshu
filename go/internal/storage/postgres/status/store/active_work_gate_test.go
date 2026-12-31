@@ -40,12 +40,12 @@ import (
 // differences are those fragments. The measured statement has no mode section;
 // activeWorkSummaryMeasuredText removes it before hashing.
 const (
-	shimA2vThresholdSHA256     = "e65f119c4e96dcec0e447696b239d478001ed79add1b50a4514896124f12a62b" // s5_a2v_T.sql, T=0.4 (#13681)
-	shimA2vForcedGroupedSHA256 = "4ba65a1291b6b6a2998eb086ba5e059b775e0d524caf20e816dc1b671d3c6e1f" // s5_a2v_g.sql (#13681)
-	shimA2vForcedDetailSHA256  = "da2f592e81314f04082de98dd42479abf75ded7f653542cdf870b09f1aa53507" // s5_a2v_d.sql (#13681)
-	shimA2vMutDropHistorySHA   = "b5e3910832c4c58d5d1a4290b0ee7ac503c2a7684d172d294a3500f3a1f166fa" // s5_mut_a2v_b_drop_hist_notin.sql (#13681)
-	shimA2vMutGateNullSHA      = "cb8e080afaf887f6967eb49608d96c9356ad8c38a7efc0c236d71809bf8b426a" // s5_mut_a2v_c_gate_null.sql (#13681)
-	shimA2vMutGroupedNullSHA   = "217ad2627721e8c03c1ece95430b57da4de238754389b5ca57c69c8ef6f51163" // s5_mut_a2v_c2_grouped_null.sql (#13681)
+	shimA2vThresholdSHA256     = "ef8ed69081d89e3e7b999d5c4bd64ab3302b45a494cc440dad9c87db329fe48e" // s5_a2v_T.sql, T=0.4 (#13681)
+	shimA2vForcedGroupedSHA256 = "3a5143df0f249c3eb91e9768ee41059c30134b63a114172ca58e7579eb1bfbbf" // s5_a2v_g.sql (#13681)
+	shimA2vForcedDetailSHA256  = "defd9ed0c4c9947dc75bada467658fe96ee561cfcd22640fad16ef23412a2f22" // s5_a2v_d.sql (#13681)
+	shimA2vMutDropHistorySHA   = "8ddc96dbd6e6e42633767f30e54ebe03192333b9c6c67dcbed33643a0f5c2431" // s5_mut_a2v_b_drop_hist_notin.sql (#13681)
+	shimA2vMutGateNullSHA      = "5d80b78f2e662e2c6bf09b396e9da2c782e026ce55e7222172d789e2b26b2e70" // s5_mut_a2v_c_gate_null.sql (#13681)
+	shimA2vMutGroupedNullSHA   = "f4059d30d252aca3a16af5616211f2537e5d84e7e1764aae56913d06cf3d4ed3" // s5_mut_a2v_c2_grouped_null.sql (#13681)
 )
 
 // Forced-branch threshold literals of the shim's _g/_d renderings: the MCV

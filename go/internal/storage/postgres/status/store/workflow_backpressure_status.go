@@ -160,16 +160,8 @@ WHERE (
     status IN ('failed_retryable', 'failed_terminal', 'expired')
     OR (
       status = 'pending' AND visible_at IS NOT NULL AND visible_at > $1
-      AND NOT EXISTS (
-        SELECT 1
-        FROM collector_instances AS inst
-        WHERE inst.instance_id = workflow_work_items.collector_instance_id
-          AND inst.collector_kind = workflow_work_items.collector_kind
-          AND (
-            NOT inst.enabled
-            OR NOT inst.claims_enabled
-            OR inst.deactivated_at IS NOT NULL
-          )
+      AND (
+        ` + workflowPendingItemActivePredicateSQL + `
       )
     )
   )

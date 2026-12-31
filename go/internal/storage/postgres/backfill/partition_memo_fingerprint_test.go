@@ -119,3 +119,29 @@ func TestDeferredCatalogFingerprintEmptyParams(t *testing.T) {
 		t.Fatal("empty and non-empty params must not collide")
 	}
 }
+
+// TestDeferredCatalogFingerprintIncludesDiscoveryLogicVersion pins #13678:
+// bumping RelationshipDiscoveryLogicVersion must move DeferredCatalogFingerprint
+// so unchanged repository partitions re-run DiscoverEvidence under tightened
+// match rules instead of staying pinned on stale pre-fix memos.
+func TestDeferredCatalogFingerprintIncludesDiscoveryLogicVersion(t *testing.T) {
+	t.Parallel()
+
+	if RelationshipDiscoveryLogicVersion < 2 {
+		t.Fatalf("RelationshipDiscoveryLogicVersion = %d, want >= 2", RelationshipDiscoveryLogicVersion)
+	}
+	params := DeferredScopedFactQueryParams{
+		NonRepoIDLike: array.StringArray{"%alpha%"},
+		RepoIDValues:  array.StringArray{"repo-a"},
+		remoteURLs:    array.StringArray{"https://github.com/acme/alpha"},
+	}
+	v1 := deferredCatalogFingerprintWithVersion(params, 1)
+	vCurrent := DeferredCatalogFingerprint(params)
+	vNext := deferredCatalogFingerprintWithVersion(params, RelationshipDiscoveryLogicVersion+1)
+	if v1 == vCurrent {
+		t.Fatalf("fingerprint did not change between discovery logic version 1 and %d: %q", RelationshipDiscoveryLogicVersion, vCurrent)
+	}
+	if vCurrent == vNext {
+		t.Fatalf("fingerprint did not change between discovery logic version %d and %d: %q", RelationshipDiscoveryLogicVersion, RelationshipDiscoveryLogicVersion+1, vCurrent)
+	}
+}
