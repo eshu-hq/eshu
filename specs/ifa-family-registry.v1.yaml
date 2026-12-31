@@ -234,7 +234,7 @@ families:
       - go/internal/reducer/intent.go
       - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
       - go/internal/storage/cypher/canonical_submodule_edges.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/internal/storage/postgres/migrations/001_baseline.sql
       - go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json
       - go/tools/internal/conformance/runner/determinism.go
@@ -837,7 +837,7 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/edge/writer/code/evidence/interproc.go
       - go/internal/storage/postgres/code/valueflow/interproc_evidence_loader.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
@@ -865,7 +865,7 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/storage/cypher/edge/writer/code/evidence/taint.go
       - go/internal/storage/postgres/code/valueflow/taint_evidence_loader.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
@@ -919,7 +919,7 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/incident/routing_materialization.go
       - go/internal/storage/cypher/edge/writer/incident/routing.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/internal/storage/postgres/serviceevidence/incident_routing_evidence_loader.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
@@ -948,7 +948,7 @@ families:
       - go/internal/reducer/facts/load/loader.go
       - go/internal/reducer/packages/correlation/source_handler.go
       - go/internal/storage/cypher/edge/writer/provenance/writer.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
@@ -1007,7 +1007,7 @@ families:
       - go/internal/reducer/facts/load/loader.go
       - go/internal/reducer/workload/runtime/declaration/handler.go
       - go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
       - specs/ci-gates.v1.yaml
@@ -1062,7 +1062,7 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/facts/load/loader.go
       - go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
@@ -1091,7 +1091,7 @@ families:
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/facts/load/loader.go
       - go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer.go
-      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/facts/store/filtered.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go

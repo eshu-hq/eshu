@@ -50,7 +50,7 @@ def build(module):
 
             inventory = module.load_inventory()
             for pattern, expected in (
-                ("TestReducerContentionGate", "unselected tests|cannot be empty"),
+                ("TestReducerContentionGate|TestUncoveredProjectionWritersLive", "unselected tests|cannot be empty"),
                 ("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", "unselected tests"),
                 ("TestServiceMaterializationActiveIndexReplayConvergesLive", "unselected tests"),
             ):

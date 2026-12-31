@@ -23,6 +23,8 @@ LEG_UPLOADS = {
         "ack", ("          path: ${{ runner.temp }}/ack_family.jsonl",), True),
     "Upload ACK reducer queue proof stream": (
         "ack-reducer", ("          path: ${{ runner.temp }}/ack_family_reducer.jsonl",), True),
+    "Upload ACK facts store proof stream": (
+        "ack-facts-store", ("          path: ${{ runner.temp }}/ack_family_facts_store.jsonl",), True),
 }
 UPLOAD_JOBS = {
     "Upload hosted proof manifest": "scheduled-setup",
@@ -31,9 +33,10 @@ UPLOAD_JOBS = {
     "Upload freshness chunk B proof stream": "scheduled-freshness-b",
     "Upload ACK proof stream": "scheduled-ack",
     "Upload ACK reducer queue proof stream": "scheduled-ack",
+    "Upload ACK facts store proof stream": "scheduled-ack",
 }
 NON_BULK_GROUPS = frozenset({
-    "ack_family", "ack_family_reducer", "freshness_links_scale",
+    "ack_family", "ack_family_reducer", "ack_family_facts_store", "freshness_links_scale",
     "freshness_links_a", "freshness_links_b", *STORAGE_GROUPS, *READINESS_GROUPS,
 })
 # A go test of the root ./internal/storage/postgres package, naming its stream.

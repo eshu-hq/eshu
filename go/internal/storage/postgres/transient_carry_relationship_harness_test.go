@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
@@ -133,12 +135,12 @@ func awsCarryGoldenRelationship(t *testing.T, generationID, file string, observe
 }
 
 // relationshipInputs loads a generation the way the AWS relationship
-// reducer does (bounded kind load through the real FactStore, then the
+// reducer does (bounded kind load through the real factstore.FactStore, then the
 // resource/relationship split) and returns the canonical edge rows plus the
 // (kind/stable key -> payload) inputs of one service.
 func (p *awsCarryProof) relationshipInputs(generationID, service string) ([]map[string]any, map[string]string) {
 	p.t.Helper()
-	envelopes, err := factload.LoadFactsForKinds(context.Background(), NewFactStore(SQLDB{DB: p.database}),
+	envelopes, err := factload.LoadFactsForKinds(context.Background(), factstore.NewFactStore(SQLDB{DB: p.database}),
 		awsCarryScopeID, generationID, []string{"aws_resource", "aws_relationship", "ec2_instance_posture"})
 	if err != nil {
 		p.t.Fatalf("load %s: %v", generationID, err)

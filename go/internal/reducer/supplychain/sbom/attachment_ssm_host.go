@@ -51,7 +51,7 @@ const ssmHostCrossScopeMaxBatchRows = 4 * ssmHostCrossScopeMaxTargetRows
 // ssmHostAttachmentLoader loads admitted SSM host envelopes cross-scope,
 // keyed by EC2 instance ID. The interface is declared with only leaf types
 // so this family never imports the postgres store: the production
-// postgres.FactStore method (ListSSMHostFactEnvelopes) satisfies this
+// facts/store.FactStore method (ListSSMHostFactEnvelopes) satisfies this
 // signature, and a compile-time assertion in the sbomattest_test package
 // pins that (the handler reaches the reader through a runtime type
 // assertion, and a drifted signature would skip the stage silently and leave

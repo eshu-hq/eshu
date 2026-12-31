@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -160,7 +162,7 @@ func runOwnerCeilingPass(t *testing.T, seed ownerCeilingSeeder, count int) (int,
 
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
-		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		Writer:             replaceSetWriter(db),
 	}
 	result, err := handler.Handle(ctx, reducercontract.Intent{

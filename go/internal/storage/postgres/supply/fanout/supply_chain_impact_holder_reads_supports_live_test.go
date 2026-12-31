@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -201,7 +203,7 @@ func TestSupplyChainImpactSupportsHolderReadsEqualFactReadsLive(t *testing.T) {
 			t.Errorf("repository holders %+v = %v, want the fact read's %v", c, got, wantRepo[i])
 		}
 	}
-	facts := postgres.NewFactStore(store)
+	facts := factstore.NewFactStore(store)
 	for i, c := range scopedCases {
 		got, err := facts.ListScopedSupplyChainImpactFindingPackages(ctx, c.scope, fanOutGen(c.scope, c.gen), c.cves)
 		if err != nil {

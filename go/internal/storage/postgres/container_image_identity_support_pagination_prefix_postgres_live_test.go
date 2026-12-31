@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -36,7 +39,7 @@ func TestContainerImageIdentitySupportPaginationPreservesPrefixScopesPostgresLiv
 	const (
 		shortScope = "repository:cursor-prefix-a"
 		longScope  = "repository:cursor-prefix-aa"
-		wantRows   = listFactsByKindPageSize + 2
+		wantRows   = pgshared.ListFactsByKindPageSize + 2
 	)
 	digest := "sha256:" + strings.Repeat("75", 32)
 	cleanupContainerImageIdentityPrefixPaginationLive(t, ctx, db, shortScope, longScope)
@@ -47,7 +50,7 @@ func TestContainerImageIdentitySupportPaginationPreservesPrefixScopesPostgresLiv
 	})
 	seedContainerImageIdentityPrefixPaginationLive(t, ctx, db, digest, shortScope, longScope)
 
-	store := NewFactStore(SQLDB{DB: db})
+	store := factstore.NewFactStore(SQLDB{DB: db})
 	ciRows, err := store.ListActiveCICDRunCorrelationFacts(
 		ctx,
 		[]string{digest},
@@ -96,7 +99,7 @@ func TestContainerImageIdentityLegacySupportPaginationPreservesPrefixScopesPostg
 	const (
 		shortScope = "repository:legacy-cursor-prefix-a"
 		longScope  = "repository:legacy-cursor-prefix-aa"
-		wantRows   = listFactsByKindPageSize + 2
+		wantRows   = pgshared.ListFactsByKindPageSize + 2
 	)
 	digest := "sha256:" + strings.Repeat("76", 32)
 	cleanupContainerImageIdentityPrefixPaginationLive(t, ctx, db, shortScope, longScope)
@@ -107,7 +110,7 @@ func TestContainerImageIdentityLegacySupportPaginationPreservesPrefixScopesPostg
 	})
 	seedContainerImageIdentityLegacyPrefixPaginationLive(t, ctx, db, digest, shortScope, longScope)
 
-	store := NewFactStore(SQLDB{DB: db})
+	store := factstore.NewFactStore(SQLDB{DB: db})
 	ciRows, err := store.ListActiveCICDRunCorrelationFacts(ctx, []string{digest}, nil)
 	if err != nil {
 		t.Fatalf("list legacy CI/CD support facts: %v", err)
@@ -198,7 +201,7 @@ SELECT sha256(convert_to('set:' || scope_id, 'UTF8')), scope_id,
        sha256(convert_to('content:' || scope_id, 'UTF8')),
        CASE WHEN scope_id = $1 THEN $3::integer + 1 ELSE 1 END
 FROM unnest(ARRAY[$1::text, $2::text]) AS scope_id
-`, args: []any{shortScope, longScope, listFactsByKindPageSize}}, {query: `
+`, args: []any{shortScope, longScope, pgshared.ListFactsByKindPageSize}}, {query: `
 INSERT INTO container_image_identity_supports (
     set_id, digest, support_id, image_ref, repository_id, outcome,
     identity_strength, canonical_writes, source_repository_ids, source_layers
@@ -217,7 +220,7 @@ CROSS JOIN LATERAL generate_series(
     1,
     CASE WHEN scope_id = $1 THEN $3::integer + 1 ELSE 1 END
 ) AS n
-`, args: []any{shortScope, longScope, listFactsByKindPageSize, digest}}, {query: `
+`, args: []any{shortScope, longScope, pgshared.ListFactsByKindPageSize, digest}}, {query: `
 UPDATE container_image_identity_scope_state AS state
 SET active_set_id = sha256(convert_to('set:' || state.scope_id, 'UTF8')),
     last_set_id = sha256(convert_to('set:' || state.scope_id, 'UTF8')),
@@ -309,7 +312,7 @@ FROM generate_series(1, $2::integer) AS n
 	for _, scope := range []struct {
 		id    string
 		count int
-	}{{id: shortScope, count: listFactsByKindPageSize + 1}, {id: longScope, count: 1}} {
+	}{{id: shortScope, count: pgshared.ListFactsByKindPageSize + 1}, {id: longScope, count: 1}} {
 		if _, err := tx.ExecContext(ctx, insertFacts, scope.id, scope.count, digest); err != nil {
 			t.Fatalf("seed legacy prefix-order support rows: %v", err)
 		}

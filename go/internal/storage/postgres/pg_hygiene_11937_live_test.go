@@ -329,3 +329,20 @@ func lastLines(s string, n int) string {
 	}
 	return strings.Join(lines[len(lines)-n:], "\n")
 }
+
+// retired11937FactRecordIndexes lists the nine verified zero-scan fact_records
+// indexes retired concurrently in migrations 391-399 (#11937 Part 1A).
+var retired11937FactRecordIndexes = []struct {
+	indexName     string
+	migrationName string
+}{
+	{"fact_records_active_container_image_refs_idx", "drop_fact_records_active_container_image_refs_idx"},
+	{"fact_records_supply_chain_impact_lookup_idx", "drop_fact_records_supply_chain_impact_lookup_idx"},
+	{"fact_records_supply_chain_impact_status_lookup_idx", "drop_fact_records_supply_chain_impact_status_lookup_idx"},
+	{"fact_records_supply_chain_impact_priority_lookup_idx", "drop_fact_records_supply_chain_impact_priority_lookup_idx"},
+	{"fact_records_supply_chain_impact_repository_lookup_idx", "drop_fact_records_supply_chain_impact_repository_lookup_idx"},
+	{"fact_records_supply_chain_impact_finding_id_idx", "drop_fact_records_supply_chain_impact_finding_id_idx"},
+	{"fact_records_supply_chain_impact_advisory_lookup_idx", "drop_fact_records_supply_chain_impact_advisory_lookup_idx"},
+	{"fact_records_supply_chain_impact_group_members_idx", "drop_fact_records_supply_chain_impact_group_members_idx"},
+	{"fact_records_sci_foreign_member_tokens_v4_idx", "drop_fact_records_sci_foreign_member_tokens_v4_idx"},
+}

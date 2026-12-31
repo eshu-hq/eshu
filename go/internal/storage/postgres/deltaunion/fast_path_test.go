@@ -8,12 +8,13 @@ import (
 	"errors"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -97,7 +98,7 @@ func TestFactStoreLoadProjectionFactsPendingFastPathSkipsBaseRead(t *testing.T) 
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).WithInstruments(instruments).LoadProjectionFacts(
+	loaded, err := factstore.NewFactStore(db).WithInstruments(instruments).LoadProjectionFacts(
 		context.Background(),
 		pendingDeltaLoadWork("gen-delta-1"),
 	)
@@ -138,7 +139,7 @@ func TestFactStoreLoadProjectionFactsPendingFastPathFailsClosedOnDrainedBaseFact
 			{rows: nil}, // gen-base-1 facts drained from fact_records
 		},
 	}
-	_, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+	_, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
 	var baseMissing *projector.DeltaBaseMissingError
 	if !errors.As(err, &baseMissing) {
 		t.Fatalf("LoadProjectionFacts(drained base) err = %v, want *projector.DeltaBaseMissingError", err)
@@ -165,7 +166,7 @@ func TestFactStoreLoadProjectionFactsPendingCrossFileFallbackLoadsUnion(t *testi
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts(helm fallback) error = %v, want nil", err)
 	}
@@ -193,7 +194,7 @@ func TestFactStoreLoadProjectionFactsActiveRebuildLoadsUnion(t *testing.T) {
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), activeDeltaLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), activeDeltaLoadWork("gen-delta-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts(active rebuild) error = %v, want nil", err)
 	}
@@ -219,7 +220,7 @@ func TestFactStoreLoadProjectionFactsPendingFastPathFailsClosedOnMissingBaseAndS
 				{rows: nil},
 			},
 		}
-		_, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+		_, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
 		var missing *projector.DeltaBaseMissingError
 		if !errors.As(err, &missing) {
 			t.Fatalf("LoadProjectionFacts(missing base) error = %v, want DeltaBaseMissingError", err)
@@ -236,7 +237,7 @@ func TestFactStoreLoadProjectionFactsPendingFastPathFailsClosedOnMissingBaseAndS
 				{rows: [][]any{{"scope-1", "gen-base-1", "active"}}},
 			},
 		}
-		loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+		loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
 		if err != nil {
 			t.Fatalf("LoadProjectionFacts(scope mismatch) error = %v, want nil load with mismatch outcome", err)
 		}
@@ -261,7 +262,7 @@ func TestFactStoreCountFactsPendingVsActiveDelta(t *testing.T) {
 				{rows: [][]any{{5}}},
 			},
 		}
-		got, err := postgres.NewFactStore(db).CountFacts(context.Background(), "scope-1", "gen-delta-1")
+		got, err := factstore.NewFactStore(db).CountFacts(context.Background(), "scope-1", "gen-delta-1")
 		if err != nil {
 			t.Fatalf("CountFacts(pending delta) error = %v, want nil", err)
 		}
@@ -289,7 +290,7 @@ func TestFactStoreCountFactsPendingVsActiveDelta(t *testing.T) {
 				{rows: [][]any{{4}}},
 			},
 		}
-		got, err := postgres.NewFactStore(db).CountFacts(context.Background(), "scope-1", "gen-d2")
+		got, err := factstore.NewFactStore(db).CountFacts(context.Background(), "scope-1", "gen-d2")
 		if err != nil {
 			t.Fatalf("CountFacts(active chain) error = %v, want nil", err)
 		}
@@ -312,7 +313,7 @@ func TestFactStoreListFactsAlwaysLoadsFullUnionForPendingDelta(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	loaded, err := postgres.NewFactStore(db).ListFacts(context.Background(), "scope-1", "gen-delta-1")
+	loaded, err := factstore.NewFactStore(db).ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
 		t.Fatalf("ListFacts(pending delta) error = %v, want nil", err)
 	}
@@ -344,7 +345,7 @@ func TestFactStoreLoadProjectionFactsPendingPredecessorMismatchFallsBackToRebuil
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts(predecessor mismatch) error = %v, want nil", err)
 	}

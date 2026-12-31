@@ -6,6 +6,8 @@ package handlers
 import (
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
@@ -31,7 +33,7 @@ func TestNewVaultInventoryProjectorBindsStoreLoaderAndInstruments(t *testing.T) 
 	t.Parallel()
 	database := &postgres.InstrumentedDB{Inner: postgres.SQLDB{}}
 	inst := &telemetry.Instruments{}
-	facts := postgres.NewFactStore(database)
+	facts := factstore.NewFactStore(database)
 	projector := NewVaultInventoryProjector(database, facts, inst)
 	if projector.Instruments != inst || projector.FactLoader != facts {
 		t.Fatal("vault inventory projector dependencies were not wired")

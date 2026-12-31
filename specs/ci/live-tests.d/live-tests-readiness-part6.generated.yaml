@@ -199,21 +199,6 @@ tests:
     class: postgres_ci
     reason: "#10794 retirement table census on a disposable PostgreSQL 18 schema: every scope- or repo-keyed table resolves to a census row and the seeded source_repo_id probe is reported, so a new scope-keyed migration cannot merge unclassified; each test builds its own isolated schema"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/satisfied_by_read_delta_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10003 and #10005 disposable PostgreSQL proof that the Crossplane SATISFIED_BY reads overlay a delta-active git scope on its #7797 base full generation: an XRD in an untouched file stays visible, the handler keeps the edge of an unchanged claim beside a changed, added, or deleted one, a delta touching only the XRD loses no edge, a replay and a full generation write the same edges, a missing base or a scope mismatch on either leg fails the intent before the retract with the non-retryable refusal, and both XRD texts are served by the migration 280 partial index with no sequential scan; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/satisfied_by_read_index_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation indexes with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10094 disposable PostgreSQL differential for the Crossplane redrive discovery reshape: the shipped DISTINCT-branch text, its per-claim form, and the pre-#10094 text return identical active row sets, and the base texts derived from the shipped and per-claim forms return identical delta-base row sets, over duplicate claims, NULL and entity_kind payloads, tombstones, two-generation scopes, a ledger row, a legacy delta, a missing base, and every keyset page size; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/scannerimage/store_live_test.go
     tag: ~
     class: postgres_ci

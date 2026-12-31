@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
@@ -71,7 +73,7 @@ func newAttachWait(t *testing.T) *attachWait {
 	w.impactQ = queue("impact-worker", reducercontract.DomainSupplyChainImpact)
 	w.attachQ = queue("attach-worker", reducercontract.DomainSBOMAttestationAttachment)
 	w.handler = supplychaincore.SupplyChainImpactHandler{
-		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
 			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
@@ -95,7 +97,7 @@ func (w *attachWait) envelope(scope, id, kind string, payload map[string]any) fa
 
 func (w *attachWait) upsert(envelopes ...facts.Envelope) {
 	w.t.Helper()
-	if err := postgres.NewFactStore(postgres.SQLDB{DB: w.db}).UpsertFacts(w.ctx, envelopes); err != nil {
+	if err := factstore.NewFactStore(postgres.SQLDB{DB: w.db}).UpsertFacts(w.ctx, envelopes); err != nil {
 		w.t.Fatalf("upsert facts: %v", err)
 	}
 }

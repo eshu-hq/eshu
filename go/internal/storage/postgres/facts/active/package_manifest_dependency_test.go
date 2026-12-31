@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 func TestFactStoreListActivePackageManifestDependencyFactsUsesActiveGenerations(t *testing.T) {
@@ -41,7 +41,7 @@ func TestFactStoreListActivePackageManifestDependencyFactsUsesActiveGenerations(
 			{}, // delta-target lookup: no delta-active scope, so no base scan
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActivePackageManifestDependencyFacts(
 		context.Background(),
@@ -93,7 +93,7 @@ func TestFactStoreListActivePackageManifestDependencyFactsExcludesTombstones(t *
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}, {}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListActivePackageManifestDependencyFacts(
 		context.Background(),

@@ -31,7 +31,7 @@ import (
 // itself imports internal/reducer (for GraphProjectionKeyspace/Phase
 // constants — see internal/workflow/collector_contract.go, progress.go,
 // store.go), so the reverse import would be a compile-time cycle. The
-// production postgres.FactStore.ListOSPackageAdvisoryFactEnvelopes method
+// production facts/store.FactStore.ListOSPackageAdvisoryFactEnvelopes method
 // (internal/storage/postgres/supply/advisory/os_package_envelope.go)
 // satisfies this signature, and a compile-time assertion in the core_test
 // package pins that (os_package_advisory_loader_binding_test.go): the handler

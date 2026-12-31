@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -36,7 +38,7 @@ func TestListFactsBoundsGenerationFetchStatementTimeout(t *testing.T) {
 		{}, // generation fact fetch: zero rows.
 		{}, // delta-union target: no row, single-generation behavior.
 	}}
-	store := NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListFacts(context.Background(), "scope-1", "gen-1"); err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
@@ -122,7 +124,7 @@ func TestListFactsGenerationFetchesInKeysetPages(t *testing.T) {
 		{rows: second},
 		{rows: [][]any{{false, "", ""}}},
 	}}
-	store := NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-1")
 	if err != nil {
@@ -217,7 +219,7 @@ func TestListFactsGenerationRunsInOneReadOnlySnapshot(t *testing.T) {
 		{rows: [][]any{generationFetchBoundRow("scope-1", "gen-1", 0, base)}},
 		{rows: [][]any{{false, "", ""}}},
 	}}
-	store := NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListFacts(context.Background(), "scope-1", "gen-1"); err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
@@ -251,7 +253,7 @@ func TestListFactsGenerationFetchTimeoutClassifies57014(t *testing.T) {
 			{err: timeoutErr},
 			{rows: [][]any{{false, "", ""}}},
 		}}
-		store := NewFactStore(db)
+		store := factstore.NewFactStore(db)
 
 		_, err := store.ListFacts(context.Background(), "scope-1", "gen-1")
 		if !errors.Is(err, projector.ErrGenerationFetchTimeout) {
@@ -282,7 +284,7 @@ func TestListFactsGenerationFetchTimeoutStaysRetryable(t *testing.T) {
 			{err: timeoutErr},
 			{rows: [][]any{{false, "", ""}}},
 		}}
-		store := NewFactStore(db)
+		store := factstore.NewFactStore(db)
 
 		_, err := store.ListFacts(context.Background(), "scope-1", "gen-1")
 		if !errors.Is(err, projector.ErrGenerationFetchTimeout) {
@@ -349,7 +351,7 @@ func TestListFactsGenerationPartialPageIsNotSuccess(t *testing.T) {
 		{err: &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}},
 		{rows: [][]any{{false, "", ""}}},
 	}}
-	store := NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-1")
 	if !errors.Is(err, projector.ErrGenerationFetchTimeout) {

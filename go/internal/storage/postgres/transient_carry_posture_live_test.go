@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
@@ -99,7 +101,7 @@ func (p *awsCarryProof) reducePostures(generationID string, resourceIDs []string
 	p.t.Helper()
 	writer := &postureRecordingWriter{}
 	handler := finding.Handler{
-		FactLoader: NewFactStore(SQLDB{DB: p.database}), GraphWriter: writer,
+		FactLoader: factstore.NewFactStore(SQLDB{DB: p.database}), GraphWriter: writer,
 		PostureStore: cloudposture.NewPostureStore(SQLDB{DB: p.database}),
 	}
 	if _, err := handler.Handle(context.Background(), reducercontract.Intent{

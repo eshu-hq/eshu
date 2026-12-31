@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 
@@ -278,7 +280,7 @@ func supplyChainImpactProductionRows(
 ) (supplyChainImpactOracleResult, []supplyChainImpactRecordedStatement) {
 	t.Helper()
 	recorder.take()
-	envelopes, truncated, err := postgres.NewFactStore(recorder).ListActiveSupplyChainImpactFacts(ctx, filter)
+	envelopes, truncated, err := factstore.NewFactStore(recorder).ListActiveSupplyChainImpactFacts(ctx, filter)
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts(): %v", err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 const (
@@ -211,7 +212,7 @@ func sortedFactIDs(envelopes []facts.Envelope) []string {
 func TestSSMHostReadersServeLastCompleteCaptureLive(t *testing.T) {
 	ctx, database := openSSMHostProofDB(t)
 	seedCaptureFixture(ctx, t, database)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	loader, err := ssmhost.NewLoader(sqlQueryer{DB: database})
 	if err != nil {
 		t.Fatalf("ssmhost.NewLoader: %v", err)

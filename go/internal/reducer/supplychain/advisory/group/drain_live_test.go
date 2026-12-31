@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -104,7 +106,7 @@ func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 		t.Fatalf("advance winners watermark: %v", err)
 	}
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	handler := advisorygroup.Handler{Winners: store, Writer: advisorywriter.NewAdvisoryGroupWriter(exec, 0)}
 	drained := 0
 	for range 5 {

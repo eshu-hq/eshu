@@ -82,8 +82,6 @@ const (
 )
 
 var (
-	buildWinnersKeyedNarrowSQL           = winners.BuildWinnersKeyedNarrowSQL
-	buildWinnersKeyedScopeIdentsSQL      = winners.BuildWinnersKeyedScopeIdentsSQL
 	insertWinnersKeyedTop1NarrowBatchSQL = winners.InsertWinnersKeyedTop1NarrowBatchSQL
 	supplyChainImpactWinnerBodySQL       = winners.SupplyChainImpactWinnerBodySQL
 	supplyChainImpactWinnerSelectSQL     = winners.SupplyChainImpactWinnerSelectSQL

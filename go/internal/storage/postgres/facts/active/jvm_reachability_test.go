@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -74,7 +74,7 @@ func TestListActiveJVMReachabilityFactsPassesAPIPackageBoundsAndKeepsMatchingEvi
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveJVMReachabilityFacts(context.Background(), supplychaincore.JVMReachabilityFactFilter{
 		RepositoryIDs: []string{"repo://example/jvm", "repo://example/jvm"},

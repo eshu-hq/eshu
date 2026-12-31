@@ -61,7 +61,7 @@ tests:
     tag: ~
     class: scheduled
     reason: "#9299 writer DSN-attrs proof split byte-identical from fence_role_attestor_live_test.go (markers are per-file) and de-enrolled under drift-gate option A (PR #9544 steer 6530394665); writer-path standby rejection (writerValidator) is SUSPENDED with no CI coverage until re-enroll — accepted risk recorded here, not implied coverage (the enrolled reader test pins only readerValidator), local run took 0.01s — re-enroll post-refit"
-  - file: go/internal/storage/postgres/authorized_loader_without_policy_state_live_test.go
+  - file: go/internal/storage/postgres/facts/store/authorized_loader_without_policy_state_live_test.go
     tag: ~
     class: scheduled
     reason: "#9299 no-policy loader API proof split byte-identical from the onboarding file (markers are per-file) and de-enrolled under drift-gate option A (PR #9544 steer 6530394665, 5th pick after base-side #9683 added one); the no-policy path stays proven end to end by enrolled TestAuthorizedImpactLoaderDisengagedBuildsAdvisoryFindingLive, suspending only these API-level assertions — local run took 1.87s — re-enroll post-refit"
@@ -77,7 +77,7 @@ tests:
     tag: ~
     class: scheduled
     reason: "#9299 session-against-rotation attestation proof de-enrolled from the readiness plan under drift-gate option A (PR #9544 steer 6530394665, second round after base-side #9674 added six); the rotation refinement is suspended while physical-connection attestation stays proven by the enrolled hook-ordering proof TestWriterRoleAttestorRunsBeforeSessionHooksOnEveryPhysicalConnection (no seven-role proof stays enrolled) — re-enroll post-refit"
-  - file: go/internal/storage/postgres/supply_chain_impact_authorized_loader_onboarding_live_test.go
+  - file: go/internal/storage/postgres/facts/store/supply_chain_impact_authorized_loader_onboarding_live_test.go
     tag: ~
     class: scheduled
     reason: "#9299 no-policy plain-write API proof de-enrolled from the readiness plan under drift-gate option A (PR #9544 steer 6530394665, second round after base-side #9674 added six); the no-policy path stays proven end to end by the enrolled Disengaged handler test, suspending only these API-level assertions — re-enroll post-refit"
@@ -326,7 +326,7 @@ tests:
     class: verified_scheduled
     reason: "#4445: postgres-scheduled claim group; the reducer sweep does not supersede readiness-gated pending work behind a newer generation, supersedes it once readiness is satisfied, and still supersedes non-gated work behind a newer generation (3 tests)"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/active_generation_index_bench_live_test.go
+  - file: go/internal/storage/postgres/facts/store/active_generation_index_bench_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#4446: postgres-scheduled readiness_a group; the activeFactWorkItems CTE resolves through the generation index at repo scale (1 test; the BenchmarkStatusActiveFactWorkItemsCTEGrowth benchmark itself is not run by the scheduled runner)"

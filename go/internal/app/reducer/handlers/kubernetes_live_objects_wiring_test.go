@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
@@ -29,7 +31,7 @@ func TestBuildReducerKubernetesHandlersWiresLiveObjectsStore(t *testing.T) {
 
 	database := &postgres.InstrumentedDB{Inner: postgres.SQLDB{}}
 	inst := &telemetry.Instruments{}
-	handlers := BuildKubernetesHandlers(database, &postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, inst)
+	handlers := BuildKubernetesHandlers(database, &factstore.FactStore{}, appgraph.CanonicalWriters{}, nil, inst)
 
 	projector, ok := handlers.KubernetesLiveObjectsProjector.(*kubeobjects.Projector)
 	if !ok {
@@ -54,7 +56,7 @@ func TestBuildReducerKubernetesHandlersWiresLiveObjectsStore(t *testing.T) {
 func TestBuildReducerKubernetesHandlersWiresCorrelationReopenRecorder(t *testing.T) {
 	t.Parallel()
 
-	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, &telemetry.Instruments{})
+	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &factstore.FactStore{}, appgraph.CanonicalWriters{}, nil, &telemetry.Instruments{})
 	if _, ok := handlers.KubernetesCorrelationReopenRecorder.(pgingestion.IngestionStore); !ok {
 		t.Fatalf("KubernetesCorrelationReopenRecorder = %T, want pgingestion.IngestionStore", handlers.KubernetesCorrelationReopenRecorder)
 	}
@@ -71,7 +73,7 @@ func TestBuildReducerKubernetesHandlersWiresTopologyWriter(t *testing.T) {
 	if writers.KubernetesTopology == nil {
 		t.Fatal("newCanonicalGraphWriters().kubernetesTopology = nil, want non-nil")
 	}
-	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &postgres.FactStore{}, writers, nil, &telemetry.Instruments{})
+	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &factstore.FactStore{}, writers, nil, &telemetry.Instruments{})
 	got, ok := handlers.KubernetesTopologyWriter.(*cyphertopology.GraphWriter)
 	if !ok {
 		t.Fatalf("KubernetesTopologyWriter = %T, want *topology.GraphWriter", handlers.KubernetesTopologyWriter)
@@ -91,7 +93,7 @@ func TestBuildReducerKubernetesHandlersWiresTopologyBridges(t *testing.T) {
 	t.Parallel()
 
 	writers := appgraph.NewCanonicalWriters(nil, nil, 0, nil, nil, search.On)
-	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &postgres.FactStore{}, writers, stubGraphReader{}, &telemetry.Instruments{})
+	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &factstore.FactStore{}, writers, stubGraphReader{}, &telemetry.Instruments{})
 	bridges := handlers.KubernetesTopologyBridges
 	sources, ok := bridges.CrossScope.(kubernetestopology.CrossScopeSources)
 	if !ok {
@@ -100,14 +102,14 @@ func TestBuildReducerKubernetesHandlersWiresTopologyBridges(t *testing.T) {
 	if _, ok := sources.CloudLookup.(*pgkubernetes.CrossScopeStore); !ok {
 		t.Fatalf("CloudLookup = %T, want *kubernetes.CrossScopeStore", sources.CloudLookup)
 	}
-	if _, ok := sources.RepositoryLister.(*postgres.FactStore); !ok {
-		t.Fatalf("RepositoryLister = %T, want *postgres.FactStore", sources.RepositoryLister)
+	if _, ok := sources.RepositoryLister.(*factstore.FactStore); !ok {
+		t.Fatalf("RepositoryLister = %T, want *factstore.FactStore", sources.RepositoryLister)
 	}
 	if _, ok := sources.WorkloadInstanceLookup.(*cyphertopology.WorkloadInstanceReader); !ok {
 		t.Fatalf("WorkloadInstanceLookup = %T, want *topology.WorkloadInstanceReader", sources.WorkloadInstanceLookup)
 	}
-	if _, ok := bridges.ReopenEpochProber.(*postgres.FactStore); !ok {
-		t.Fatalf("ReopenEpochProber = %T, want *postgres.FactStore", bridges.ReopenEpochProber)
+	if _, ok := bridges.ReopenEpochProber.(*factstore.FactStore); !ok {
+		t.Fatalf("ReopenEpochProber = %T, want *factstore.FactStore", bridges.ReopenEpochProber)
 	}
 	if _, ok := bridges.ReopenEpochRecorder.(pgingestion.IngestionStore); !ok {
 		t.Fatalf("ReopenEpochRecorder = %T, want pgingestion.IngestionStore", bridges.ReopenEpochRecorder)
@@ -127,7 +129,7 @@ func TestBuildReducerKubernetesHandlersLeavesBridgesOffWithoutGraphReader(t *tes
 	t.Parallel()
 
 	writers := appgraph.NewCanonicalWriters(nil, nil, 0, nil, nil, search.On)
-	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &postgres.FactStore{}, writers, nil, &telemetry.Instruments{})
+	handlers := BuildKubernetesHandlers(postgres.SQLDB{}, &factstore.FactStore{}, writers, nil, &telemetry.Instruments{})
 	if handlers.KubernetesTopologyBridges.CrossScope != nil {
 		t.Fatalf("CrossScope = %T, want nil without a graph reader", handlers.KubernetesTopologyBridges.CrossScope)
 	}

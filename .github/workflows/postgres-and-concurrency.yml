@@ -159,9 +159,9 @@ jobs:
               - 'go/internal/storage/postgres/*fixture*test.go'
               - 'go/internal/storage/postgres/ack_supersession_assertions_test.go'
               - 'go/internal/storage/postgres/activation/*.go'
-              - 'go/internal/storage/postgres/active_fact_reads.go'
-              - 'go/internal/storage/postgres/active_generation_index_bench_live_test.go'
-              - 'go/internal/storage/postgres/active_work_qa_shape_proof_test.go'
+              - 'go/internal/storage/postgres/facts/store/active_reads.go'
+              - 'go/internal/storage/postgres/facts/store/active_generation_index_bench_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/active_work_qa_shape_proof_test.go'
               - 'go/internal/storage/postgres/adapters_locked_write_batch.go'
               - 'go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go'
               - 'go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go'
@@ -204,9 +204,9 @@ jobs:
               - 'go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go'
               - 'go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go'
               - 'go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go'
-              - 'go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/container_image_identity_legacy_cleanup_live_test.go'
               - 'go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go'
-              - 'go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/container_image_identity_support_snapshot_cutover_postgres_live_test.go'
               - 'go/internal/storage/postgres/content_file_secret_lines_live_test.go'
               - 'go/internal/storage/postgres/content_file_secret_lines_policy_live_test.go'
               - 'go/internal/storage/postgres/content_file_secret_lines_policy_writers_live_test.go'
@@ -231,18 +231,19 @@ jobs:
               - 'go/internal/storage/postgres/deltaunion/overcap_live_test.go'
               - 'go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go'
               - 'go/internal/storage/postgres/domain_readiness_gates_live_test.go'
-              - 'go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/drain_backstop_ci_domain_family_live_test.go'
               - 'go/internal/storage/postgres/fact_domain_family_sql_live_test.go'
               - 'go/internal/storage/postgres/fact_domain_family_writers_live_test.go'
-              - 'go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/fact_records_core_reader_pruning_live_test.go'
               - 'go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go'
-              - 'go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go'
-              - 'go/internal/storage/postgres/fact_records_keyset_index_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/fact_records_hygiene_11937_part1b_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/fact_records_keyset_index_live_test.go'
               - 'go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go'
               - 'go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go'
               - 'go/internal/storage/postgres/facts/active/*.go'
               - 'go/internal/storage/postgres/facts/active/security_alert_reconciliation.go'
               - 'go/internal/storage/postgres/facts/carry/*.go'
+              - 'go/internal/storage/postgres/facts/cicd/*.go'
               - 'go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go'
               - 'go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go'
               - 'go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go'
@@ -251,6 +252,7 @@ jobs:
               - 'go/internal/storage/postgres/facts/reader/active_live_test.go'
               - 'go/internal/storage/postgres/facts/reader/bootstrap_live_test.go'
               - 'go/internal/storage/postgres/facts/reader/plan_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/*.go'
               - 'go/internal/storage/postgres/facts/ssmhost/*.go'
               - 'go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go'
               - 'go/internal/storage/postgres/facts/ssmhost/loader_live_test.go'
@@ -302,8 +304,8 @@ jobs:
               - 'go/internal/storage/postgres/generation_transitions_live_test.go'
               - 'go/internal/storage/postgres/generation_warning_readback_live_test.go'
               - 'go/internal/storage/postgres/identity/*.go'
-              - 'go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go'
-              - 'go/internal/storage/postgres/identity_epoch_snapshot_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/identity_epoch_scope_gen_index_live_test.go'
+              - 'go/internal/storage/postgres/facts/store/identity_epoch_snapshot_live_test.go'
               - 'go/internal/storage/postgres/impact_supports_reader_pr_live_test.go'
               - 'go/internal/storage/postgres/infra/inventory/derive_bench_live_test.go'
               - 'go/internal/storage/postgres/infra/inventory/derive_live_test.go'
@@ -488,7 +490,7 @@ jobs:
               - 'go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go'
               - 'go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go'
               - 'go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go'
-              - 'go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go'
+              - 'go/internal/storage/postgres/facts/ssmhost/envelopes_live_test.go'
               - 'go/internal/storage/postgres/state_warning_index_live_test.go'
               - 'go/internal/storage/postgres/status/store/*.go'
               - 'go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go'
@@ -1405,6 +1407,36 @@ jobs:
           path: ${{ runner.temp }}/ack_family_reducer.jsonl
           if-no-files-found: error
           retention-days: 14
+      - name: Create fresh ACK facts store database
+        run: docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_ack_facts_store_scheduled'
+      - name: Run ACK facts store proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_facts_store_scheduled?sslmode=disable
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_facts_store_scheduled?sslmode=disable
+        run: |
+          set -euo pipefail
+          test -z "${GOFLAGS:-}"
+          test -z "${GOWORK:-}"
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group ack_family_facts_store)"
+          go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/facts/store -run "${selector}" | tee "${RUNNER_TEMP}/ack_family_facts_store.jsonl"
+          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/ack_family_facts_store.jsonl" --group ack_family_facts_store
+          effective_config="$(go env GOFLAGS GOWORK)"
+          test -z "$effective_config"
+          proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+          test -z "$proof_status"
+      - name: Upload ACK facts store proof stream
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scheduled-proof-streams-ack-facts-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ack_family_facts_store.jsonl
+          if-no-files-found: error
+          retention-days: 14
   scheduled-bulk:
     if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && (github.event.schedule == '35 4 * * *' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scheduled-bulk') && (needs.changes.outputs.scheduled == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'postgres-scheduled-live-run'))) || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scheduled'))) }}
     needs: [changes]
@@ -1635,6 +1667,9 @@ jobs:
             ${{ runner.temp }}/proof-bundle/readiness_b_freshness.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_b_liveness.jsonl
             ${{ runner.temp }}/proof-bundle/facts_reader.jsonl
+            ${{ runner.temp }}/proof-bundle/ack_family_facts_store.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_facts_store.jsonl
+            ${{ runner.temp }}/proof-bundle/disposable_ssmhost.jsonl
           if-no-files-found: error
           retention-days: 14
   calibration-shards:
@@ -2238,6 +2273,19 @@ jobs:
           selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run liveness package proofs')"
           go test ./internal/storage/postgres/liveness/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-liveness.jsonl"
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-liveness.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness --select "${selector}"
+      - name: Run facts store package proofs
+        working-directory: go
+        env:
+          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_POSTGRES_DISPOSABLE: "1"
+          ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+          ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: "1"
+        run: |
+          set -o pipefail
+          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run facts store package proofs')"
+          go test ./internal/storage/postgres/facts/store/ -run "${selector}" -json -race -count=1 -timeout 600s | tee "${RUNNER_TEMP}/contention-facts_store.jsonl"
+          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-facts_store.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store --select "${selector}"
       - name: Run status store package proofs
         working-directory: go
         env:

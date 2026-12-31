@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
@@ -40,8 +43,8 @@ func callBudgetSupportRow(factID, repositoryID, payloadJSON string) []any {
 }
 
 func callBudgetAdvisoryPage(repo string, base int) [][]any {
-	rows := make([][]any, 0, listFactsByKindPageSize)
-	for i := 0; i < listFactsByKindPageSize; i++ {
+	rows := make([][]any, 0, pgshared.ListFactsByKindPageSize)
+	for i := 0; i < pgshared.ListFactsByKindPageSize; i++ {
 		n := base + i
 		rows = append(rows, callBudgetSupportRow(
 			fmt.Sprintf("fact-%04d", n), repo,
@@ -67,8 +70,8 @@ func callBudgetAdvisoryTail(repo string, n int) [][]any {
 // The call serves nothing (nil map) and reports the last delivered fact id,
 // so a prefix served as complete can never silently drop findings.
 func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
-	withDrainMaxActiveRows(t, 10*listFactsByKindPageSize)
-	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize+251)
+	withDrainMaxActiveRows(t, 10*pgshared.ListFactsByKindPageSize)
+	withSupplyChainImpactSupportsCallMaxActiveRows(t, pgshared.ListFactsByKindPageSize+251)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: callBudgetAdvisoryPage("repo-a", 0)},
@@ -90,8 +93,8 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 	if want := "fact-1249"; truncated.ResumeCursorFactID != want {
 		t.Fatalf("resume cursor = %q, want %q (last delivered fact id of the cut page)", truncated.ResumeCursorFactID, want)
 	}
-	if got := truncated.Stats.ActiveRows; got != listFactsByKindPageSize+251 {
-		t.Fatalf("truncated active rows = %d, want %d (repo-a 501 plus repo-b 250)", got, listFactsByKindPageSize+251)
+	if got := truncated.Stats.ActiveRows; got != pgshared.ListFactsByKindPageSize+251 {
+		t.Fatalf("truncated active rows = %d, want %d (repo-a 501 plus repo-b 250)", got, pgshared.ListFactsByKindPageSize+251)
 	}
 	if !truncated.Retryable() || truncated.FailureClass() != "supply_chain_impact_supports_drain_truncated" {
 		t.Fatalf("truncation retryable=%v class=%q, want retryable supply_chain_impact_supports_drain_truncated",
@@ -103,7 +106,7 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 // half of the call bound: a multi-repository call under the budget behaves
 // exactly as before, so the budget changes nothing for ordinary calls.
 func TestGetSupplyChainAdvisoriesForReposServesUnderCallBudget(t *testing.T) {
-	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize)
+	withSupplyChainImpactSupportsCallMaxActiveRows(t, pgshared.ListFactsByKindPageSize)
 
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: callBudgetAdvisoryTail("repo-a", 0)},
@@ -124,8 +127,8 @@ func TestGetSupplyChainAdvisoriesForReposServesUnderCallBudget(t *testing.T) {
 // ids base+0000..base+0499, so the sibling fact stream can trip the call
 // budget without a live database.
 func callBudgetFactPage(base int) [][]any {
-	rows := make([][]any, 0, listFactsByKindPageSize)
-	for i := 0; i < listFactsByKindPageSize; i++ {
+	rows := make([][]any, 0, pgshared.ListFactsByKindPageSize)
+	for i := 0; i < pgshared.ListFactsByKindPageSize; i++ {
 		n := base + i
 		rows = append(rows, reconciliationFactRow(
 			fmt.Sprintf("fact-%04d", n),
@@ -140,8 +143,8 @@ func callBudgetFactPage(base int) [][]any {
 // accumulate without any bound today, so a hot filter must stop at the call
 // budget with the resume cursor instead of appending every envelope.
 func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBudget(t *testing.T) {
-	withDrainMaxActiveRows(t, 10*listFactsByKindPageSize)
-	withSupplyChainImpactSupportsCallMaxActiveRows(t, listFactsByKindPageSize+250)
+	withDrainMaxActiveRows(t, 10*pgshared.ListFactsByKindPageSize)
+	withSupplyChainImpactSupportsCallMaxActiveRows(t, pgshared.ListFactsByKindPageSize+250)
 	// The truncation must leave its signals: the outcome=truncated
 	// large-drain line for the fact stream, like the supports-phase cut.
 	logBuf := logging.CaptureStandardLogger(t)
@@ -152,7 +155,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: overBudget},
 	}}
-	store := NewFactStore(database)
+	store := factstore.NewFactStore(database)
 
 	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
 		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
@@ -168,8 +171,8 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 	if want := "fact-0749"; truncated.ResumeCursorFactID != want {
 		t.Fatalf("resume cursor = %q, want %q (last delivered fact id of the cut page)", truncated.ResumeCursorFactID, want)
 	}
-	if got := truncated.Stats.ActiveRows; got != listFactsByKindPageSize+250 {
-		t.Fatalf("truncated active rows = %d, want %d", got, listFactsByKindPageSize+250)
+	if got := truncated.Stats.ActiveRows; got != pgshared.ListFactsByKindPageSize+250 {
+		t.Fatalf("truncated active rows = %d, want %d", got, pgshared.ListFactsByKindPageSize+250)
 	}
 	// Fail fast means the supports drain never starts: no supports statement
 	// may follow the truncated fact stream.
@@ -194,7 +197,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 // part of it and the supports drain stops on what remains, not on a fresh
 // full budget.
 func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t *testing.T) {
-	withDrainMaxActiveRows(t, 10*listFactsByKindPageSize)
+	withDrainMaxActiveRows(t, 10*pgshared.ListFactsByKindPageSize)
 	withSupplyChainImpactSupportsCallMaxActiveRows(t, 101)
 	logBuf := logging.CaptureStandardLogger(t)
 
@@ -204,7 +207,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 		}},
 		{rows: boundTestActivePage(0)},
 	}}
-	store := NewFactStore(database)
+	store := factstore.NewFactStore(database)
 
 	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
 		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})

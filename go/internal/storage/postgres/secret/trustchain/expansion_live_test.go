@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -333,7 +335,7 @@ FROM generate_series(1, $1) AS i
 
 	anchors := emptySecretsIAMTrustChainAnchors()
 	anchors.serviceAccountJoinKeys.add(saKey)
-	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, postgres.NewFactStore(postgres.SQLDB{DB: db}))
+	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, factstore.NewFactStore(postgres.SQLDB{DB: db}))
 	loaded, err := store.listActiveSecretsIAMTrustChainFacts(ctx, anchors, seedScope, seedGen)
 	if err != nil {
 		t.Fatalf("listActiveSecretsIAMTrustChainFacts() error = %v, want nil", err)

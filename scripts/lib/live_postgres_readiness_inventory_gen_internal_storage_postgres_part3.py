@@ -7,19 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/manifest_dependency_read_parity_live_test.go": (
-            "TestManifestDependencyProbeTextsMatchFlatTextsLive",
-            "TestManifestDependencyProbePlanUsesTheFoldedIndexLive",
-        ),
-        "go/internal/storage/postgres/manifest_less_dirty_rule_answer_live_test.go": (
-            "TestReducerContentionGateManifestLessDirtyRuleReturnsTheSameDefinitions",
-            "TestReducerContentionGateManifestLessDirtyRuleNaiveRuleLosesTheHole",
-            "TestReducerContentionGateManifestLessDirtyRuleSeededRedGreen",
-        ),
-        "go/internal/storage/postgres/manifest_less_dirty_rule_live_test.go": (
-            "TestReducerContentionGateManifestLessDirtyRuleKeepsEveryScopeThatCanNeedAProducer",
-            "TestReducerContentionGateManifestLessDirtyRuleMatchesUncoveredProjectionWriters",
-        ),
         "go/internal/storage/postgres/nvd_baseline_r6_convergence_live_test.go": (
             "TestNVDBaselineTwoPassesConvergeToOneRowSetLive",
         ),
@@ -29,9 +16,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/package_manifest_central_pin_live_test.go": (
             "TestNotCentralVersionDeclarationSQLAgreesWithGoLive",
-        ),
-        "go/internal/storage/postgres/package_manifest_sbt_artifact_live_test.go": (
-            "TestListActivePackageManifestDependencyFactsReachesGradleAndSBTLive",
         ),
         "go/internal/storage/postgres/prefetch_batch_plan_live_test.go": (
             "TestPrefetchBatchQueriesUsePrimaryKeyLive",

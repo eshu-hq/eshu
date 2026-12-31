@@ -9,7 +9,7 @@
 // [NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry] construct
 // supply/evidence.AuthorizedSupplyChainImpactEvidenceLoader wired with explicit
 // [FactStoreSeams] supplied by the caller (for example
-// storage/postgres.AuthorizedImpactFactStoreSeams).
+// facts/store.AuthorizedImpactFactStoreSeams).
 //
 // [WinnersReader] adapts supply/winners advisory-group winner queries and
 // active finding CVE discovery behind advisory.WinnersReader and

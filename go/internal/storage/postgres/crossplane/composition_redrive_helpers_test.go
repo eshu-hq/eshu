@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -137,7 +139,7 @@ func testCrossplaneCompositionRedriveBehaviorLive(t *testing.T) {
 	now := time.Now().UTC()
 
 	sqlDB := postgres.SQLDB{DB: database}
-	factStore := postgres.NewFactStore(sqlDB)
+	factStore := factstore.NewFactStore(sqlDB)
 	targetStore := crossplanestore.NewCrossplaneCompositionTargetStore(sqlDB)
 	ledgerStore := crossplanestore.NewCrossplaneRedriveTargetLedgerStore(sqlDB)
 	stateStore := crossplanestore.NewCrossplaneRedriveStateStore(sqlDB)

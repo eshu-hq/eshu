@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -29,7 +31,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission"
 	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
@@ -354,7 +355,7 @@ func buildIngesterProjectorService(
 		AdmissionPrechecker: reduceradmission.AdmissionPrecheckerFromWriter(reducerWriter), // #11435: fail fast before LoadProjectionFacts under global admission deferral
 		PollInterval:        time.Second,
 		WorkSource:          projectorQueue,
-		FactStore:           postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
+		FactStore:           factstore.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
 		Runner:              runner,
 		WorkSink:            projectorQueue,
 		Heartbeater:         projectorQueue,
@@ -367,7 +368,7 @@ func buildIngesterProjectorService(
 		Instruments:           instruments,
 		Logger:                logger,
 		Workers:               projectorWorkerCount(getenv),
-		FactCounter:           postgres.NewFactStore(database),
+		FactCounter:           factstore.NewFactStore(database),
 		LargeGenThreshold:     largeGenThreshold(getenv),
 		LargeGenMaxConcurrent: largeGenMaxConcurrent(getenv),
 	}

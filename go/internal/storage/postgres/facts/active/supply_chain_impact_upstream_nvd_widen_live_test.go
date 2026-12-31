@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -91,7 +93,7 @@ func TestSupplyChainImpactUpstreamWidenedProbeHoldsNVDScaleLive(t *testing.T) {
 	// exactly two statements, one stat each, so per-pass telemetry counts
 	// statements on NVD data exactly as TestUpstreamListIsChunkedOnTheKeyProbe
 	// proves on the stub.
-	loaded, stats, err := postgres.NewFactStore(postgres.SQLDB{DB: database}).ListActiveSupplyChainImpactFactsWithStats(
+	loaded, stats, err := factstore.NewFactStore(postgres.SQLDB{DB: database}).ListActiveSupplyChainImpactFactsWithStats(
 		ctx, supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: cveChunkIDs(factimpact.MaxCVEIDsPerStatement + 1)})
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFactsWithStats on the NVD store: %v", err)

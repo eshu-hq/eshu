@@ -134,7 +134,7 @@ Measured scale (all **exists**):
   `go/internal/storage/postgres/ingestion/store.go:239-241`.
 - Single load gateway `FactStore.LoadFacts(ctx, ScopeGenerationWork) []facts.Envelope`
   — `go/internal/projector/service.go:44-46`, implemented over `fact_records`
-  at `go/internal/storage/postgres/facts.go:98-103` (query at `facts.go:39-61`,
+  at `go/internal/storage/postgres/facts/store/store.go:98-103` (query at `facts.go:39-61`,
   ordered by `observed_at`).
 - Facts can be **replayed into the reducer without re-running collectors**:
   `go/internal/recovery/replay.go:54-63` defines `StageProjector`,

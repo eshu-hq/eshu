@@ -6,7 +6,7 @@
 //
 // Each loader accepts an explicit Env value carrying the database handle,
 // optional telemetry instruments, optional logger, optional LSN-fenced standby
-// reader, and static-snapshot mode flag. Root storage/postgres.FactStore owns
+// reader, and static-snapshot mode flag. facts/store.FactStore owns
 // shared in-process caches and coalescing groups (IdentityEpochCache,
 // sharedFleetLoadGroup) and forwards its public methods to these uncached
 // readers.

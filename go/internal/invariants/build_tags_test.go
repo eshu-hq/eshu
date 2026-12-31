@@ -23,7 +23,7 @@ import (
 var allowedOrphanedBuildTags = map[string]bool{
 	"ifamemaudit":             true, // go/tools/internal/ifa/graphdump/scale_memaudit_test.go (#5009)
 	"perf6785_wait":           true, // go/internal/storage/postgres/readiness_wait_cost*_perf_test.go (#6785)
-	"perf9991_manifest_delta": true, // go/internal/storage/postgres/active_package_manifest_dependency_delta_bench_test.go (#9991)
+	"perf9991_manifest_delta": true, // go/internal/storage/postgres/facts/store/active_package_manifest_dependency_delta_bench_test.go (#9991)
 }
 
 var standardBuildTags = map[string]bool{

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
@@ -303,7 +303,7 @@ func TestListActiveSupplyChainImpactFactsGatesFileKindOnFileRepositoryIDs(t *tes
 	}
 
 	routed := &supplyChainImpactRoutingDB{scopes: map[string][2]string{"repository:a": {"git:a", "gen:a"}}}
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
 		PURLs: []string{"pkg:maven/org.example/lib@1.0.0"}, CVEIDs: []string{"CVE-2026-52370"},
 	}); err != nil {
 		t.Fatalf("maven load: %v", err)
@@ -314,7 +314,7 @@ func TestListActiveSupplyChainImpactFactsGatesFileKindOnFileRepositoryIDs(t *tes
 		}
 	}
 	routed.calls = nil
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
 		PackageIDs: []string{"npm://registry.npmjs.org/axios"}, FileRepositoryIDs: []string{"repository:a"},
 	}); err != nil {
 		t.Fatalf("npm load: %v", err)

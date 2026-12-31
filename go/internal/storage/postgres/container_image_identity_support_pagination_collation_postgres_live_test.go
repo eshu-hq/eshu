@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -43,7 +46,7 @@ WHERE datname = current_database()`).Scan(&collation, &provider, &locale); err !
 	const (
 		shortScope = "repository:icu-cursor-prefix-a"
 		longScope  = "repository:icu-cursor-prefix-aa"
-		wantRows   = listFactsByKindPageSize + 2
+		wantRows   = pgshared.ListFactsByKindPageSize + 2
 	)
 	digest := "sha256:" + strings.Repeat("77", 32)
 	cleanupContainerImageIdentityPrefixPaginationLive(t, ctx, db, shortScope, longScope)
@@ -54,7 +57,7 @@ WHERE datname = current_database()`).Scan(&collation, &provider, &locale); err !
 	})
 	seedContainerImageIdentityPrefixPaginationLive(t, ctx, db, digest, shortScope, longScope)
 
-	rows, err := NewFactStore(SQLDB{DB: db}).ListActiveCICDRunCorrelationFacts(ctx, []string{digest}, nil)
+	rows, err := factstore.NewFactStore(SQLDB{DB: db}).ListActiveCICDRunCorrelationFacts(ctx, []string{digest}, nil)
 	if err != nil {
 		t.Fatalf("list support facts under %s/%s collation: %v", locale, collation, err)
 	}

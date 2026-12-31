@@ -7,9 +7,10 @@ import (
 	"context"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 func deltaUnionLoadWork(generationID string) projector.ScopeGenerationWork {
@@ -33,7 +34,7 @@ func TestFactStoreLoadProjectionFactsNamesUnionBase(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts() error = %v, want nil", err)
 	}
@@ -70,7 +71,7 @@ func TestFactStoreLoadProjectionFactsMarksChainedDelta(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
 	if err != nil || !loaded.UnionChained || loaded.UnionBaseGenerationID != "gen-base-1" {
 		t.Fatalf("LoadProjectionFacts() = chained %v base %q, %v; want a chained union over gen-base-1",
 			loaded.UnionChained, loaded.UnionBaseGenerationID, err)
@@ -86,7 +87,7 @@ func TestFactStoreLoadProjectionFactsFullGenerationNamesNoBase(t *testing.T) {
 			{rows: [][]any{{false, "", ""}}},
 		},
 	}
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-full-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-full-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts() error = %v, want nil", err)
 	}
@@ -110,7 +111,7 @@ func TestFactStoreLoadProjectionFactsReportsScopeMismatch(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
+	loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), deltaUnionLoadWork("gen-delta-1"))
 	if err != nil {
 		t.Fatalf("LoadProjectionFacts() error = %v, want nil", err)
 	}

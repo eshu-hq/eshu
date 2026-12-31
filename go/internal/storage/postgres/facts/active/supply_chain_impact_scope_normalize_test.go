@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -57,7 +57,7 @@ func TestListActiveSupplyChainImpactFactsBindsNormalizedSuppressionScopeSiblings
 	t.Parallel()
 
 	routed := &supplyChainImpactRoutingDB{}
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(), supplychaincore.SupplyChainImpactFactFilter{
 		PackageIDs:     []string{"PKG:NPM/Left-Pad"},
 		PURLs:          []string{" pkg:npm/left-pad@1.3.0 "},
 		CVEIDs:         []string{"CVE-2026-1234"},

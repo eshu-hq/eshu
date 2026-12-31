@@ -54,7 +54,7 @@ func (p CrossplaneRedriveTargetPage) QueryArgs() []any {
 // collaborator (#10094). A claim that lives only in the base full
 // generation of a delta-active scope (the delta did not touch its file) is
 // invisible to the active leg, which joins only active generations.
-// postgres.FactStore implements this interface by deriving the base leg
+// facts/store.FactStore implements this interface by deriving the base leg
 // from ListCrossplaneRedriveTargetScopesQuery with deriveDeltaOverlayBaseQuery,
 // so the base predicate has one definition and this package never imports
 // the parent postgres package.

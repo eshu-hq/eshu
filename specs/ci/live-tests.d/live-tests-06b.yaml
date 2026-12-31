@@ -163,7 +163,7 @@ tests:
     class: verified_scheduled
     reason: "#12585 postgres-scheduled claim group (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN): a partition lease claim that blocks behind the domain advisory lock keeps its full TTL once it commits, and a blocked claim takes a rival lease that expired while it waited; one throwaway schema per test (env Skip); both passed locally with -race -count=1 against the pinned ci-postgres-alpine image (PostgreSQL 18.7), about 3 s and 2 s; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/active_work_qa_shape_proof_test.go
+  - file: go/internal/storage/postgres/facts/store/active_work_qa_shape_proof_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12593 postgres-scheduled readiness_c group (ESHU_POSTGRES_DSN on the group's fresh database): EXPLAIN (ANALYZE, BUFFERS) of the active-work summary query at QA shape (268,750 generations and work items, about 1.7 GB) asserts the single-pass gate plan in both gate states and rejects a seeded nested-loop plan; baseline 84.10 s locally without -race on PostgreSQL 18.7; verified daily and PR-triggered proof in the postgres-scheduled runner"
@@ -173,12 +173,12 @@ tests:
     class: verified_scheduled
     reason: "#13460 postgres-scheduled readiness_b group (ESHU_POSTGRES_DSN on the group's fresh database): proves streaming MaterializeIaCReachability (path-only Pass 1, exact-regex Compose-first Pass 2, deferred Compose UNNEST re-read) and listActiveRepositoryMetadataSQL (excluding tombstoned repository facts) resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real PostgreSQL 18; baseline 7.44 s locally on PostgreSQL 18; verified daily and PR-triggered proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/facts_cross_batch_fencing_proof_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_cross_batch_fencing_proof_test.go
     tag: ~
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1): the production fact upsert refuses a stale fencing-token batch that commits after a newer-token batch, across batches; baseline 0.16 s locally without -race on PostgreSQL 18.7; selected by exact name in scripts/lib/reducer_contention_shards.json and event-verified through scripts/lib/reducer_contention_inventory.json"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/go_symbol_anchor_proof_test.go
+  - file: go/internal/storage/postgres/facts/store/go_symbol_anchor_proof_test.go
     tag: ~
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_REDUCER_FAIRNESS_PROOF_DSN and ESHU_POSTGRES_DSN set): its four TestReducerContentionGate* Go symbol-anchor proofs already ran through the unanchored TestReducerContentionGate alternative in the storage shard filter; the file now has a row in scripts/lib/reducer_contention_inventory.json so strict Go event accounting proves each test ran and passed instead of skipping"
@@ -228,7 +228,7 @@ tests:
     class: verified_scheduled
     reason: "#13121 postgres-scheduled readiness_a proof on live PostgreSQL 18: verifies post-524 8-partition fact_records_code single-partition pruning, fact_records_active_package_dependency_folded_entity_idx index scans (and fact_records_code_pkey delta-overlay arm), EXCEPT 0/0 row parity across owned-package target and resolver statements, and pre-524 NULL domain_family row visibility"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go
+  - file: go/internal/storage/postgres/facts/store/drain_backstop_ci_domain_family_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#13152 postgres-scheduled readiness_a proof on live PostgreSQL 18: verifies post-524 8-partition pruning (auto and force_generic_plan), BEFORE vs AFTER execution buffer drop across all 4 newly-exposed hot queries (reducer_graph_drain, relationship_backstop_store, facts_active_container_image_ci, backfill/argocd_config), and pre-524 NULL domain_family row visibility"

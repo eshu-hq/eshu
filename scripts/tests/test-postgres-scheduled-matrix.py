@@ -142,7 +142,8 @@ class ScheduledMatrixTest(unittest.TestCase):
              "readiness_a_ingestion", "readiness_b_ingestion",
              "readiness_a_ownedpackage", "readiness_a_relationship",
              "readiness_a_cloudevidence", "readiness_b_clouddrift",
-             "readiness_b_freshness", "readiness_b_liveness"))
+             "readiness_b_freshness", "readiness_b_liveness",
+             "readiness_facts_store"))
         self.assertNotIn("readiness", MODULE.PACKAGES)
         self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
         for group in MODULE.READINESS_GROUPS:
@@ -180,7 +181,7 @@ class ScheduledMatrixTest(unittest.TestCase):
         # enrolled tests are pinned by the floor above instead.
         halves = (counts["readiness_a"], counts["readiness_b"])
         self.assertLessEqual(max(halves), 2 * min(halves), counts)
-        self.assertEqual(counts["readiness_c"], 2, counts)
+        self.assertEqual(counts["readiness_c"], 1, counts)
         workflow = (ROOT / MODULE.WORKFLOW).read_text()
         blocks = MODULE.job_blocks(MODULE.expand_actions(workflow, ROOT))
         for step in (

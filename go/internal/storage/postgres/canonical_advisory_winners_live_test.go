@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -31,7 +33,7 @@ func newCanonicalAdvisoryConvergence(t *testing.T, evidenceBudget int) *converge
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	c.fanOut = fanOutLiveStore(db)
 	c.handler = supplychaincore.SupplyChainImpactHandler{
-		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
 			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},

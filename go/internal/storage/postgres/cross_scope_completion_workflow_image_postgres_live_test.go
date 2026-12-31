@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
@@ -21,7 +23,7 @@ import (
 )
 
 type workflowImageForcedOrderLoader struct {
-	*FactStore
+	*factstore.FactStore
 	identityFacts []facts.Envelope
 }
 
@@ -75,7 +77,7 @@ func TestWorkflowImageCompletionForcedOrderConvergesLive(t *testing.T) {
 	insertWorkflowImageForcedOrderRun(t, ctx, db, ciScopeID, ciGeneration, repositoryID, now)
 
 	loader := workflowImageForcedOrderLoader{
-		FactStore: NewFactStore(SQLDB{DB: db}),
+		FactStore: factstore.NewFactStore(SQLDB{DB: db}),
 		identityFacts: []facts.Envelope{{
 			FactID:   "identity-5703-forced-order",
 			FactKind: "reducer_container_image_identity",

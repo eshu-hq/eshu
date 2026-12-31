@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -124,7 +126,7 @@ func newImpactHandler(
 	backfillEnabled, assetOwned, cutover bool,
 ) (supplychaincore.SupplyChainImpactHandler, supplychainindex.Store, supplyfanout.SupplyChainImpactFanOutStore) {
 	sqldb := postgres.SQLDB{DB: database}
-	factStore := postgres.NewFactStore(sqldb)
+	factStore := factstore.NewFactStore(sqldb)
 	fanOut := supplyfanout.SupplyChainImpactFanOutStore{
 		DB:          sqldb,
 		Beginner:    sqldb,
@@ -140,7 +142,7 @@ func newImpactHandler(
 	}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FactLoader:                      factStore,
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb, postgres.AuthorizedImpactFactStoreSeams()),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb, factstore.AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},

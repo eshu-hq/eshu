@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -173,7 +175,7 @@ func newCrossplaneRedriveDeltaBaseHarness(t *testing.T) *crossplaneRedriveDeltaB
 		DB:          statusstore.SQLQueryer{DB: database},
 		State:       crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:    h.replayer,
-		DeltaBase:   postgres.NewFactStore(h.counter),
+		DeltaBase:   factstore.NewFactStore(h.counter),
 		Owner:       "delta-base-proof",
 		Instruments: instruments,
 	}
@@ -279,7 +281,7 @@ func testCrossplaneRedriveDeltaBaseClaimDiscoveredLive(t *testing.T) {
 		// delta overlaid on its base and resolves the base claim.
 		spy := &crossplaneRedriveSpyEdgeWriter{}
 		handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
-			FactLoader: postgres.NewFactStore(postgres.SQLDB{DB: h.db}), EdgeWriter: spy,
+			FactLoader: factstore.NewFactStore(postgres.SQLDB{DB: h.db}), EdgeWriter: spy,
 		}
 		if _, err := handler.Handle(ctx, reducercontract.Intent{
 			IntentID: "intent-base-app", ScopeID: "base-app", GenerationID: "base-app-delta",
@@ -304,7 +306,7 @@ func testCrossplaneRedriveDeltaBaseClaimDiscoveredLive(t *testing.T) {
 		assertCrossplaneRedriveScheduled(t, got, "deleted-app@deleted-app-delta")
 		spy := &crossplaneRedriveSpyEdgeWriter{}
 		handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
-			FactLoader: postgres.NewFactStore(postgres.SQLDB{DB: h.db}), EdgeWriter: spy,
+			FactLoader: factstore.NewFactStore(postgres.SQLDB{DB: h.db}), EdgeWriter: spy,
 		}
 		if _, err := handler.Handle(ctx, reducercontract.Intent{
 			IntentID: "intent-deleted-app", ScopeID: "deleted-app", GenerationID: "deleted-app-delta",

@@ -16,14 +16,16 @@ LEG_FILES = {
     "freshness-b": ("freshness_links_b.jsonl",),
     "ack": ("ack_family.jsonl",),
     "ack-reducer": ("ack_family_reducer.jsonl",),
+    "ack-facts-store": ("ack_family_facts_store.jsonl",),
 }
 NON_BULK_GROUPS = frozenset({
     "freshness_links_scale", "freshness_links_a", "freshness_links_b",
-    "ack_family", "ack_family_reducer", *STORAGE_GROUPS, *READINESS_GROUPS,
+    "ack_family", "ack_family_reducer", "ack_family_facts_store",
+    *STORAGE_GROUPS, *READINESS_GROUPS,
 })
 ARTIFACT_NAME = re.compile(
     r"scheduled-proof-streams-(setup|freshness-scale|freshness-a|"
-    r"freshness-b|ack-reducer|ack|bulk|storage|readiness)-([1-9][0-9]*)-([1-9][0-9]*)"
+    r"freshness-b|ack-facts-store|ack-reducer|ack|bulk|storage|readiness)-([1-9][0-9]*)-([1-9][0-9]*)"
 )
 
 

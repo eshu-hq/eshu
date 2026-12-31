@@ -21,7 +21,8 @@ hard-code raw payload keys in Go reads outside SQL JSONB filter predicates.
 - `DefaultPageSize` — default `fact_id` cursor page size (`500`)
 - `Filter`, `PackageFilter`, `Loader`, `NewLoader` — scoped Postgres envelope loaders
 - `BuildActiveHostFactsSQL`, `BuildActiveApplicationFactsSQL` — SQL statement builders
-- `CandidateColumns`, `LastCaptureSQLHead`, `LastCaptureSQLTail` — last-complete-capture resolution, shared with `postgres.FactStore.ListSSMHostFactEnvelopes`
+- `CandidateColumns`, `LastCaptureSQLHead`, `LastCaptureSQLTail` — last-complete-capture resolution, shared with `ListSSMHostFactEnvelopes`
+- `ListSSMHostFactEnvelopes` — instance-narrowed last-complete-capture envelope load used by `facts/store.FactStore`
 - `HostInventory`, `InventoryIndex`, `BuildInventoryIndex`, `HostTuplesFromEnvelopes` — typed per-host inventory index and tuple extractor
 - `PartitionEnvelopes` — deterministic splitter for SSM application vs platform envelopes
 

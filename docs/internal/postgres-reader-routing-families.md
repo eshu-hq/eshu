@@ -13,7 +13,7 @@ line number, so they survive edits.
 
 | # | Family | Key files |
 |---|--------|-----------|
-| 2 | Facts filtered paging (query handlers only) | `go/internal/storage/postgres/facts_filtered.go` (`ListFactsByKind` variants) |
+| 2 | Facts filtered paging (query handlers only) | `go/internal/storage/postgres/facts/store/filtered.go` (`ListFactsByKind` variants) |
 | 24 | Content reads (files, entities) | go/internal/query/content_reader.go (`NewContentReader`), go/internal/query/content_reader_entity.go (`GetEntityContent`) |
 | 27 | Status snapshots and ledger reads, behind a writer checkpoint | `go/internal/storage/postgres/status/store/store.go` (`NewStatusStore`) |
 | 43 | IaC inventory read port | go/internal/query/iac/inventory_postgres.go (`PostgresIaCInventoryStore`) |
@@ -22,7 +22,7 @@ line number, so they survive edits.
 
 | # | Family | Moves | Stays |
 |---|--------|-------|-------|
-| 1 | Facts core | None (dropped permanently) | All loads — handler-side and in-cycle — feed just-written generation projection where read-your-writes is structural (`go/internal/storage/postgres/facts.go`: `LoadFacts`, `LoadProjectionFacts`) |
+| 1 | Facts core | None (dropped permanently) | All loads — handler-side and in-cycle — feed just-written generation projection where read-your-writes is structural (`go/internal/storage/postgres/facts/store/store.go`: `LoadFacts`, `LoadProjectionFacts`) |
 | 16 | Readiness and observer gauges | Queue-depth and fence-count gauges (`go/internal/storage/postgres/observer/queue.go`: `QueueDepths`, `go/internal/storage/postgres/observer/corpus_fence.go`: `CorpusFenceCounts`) | Reads embedded in reducer claim SQL, and any gauge that ever gates scheduling |
 | 28 | Changed-since | Query reads | Journal writes inside ack transactions |
 | 32 | Search-vector index build | Pending-scope discovery (`go/internal/storage/postgres/search/vector_scope_state.go`: `EshuSearchVectorScopeStateStore`) | Fenced batch commits (`go/internal/storage/postgres/search/vector_fenced_batch.go`: `upsertEshuSearchVectorMetadataBatchFenced`), revalidated on the writer |
@@ -61,7 +61,7 @@ dead-letter and replay handling
 
 Commits and projections: ingestion commits
 (`go/internal/storage/postgres/ingestion/store.go`: `NewIngestionStore`, `CommitScopeGeneration`, `CommitClaimedScopeGeneration`), fact upserts
-(`go/internal/storage/postgres/facts.go`: `UpsertFacts`), content upsert, delete, and
+(`go/internal/storage/postgres/facts/store/store.go`: `UpsertFacts`), content upsert, delete, and
 reap (`go/internal/storage/postgres/content/writer.go`: `NewContentWriter`,
 `go/internal/storage/postgres/content/delete_batch.go` (entity/file/reference chunk deleters),
 `go/internal/storage/postgres/content/reap.go`: `reapStaleContentEntities`,
@@ -78,7 +78,7 @@ and the supply-chain impact transaction
 (`go/internal/reducer/supplychain/writer/retract.go`: `runSupplyChainImpactTx`).
 
 Reads that decide *what* happens: delta-guard counts feeding refusal
-(`go/internal/storage/postgres/facts.go`: `countGuardFacts`, `countGuardFactsGeneration`), ingestion baselines and
+(`go/internal/storage/postgres/facts/store/store.go`: `countGuardFacts`, `countGuardFactsGeneration`), ingestion baselines and
 unchanged-skip, the uncovered-writers probe feeding full-versus-delta
 choice
 (`go/internal/storage/postgres/ingestion/generation_projected_commit.go`: `UncoveredProjectionWriters`),

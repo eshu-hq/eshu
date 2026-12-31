@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestFactStoreListFactsChainedDeltaResolvesBaseAtUnionBase pins the #8780
@@ -35,7 +36,7 @@ func TestFactStoreListFactsChainedDeltaResolvesBaseAtUnionBase(t *testing.T) {
 		},
 	}
 	var logs bytes.Buffer
-	store := postgres.NewFactStore(db).WithLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
+	store := factstore.NewFactStore(db).WithLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	if _, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1"); err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
@@ -75,7 +76,7 @@ func TestFactStoreListFactsLegacyDeltaResolvesBaseAtBaseline(t *testing.T) {
 		},
 	}
 	var logs bytes.Buffer
-	store := postgres.NewFactStore(db).WithLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
+	store := factstore.NewFactStore(db).WithLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 
 	if _, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1"); err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
@@ -102,7 +103,7 @@ func TestFactStoreListFactsChainedDeltaBaseMissingNamesBothCommits(t *testing.T)
 			{rows: nil},
 		},
 	}
-	_, err := postgres.NewFactStore(db).ListFacts(context.Background(), "scope-1", "gen-delta-1")
+	_, err := factstore.NewFactStore(db).ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	var missing *projector.DeltaBaseMissingError
 	if !errors.As(err, &missing) {
 		t.Fatalf("ListFacts() error = %v, want DeltaBaseMissingError", err)

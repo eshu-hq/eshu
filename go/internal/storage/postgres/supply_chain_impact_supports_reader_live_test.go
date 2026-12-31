@@ -18,6 +18,9 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
@@ -167,7 +170,7 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	if len(impactIDs) < 4 {
 		t.Fatalf("seeded %d impact supports, want at least 4", len(impactIDs))
 	}
-	store := NewFactStore(SQLDB{DB: db})
+	store := factstore.NewFactStore(SQLDB{DB: db})
 	alertFacts := []facts.Envelope{
 		{
 			FactID: impactIDs[0] + "-alert", ScopeID: b2cAlertScope, GenerationID: b2cGenA, FactKind: facts.SecurityAlertRepositoryAlertFactKind,
@@ -353,7 +356,7 @@ func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *test
 func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	b2cSeedWithFactTwins(t, ctx, db)
-	store := NewFactStore(SQLDB{DB: db})
+	store := factstore.NewFactStore(SQLDB{DB: db})
 	advisoryLoader := serviceevidence.NewServiceVulnerabilityAdvisoryLoader(SQLDB{DB: db}, nil)
 
 	// Supports are unconditionally ready since #12921 retired the readiness
@@ -374,7 +377,7 @@ func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testi
 				"numeric repo id":    {"424242"},
 			} {
 				t.Run(name, func(t *testing.T) {
-					cleaned := cleanStringFilterValues(repos)
+					cleaned := pgshared.CleanStringFilterValues(repos)
 					var want []b2cRow
 					if len(cleaned) > 0 {
 						want = b2cOracleRows(t, ctx, db, legacyAdvisoriesForReposOracle, cleaned)

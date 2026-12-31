@@ -1185,8 +1185,8 @@ internal/storage/cypher/writer.go:261:6: unreachable func: upsertParameters
 internal/storage/cypher/writer.go:281:6: unreachable func: deleteParameters
 internal/storage/cypher/writer.go:289:6: unreachable func: resultFor
 internal/storage/cypher/writer.go:304:6: unreachable func: cloneStringMap
-internal/storage/postgres/active_fact_reads_overlay.go:257:20: unreachable func: FactStore.readDeltaOverlayTargets
-internal/storage/postgres/active_fact_reads_overlay.go:409:20: unreachable func: FactStore.listManifestDependencyFactsWithQuery
+internal/storage/postgres/facts/store/active_reads_overlay.go:257:20: unreachable func: FactStore.readDeltaOverlayTargets
+internal/storage/postgres/facts/store/active_reads_overlay.go:409:20: unreachable func: FactStore.listManifestDependencyFactsWithQuery
 internal/storage/postgres/adapters.go:345:6: unreachable func: NewSQLReadStore
 internal/storage/postgres/adapters.go:352:27: unreachable func: sqlReadStore.QueryContext
 internal/storage/postgres/adapters.go:356:27: unreachable func: sqlReadStore.QueryRowContext

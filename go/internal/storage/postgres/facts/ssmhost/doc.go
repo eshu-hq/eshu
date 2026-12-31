@@ -4,6 +4,8 @@
 // Package ssmhost loads SSM host inventory fact envelopes
 // from Postgres and indexes them per EC2 managed-node host tuple for downstream
 // supply-chain impact and host-advisory evaluation.
+// ListSSMHostFactEnvelopes loads last-complete-capture envelopes for a
+// caller-supplied instance ID set; facts/store.FactStore forwards that read.
 //
 // Reads serve each host's last complete capture (LastCaptureSQLTail), not the
 // active generation alone: the collector emits no rows for a host whose capture

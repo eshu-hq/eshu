@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -232,8 +234,8 @@ WHERE fact_kind = 'documentation_finding' AND is_tombstone = FALSE;
 
 func documentationWriteProofBatchForTest(prefix string) []facts.Envelope {
 	observedAt := time.Date(2026, time.February, 1, 0, 0, 0, 0, time.UTC)
-	batch := make([]facts.Envelope, 0, factBatchSize)
-	for row := 1; row <= factBatchSize; row++ {
+	batch := make([]facts.Envelope, 0, pgshared.FactBatchSize)
+	for row := 1; row <= pgshared.FactBatchSize; row++ {
 		rowID := prefix + strconv.Itoa(row)
 		batch = append(batch, facts.Envelope{
 			FactID:           rowID,
@@ -423,7 +425,7 @@ func logDocumentationWriteProof(t *testing.T, name string, samples []documentati
 			"WRITE_PROOF_SAMPLE candidate=%s sample=%d rows=%d execution_ms=%.3f planning_ms=%.3f shared_hits=%d shared_reads=%d shared_dirtied=%d shared_written=%d",
 			name,
 			index+1,
-			factBatchSize,
+			pgshared.FactBatchSize,
 			sample.ExecutionMS,
 			sample.PlanningMS,
 			sample.SharedHits,

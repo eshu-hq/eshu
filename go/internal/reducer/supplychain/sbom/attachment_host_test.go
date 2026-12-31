@@ -120,7 +120,7 @@ func TestBuildSBOMAttestationAttachmentDecisionsMergesDuplicatePlatformAnchors(t
 }
 
 // ssmHostCrossScopeLoader wraps the scope-blind stub with a cross-scope SSM
-// host reader, mirroring the production postgres.FactStore reader: it serves
+// host reader, mirroring the production factstore.FactStore reader: it serves
 // the fixture platform facts for any requested instance and records the
 // requested keys.
 type ssmHostCrossScopeLoader struct {

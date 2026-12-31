@@ -6,6 +6,8 @@ package handlers
 import (
 	"log/slog"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"go.opentelemetry.io/otel/trace"
@@ -31,7 +33,6 @@ import (
 	tfconfigstate "github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/drifted"
@@ -275,7 +276,7 @@ func BuildCloudInventoryHandlers(
 // bridge dependencies (#12231). A nil graphReader leaves the bridges off.
 func BuildKubernetesHandlers(
 	database db.ExecQueryer,
-	factStore *postgres.FactStore,
+	factStore *factstore.FactStore,
 	graphWriters graph.CanonicalWriters,
 	graphReader cyphertopology.WorkloadInstanceGraphReader,
 	instruments *telemetry.Instruments,
@@ -331,7 +332,7 @@ func BuildCrossplaneHandlers(
 // adapters, plus the endpoint-presence writers/lookups they share.
 func BuildSupplyChainSecurityHandlers(
 	database db.ExecQueryer,
-	factStore postgres.FactStore,
+	factStore factstore.FactStore,
 	secretsIAMGraphWriter access.SecretsIAMGraphWriter,
 	presence graph.EndpointPresenceWirings,
 	instruments *telemetry.Instruments,
@@ -339,7 +340,7 @@ func BuildSupplyChainSecurityHandlers(
 	lsnReader := factStore.LSNFencedReader()
 	authorizedLoader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(
 		database,
-		postgres.AuthorizedImpactFactStoreSeams(),
+		factstore.AuthorizedImpactFactStoreSeams(),
 		instruments,
 		factStore.Logger(),
 	)
@@ -417,7 +418,7 @@ func BuildSupplyChainSecurityHandlers(
 // which is constructed here because it feeds only this group.
 func BuildIncidentRoutingHandlers(
 	database db.ExecQueryer,
-	factStore postgres.FactStore,
+	factStore factstore.FactStore,
 	graphWriters graph.CanonicalWriters,
 	instruments *telemetry.Instruments,
 ) registry.IncidentRoutingHandlers {
@@ -438,7 +439,7 @@ func BuildIncidentRoutingHandlers(
 // feed only this group.
 func BuildCodeEvidenceHandlers(
 	database db.ExecQueryer,
-	factStore postgres.FactStore,
+	factStore factstore.FactStore,
 	graphWriters graph.CanonicalWriters,
 	graphReader readport.GraphQuery,
 	logger *slog.Logger,

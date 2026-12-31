@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -86,7 +87,7 @@ func TestFactStoreListFactsFullGenerationSkipsUnion(t *testing.T) {
 			{rows: [][]any{{false, "", ""}}},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-full-1")
 	if err != nil {
@@ -113,7 +114,7 @@ func TestFactStoreListFactsDeltaOverlaysBase(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
@@ -162,7 +163,7 @@ func TestFactStoreListFactsDeltaBaseMissingRefuses(t *testing.T) {
 			{rows: nil},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if loaded != nil {
@@ -187,7 +188,7 @@ func TestFactStoreListFactsLegacyDeltaLoadsSingleGeneration(t *testing.T) {
 			{rows: [][]any{{true, "", ""}}},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
@@ -212,7 +213,7 @@ func TestFactStoreCountFactsDeltaReturnsUnionBound(t *testing.T) {
 			{rows: [][]any{{5}}},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	count, err := store.CountFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
@@ -235,7 +236,7 @@ func TestFactStoreCountFactsBaseMissingRefuses(t *testing.T) {
 			{rows: nil},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	_, err := store.CountFacts(context.Background(), "scope-1", "gen-delta-1")
 	var missing *projector.DeltaBaseMissingError
@@ -283,7 +284,7 @@ func TestFactStoreListFactsActiveBaseSkipsPruneProbe(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1"); err != nil {
 		t.Fatalf("ListFacts() error = %v, want nil", err)
@@ -309,7 +310,7 @@ func TestFactStoreListFactsSupersededBaseWithoutPruneEventOverlays(t *testing.T)
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
@@ -341,7 +342,7 @@ func TestFactStoreListFactsPrunedSupersededBaseRefuses(t *testing.T) {
 			{rows: [][]any{{generation.RetentionHashID("scope", "scope-1")}}},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if loaded != nil {
@@ -377,7 +378,7 @@ func TestFactStoreListFactsProbeErrorOnSupersededBaseRefuses(t *testing.T) {
 		},
 	}
 	var logs bytes.Buffer
-	store := postgres.NewFactStore(db).WithInstruments(inst).WithLogger(
+	store := factstore.NewFactStore(db).WithInstruments(inst).WithLogger(
 		slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
@@ -461,7 +462,7 @@ func TestFactStoreListFactsResolveErrorRecordsResolveFailedOutcome(t *testing.T)
 			{rows: nil, err: errors.New("connection refused")},
 		},
 	}
-	store := postgres.NewFactStore(db).WithInstruments(inst)
+	store := factstore.NewFactStore(db).WithInstruments(inst)
 
 	_, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err == nil {
@@ -497,7 +498,7 @@ func TestFactStoreListFactsBaseMissingRecordsRefusedOutcome(t *testing.T) {
 			{rows: nil},
 		},
 	}
-	store := postgres.NewFactStore(db).WithInstruments(inst)
+	store := factstore.NewFactStore(db).WithInstruments(inst)
 
 	_, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	var missing *projector.DeltaBaseMissingError
@@ -548,7 +549,7 @@ func TestFactStoreListFactsNonDeltaScopeWarnsAndCountsMismatch(t *testing.T) {
 			{rows: deltaUnionBaseRows()},
 		},
 	}
-	store := postgres.NewFactStore(db).WithInstruments(inst).WithLogger(logger)
+	store := factstore.NewFactStore(db).WithInstruments(inst).WithLogger(logger)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if err != nil {
@@ -585,7 +586,7 @@ func TestFactStoreListFactsEmptyBaseRefuses(t *testing.T) {
 			{rows: nil},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListFacts(context.Background(), "scope-1", "gen-delta-1")
 	if loaded != nil {

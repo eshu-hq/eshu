@@ -172,3 +172,11 @@ func hasDuplicateFactIDs(envelopes []facts.Envelope) bool {
 	}
 	return false
 }
+
+func factIDs(envelopes []facts.Envelope) []string {
+	ids := make([]string, 0, len(envelopes))
+	for _, envelope := range envelopes {
+		ids = append(ids, envelope.FactID)
+	}
+	return ids
+}

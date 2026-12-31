@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -41,7 +41,7 @@ func TestFactStoreListActiveRepositoryFactsUsesActiveGenerations(t *testing.T) {
 			},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveRepositoryFacts(context.Background())
 	if err != nil {
@@ -86,7 +86,7 @@ func TestFactStoreListActiveRepositoryFactsExcludesTombstones(t *testing.T) {
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListActiveRepositoryFacts(context.Background()); err != nil {
 		t.Fatalf("ListActiveRepositoryFacts() error = %v, want nil", err)

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -60,8 +62,8 @@ func TestAuthorizedImpactLoaderDisengagedBuildsAdvisoryFindingLive(t *testing.T)
 	capture := &capturingImpactWriter{inner: replaceSetWriter(database)}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: database}},
-		FactLoader:                      postgres.NewFactStore(postgres.SQLDB{DB: database}),
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}, postgres.AuthorizedImpactFactStoreSeams()),
+		FactLoader:                      factstore.NewFactStore(postgres.SQLDB{DB: database}),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}, factstore.AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}
@@ -155,14 +157,14 @@ INSERT INTO scope_generations (
 	seedRepoFact("file-py-1", "file", fmt.Sprintf(`{"repo_id":%q,"relative_path":"src/fetch.py","language":"python","parsed_file_data":{"language":"python","imports":[{"name":"requests","lang":"python"}]}}`, repoID))
 	seedRepoFact("file-java-1", "file", fmt.Sprintf(`{"repo_id":%q,"relative_path":"src/App.java","language":"java","parsed_file_data":{"lang":"java","imports":[{"full_import_name":"org.apache.logging.log4j.LogManager"}]}}`, repoID))
 
-	// Compare delegated (*postgres.FactStore) vs non-delegated (legacy scope-load)
+	// Compare delegated (*factstore.FactStore) vs non-delegated (legacy scope-load)
 	// on the exact same live PostgreSQL 18 database to prove identical findings.
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	capture := &capturingImpactWriter{inner: replaceSetWriter(database)}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: database}},
 		FactLoader:                      store,
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}, postgres.AuthorizedImpactFactStoreSeams()),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: database}, factstore.AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}
@@ -262,11 +264,11 @@ INSERT INTO scope_generations (
 	}
 }
 
-// nonDelegatingFactLoader wraps *postgres.FactStore exposing ListFacts /
+// nonDelegatingFactLoader wraps *factstore.FactStore exposing ListFacts /
 // ListFactsByKind / ListActiveSupplyChainImpactFacts / ListActiveRepositoryFacts
 // / ListActivePackageManifestDependencyFacts without pythonReachabilityFileFolder
 // so the live differential test runs the pre-#13009 scope-file load on the same DB.
-type nonDelegatingFactLoader struct{ store *postgres.FactStore }
+type nonDelegatingFactLoader struct{ store *factstore.FactStore }
 
 func (l nonDelegatingFactLoader) ListFacts(ctx context.Context, s, g string) ([]facts.Envelope, error) {
 	return l.store.ListFacts(ctx, s, g)

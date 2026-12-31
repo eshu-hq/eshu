@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -67,7 +69,7 @@ func newConvergenceOn(t *testing.T, ctx context.Context, db *sql.DB, withOperato
 	now := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 	c.fanOut = fanOutLiveStore(db)
 	c.handler = supplychaincore.SupplyChainImpactHandler{
-		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
 			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
@@ -96,7 +98,7 @@ func (c *convergence) envelope(scope, generation, id, kind string, payload map[s
 
 func (c *convergence) upsert(envelopes ...facts.Envelope) {
 	c.t.Helper()
-	if err := postgres.NewFactStore(postgres.SQLDB{DB: c.db}).UpsertFacts(c.ctx, envelopes); err != nil {
+	if err := factstore.NewFactStore(postgres.SQLDB{DB: c.db}).UpsertFacts(c.ctx, envelopes); err != nil {
 		c.t.Fatalf("upsert facts: %v", err)
 	}
 }

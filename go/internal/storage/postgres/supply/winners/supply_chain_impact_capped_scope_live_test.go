@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -241,7 +243,7 @@ func TestSupplyChainImpactCappedScopeConvergesLive(t *testing.T) {
 	capture := &capturingImpactWriter{inner: replaceSetWriter(db)}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
-		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		Writer:             capture,
 	}
 	result, err := handler.Handle(ctx, reducercontract.Intent{

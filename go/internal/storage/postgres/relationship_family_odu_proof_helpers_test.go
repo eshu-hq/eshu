@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -152,7 +154,7 @@ func seedRelationshipFamilyProofOdu(
 			t.Fatalf("seed generation %q: %v", item.generationID, err)
 		}
 	}
-	store := NewFactStore(SQLDB{DB: db})
+	store := factstore.NewFactStore(SQLDB{DB: db})
 	if err := store.UpsertFacts(ctx, proofFacts); err != nil {
 		t.Fatalf("seed proof Odù facts: %v", err)
 	}

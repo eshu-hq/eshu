@@ -14,8 +14,8 @@ import (
 
 // FactLoader loads the recorded fact envelopes for one scope generation. It
 // matches ifa.FactLoader (go/tools/internal/ifa/odu.go:21-23) exactly and is
-// satisfied by postgres.FactStore.LoadFacts
-// (go/internal/storage/postgres/facts.go:96-102). The interface is
+// satisfied by facts/store.FactStore.LoadFacts
+// (go/internal/storage/postgres/facts/store/store.go:96-102). The interface is
 // duplicated locally rather than imported from internal/ifa: this package's
 // README ownership boundary forbids a replay -> ifa import (Ifá is a
 // consumer of replayed facts, not a dependency of the replay plumbing), so
@@ -26,7 +26,7 @@ type FactLoader interface {
 
 // FactSliceSource is a collector.Source that replays git-collector facts
 // from recorded fact_records slices, one projector.ScopeGenerationWork
-// descriptor at a time, via a FactLoader such as postgres.FactStore. Unlike
+// descriptor at a time, via a FactLoader such as facts/store.FactStore. Unlike
 // cassette.Source (an in-memory tape), collector-git is live-only and has no
 // cassette format of its own; git-derived facts instead live in the
 // fact_records table that the original ingestion run already wrote, and

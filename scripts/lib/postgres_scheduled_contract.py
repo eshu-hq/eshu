@@ -74,6 +74,10 @@ PACKAGES = {
     "readiness_b_freshness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness",
     "readiness_b_liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness",
     "facts_reader": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader",
+    # Wave 4B (#13695): FactStore and SSM envelope proofs left the root package.
+    "ack_family_facts_store": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "readiness_facts_store": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "disposable_ssmhost": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -82,7 +86,7 @@ PACKAGES = {
 STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
                   "liveness_projector", "liveness_ingestion", "fanout",
                   "fanout_reducer", "fanout_ingestion", "fanout_clouddrift", "search",
-                  "disposable_storage", "disposable_deltaunion", "trustchain", "serviceevidence", "claim_intents")
+                  "disposable_storage", "disposable_ssmhost", "disposable_deltaunion", "trustchain", "serviceevidence", "claim_intents")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
 # (ifa_relationship_family_proof); retained-data mode stays manual.
@@ -93,7 +97,8 @@ READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
                     "readiness_a_ingestion", "readiness_b_ingestion",
                     "readiness_a_ownedpackage", "readiness_a_relationship",
                     "readiness_a_cloudevidence", "readiness_b_clouddrift",
-                    "readiness_b_freshness", "readiness_b_liveness")
+                    "readiness_b_freshness", "readiness_b_liveness",
+                    "readiness_facts_store")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -134,6 +139,8 @@ DSNS = {
     "readiness_b_clouddrift": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_freshness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_liveness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "ack_family_facts_store": "ESHU_POSTGRES_TEST_DSN",
+    "readiness_facts_store": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -210,6 +217,8 @@ DATABASES = {
     "readiness_b_clouddrift": "eshu_readiness_b_clouddrift_scheduled",
     "readiness_b_freshness": "eshu_readiness_b_freshness_scheduled",
     "readiness_b_liveness": "eshu_readiness_b_liveness_scheduled",
+    "ack_family_facts_store": "eshu_ack_facts_store_scheduled",
+    "readiness_facts_store": "eshu_readiness_facts_store_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -255,6 +264,9 @@ ADMIN_ENVS = {
         "ESHU_TEST_CONTENT_INDEX_POSTGRES",
         "ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES",
     ),
+    "disposable_ssmhost": (
+        "ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES",
+    ),
     "disposable_deltaunion": ("ESHU_TEST_DELTA_UNION_POSTGRES",),
     "trustchain": ("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES",),
     "serviceevidence": ("ESHU_TEST_WORKLOAD_PROBE_POSTGRES",),
@@ -296,6 +308,8 @@ GROUP_LABELS = {
     "disposable_deltaunion": "disposable deltaunion",
     "readiness_b_freshness": "readiness B freshness",
     "readiness_b_liveness": "readiness B liveness",
+    "ack_family_facts_store": "ACK facts store",
+    "readiness_facts_store": "readiness facts store",
 }
 BULK_GROUP_TIMEOUTS = {"secret_lines": "8m", "crossplane": "7m", "infra_inventory": "7m", "facts_reader": "15m"}
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_family_reducer": "10m",
@@ -308,9 +322,12 @@ QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_f
                         "readiness_a_ownedpackage": "12m", "readiness_a_relationship": "12m",
                         "readiness_a_cloudevidence": "12m", "readiness_b_clouddrift": "12m",
                         "readiness_b_freshness": "12m",
-                        "readiness_b_liveness": "12m"}
+                        "readiness_b_liveness": "12m",
+                        "readiness_facts_store": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
-                   "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
+                   "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream",
+                   "Create fresh ACK facts store database",
+                   "Run ACK facts store proofs", "Upload ACK facts store proof stream")
 QUEUE_STORAGE_STEPS = (
     "Create fresh claim projector queue database", "Run claim projector queue proofs",
     "Create fresh claim reducer queue database", "Run claim reducer queue proofs",
@@ -335,7 +352,8 @@ GENERATION_READINESS_STEPS = (
     "Create fresh readiness A cloudevidence database", "Run readiness A cloudevidence proofs",
     "Create fresh readiness B clouddrift database", "Run readiness B clouddrift proofs",
     "Create fresh readiness B freshness database", "Run readiness B freshness proofs",
-    "Create fresh readiness B liveness database", "Run readiness B liveness proofs")
+    "Create fresh readiness B liveness database", "Run readiness B liveness proofs",
+    "Create fresh readiness facts store database", "Run readiness facts store proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -344,11 +362,13 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "crossplane": (5, 9),
     "infra_inventory": (17, 30),
     "disposable_gate": (1, 1),
-    "disposable_storage": (3, 6),
+    "disposable_storage": (3, 5),
+    "disposable_ssmhost": (1, 1),
     "trustchain": (2, 2),
     "serviceevidence": (1, 3),
-    "ack_family": (17, 36),  # Wave 2A retired pre-529 triggers; Wave 1A-L3 moved 2 files / 6 tests to ack_family_reducer
+    "ack_family": (15, 31),  # Wave 4B moved 2 files / 5 tests to ack_family_facts_store
     "ack_family_reducer": (2, 6),
+    "ack_family_facts_store": (2, 5),
     "claim_projector": (14, 30),
     "claim_intents": (2, 2),
     "claim_reducer": (2, 2),
@@ -378,7 +398,8 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "search": (5, 8),
     "readiness_a": (5, 8),
     "readiness_b": (5, 8),
-    "readiness_c": (2, 2),
+    "readiness_c": (1, 1),
+    "readiness_facts_store": (8, 11),
     "container_image_retention": (2, 3),
     "containerimage": (8, 15),
     "freshness_links_scale": (4, 4),

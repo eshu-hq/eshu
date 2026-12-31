@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -534,7 +533,3 @@ func currentProofDatabase(ctx context.Context, t *testing.T, db *sql.DB) string 
 // It lived in reducer_queue_claim_readiness_bench_test.go before Wave
 // 1A-L3 (#13538) moved that file into queue/reducer; root benchmark tests
 // (status_active_generation_index_bench_test.go) still call it here.
-func parsePositiveInt(raw string) (int, bool) {
-	value, err := strconv.Atoi(strings.TrimSpace(raw))
-	return value, err == nil && value > 0
-}

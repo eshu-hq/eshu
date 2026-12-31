@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -22,7 +24,7 @@ import (
 )
 
 // pairWiringCountingDB records every query the handler's loaders issue
-// through the FactStore ExecQueryer, so the wiring proof can attribute the
+// through the factstore.FactStore ExecQueryer, so the wiring proof can attribute the
 // scanner-analysis stage to one batched statement instead of inferring it
 // from timings. It embeds SQLDB so the authorized loader still sees the
 // full beginner surface SQLDB carries.
@@ -120,7 +122,7 @@ func seedPairWiringScanScope(t *testing.T, ctx context.Context, database *sql.DB
 
 // TestScannerAnalysisPairBatchDisengagedWiringLive proves #13036 in
 // production wiring: an impact pass over 50 os_package scan scopes, driven
-// through the disengaged authorized loader over a query-counting FactStore
+// through the disengaged authorized loader over a query-counting factstore.FactStore
 // on the bootstrapped schema, loads every sibling scanner_worker.analysis
 // through ONE batched UNNEST/LATERAL statement and zero per-pair kind reads,
 // and the derived findings carry the digests those batched rows resolved.
@@ -146,8 +148,8 @@ func TestScannerAnalysisPairBatchDisengagedWiringLive(t *testing.T) {
 	}}
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: SQLDB{DB: database}},
-		FactLoader:                      NewFactStore(counter),
-		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(counter, AuthorizedImpactFactStoreSeams()),
+		FactLoader:                      factstore.NewFactStore(counter),
+		AuthorizedEvidenceLoader:        supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoader(counter, factstore.AuthorizedImpactFactStoreSeams()),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          capture,
 	}

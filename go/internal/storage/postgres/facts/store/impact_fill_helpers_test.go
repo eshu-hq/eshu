@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package store
+
+import (
+	"context"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// Test-local copies of leaf test helpers the root proofs still share after
+// the supply fanout/evidence split. Keep in step with the leaf originals.
+
+type fakeRetryLSNReader struct {
+	attempts int
+	queryers []db.Queryer
+}
+
+func (r *fakeRetryLSNReader) ReadAtOrAfterLSN(ctx context.Context, _ string, fn func(context.Context, db.Queryer) error) error {
+	for i, q := range r.queryers {
+		r.attempts++
+		err := fn(ctx, q)
+		if err == nil {
+			return nil
+		}
+		if i == len(r.queryers)-1 {
+			return err
+		}
+	}
+	return nil
+}
+
+// staticOnlyExpansion returns the canned envelopes as a complete static
+// load without touching the database, so the proof isolates the loader's
+// protection-engagement decision from evidence availability.
+func staticOnlyExpansion(envelopes []facts.Envelope) supplychaincore.AuthorizedStaticSupplyChainImpactExpansion {
+	return func(context.Context, factload.FactLoader, []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
+		return supplychaincore.AuthorizedStaticSupplyChainImpactLoad{
+			Envelopes:            envelopes,
+			SuppressionEnvelopes: envelopes,
+			Complete:             true,
+			CoverageReason:       "",
+		}, nil
+	}
+}
+
+func onboardingProofIntent() reducercontract.Intent {
+	return reducercontract.Intent{
+		ScopeID:      "onboarding-proof-scope",
+		GenerationID: "onboarding-proof-generation-1",
+		Domain:       reducercontract.DomainSupplyChainImpact,
+	}
+}
+
+func checkPlainStaticLoad(t *testing.T, loaded supplychaincore.AuthorizedSupplyChainImpactLoad) {
+	t.Helper()
+	if !loaded.Complete {
+		t.Fatalf("loader Complete = false, want true: a store without installed policy must stay on the plain static path, not report incomplete coverage")
+	}
+	if loaded.ProtectionEngaged {
+		t.Fatalf("loader ProtectionEngaged = true with no installed role policy: the admitted set would dead-letter in authorize")
+	}
+	if len(loaded.StaticEnvelopes) != 1 || loaded.StaticEnvelopes[0].FactID != "onboarding-static-fact-1" {
+		t.Fatalf("loader dropped the static envelopes on the unprotected path: %+v", loaded.StaticEnvelopes)
+	}
+	if len(loaded.Targets) != 0 || len(loaded.ScanPublications) != 0 {
+		t.Fatalf("loader admitted targets with no installed role policy: %+v", loaded.ScanPublications)
+	}
+}

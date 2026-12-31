@@ -38,11 +38,12 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 const (
@@ -234,7 +235,7 @@ RETURNING work_item_id`, genC.id).Scan(&workItemC); err != nil {
 			workC = projector.ScopeGenerationWork{
 				Scope: scopeC, Generation: h.generation(genC.id), WorkItemID: workItemC, AttemptCount: 1,
 			}
-			factsC, err := postgres.NewFactStore(h.pgDB).LoadFacts(bg, workC)
+			factsC, err := factstore.NewFactStore(h.pgDB).LoadFacts(bg, workC)
 			if err != nil {
 				return err
 			}

@@ -9,9 +9,10 @@ import (
 	"log/slog"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
@@ -156,7 +157,7 @@ func TestSecretsIAMWiringConstructsTrustChainLoaderAndFollowUp(t *testing.T) {
 	if followUp == nil {
 		t.Fatal("secretsIAMGraphProjectionFollowUpWriter(non-nil graphWriter) = nil")
 	}
-	handlers := BuildSupplyChainSecurityHandlers(database, postgres.FactStore{}, graphWriter, graph.EndpointPresenceWirings{}, nil)
+	handlers := BuildSupplyChainSecurityHandlers(database, factstore.FactStore{}, graphWriter, graph.EndpointPresenceWirings{}, nil)
 	if handlers.SecretsIAMTrustChainEvidenceLoader == nil {
 		t.Fatal("SecretsIAMTrustChainEvidenceLoader = nil")
 	}

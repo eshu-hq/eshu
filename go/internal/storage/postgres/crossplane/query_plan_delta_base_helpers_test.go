@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -158,12 +160,12 @@ const crossplaneRedriveAddedCostBoundMs = 30.0
 // delta-active scopes (#10094): every even claim scope, so 30 of the 60
 // matching scopes keep their claims only in the base, and the base leg
 // binds 2000 candidate base generation ids. The base text is the one the
-// real postgres.FactStore collaborator derives and runs.
+// real factstore.FactStore collaborator derives and runs.
 func testCrossplaneRedriveDeltaBasePlanLive(ctx context.Context, t *testing.T, database *sql.DB, conn *sql.Conn, group, kind, xrdScopeID string) {
 	crossplaneRedriveDeltaActivateEven(ctx, t, conn, time.Now().UTC())
 
 	recorder := &crossplaneRedriveQueryRecorder{ExecQueryer: postgres.SQLDB{DB: database}}
-	store := postgres.NewFactStore(recorder)
+	store := factstore.NewFactStore(recorder)
 	lookupStarted := time.Now()
 	baseGenerations, err := store.CrossplaneRedriveDeltaBaseGenerations(ctx)
 	lookupWall := time.Since(lookupStarted)

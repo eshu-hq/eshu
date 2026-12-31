@@ -19,7 +19,6 @@ import (
 var latestGenerationCTEQueries = map[string]string{
 	"listLatestRelationshipFactRecordsQuery":                  listLatestRelationshipFactRecordsQuery,
 	"backfill.ListDeferredScopedRelationshipFactRecordsQuery": backfill.ListDeferredScopedRelationshipFactRecordsQuery,
-	"listScopeGenerationWorkQuery":                            listScopeGenerationWorkQuery,
 }
 
 // scopedLatestGenerationLateralQueries is the set of scope-bounded production

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -61,7 +63,7 @@ func quietDeltaRuntime(t *testing.T, db *sql.DB, spy *quietDeltaSpyEdgeWriter) *
 	t.Helper()
 	database := postgres.SQLDB{DB: db}
 	handlers := registry.DefaultHandlers{
-		FactLoader:           postgres.NewFactStore(database),
+		FactLoader:           factstore.NewFactStore(database),
 		GenerationCheck:      pgingestion.NewGenerationFreshnessCheck(database),
 		ActiveGeneration:     pgingestion.NewActiveGenerationID(database),
 		PriorGenerationCheck: pgingestion.NewPriorGenerationCheck(database),

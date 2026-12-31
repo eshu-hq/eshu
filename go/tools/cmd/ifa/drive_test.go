@@ -235,3 +235,15 @@ func TestRunDriveCommandRejectsInvalidFromFactsFlagCombination(t *testing.T) {
 		t.Fatalf("runDriveCommand(same source/target dsn) = %v, want must differ error", err)
 	}
 }
+
+func TestDriveOpenSourceRejectsInvalidFactsSourceDSN(t *testing.T) {
+	t.Parallel()
+
+	_, _, _, err := driveOpenSource(context.Background(), driveOptions{
+		fromFacts:      true,
+		factsSourceDSN: "://not-a-valid-dsn",
+	})
+	if err == nil || !strings.Contains(err.Error(), "ifa drive:") {
+		t.Fatalf("driveOpenSource(invalid dsn) = %v, want ifa drive error", err)
+	}
+}

@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 )
@@ -169,25 +168,6 @@ ON CONFLICT (scope_id, generation_id) DO NOTHING
 `, scopeID, generationID); err != nil {
 		t.Fatalf("insert ACK attempt fence cutover marker: %v", err)
 	}
-}
-
-func containerImageIdentityAckLegacyFactInsertSQL(suffix string) string {
-	return fmt.Sprintf(`
-INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
-    collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-    payload
-) VALUES (
-    'reducer_container_image_identity:5854-legacy:%s',
-    $1, $2, 'reducer_container_image_identity',
-    fact_domain_family('reducer_container_image_identity'),
-    'reducer_container_image_identity:5854-legacy:%s',
-    'reducer', 'git',
-    'reducer_container_image_identity:5854-legacy:%s',
-    clock_timestamp(), clock_timestamp(),
-    '{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}'
-)
-`, suffix, suffix, suffix)
 }
 
 func assertContainerImageIdentityAckWorkItemState(

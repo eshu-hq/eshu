@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
@@ -49,7 +49,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsUsesActiveGenerations(t
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 	symbolKeys := []string{"scip-java maven org.acme/lib org.acme/Client#request()."}
 
 	loaded, err := store.LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), symbolKeys)
@@ -94,7 +94,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsGuardsNonArrayDefinitio
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}, {}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	_, err := store.LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
@@ -120,7 +120,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsSkipsEmptySymbols(t *te
 	t.Parallel()
 
 	db := &fakeExecQueryer{}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
@@ -179,7 +179,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsAnchorsGoKeysOnModulePr
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{goKey})
 	if err != nil {
@@ -218,7 +218,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsDeduplicatesGoAnchoredA
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{goKey, otherKey})
 	if err != nil {
@@ -241,7 +241,7 @@ func TestFactStoreLoadActiveCodeCallSymbolDefinitionFactsIssuesNoScanForGoKeyWit
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(), []string{"scip-go gomod fmt Printf()."},
@@ -276,7 +276,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsLogsLoadSummary(t *testing.T) {
 			{}, // delta-target lookup: no delta-active scope
 		},
 	}
-	_, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{
+	_, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{
 		"scip-java maven org.acme/lib org.acme/Client#request().",
 		"scip-go gomod github.com/acme/lib Client#Request().",
 		"scip-go gomod fmt Printf().",
@@ -312,7 +312,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsLogsLoadFailure(t *testing.T) {
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{err: errors.New("manifest read failed")}},
 	}
-	_, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{
+	_, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{
 		"scip-go gomod github.com/acme/lib Client#Request().",
 	})
 	if err == nil {

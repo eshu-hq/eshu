@@ -16,7 +16,7 @@ import (
 
 // ssmHostScopeLoader returns the fixture's SSM host envelopes from the
 // cross-scope instance reader, mirroring the production
-// postgres.FactStore.ListSSMHostFactEnvelopes reader the handler's
+// factstore.FactStore.ListSSMHostFactEnvelopes reader the handler's
 // factload.FactLoader is type-asserted against. The scope-partitioned fake
 // below returns nothing for the intent's own scope, so a host finding proves
 // the stage reached across scopes instead of reading the intent's batch.

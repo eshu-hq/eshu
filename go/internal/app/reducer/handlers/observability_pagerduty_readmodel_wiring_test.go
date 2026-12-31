@@ -6,6 +6,8 @@ package handlers
 import (
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
@@ -27,7 +29,7 @@ func TestBuildReducerIncidentRoutingHandlersWiresReadModelProjector(t *testing.T
 
 	database := &postgres.InstrumentedDB{Inner: postgres.SQLDB{}}
 	inst := &telemetry.Instruments{}
-	handlers := BuildIncidentRoutingHandlers(database, postgres.FactStore{}, appgraph.CanonicalWriters{}, inst)
+	handlers := BuildIncidentRoutingHandlers(database, factstore.FactStore{}, appgraph.CanonicalWriters{}, inst)
 
 	if _, ok := handlers.IncidentRoutingEvidenceLoader.(serviceevidence.IncidentRoutingEvidenceLoader); !ok {
 		t.Fatalf("IncidentRoutingEvidenceLoader = %T, want serviceevidence.IncidentRoutingEvidenceLoader", handlers.IncidentRoutingEvidenceLoader)

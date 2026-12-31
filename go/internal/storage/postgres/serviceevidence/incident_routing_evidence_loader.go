@@ -18,7 +18,7 @@ import (
 )
 
 // SeedFactLister loads one scope generation's source facts filtered by fact
-// kind. Root storage/postgres.FactStore satisfies it directly.
+// kind. facts/store.FactStore satisfies it directly.
 type SeedFactLister interface {
 	ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error)
 }

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -150,7 +152,7 @@ JOIN pg_namespace AS n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`).S
 		fullMode, decoyRows, stats.TrustRows, stats.OtherActiveTrustRows, stats.IndexRows, time.Since(seedStarted))
 	load.sample(t, "after seed")
 
-	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, postgres.NewFactStore(postgres.SQLDB{DB: db}))
+	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, factstore.NewFactStore(postgres.SQLDB{DB: db}))
 	anchors := secretsIAMScaleAnchors()
 	t.Logf("anchor arrays: service_account=%d role_arn=%d subject=%d policy=%d kv=%d gcp_principal=%d gcp_email=%d",
 		len(anchors.serviceAccountJoinKeys), len(anchors.roleARNs),

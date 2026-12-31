@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 )
@@ -87,7 +89,7 @@ func TestRunCrossplaneRedriveCatchUpLoopReturnsPromptlyOnContextCancellation(t *
 func TestBuildIngesterCrossplaneRedriveSweeperWiresDeltaBaseLeg(t *testing.T) {
 	t.Parallel()
 	sweeper := buildIngesterCrossplaneRedriveSweeper(postgres.SQLDB{}, nil)
-	if _, ok := sweeper.DeltaBase.(*postgres.FactStore); !ok {
-		t.Fatalf("DeltaBase = %T, want *postgres.FactStore", sweeper.DeltaBase)
+	if _, ok := sweeper.DeltaBase.(*factstore.FactStore); !ok {
+		t.Fatalf("DeltaBase = %T, want *factstore.FactStore", sweeper.DeltaBase)
 	}
 }

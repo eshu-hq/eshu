@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
@@ -146,7 +148,7 @@ func TestAdvisoryGroupParityLive(t *testing.T) {
 		}
 	}
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	handler := advisorygroup.Handler{
 		Winners: store,
 		Writer:  advisorywriter.NewAdvisoryGroupWriter(exec, 0),

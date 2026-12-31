@@ -1,0 +1,9 @@
+{
+  "go/internal/storage/postgres/facts/ssmhost/envelopes_live_test.go": {
+    "group": "disposable_ssmhost",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost",
+    "tests": [
+      "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
+    ]
+  }
+}

@@ -124,27 +124,6 @@ func openGenerationRetentionMigratedSchema(t *testing.T) (*sql.DB, context.Conte
 	return database, ctx
 }
 
-func remainingScopeGenerations(t *testing.T, ctx context.Context, database *sql.DB, ids []string) map[string]bool {
-	t.Helper()
-	remaining := make(map[string]bool, len(ids))
-	rows, err := database.QueryContext(ctx, `SELECT generation_id FROM scope_generations WHERE generation_id = ANY($1::text[])`, ids)
-	if err != nil {
-		t.Fatalf("query remaining generations: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			t.Fatalf("scan remaining generation: %v", err)
-		}
-		remaining[id] = true
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("query remaining generations: %v", err)
-	}
-	return remaining
-}
-
 const generationRetentionMigratedSchemaRequiredEnv = "ESHU_REQUIRE_RETENTION_MIGRATED_SCHEMA_PROOF"
 
 type retentionStatement struct {
@@ -263,6 +242,11 @@ func retentionProbeCandidates(c retentionProbeCorpus, perScope int) []string {
 		}
 	}
 	return ids
+}
+
+var allEightFactRecordPartitions = []string{
+	"code", "documentation", "cloud_infra", "identity_secrets",
+	"kubernetes_runtime", "supply_chain", "operations", "reducer_derived",
 }
 
 func disableRetentionProbeAutovacuum(t *testing.T, ctx context.Context, database *sql.DB) {

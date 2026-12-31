@@ -46,6 +46,7 @@ STEP_PACKAGES: dict[str, str] = {
     "Run supply winners package proofs": f"{PACKAGE}/supply/winners",
     "Run ingestion package proofs": f"{PACKAGE}/ingestion",
     "Run liveness package proofs": f"{PACKAGE}/liveness",
+    "Run facts store package proofs": f"{PACKAGE}/facts/store",
 }
 
 # Non-inventory or cross-enrolled proofs that relocated out of root
@@ -72,6 +73,39 @@ STEP_EXTRA_PATTERNS: dict[str, tuple[str, ...]] = {
         "TestScopePassStateWatermarkIsGenerationBoundLive",
         "TestSupplyChainImpactWinnersEnrichmentCarry11466Live",
         "TestSupplyChainImpactWinnersEnrichmentCarryConcurrent11466Live",
+    ),
+    # Wave 4B: these proofs left root storage/postgres with FactStore. The
+    # facts/store contention step selects inventory rows plus these names.
+    "Run facts store package proofs": (
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderAheadManifestKeepsProducer",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderAnchorsComposerKeys",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderAnchorsPackageKeys",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderCrossRepository",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderDirtyNonProducerStaysGated",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderIgnoresVendoredManifests",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderKeepsNpmAndComposerNamesApart",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPFunctionKeys",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPInstanceKeys",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesStaticMemberKeys",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsFixturePackageManifests",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsScanForUnpublishedComposerPackage",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsScanForVendoredOnlyPackage",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsScanWithoutProducer",
+        "TestReducerContentionGateActiveCodeCallSymbolLoaderSupersedeThenDeltaHole",
+        "TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes",
+        "TestReducerContentionGateContentGenerationTagActivatedTagReadsClean",
+        "TestReducerContentionGateContentGenerationTagAheadWriteReadsDirty",
+        "TestReducerContentionGateContentGenerationTagDangledAndNullTagReadDirty",
+        "TestReducerContentionGateContentGenerationTagGoModDirtLegs",
+        "TestReducerContentionGateContentGenerationTagManifestLessScopeWithSignalReadsDirty",
+        "TestReducerContentionGateContentWriterBlankGenerationStoresNull",
+        "TestReducerContentionGateContentWriterStampsGenerationTag",
+        "TestReducerContentionGateManifestLessDirtyRuleKeepsEveryScopeThatCanNeedAProducer",
+        "TestReducerContentionGateManifestLessDirtyRuleMatchesUncoveredProjectionWriters",
+        "TestReducerContentionGateManifestLessDirtyRuleNaiveRuleLosesTheHole",
+        "TestReducerContentionGateManifestLessDirtyRuleReturnsTheSameDefinitions",
+        "TestReducerContentionGateManifestLessDirtyRuleSeededRedGreen",
+        "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex",
     ),
 }
 

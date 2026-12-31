@@ -11,7 +11,7 @@ surface all share.
 
 ```mermaid
 flowchart LR
-  A["Ingester\n(collector + parser)"] -->|UpsertFacts| B["postgres.FactStore\n(fact_records)"]
+  A["Ingester\n(collector + parser)"] -->|UpsertFacts| B["facts/store.FactStore\n(fact_records)"]
   B -->|Enqueue| C["postgres.ProjectorQueue\n(fact_work_items stage=projector)"]
   C -->|Claim| D["internal/projector\nService.Run"]
   D -->|Ack| C

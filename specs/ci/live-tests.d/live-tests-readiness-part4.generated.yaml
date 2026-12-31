@@ -34,20 +34,10 @@ tests:
     class: postgres_ci
     reason: "#8950 disposable PostgreSQL 18 measurement of what the content_files upsert outcome pre-read adds to a whole ContentWriter.Write of 1, 5, 20 and 50 small files, with and without ten entities per file, as an observed writer against an unobserved one interleaved on one database; opt-in (ESHU_CONTENT_UPSERT_OUTCOME_BENCH=1), otherwise a one-round smoke; enrolled in the live-postgres-readiness runner; bridges the family ESHU_GENERATION_RETENTION_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN as the retention proofs do; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/content_files_generation_tag_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7760 disposable PostgreSQL 18 proof of the content_files generation tag: ahead, dangling, null, and manifest-less tags read dirty on both the package and gomod reads, activated tags read clean, the writer stamps every row and stores NULL for a blank generation, and the migration-169 backfill attributes only clean scopes; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/content_files_language_covering_index_replay_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7728 disposable PostgreSQL 18 proof that the guarded language-index swap converges (fresh and upgrade) and that tracked plus untracked replays leave the index untouched, enrolled in the live-postgres-readiness runner; bridges the family ESHU_CONTENT_FILES_LANGUAGE_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN. local run passed fresh+upgrade in 4.16s wall on postgres:18.6 on 2026-10-12"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/content_store_policy_upgrade_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8812 disposable PostgreSQL proof that a database already holding a verbatim content_files row, a content_file_references row, a content_file_secret_lines row, and a content_entities row with a non-empty source_cache holds an empty or marker-redacted body for that path after the next projected generation under a metadata or redact content-store policy, on both a full-snapshot and a delta generation, through the production projector runtime and content writer and migration 138 triggers; isolated bootstrapped database per test"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/contentsearch/finalizer_live_test.go
     tag: ~
@@ -99,11 +89,6 @@ tests:
     class: postgres_ci
     reason: "#10971 disposable PostgreSQL 18 cost measurement for the deferred partition load: legacy-only vs shipped (legacy plus keyed arms) per-partition latency and buffers plus the fallback probe COUNT on a migrated schema with a 2000-fact seed at production bind widths, with a legacy-subset-shipped set assertion; reads ESHU_POSTGRES_TEST_DSN with its disposable opt-in"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/delta_chain_v2_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 9 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas, and concurrent multi-worker contention)"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/deltaunion/base_live_test.go
     tag: ~
     class: postgres_ci
@@ -128,21 +113,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#7797 disposable PostgreSQL proof of the delta-base union read: delta over base with tombstone and deleted-path removal, base-missing refusal, pruned-base refusal, and the independent ACTIVE snapshot; each test runs in an isolated disposable schema (unique name, DROP SCHEMA cleanup) in 0.05-0.08s locally (package 0.324s); enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11203 before/after cost proof for the fact_id owner guard on disposable PostgreSQL: EXPLAIN (ANALYZE, BUFFERS) of a 500-row conflicting batch with and without the owner legs (the pre-change statement is derived from the shipped constant) and a 15-run paired median-and-spread table over four 500-row mixes (all new, all changed, identical replay, one foreign row); wall time logged not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/fact_id_owner_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11203 two-transaction race proof on disposable PostgreSQL 18: two scopes writing one brand-new fact id in concurrent transactions, in both orders, leave exactly one owner and refuse the other with the typed owner-conflict error once the first commits (the second statement waits on the first's insert, then re-evaluates the conflict WHERE); also a free-for-all round with no forced order; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/fact_id_scope_guard_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11203 cross-scope and cross-generation fact_id collision proof on disposable PostgreSQL: a second scope or generation writing an id another scope or generation already holds must never overwrite that row, while a same-scope same-generation re-save stays idempotent and still lands changed content"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/fact_key_foreign_key_reverse_live_test.go
     tag: ~
@@ -188,6 +158,181 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9994 disposable PostgreSQL 18 proof that the #9914 widened upstream probe — the CVE key probe over all five vulnerability kinds — holds its anchor on an NVD-bearing store at the 120-id chunk bound under custom and generic plans; the no-statistics control must walk, so a hold proves the measurement and not the fixture"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_code_call_symbols_ahead_manifest_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7609 disposable PostgreSQL 18 proof of the generation-anchored manifest read: ahead manifests keep every producer candidate, the supersede-then-delta hole stays covered, and dirty non-producer scopes stay gated; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_code_call_symbols_delta_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10003 row 1 disposable PostgreSQL proof that LoadActiveCodeCallSymbolDefinitionFacts overlays a delta-active git scope on its #7797 base full generation: the unchanged bar definition of the base stays visible to the code-call materialization pass; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_code_call_symbols_variant_b_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10182 disposable PostgreSQL proof that a delta which drops one of two publishers of one anchored key group keeps the dropped publisher's base definitions visible: the anchored base scan binds the active-only producer set and the dropped scope's base rows go unread; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_jvm_reachability_delta_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10003 row 2 disposable PostgreSQL proof that ListActiveJVMReachabilityFacts overlays a delta-active git scope on its #7797 base full generation: the unchanged Main.java import evidence of the base stays visible to the supply-chain impact pass; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_package_manifest_dependency_case_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9568 disposable PostgreSQL 18 proof that ListActivePackageManifestDependencyFacts loads manifest rows whose stored entity_name keeps registry case (NuGet Newtonsoft.Json, pypi PyYAML, rubygems Sidekiq, composer Laravel/Tinker) from lowercase advisory candidate names derived through packageidentity, on both the direct and the Maven-family (sbt) query paths, while tombstoned and other-ecosystem same-name rows stay out; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_package_manifest_dependency_delta_cases_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9991 disposable PostgreSQL proof of the delta-active manifest dependency read overlay rules, through the store and the supply-chain impact loader: delta wins per stable key, deleted manifest paths and tombstones remove base pins, chained deltas overlay only the newest delta on the newest activated full, a pruned, missing, legacy, or mismatched base keeps the delta-only rows and is counted, and a full-active scope is unchanged; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_package_manifest_dependency_delta_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9991 disposable PostgreSQL proof that ListActivePackageManifestDependencyFacts overlays a delta-active git scope on its #7797 base full generation: the unchanged manifest pins of the base stay visible to a reopened impact holder pass; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_prefilter_differential_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11233 live PostgreSQL 18 differential parity and skewed-corpus EXPLAIN (ANALYZE, BUFFERS) proof under force_custom_plan and force_generic_plan for active-prefiltered queue observer and active-work summary queries"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_repository_manifest_dependency_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10660 repository-scoped declared manifest dependency read: a two-manifest repository returns both files' rows in (observed_at, fact_id) order across keyset pages; runtime dependencies are the default and dev/test appear only with includeDev; an empty-manifest repository returns an empty list with freshness state, not an error; the read overlays a delta-active scope exactly like the reducer's pair-probe read; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_supply_chain_impact_domain_family_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13035 disposable PostgreSQL 18 proof on the real post-524 8-leaf LIST-partitioned fact_records schema verifying single-family/exact-family partition pruning in both plan_cache_mode=auto and force_generic_plan plus 0/0 EXCEPT row parity for factimpact branches, PayloadPageSQL, PayloadPageOrderedSQL, repository catalog, JVM reachability, and Go reachability readers"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_symbol_loader_composer_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7601 disposable PostgreSQL 18 proof of the composer.json producer leg for PHP package keys: nested manifests anchor, vendor/ manifests and package.json lookalikes do not, dirty composer scopes are scanned, npm and composer names read their own manifests in one request, and an unpublished composer key issues no scan; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_symbol_loader_member_keys_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8280 disposable PostgreSQL 18 proof that the unchanged production loader returns the producer file facts for every new parser-stamped key form (JS/TS static methods of a named and a default export, a PHP instance method, a PHP use function function) and both candidates when a mirror repository publishes the same package; producer and consumer payloads come from parser.DefaultEngine; enrolled in the live-postgres-readiness runner; about 0.1 s on a local PostgreSQL 18.6 on 2026-10-17; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/active_symbol_loader_package_fixture_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8244 disposable PostgreSQL 18 proof that a package.json under a test, tests, fixtures, testdata, or examples directory is not a package producer (a real manifest of the same name still anchors, substring look-alikes still anchor), and that the one fixture pattern evaluates identically in PostgreSQL ~ and Go regexp on a path corpus including the long s; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/content_files_generation_tag_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7760 disposable PostgreSQL 18 proof of the content_files generation tag: ahead, dangling, null, and manifest-less tags read dirty on both the package and gomod reads, activated tags read clean, the writer stamps every row and stores NULL for a blank generation, and the migration-169 backfill attributes only clean scopes; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/content_policy_upgrade_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8812 disposable PostgreSQL proof that a database already holding a verbatim content_files row, a content_file_references row, a content_file_secret_lines row, and a content_entities row with a non-empty source_cache holds an empty or marker-redacted body for that path after the next projected generation under a metadata or redact content-store policy, on both a full-snapshot and a delta generation, through the production projector runtime and content writer and migration 138 triggers; isolated bootstrapped database per test"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/delta_chain_v2_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 9 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas, and concurrent multi-worker contention)"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/fact_id_owner_guard_bench_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11203 before/after cost proof for the fact_id owner guard on disposable PostgreSQL: EXPLAIN (ANALYZE, BUFFERS) of a 500-row conflicting batch with and without the owner legs (the pre-change statement is derived from the shipped constant) and a 15-run paired median-and-spread table over four 500-row mixes (all new, all changed, identical replay, one foreign row); wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/fact_id_owner_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11203 two-transaction race proof on disposable PostgreSQL 18: two scopes writing one brand-new fact id in concurrent transactions, in both orders, leave exactly one owner and refuse the other with the typed owner-conflict error once the first commits (the second statement waits on the first's insert, then re-evaluates the conflict WHERE); also a free-for-all round with no forced order; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/fact_id_scope_guard_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11203 cross-scope and cross-generation fact_id collision proof on disposable PostgreSQL: a second scope or generation writing an id another scope or generation already holds must never overwrite that row, while a same-scope same-generation re-save stays idempotent and still lands changed content"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/identity_epoch_active_set_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7805 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that deleting superseded-generation identity facts leaves the epoch unchanged while an active-generation insert or delete moves it, and that the streaming identity load (#13184) serves only non-tombstone identity facts of a scope's active generation"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/identity_epoch_empty_set_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8607 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that the epoch probe returns the empty-set epoch instead of a scan failure when the image-identity set is globally empty"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/identity_epoch_probe_reformulation_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8875 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that the grouped epoch-probe reformulation returns the same whole epoch triple (count, max observed_at, active fingerprint) as an independent Go oracle over shaped fixtures: empty set, multi-row groups, tombstones, superseded generations, non-identity kinds, delimiter-hostile scope:generation pairs, and identity-empty activation"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/identity_page_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/manifest_dependency_read_parity_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9611 disposable PostgreSQL proof that the per-(package manager, name) probe texts of ListActivePackageManifestDependencyFacts return the same ordered rows as the pre-#9611 flat texts through the same paging and delta overlay path, on a delta-active and a no-delta corpus, for the plain and Maven-family reads; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/manifest_less_dirty_rule_answer_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8243 disposable PostgreSQL 18 same-answer proof: the real loader returns the identical fact ids under the previous and the narrowed manifest-less rule while binding fewer producer scopes, and the rejected naive superseded rule loses the hole scope; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/manifest_less_dirty_rule_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8243 disposable PostgreSQL 18 proof of the narrowed manifest-less dirty rule: every lifecycle fixture that can still need a producer (pending, uncovered writer, the supersede-then-delta hole, rows without a marked full) stays in the real loader's producer set on all three manifest reads, only covered superseded or failed generations leave it, and the rule agrees with UncoveredProjectionWriters; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/package_manifest_sbt_artifact_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8961 disposable PostgreSQL 18 proof that ListActivePackageManifestDependencyFacts reaches Gradle rows and sbt rows (a percent row by name, a double-percent row by sbt_binary_artifact) from a Maven identity filter, returns each row once, and leaves tombstoned, other-ecosystem, and unlisted-artifact rows out; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/reducer_fact_owner_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose derived work item id a different intent holds (directly seeded row) while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/reducer_fact_owner_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11213 before/after cost proof for the reducer scope owner leg on disposable PostgreSQL 18: EXPLAIN (ANALYZE, BUFFERS) of a 1000-row conflicting batch and of a single-row upsert with and without the leg (the pre statements are derived from the shipped constants), and a 15-run paired median-and-spread table over three 1000-row mixes (all changed, identical replay, one foreign row) on a 200,000-row table; wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/satisfied_by_read_delta_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10003 and #10005 disposable PostgreSQL proof that the Crossplane SATISFIED_BY reads overlay a delta-active git scope on its #7797 base full generation: an XRD in an untouched file stays visible, the handler keeps the edge of an unchanged claim beside a changed, added, or deleted one, a delta touching only the XRD loses no edge, a replay and a full generation write the same edges, a missing base or a scope mismatch on either leg fails the intent before the retract with the non-retryable refusal, and both XRD texts are served by the migration 280 partial index with no sequential scan; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/satisfied_by_read_index_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation indexes with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/satisfied_by_redrive_base_leg_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10094 disposable PostgreSQL differential for the Crossplane redrive discovery reshape: the shipped DISTINCT-branch text, its per-claim form, and the pre-#10094 text return identical active row sets, and the base texts derived from the shipped and per-claim forms return identical delta-base row sets, over duplicate claims, NULL and entity_kind payloads, tombstones, two-generation scopes, a ledger row, a legacy delta, a missing base, and every keyset page size; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/unchanged_skip_bench_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10873 before/after proof for the unchanged-row guard on disposable PostgreSQL: the same 1000-row corpus replayed through the frozen pre-change statement shape adds n_tup_upd +1000 with zero HOT while the guarded production path adds zero updates, and the changed-batch benchmark bounds the payload-compare cost; about 93s locally with pg_stat settling waits, wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/unchanged_skip_fencing_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10873 fencing, tombstone, streaming-admission, concurrent-replay, and pg_stat write-counter proof for the unchanged-row guard on disposable PostgreSQL: higher-token same-content writes land, lower-token writes never land, tombstone flips always write, unchanged-skipped rows stay admitted for afterBatch derivation, concurrent replays skip without deadlock or misclassification, and an identical replay adds zero pg_stat updates; matrix green locally in about 1s of test time, wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/store/unchanged_skip_proof_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10873 repeat-save skip regression and 15-case NULL-safe change matrix for the unchanged-row guard on disposable PostgreSQL: an identical same-token replay keeps xmin and both timestamps while staying accepted, and every guarded column writes on exactly one flip in both NULL directions; wall time logged not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~

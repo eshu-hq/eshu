@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -135,7 +137,7 @@ func testCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive(t *testing.T) {
 	// below, which draw from this same single-connection pool.
 	seedCrossplaneRedriveClaimScope(ctx, t, db, claimScopeID, claimGenerationID, group, claimKind, 1, now)
 
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	factStore := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
 		FactLoader: factStore,
 		EdgeWriter: &crossplaneRedriveSpyEdgeWriter{},
@@ -269,7 +271,7 @@ func testCrossplaneRedriveDuringRunningClaimReturnsAckToPendingLive(t *testing.T
 	}
 	spy := &crossplaneRedriveSpyEdgeWriter{}
 	handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
-		FactLoader: postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader: factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		EdgeWriter: spy,
 	}
 	if _, err := handler.Handle(ctx, claimed); err != nil {
@@ -349,7 +351,7 @@ func testCrossplaneRedriveDuringClaimedClaimReturnsAckToPendingLive(t *testing.T
 	}
 	spy := &crossplaneRedriveSpyEdgeWriter{}
 	handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
-		FactLoader: postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader: factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		EdgeWriter: spy,
 	}
 	if _, err := handler.Handle(ctx, claimed); err != nil {

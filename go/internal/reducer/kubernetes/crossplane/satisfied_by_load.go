@@ -20,7 +20,7 @@ import (
 // the scope before it writes, so a load that returned only the delta's own
 // rows would delete the edges of unchanged claims and of claims that resolve
 // against an XRD in an untouched file.
-// postgres.FactStore.ListActiveCrossplaneSatisfiedByFacts implements it.
+// facts/store.FactStore.ListActiveCrossplaneSatisfiedByFacts implements it.
 type crossplaneSatisfiedByFactLoader interface {
 	ListActiveCrossplaneSatisfiedByFacts(ctx context.Context, scopeID string) ([]facts.Envelope, error)
 }

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -28,7 +30,7 @@ import (
 
 // TestSecurityAlertReconciliationHandlerRefusedBaseStoreRead is the #10193
 // store-level proof the reducer-root stub tests cannot give: the manifest
-// dependency read runs against a real FactStore on a disposable database
+// dependency read runs against a real factstore.FactStore on a disposable database
 // whose delta-active scope has no full generation at its union-base commit.
 // A direct read on that scope takes the union_base_missing refusal path
 // (resolveDeltaBases, the refusal counter, the WARN) and returns delta-only
@@ -66,7 +68,7 @@ func TestSecurityAlertReconciliationHandlerRefusedBaseStoreRead(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logs := &bytes.Buffer{}
-	store := NewFactStore(SQLDB{DB: database}).WithInstruments(instruments).
+	store := factstore.NewFactStore(SQLDB{DB: database}).WithInstruments(instruments).
 		WithLogger(slog.New(slog.NewTextHandler(logs, nil)))
 
 	repoID := "repo://github/acme/api"
@@ -185,13 +187,13 @@ func TestSecurityAlertReconciliationHandlerRefusedBaseStoreRead(t *testing.T) {
 
 // refusedBaseStoreLoader serves the alert and impact reads from in-memory
 // envelopes and delegates only the manifest dependency read to a real
-// FactStore. That delegation is the production read the reducer-root stub
+// factstore.FactStore. That delegation is the production read the reducer-root stub
 // cannot exercise: the delta's rows (and only those rows) reach the
 // handler, because the refused base contributes nothing.
 type refusedBaseStoreLoader struct {
 	alert  facts.Envelope
 	impact facts.Envelope
-	store  *FactStore
+	store  *factstore.FactStore
 }
 
 func (l *refusedBaseStoreLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {

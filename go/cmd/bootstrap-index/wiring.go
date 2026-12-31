@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -188,7 +190,7 @@ func buildBootstrapProjector(
 
 	return projectorDeps{
 		workSource:        projectorQueue,
-		factStore:         postgres.NewFactStore(instrumentedDB).WithInstruments(instruments).WithLogger(logger),
+		factStore:         factstore.NewFactStore(instrumentedDB).WithInstruments(instruments).WithLogger(logger),
 		runner:            runtime,
 		workSink:          projectorQueue,
 		heartbeater:       projectorQueue,

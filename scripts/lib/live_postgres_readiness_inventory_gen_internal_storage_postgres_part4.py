@@ -14,15 +14,6 @@ TABLE = {
             "TestReducerClaimSweepKeepsActiveGenerationRowsLive",
             "TestReducerClaimSweepDropsRowClaimedBeforeItsLockLive",
         ),
-        "go/internal/storage/postgres/reducer_fact_owner_live_test.go": (
-            "TestReducerFactStatementsRefuseAForeignScopeRowLive",
-            "TestReducerFactOwnerRaceTwoScopesLive",
-            "TestEnqueueRefusesAForeignIntentWorkItemIDLive",
-        ),
-        "go/internal/storage/postgres/reducer_fact_owner_plan_live_test.go": (
-            "TestReducerOwnerLegPreStatementsAreDerived",
-            "TestReducerOwnerLegCostLive",
-        ),
         "go/internal/storage/postgres/reducer_superseded_null_active_11703_live_test.go": (
             "TestReducerSupersededNullActiveClaimAndSweepLive",
             "TestReducerSupersededNullActiveEvalPlanQualAndConcurrencyLive",

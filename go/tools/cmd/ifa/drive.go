@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"os"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib" // pgx stdlib driver for database/sql
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
@@ -167,7 +169,7 @@ func driveOpenSource(ctx context.Context, o driveOptions) (collector.Source, str
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("ifa drive: open facts source postgres: %w", err)
 	}
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: srcDB})
+	factStore := factstore.NewFactStore(postgres.SQLDB{DB: srcDB})
 	slices, err := factStore.ListScopeGenerationWork(ctx)
 	if err != nil {
 		_ = srcDB.Close()

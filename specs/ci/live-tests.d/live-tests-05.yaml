@@ -175,7 +175,7 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/fact_records_keyset_index_live_test.go
+  - file: go/internal/storage/postgres/facts/store/fact_records_keyset_index_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#6154/#12923/#12963 postgres-scheduled readiness_a proof on live PostgreSQL 18: fact_records_scope_generation_keyset_idx concurrent build/rebuild lifecycle, generic-plan index seek on listFactsCursorPageQuery, and single-pass ListFactsByKind PK hydration parity + EXPLAIN"
@@ -190,7 +190,7 @@ tests:
     class: verified_scheduled
     reason: "#12614 scaled before/after proof for the secrets/IAM trust-chain expansion read in the postgres-scheduled runner's trustchain group; CI mode seeds 1M decoy rows server-side, full mode is operator-run via ESHU_TEST_SECRETS_IAM_SCALE_FULL=1"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/active_package_ownership_live_test.go
+  - file: go/internal/storage/postgres/facts/store/active_package_ownership_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
@@ -198,27 +198,27 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_active_cicd_workflow_image_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_cicd_workflow_image_live_test.go
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/storage/postgres/facts_active_code_call_symbols_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_code_call_symbols_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_active_container_image_ci_owner_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_container_image_ci_owner_live_test.go
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/storage/postgres/facts_active_supply_chain_impact_file_kind_gate_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_supply_chain_impact_file_kind_gate_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_active_supply_chain_impact_row_cap_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_supply_chain_impact_row_cap_live_test.go
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/storage/postgres/facts_active_supply_chain_impact_scope_normalize_live_test.go
+  - file: go/internal/storage/postgres/facts/store/facts_active_supply_chain_impact_scope_normalize_live_test.go
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
@@ -227,27 +227,27 @@ tests:
     class: verified_scheduled
     reason: "linuxdynasty: postgres-scheduled serviceevidence workload candidate probe matrix and differential against ExtractWorkloadCandidates; explicit disposable PostgreSQL admin fixture; measured 0.2 s matrix and 21.2 s differential under -race on PostgreSQL 18.6"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/facts_cicd_run_history_latest_snapshot_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_latest_snapshot_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_cicd_run_history_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_cicd_run_history_scale_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_scale_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_cicd_run_history_scale_theory_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_scale_theory_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_cicd_run_history_snapshot_window_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_snapshot_window_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/facts_cicd_run_history_unpublished_predecessor_live_test.go
+  - file: go/internal/storage/postgres/facts/cicd/run_history_unpublished_predecessor_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -74,7 +76,7 @@ func TestSupplyChainImpactCVEChunksMatchTheWholeStatementLive(t *testing.T) {
 	wantByID := seedCVEChunkFixture(t, ctx, database)
 	whole := cveChunkBranchSQL(t)
 	bound := factimpact.MaxCVEIDsPerStatement
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	for _, size := range []int{1, bound - 1, bound, bound + 1, 180, 239, 240, 241, 1000} {
 		ids := cveChunkIDs(size)
 		var want []string
@@ -322,7 +324,7 @@ func TestSupplyChainImpactCVEChunksShareOneCachedStatementLive(t *testing.T) {
 	ctx, database := openSupplyChainImpactEvidenceProofDB(t)
 	seedCVEChunkPlanFixture(t, ctx, database)
 	database.SetMaxOpenConns(1)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	if _, _, err := store.ListActiveSupplyChainImpactFacts(ctx, supplychaincore.SupplyChainImpactFactFilter{CVEIDs: cveChunkIDs(1000)}); err != nil {
 		t.Fatalf("load: %v", err)
 	}

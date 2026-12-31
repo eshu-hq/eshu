@@ -1,0 +1,61 @@
+{
+  "go/internal/storage/postgres/facts/store/active_generation_index_bench_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/active_work_qa_shape_proof_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestStatusActiveWorkSummaryQAShapePlan"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/drain_backstop_ci_domain_family_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestWave2HotQueriesDomainFamilyPruningLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/fact_records_core_reader_pruning_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestFactRecordsCoreReaderPruningAndRetentionProbeLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/fact_records_hygiene_11937_part1b_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/fact_records_keyset_index_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestFactRecordsKeysetIndexLifecycleAndSeekLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/identity_epoch_scope_gen_index_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestIdentityEpochAndPageDomainFamilyPruningLive",
+      "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive",
+      "TestKubernetesTopologyReopenEpochSemanticsAndPlanLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/identity_epoch_snapshot_live_test.go": {
+    "group": "readiness_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive",
+      "TestIdentityPageQueryPlanUnderRepeatableReadLive"
+    ]
+  }
+}

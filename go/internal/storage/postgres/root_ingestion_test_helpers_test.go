@@ -6,8 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -36,7 +34,6 @@ import (
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/reopen"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
@@ -63,27 +60,27 @@ type memoProofFixture struct {
 }
 
 var (
-	NewIngestionStore                       = pgingestion.NewIngestionStore
-	NewIngestionStoreWithMaintenanceConfig  = pgingestion.NewIngestionStoreWithMaintenanceConfig
-	NewGenerationFreshnessCheck             = pgingestion.NewGenerationFreshnessCheck
-	NewPriorGenerationCheck                 = pgingestion.NewPriorGenerationCheck
-	NewPriorGenerationID                    = pgingestion.NewPriorGenerationID
-	CrossScopeCorrelationReopenDomains      = pgingestion.CrossScopeCorrelationReopenDomains
-	newSuccessorObserver                    = pgingestion.NewSuccessorObserver
-	upsertIngestionScope                    = pgingestion.UpsertIngestionScope
-	listLatestRelationshipFactRecordsQuery  = pgingestion.ListLatestRelationshipFactRecordsQuery
-	reprojectActiveGenerationQuery          = pgingestion.ReprojectActiveGenerationQuery
-	uncoveredProjectionWritersQuery         = pgshared.UncoveredProjectionWritersQuery
+	NewIngestionStore                      = pgingestion.NewIngestionStore
+	NewIngestionStoreWithMaintenanceConfig = pgingestion.NewIngestionStoreWithMaintenanceConfig
+	NewGenerationFreshnessCheck            = pgingestion.NewGenerationFreshnessCheck
+	NewPriorGenerationCheck                = pgingestion.NewPriorGenerationCheck
+	NewPriorGenerationID                   = pgingestion.NewPriorGenerationID
+	CrossScopeCorrelationReopenDomains     = pgingestion.CrossScopeCorrelationReopenDomains
+
+	upsertIngestionScope                   = pgingestion.UpsertIngestionScope
+	listLatestRelationshipFactRecordsQuery = pgingestion.ListLatestRelationshipFactRecordsQuery
+	reprojectActiveGenerationQuery         = pgingestion.ReprojectActiveGenerationQuery
+
 	fencePrecheckGenerationsQuery           = retirementstore.FencePrecheckGenerationsQuery
 	fencePrecheckReducerRowsQuery           = retirementstore.FencePrecheckReducerRowsQuery
 	graphProjectionPhaseStateSchemaSQL      = pgshared.GraphProjectionPhaseStateSchemaSQL
 	GraphProjectionPhaseStateSchemaSQL      = func() string { return pgshared.GraphProjectionPhaseStateSchemaSQL }
 	lookupGraphProjectionPhaseStateBatchSQL = phase.LookupGraphProjectionPhaseStateBatchSQL
-	producerEvidenceFactKindsFromFilter     = activation.ProducerEvidenceFactKindsFromFilter
-	insertMaintenanceReopenOwedQuery        = reopen.InsertMaintenanceReopenOwedQuery
-	unchangedGenerationCandidateQuery       = pgingestion.UnchangedGenerationCandidateQuery
-	deferredPartitionProofSchemaSQL         = testfixtures.DeferredPartitionProofSchemaSQL
-	openProjectedCommitProof                = func(t *testing.T, scopeID string, generations []proofGeneration) (IngestionStore, *sql.DB) {
+
+	insertMaintenanceReopenOwedQuery = reopen.InsertMaintenanceReopenOwedQuery
+
+	deferredPartitionProofSchemaSQL = testfixtures.DeferredPartitionProofSchemaSQL
+	openProjectedCommitProof        = func(t *testing.T, scopeID string, generations []proofGeneration) (IngestionStore, *sql.DB) {
 		return openProjectedCommitProofHelper(t, scopeID, generations)
 	}
 )
@@ -96,10 +93,7 @@ const (
 	fingerprintGateLeaseOwner                      = "fingerprint-gate-proof"
 )
 
-var (
-	catalogFakeObservedAt           = time.Date(2026, time.June, 22, 11, 0, 0, 0, time.UTC)
-	producerEvidenceFactKindPattern = regexp.MustCompile(`fact_kind\s+IN\s*\(([^)]*)\)|fact_kind\s*=\s*'([^']*)'`)
-)
+var catalogFakeObservedAt = time.Date(2026, time.June, 22, 11, 0, 0, 0, time.UTC)
 
 func newEnqueueInstruments(t *testing.T) (*telemetry.Instruments, sdkmetric.Reader) {
 	t.Helper()
@@ -151,47 +145,6 @@ func fakeAcceptedFactIDRows(args []any) [][]any {
 
 func deferredFanInFakeTx(generationID string) *fakeTx {
 	return &fakeTx{queryResponses: []queueFakeRows{{rows: [][]any{{generationID, "active"}}}}}
-}
-
-func checkFilterDerivationCoversEveryMention(filter string) error {
-	matches := producerEvidenceFactKindPattern.FindAllStringIndex(filter, -1)
-	if len(matches) == 0 {
-		return errors.New("derivation pattern matched nothing in the identity filter")
-	}
-	covered := func(at int) bool {
-		for _, span := range matches {
-			if at >= span[0] && at < span[1] {
-				return true
-			}
-		}
-		return false
-	}
-	rest, base := filter, 0
-	for {
-		at := strings.Index(rest, "fact_kind")
-		if at < 0 {
-			break
-		}
-		pos := base + at
-		ctx := rest[at:]
-		if len(ctx) > 60 {
-			ctx = ctx[:60]
-		}
-		if !covered(pos) {
-			return fmt.Errorf("fact_kind mention at offset %d is outside the derivation pattern: %q", pos, ctx)
-		}
-		after := rest[at+len("fact_kind"):]
-		trimmed := strings.TrimLeft(after, " \t\n")
-		positive := strings.HasPrefix(trimmed, "=") ||
-			(strings.HasPrefix(trimmed, "IN") && len(trimmed) > 2 &&
-				(trimmed[2] == '(' || trimmed[2] == ' ' || trimmed[2] == '\t' || trimmed[2] == '\n'))
-		if !positive {
-			return fmt.Errorf("fact_kind mention at offset %d uses an operator the derivation cannot express positively: %q", pos, ctx)
-		}
-		rest = rest[at+len("fact_kind"):]
-		base += at + len("fact_kind")
-	}
-	return nil
 }
 
 func contentFactRow(factID, scopeID, generationID, factKind string, payload string) []any {
@@ -728,19 +681,12 @@ const (
 	deltaReadReasonScopeMismatch = deltachain.ReasonScopeMismatch
 )
 
-type (
-	deltaUnionCommits = deltachain.Commits
-)
-
 var (
-	securityAlertReconciliationKeyRows         = factkeys.SecurityAlertReconciliationKeyRows
-	refreshSecurityAlertReconciliationKeys     = factkeys.RefreshSecurityAlertReconciliationKeys
-	deltaUnionCommitsFor                       = deltachain.CommitsFor
-	newFactIDOwnerConflictError                = factstreaming.NewFactIDOwnerConflictError
-	recordFactIDOwnerConflict                  = factstreaming.RecordFactIDOwnerConflict
-	domainFamilyListLiteral                    = pgshared.DomainFamilyListLiteral
-	upsertFactBatchReturningAccepted           = factstreaming.UpsertFactBatchReturningAccepted
-	upsertFactBatchClassified                  = factstreaming.UpsertFactBatchClassified
+	securityAlertReconciliationKeyRows     = factkeys.SecurityAlertReconciliationKeyRows
+	refreshSecurityAlertReconciliationKeys = factkeys.RefreshSecurityAlertReconciliationKeys
+
+	upsertFactBatchReturningAccepted = factstreaming.UpsertFactBatchReturningAccepted
+
 	upsertStreamingFacts                       = factstreaming.UpsertStreamingFacts
 	packageManifestConsumptionKeyRows          = factkeys.PackageManifestConsumptionKeyRows
 	IsCentralVersionDeclaration                = factkeys.IsCentralVersionDeclaration
@@ -750,12 +696,7 @@ var (
 	relationshipReferenceCandidateKeyRows      = factkeys.RelationshipReferenceCandidateKeyRows
 	deriveRelationshipReferenceCandidateKeyRow = factkeys.DeriveRelationshipReferenceCandidateKeyRow
 	refreshRelationshipReferenceCandidateKeys  = factkeys.RefreshRelationshipReferenceCandidateKeys
-	guardedFactValuesFor                       = factstreaming.GuardedFactValuesFor
 )
-
-func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID string) (pgshared.GuardFactCounts, bool, error) {
-	return pgshared.CountGuardFacts(ctx, s.database, s.logger, scopeID, generationID)
-}
 
 var lockOrderPattern = regexp.MustCompile(`(?s)ORDER BY ([^\n]+)\n\s*(?:LIMIT [^\n]+\n\s*)?FOR (?:NO KEY )?UPDATE`)
 
@@ -776,42 +717,6 @@ func newWakeMetrics(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualRead
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	return instruments, reader
-}
-
-type evidenceRecord struct {
-	generationID   string
-	evidenceKind   string
-	relType        string
-	sourceRepoID   string
-	targetRepoID   string
-	sourceEntityID string
-	targetEntityID string
-	confidence     float64
-	rationale      string
-	details        map[string]any
-}
-
-func nullableToString(v any) string {
-	if v == nil {
-		return ""
-	}
-	s, ok := v.(string)
-	if !ok {
-		return ""
-	}
-	return s
-}
-
-func parseJSONBytes(v any) map[string]any {
-	b, ok := v.([]byte)
-	if !ok {
-		return nil
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil
-	}
-	return m
 }
 
 type relationshipRows struct {

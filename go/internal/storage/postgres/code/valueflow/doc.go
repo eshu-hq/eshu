@@ -11,7 +11,7 @@
 //   - [TaintEvidenceLoader] and [InterprocEvidenceLoader] scan raw
 //     code_taint_evidence and code_interproc_evidence fact envelopes through
 //     [FactKindLister] (satisfied in production by root
-//     storage/postgres.FactStore), leaving typed decode and quarantine
+//     facts/store.FactStore), leaving typed decode and quarantine
 //     classification in the reducer.
 //   - [CodeValueFlowBackfillStateStore] persists per-source startup backfill
 //     completion markers (code_value_flow_backfill_state).
