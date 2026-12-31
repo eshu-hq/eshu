@@ -83,17 +83,17 @@ func estimateEnvelopesByteSize(loaded []facts.Envelope) (int64, error) {
 	return total, nil
 }
 
-// defensiveCopyEnvelopes returns a fresh slice with a one-level copy of each
-// envelope's Payload map, so callers cannot mutate the shared cache through
-// top-level payload keys. Nested payload values (e.g. entity_metadata maps)
-// are shared by reference; identity-load callers are read-only by audit, and
-// new callers must not mutate nested payload values.
 // DefensiveCopyEnvelopes returns a fresh slice with a one-level copy of each
 // envelope's Payload map.
 func DefensiveCopyEnvelopes(src []facts.Envelope) []facts.Envelope {
 	return defensiveCopyEnvelopes(src)
 }
 
+// defensiveCopyEnvelopes returns a fresh slice with a one-level copy of each
+// envelope's Payload map, so callers cannot mutate the shared cache through
+// top-level payload keys. Nested payload values (e.g. entity_metadata maps)
+// are shared by reference; identity-load callers are read-only by audit, and
+// new callers must not mutate nested payload values.
 func defensiveCopyEnvelopes(src []facts.Envelope) []facts.Envelope {
 	dst := make([]facts.Envelope, len(src))
 	for i, env := range src {

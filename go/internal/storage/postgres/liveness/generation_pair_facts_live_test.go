@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package liveness
+package liveness_test
 
 import (
 	"context"
@@ -14,9 +14,12 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -28,11 +31,11 @@ var pairLiveNow = time.Date(2026, time.December, 18, 12, 0, 0, 0, time.UTC)
 // the scheduled readiness runner's env shape drives it unchanged.
 func openPairProofDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
-	dsn := reducerDomainFairnessDSN()
+	dsn := liveness.ReducerDomainFairnessDSNForTest()
 	if dsn == "" {
 		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #13036 batched pair live proofs")
 	}
-	optIn := reducerFairnessProofOptIn(t, dsn)
+	optIn := liveness.ReducerFairnessProofOptInForTest(t, dsn)
 	adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
 	if err != nil {
 		t.Fatalf("retarget pair proof DSN: %v", err)
@@ -40,7 +43,7 @@ func openPairProofDB(t *testing.T) (context.Context, *sql.DB) {
 	template := postgresproof.OpenBootstrapTemplate(t, adminDSN, optIn, 5*time.Minute,
 		postgresproof.FlavourPublicBootstrap,
 		func(ctx context.Context, database *sql.DB) error {
-			return ApplyBootstrap(ctx, SQLDB{DB: database})
+			return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: database})
 		})
 	return postgresproof.OpenBootstrapTemplateClone(t, adminDSN, optIn, 5*time.Minute, template)
 }
@@ -56,7 +59,7 @@ func TestFactStoreScopeGenerationPairFactsLive(t *testing.T) {
 	ctx, database := openPairProofDB(t)
 
 	seedScopeGenerationPairCorpus(t, ctx, database)
-	store := NewFactStore(SQLDB{DB: database})
+	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
 	verifyPairFactsSerialEquality(t, ctx, store)
 	verifyPairFactsPlans(t, ctx, database)
 	verifyPairFactsTimingAndRoundTrips(t, ctx, database)
@@ -182,7 +185,7 @@ FROM generate_series(0, $3::integer - 1) AS n`,
 	}
 }
 
-func serialPairFacts(t *testing.T, ctx context.Context, store *testFactStore, pairs []factload.ScopeGenerationPair) []facts.Envelope {
+func serialPairFacts(t *testing.T, ctx context.Context, store *postgres.FactStore, pairs []factload.ScopeGenerationPair) []facts.Envelope {
 	t.Helper()
 	var out []facts.Envelope
 	for _, pair := range pairs {
@@ -210,7 +213,7 @@ func envelopeDigest(t *testing.T, envelopes []facts.Envelope) []string {
 	return digests
 }
 
-func assertPairEquality(t *testing.T, ctx context.Context, store *testFactStore, label string, pairs []factload.ScopeGenerationPair) {
+func assertPairEquality(t *testing.T, ctx context.Context, store *postgres.FactStore, label string, pairs []factload.ScopeGenerationPair) {
 	t.Helper()
 	want := serialPairFacts(t, ctx, store, pairs)
 	got, err := store.ListFactsByKindForScopeGenerations(ctx, pairs, facts.ScannerWorkerAnalysisFactKind)
@@ -230,7 +233,7 @@ func assertPairEquality(t *testing.T, ctx context.Context, store *testFactStore,
 	t.Logf("%s: batched == serial over %d pairs, %d rows", label, len(pairs), len(wantDigests))
 }
 
-func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *testFactStore) {
+func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *postgres.FactStore) {
 	t.Helper()
 
 	got, err := store.ListFactsByKindForScopeGenerations(ctx, nil, facts.ScannerWorkerAnalysisFactKind)
@@ -258,21 +261,28 @@ func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *tes
 		{ScopeID: pairScopeB, GenerationID: ""},
 		{ScopeID: pairScopeA, GenerationID: pairGenA},
 	})
-	protected := *store
-	protected.impactStaticSnapshot = true
 	derivedPairs := []factload.ScopeGenerationPair{
 		{ScopeID: pairScopeA, GenerationID: pairGenA},
 		{ScopeID: "image://derived/pair:13036:derived", GenerationID: "gen:13036:derived"},
 	}
-	assertPairEquality(t, ctx, &protected, "protected static snapshot excludes derived scope", derivedPairs)
-	protectedGot, err := protected.ListFactsByKindForScopeGenerations(ctx, derivedPairs, facts.ScannerWorkerAnalysisFactKind)
-	if err != nil {
-		t.Fatalf("protected batched read: %v", err)
-	}
-	for _, env := range protectedGot {
-		if strings.HasPrefix(env.ScopeID, "image://derived/") {
-			t.Fatalf("protected static snapshot returned derived scope row %q", env.FactID)
+	if err := store.WithSupplyChainImpactSnapshot(ctx, func(loader factload.FactLoader[facts.Envelope]) error {
+		protected, ok := loader.(*postgres.FactStore)
+		if !ok {
+			return fmt.Errorf("unexpected snapshot loader type %T", loader)
 		}
+		assertPairEquality(t, ctx, protected, "protected static snapshot excludes derived scope", derivedPairs)
+		protectedGot, err := protected.ListFactsByKindForScopeGenerations(ctx, derivedPairs, facts.ScannerWorkerAnalysisFactKind)
+		if err != nil {
+			return fmt.Errorf("protected batched read: %w", err)
+		}
+		for _, env := range protectedGot {
+			if strings.HasPrefix(env.ScopeID, "image://derived/") {
+				return fmt.Errorf("protected static snapshot returned derived scope row %q", env.FactID)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("protected static snapshot proof: %v", err)
 	}
 
 	pairs := make([]factload.ScopeGenerationPair, 0, pairScopeCount)
@@ -306,7 +316,7 @@ func assertSingleLeafPlan(t *testing.T, label, plan string) {
 	if !strings.Contains(plan, "fact_records_supply_chain") {
 		t.Errorf("%s: plan does not name fact_records_supply_chain:\n%s", label, plan)
 	}
-	for _, family := range allDomainFamiliesForTest {
+	for _, family := range pgshared.AllDomainFamilies {
 		switch family {
 		case "supply_chain":
 			continue
@@ -320,9 +330,9 @@ func assertSingleLeafPlan(t *testing.T, label, plan string) {
 
 func verifyPairFactsPlans(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	narrowed := narrowDomainFamilyPredicate(
-		ListFactsByKindForScopeGenerationsQuery,
-		domainFamiliesForFactKinds([]string{facts.ScannerWorkerAnalysisFactKind}),
+	narrowed := pgshared.NarrowDomainFamilyPredicate(
+		liveness.ListFactsByKindForScopeGenerationsQuery,
+		pgshared.DomainFamiliesForFactKinds([]string{facts.ScannerWorkerAnalysisFactKind}),
 	)
 	scopeArgs := []string{pairScopeA, pairScopeB, pairScopeBig}
 	generationArgs := []string{pairGenA, "", pairGenBig}
@@ -446,8 +456,8 @@ func (c *pairCountingDB) ExecContext(ctx context.Context, query string, args ...
 
 func verifyPairFactsTimingAndRoundTrips(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	counter := &pairCountingDB{inner: SQLDB{DB: database}}
-	store := NewFactStore(counter)
+	counter := &pairCountingDB{inner: postgres.SQLDB{DB: database}}
+	store := postgres.NewFactStore(counter)
 
 	for _, n := range []int{50, 200} {
 		pairs := make([]factload.ScopeGenerationPair, 0, n)

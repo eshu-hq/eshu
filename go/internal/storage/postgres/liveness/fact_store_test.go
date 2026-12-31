@@ -83,8 +83,7 @@ func (s *testFactStore) SupportsIdentityReadSnapshot() bool {
 	if !s.impactStaticSnapshot && s.lsnReader != nil {
 		return true
 	}
-	_, ok := s.database.(db.ReadOnlyRepeatableReadBeginner)
-	return ok
+	return pgshared.DatabaseSupportsReadOnlyRepeatableRead(s.database)
 }
 
 func (s *testFactStore) LoadIdentityFactsWithEpochSnapshot(
@@ -97,16 +96,6 @@ func (s *testFactStore) LoadIdentityFactsWithEpochSnapshot(
 	}
 	return loaded, Epoch{Count: epoch.Count, MaxObservedAt: epoch.MaxObservedAt, ActiveFingerprint: epoch.ActiveFingerprint}, nil
 }
-
-func (s *testFactStore) ListFactsByKind(ctx context.Context, scopeID, generationID string, kinds []string) ([]facts.Envelope, error) {
-	_ = ctx
-	_ = scopeID
-	_ = generationID
-	_ = kinds
-	return nil, fmt.Errorf("ListFactsByKind is a parent FactStore method")
-}
-
-var _ = pgshared.SQLDB{}
 
 func (s *testFactStore) ListFactsByKindForScopeGenerations(ctx context.Context, pairs []factload.ScopeGenerationPair, factKind string) ([]facts.Envelope, error) {
 	return ListFactsByKindForScopeGenerations(ctx, s.database, s.impactStaticSnapshot, pairs, factKind)

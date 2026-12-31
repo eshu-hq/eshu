@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package liveness
+package liveness_test
 
 import (
 	"context"
@@ -12,6 +12,9 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 )
 
 func openIdentityEpochLiveDB(t *testing.T) *sql.DB {
@@ -30,7 +33,7 @@ func openIdentityEpochLiveDB(t *testing.T) *sql.DB {
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	acquirePooledBaselineSchema(t, sqlDB)
+	liveness.AcquirePooledBaselineSchemaForTest(t, sqlDB)
 	return sqlDB
 }
 
@@ -50,7 +53,7 @@ func TestIdentityEpochProbeOnFIPSPostgresLive(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	acquirePooledBaselineSchema(t, sqlDB)
+	liveness.AcquirePooledBaselineSchemaForTest(t, sqlDB)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -63,7 +66,7 @@ func TestIdentityEpochProbeOnFIPSPostgresLive(t *testing.T) {
 		}
 	}
 
-	epoch, err := NewFactStore(SQLDB{DB: sqlDB}).ProbeIdentityEpoch(ctx)
+	epoch, err := postgres.NewFactStore(postgres.SQLDB{DB: sqlDB}).ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("probe identity epoch on FIPS PostgreSQL: %v", err)
 	}
@@ -92,8 +95,8 @@ func TestIdentityEpochProbeIsValidSQLLive(t *testing.T) {
 		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
-	db := SQLDB{DB: sqlDB}
-	factStore := NewFactStore(db)
+	db := postgres.SQLDB{DB: sqlDB}
+	factStore := postgres.NewFactStore(db)
 
 	// Probe must return rows without error.
 	epoch, err := factStore.ProbeIdentityEpoch(context.Background())
@@ -154,8 +157,8 @@ func TestIdentityEpochProbeDetectsSupersessionLive(t *testing.T) {
 		_, _ = sqlDB.ExecContext(cleanupCtx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
-	db := SQLDB{DB: sqlDB}
-	factStore := NewFactStore(db)
+	db := postgres.SQLDB{DB: sqlDB}
+	factStore := postgres.NewFactStore(db)
 
 	epoch1, err := factStore.ProbeIdentityEpoch(ctx)
 	if err != nil {
@@ -234,8 +237,8 @@ func TestIdentityEpochProbeIgnoresIdentityEmptySupersessionLive(t *testing.T) {
 		_, _ = sqlDB.ExecContext(cleanupCtx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
-	db := SQLDB{DB: sqlDB}
-	factStore := NewFactStore(db)
+	db := postgres.SQLDB{DB: sqlDB}
+	factStore := postgres.NewFactStore(db)
 
 	before, err := factStore.ProbeIdentityEpoch(ctx)
 	if err != nil {

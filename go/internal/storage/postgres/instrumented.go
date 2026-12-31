@@ -29,6 +29,15 @@ type InstrumentedDB struct {
 	StoreName   string // e.g. "facts", "queue", "content", "decisions", "intents"
 }
 
+// UnwrapExecQueryer returns the wrapped ExecQueryer so capability probes such
+// as repeatable-read snapshot detection inspect the underlying database handle.
+func (database *InstrumentedDB) UnwrapExecQueryer() db.ExecQueryer {
+	if database == nil {
+		return nil
+	}
+	return database.Inner
+}
+
 // ExecContext wraps the inner ExecContext with tracing and metrics.
 func (database *InstrumentedDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	start := time.Now()

@@ -141,6 +141,3 @@ func ListFactsByKindForScopeGenerations(
 
 	return scanFactEnvelopeRows(rows, len(pairs), "list facts by kind for scope generations")
 }
-
-// allDomainFamiliesForTest is the closed family list used by live plan proofs.
-var allDomainFamiliesForTest = pgshared.AllDomainFamilies
