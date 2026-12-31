@@ -58,6 +58,11 @@ owns those steps after it receives the isolated connection.
   `backend_xid`, this database's `pg_prepared_xacts`, and replication slots
   with `xmin` or `catalog_xmin`. Finding none does not establish a cause
   (visibility_report.go).
+- `WaitClearXmin` waits until no other backend in the current database holds a
+  `backend_xmin` snapshot and no `autovacuum worker` remains attached, bounded
+  by `XminWaitTimeout` (10s). It verifies `pg_read_all_stats` membership first
+  and fails loudly with the horizon-holder report on missing privilege, error,
+  cancellation, or timeout (xmin_wait.go).
 - `OpenBootstrapTemplate` builds one template database per (proof server,
   flavour) per test process with the caller's apply and caches it;
   `OpenBootstrapTemplateClone` (or the error-returning

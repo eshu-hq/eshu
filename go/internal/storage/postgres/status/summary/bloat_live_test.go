@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestStatusSummaryBloatLive proves the one-row table stays small under the
@@ -114,7 +115,7 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
 		t.Fatalf("flush post-vacuum stats: %v", err)
 	}
-	waitForClearProofDBXmin(t, ctx, database)
+	postgresproof.WaitClearXmin(ctx, t, database)
 
 	// Two rounds of 2,000 upserts, each followed by VACUUM. The first round
 	// shows the size after the writer's churn; the second shows that the size
@@ -149,7 +150,7 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 				t.Fatalf("upsert %d = %v, %v, want true, nil", i, advanced, err)
 			}
 		}
-		waitForClearProofDBXmin(t, ctx, database)
+		postgresproof.WaitClearXmin(ctx, t, database)
 		if _, err := database.ExecContext(ctx, `VACUUM status_summary_snapshots`); err != nil {
 			t.Fatalf("VACUUM: %v", err)
 		}
@@ -287,34 +288,4 @@ func explainReadBuffers(ctx context.Context, t *testing.T, database *sql.DB, mod
 		t.Errorf("model read plan root reads %q, want only status_summary_snapshots", plans[0].Plan.Relation)
 	}
 	return plans[0].Plan.Hit, plans[0].Plan.Read, plans[0].Serialization.Hit, plans[0].Serialization.Read
-}
-
-// waitForClearProofDBXmin waits until no other backend holding backend_xmin
-// and no autovacuum worker attached to the disposable proof database remains
-// active. Waiting for autovacuum workers even when backend_xmin is briefly NULL
-// between tables prevents an in-flight worker from resuming mid-round and
-// pinning OldestXmin (#13734).
-func waitForClearProofDBXmin(t *testing.T, ctx context.Context, database *sql.DB) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if ctx.Err() != nil {
-			t.Fatalf("wait for clear backend_xmin: %v", ctx.Err())
-		}
-		var active int
-		if err := database.QueryRowContext(ctx, `
-			SELECT count(*)
-			FROM pg_stat_activity
-			WHERE pid <> pg_backend_pid()
-			  AND datname = current_database()
-			  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')
-		`).Scan(&active); err != nil {
-			t.Fatalf("query pg_stat_activity backend_xmin: %v", err)
-		}
-		if active == 0 {
-			return
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	t.Logf("waitForClearProofDBXmin: timed out after 10s with active backend_xmin or autovacuum worker still present in current_database()")
 }

@@ -21,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // relationshipGenerationsActive546SQL is the frozen pre-squash 546
@@ -390,7 +391,7 @@ func TestRelationshipGenerationsActiveIdxLive(t *testing.T) {
 		t.Fatalf("rebuild migration 546: %v", err)
 	}
 	assertRelationshipGenerationsActiveIndexState(t, ctx, db, true)
-	vacuumRelGenAllVisible(t, ctx, db)
+	postgresproof.WaitAllVisible(ctx, t, db, "relationship_generations")
 
 	var hubCount, smallCount int
 	if err := db.QueryRowContext(ctx, readerQueries[0].sql, "repo-hub").Scan(&hubCount); err != nil {
@@ -456,56 +457,4 @@ func TestRelationshipGenerationsActiveIdxLive(t *testing.T) {
 	if activeCount != 4001 {
 		t.Fatalf("active relationship_generations count after activations = %d, want 4001", activeCount)
 	}
-}
-
-// vacuumRelGenAllVisible waits for any other backend or autovacuum worker
-// holding backend_xmin in the disposable proof database to finish before
-// running VACUUM ANALYZE relationship_generations, retrying if a worker
-// started mid-vacuum and prevented marking every heap page all-visible (#13734).
-func vacuumRelGenAllVisible(t *testing.T, ctx context.Context, db *sql.DB) {
-	t.Helper()
-	waitClear := func() {
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			if ctx.Err() != nil {
-				t.Fatalf("wait for clear backend_xmin: %v", ctx.Err())
-			}
-			var active int
-			if err := db.QueryRowContext(ctx, `
-				SELECT count(*)
-				FROM pg_stat_activity
-				WHERE pid <> pg_backend_pid()
-				  AND datname = current_database()
-				  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')
-			`).Scan(&active); err != nil {
-				t.Fatalf("query pg_stat_activity backend_xmin: %v", err)
-			}
-			if active == 0 {
-				return
-			}
-			time.Sleep(25 * time.Millisecond)
-		}
-		t.Logf("vacuumRelGenAllVisible: timed out after 10s waiting for clear backend_xmin in current_database()")
-	}
-	var lastPages, lastAllVisible int
-	for attempt := 0; attempt < 3; attempt++ {
-		waitClear()
-		if _, err := db.ExecContext(ctx, "VACUUM ANALYZE relationship_generations"); err != nil {
-			t.Fatalf("vacuum analyze relationship_generations (after): %v", err)
-		}
-		var pages, allVisible int
-		if err := db.QueryRowContext(ctx, `
-			SELECT relpages, relallvisible
-			FROM pg_class
-			WHERE oid = 'relationship_generations'::regclass
-		`).Scan(&pages, &allVisible); err != nil {
-			t.Fatalf("read relationship_generations visibility map: %v", err)
-		}
-		lastPages, lastAllVisible = pages, allVisible
-		if pages > 0 && allVisible >= pages {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Logf("vacuumRelGenAllVisible: after 3 attempts relallvisible=%d < relpages=%d", lastAllVisible, lastPages)
 }
