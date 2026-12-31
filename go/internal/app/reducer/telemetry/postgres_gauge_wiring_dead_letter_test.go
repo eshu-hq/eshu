@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // The production store must keep providing the #11147 dead-letter readings.
-var _ telemetry.SupplyChainImpactDeadLetterObserver = (*postgres.QueueObserverStore)(nil)
+var _ telemetry.SupplyChainImpactDeadLetterObserver = (*observer.QueueObserverStore)(nil)
 
 // scriptedDeadLetterStore is the scripted gauge store plus #11147 readings.
 type scriptedDeadLetterStore struct {

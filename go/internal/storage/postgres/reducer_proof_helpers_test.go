@@ -438,27 +438,6 @@ FROM generate_series(1, $2) AS series(i)`, now, scopeCount); err != nil {
 	return nil
 }
 
-func seedReducerFairnessScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID string, now time.Time) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, parent_scope_id,
-    collector_kind, partition_key, observed_at, ingested_at, status,
-    active_generation_id, payload
-) VALUES ($1, 'cloud', 'aws', $1, NULL, 'aws', $1, $2, $2, 'active', 'gen-fair', '{}'::jsonb)`,
-		scopeID, now); err != nil {
-		t.Fatalf("insert fairness scope: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
-    ingested_at, status, activated_at, superseded_at, payload
-) VALUES ('gen-fair', $1, 'snapshot', 'fair', $2, $2, 'active', $2, NULL, '{}'::jsonb)`,
-		scopeID, now); err != nil {
-		t.Fatalf("insert fairness generation: %v", err)
-	}
-}
-
 func seedValueFlowRefreshAckWorkItem(
 	t *testing.T,
 	ctx context.Context,

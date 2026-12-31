@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -168,7 +170,7 @@ SET status = 'retrying', visible_at = now() + interval '1 day', next_attempt_at 
 WHERE work_item_id = 'projector_' || scope_id || '_' || generation_id AND generation_id = 'gen-a'`); err != nil {
 			t.Fatalf("hide the canonical row: %v", err)
 		}
-		if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
+		if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
 			recovery.RefinalizeFilter{ScopeIDs: []string{p.scope.ScopeID}}, time.Now().UTC()); err != nil {
 			t.Fatalf("refinalize: %v", err)
 		}
@@ -237,7 +239,7 @@ func openSiblingHolders(t *testing.T) *siblingHolders {
 	p.commit(p.generation("gen-a", "hint-a", "sha-a", ""))
 	p.project()
 	p.commit(p.generation("gen-r", "hint-a", "sha-a", "interval_elapsed"))
-	if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
+	if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: p.db}).RefinalizeScopeProjections(ctx,
 		recovery.RefinalizeFilter{ScopeIDs: []string{p.scope.ScopeID}}, time.Now().UTC()); err != nil {
 		t.Fatalf("refinalize: %v", err)
 	}

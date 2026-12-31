@@ -7,6 +7,10 @@ import (
 	"context"
 	"log/slog"
 
+	pgliveness "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
@@ -38,7 +42,6 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -198,7 +201,7 @@ type maintenanceAttachInput struct {
 	workQueue                        reducerqueue.ReducerQueue
 	relationshipStore                *pgrel.RelationshipStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
-	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
+	graphProjectionRepairQueue       *recovery.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 	presence                         appgraph.EndpointPresenceWirings
@@ -225,14 +228,14 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 	codeCallCfg := loadCodeCallProjectionConfig(in.getenv)
 	repoDependencyCfg := loadRepoDependencyProjectionConfig(in.getenv, in.graphBackend)
 	repairCfg := loadGraphProjectionPhaseRepairConfig(in.getenv)
-	acceptedGenerationPrefetch := postgres.NewAcceptedGenerationPrefetch(in.database)
+	acceptedGenerationPrefetch := pgliveness.NewAcceptedGenerationPrefetch(in.database)
 	relationshipGenerationActive := pgrel.NewRelationshipGenerationActiveLookup(in.relationshipStore)
 
 	service.SharedProjectionRunner = &worker.Runner{
 		IntentReader:           in.intentStore,
 		LeaseManager:           in.intentStore,
 		EdgeWriter:             in.edgeWriter,
-		AcceptedGen:            postgres.NewAcceptedGenerationLookup(in.database),
+		AcceptedGen:            pgliveness.NewAcceptedGenerationLookup(in.database),
 		AcceptedGenPrefetch:    acceptedGenerationPrefetch,
 		ReadinessLookup:        in.graphProjectionReadinessLookup,
 		ReadinessPrefetch:      in.graphProjectionReadinessPrefetch,
@@ -260,12 +263,12 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 		LeaseManager:        in.intentStore,
 		EdgeWriter:          in.edgeWriter,
 		UnroutableWriter:    intentsstore.NewSharedProjectionUnroutableIntentStore(in.database),
-		AcceptedGen:         postgres.NewAcceptedGenerationLookup(in.database),
+		AcceptedGen:         pgliveness.NewAcceptedGenerationLookup(in.database),
 		AcceptedGenPrefetch: acceptedGenerationPrefetch,
 		ReadinessLookup:     in.graphProjectionReadinessLookup,
 		ReadinessPrefetch:   in.graphProjectionReadinessPrefetch,
 		ReducerGraphDrain:   reducerGraphDrainFor(in.projectorDrainGate, in.database),
-		CanonicalQuiescence: postgres.NewReducerGraphDrain(in.database),
+		CanonicalQuiescence: observer.NewReducerGraphDrain(in.database),
 		Config:              codeCallCfg,
 		Tracer:              in.tracer,
 		Instruments:         in.instruments,

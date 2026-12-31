@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9320 PostgreSQL 18.6 readiness-grace proof: a dead-letter replay of an aws_cloud_runtime_drift reducer item anchors CycleStartedAt on the replay so the handler defers while the state scope is pending, and the deferral retry keeps that anchor so the handler commits the degraded verdict once the 30-minute bound passes; real reducerqueue.ReducerQueue, RecoveryStore, and handler; about 1-2 s locally in an isolated schema
+//eshu:readiness:reason #9320 PostgreSQL 18.6 readiness-grace proof: a dead-letter replay of an aws_cloud_runtime_drift reducer item anchors CycleStartedAt on the replay so the handler defers while the state scope is pending, and the deferral retry keeps that anchor so the handler commits the degraded verdict once the 30-minute bound passes; real reducerqueue.ReducerQueue, pgrecovery.RecoveryStore, and handler; about 1-2 s locally in an isolated schema
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (
@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -40,7 +42,7 @@ import (
 //     the next claim keeps the replay anchor and Handle commits the degraded
 //     verdict rather than waiting forever.
 //
-// It drives the real reducerqueue.ReducerQueue, RecoveryStore replay, and
+// It drives the real reducerqueue.ReducerQueue, pgrecovery.RecoveryStore replay, and
 // AWSCloudRuntimeDriftHandler against real Postgres, the shape of the
 // ReopenSucceeded proof
 // (TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive).
@@ -94,7 +96,7 @@ func TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive(t *testing.T) {
 	// Replay it two hours later, long past the 30-minute bound since enqueue.
 	clock = start.Add(2 * time.Hour)
 	replayedAt := clock
-	replay, err := NewRecoveryStore(SQLDB{DB: sqlDB}).ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
+	replay, err := pgrecovery.NewRecoveryStore(SQLDB{DB: sqlDB}).ReplayFailedWorkItems(ctx, recovery.ReplayFilter{
 		Stage: recovery.StageReducer, ScopeIDs: []string{awsScopeID},
 	}, clock)
 	if err != nil || replay.Replayed != 1 {

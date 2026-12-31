@@ -1,8 +1,9 @@
 tests:
-  - file: go/internal/storage/postgres/identity_epoch_cache_live_test.go
+  - file: go/internal/storage/postgres/liveness/identity_epoch_cache_live_test.go
     tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+    class: verified_scheduled
+    reason: identity-epoch probe live proofs on an isolated bootstrapped schema; readiness_b_liveness group
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/identity_epoch_index_replay_live_test.go
     tag: integration
     class: scheduled
@@ -535,10 +536,10 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL fanout proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/generation_pair_facts_live_test.go
+  - file: go/internal/storage/postgres/liveness/generation_pair_facts_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#13036 batched multi-pair scanner_worker.analysis loader proof on the bootstrapped 8-leaf schema: ordered serial-vs-batched equality (empty pair, empty generation, tombstone, 501-row pair, 303 pairs), single-leaf Index Scan under EXPLAIN (ANALYZE, BUFFERS) and wire-level GENERIC_PLAN with an unpruned negative control, and N=50/N=200 round-trip counts (1 batched statement vs N serial) with logged timings; readiness_b group"
+    reason: "#13036 batched multi-pair scanner_worker.analysis loader proof on the bootstrapped 8-leaf schema: ordered serial-vs-batched equality (empty pair, empty generation, tombstone, 501-row pair, 303 pairs), single-leaf Index Scan under EXPLAIN (ANALYZE, BUFFERS) and wire-level GENERIC_PLAN with an unpruned negative control, and N=50/N=200 round-trip counts (1 batched statement vs N serial) with logged timings; readiness_b_liveness group"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/generation_pair_wiring_live_test.go
     tag: ~

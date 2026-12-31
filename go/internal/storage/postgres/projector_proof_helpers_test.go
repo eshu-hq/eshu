@@ -18,7 +18,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
-	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -99,18 +98,6 @@ func heartbeatProofWork(generationID string) projector.ScopeGenerationWork {
 		WorkItemID:   "projector_scope-hb_" + generationID,
 		AttemptCount: 1,
 	}
-}
-
-func insertProjectorSourceFairnessWork(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	scopeID string,
-	generationID string,
-	updatedAt time.Time,
-) {
-	t.Helper()
-	insertProjectorFairnessWorkWithLease(t, ctx, db, scopeID, generationID, "pending", updatedAt, nil)
 }
 
 // isDeadlock reports whether err carries SQLSTATE 40P01.
@@ -364,35 +351,6 @@ INSERT INTO ingestion_scopes (
 	}
 }
 
-func seedProjectorSourceFairnessScope(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	scopeID string,
-	generationID string,
-	sourceSystem string,
-	now time.Time,
-) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, parent_scope_id,
-    collector_kind, partition_key, observed_at, ingested_at, status,
-    active_generation_id, payload
-) VALUES ($1, 'repository', $2, $1, NULL, $2, $1, $3, $3, 'pending', NULL, '{}'::jsonb)`,
-		scopeID, sourceSystem, now); err != nil {
-		t.Fatalf("insert projector fairness scope %q: %v", scopeID, err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
-    ingested_at, status, activated_at, superseded_at, payload
-) VALUES ($1, $2, 'snapshot', $1, $3, $3, 'pending', NULL, NULL, '{}'::jsonb)`,
-		generationID, scopeID, now); err != nil {
-		t.Fatalf("insert projector fairness generation %q: %v", generationID, err)
-	}
-}
-
 // seedSupersededClaimScope seeds the #7130 claim hazard: gen-old is
 // superseded, gen-new is active and published, and gen-new's projector row
 // succeeded. The scope's projector_scope_claim_fences row comes from the
@@ -504,30 +462,6 @@ const fenceProofScope = "scope-fence"
 type fenceState struct {
 	work, class, target, pointer, active string
 	details                              map[string]string
-}
-
-func insertProjectorFairnessWorkWithLease(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	scopeID, generationID, status string,
-	updatedAt time.Time,
-	claimUntil *time.Time,
-) {
-	t.Helper()
-	var owner any
-	if claimUntil != nil {
-		owner = "other-worker"
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_work_items (
-    work_item_id, scope_id, generation_id, stage, domain, status,
-    attempt_count, lease_owner, claim_until, payload, created_at, updated_at, visible_at
-) VALUES ($1, $2, $3, 'projector', 'source_local', $4,
-          0, $5, $6, '{}'::jsonb, $7, $7, $7)`,
-		projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, status, owner, claimUntil, updatedAt); err != nil {
-		t.Fatalf("insert projector fairness work %q/%q: %v", scopeID, generationID, err)
-	}
 }
 
 type recordedExecCall struct {

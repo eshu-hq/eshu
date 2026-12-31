@@ -129,7 +129,7 @@ the concrete adapters stay here.
   `Enqueue`; `ErrProjectorClaimRejected`
 - `ReducerQueue` / `NewReducerQueue` — `Claim`, `Ack`, `Fail`, `Enqueue`
   (batch); `ErrReducerClaimRejected`
-- `QueueObserverStore` / `NewQueueObserverStore` — queue depth, age, and
+- `observer.QueueObserverStore` / `observer.NewQueueObserverStore` — queue depth, age, and
   blockage queries for the status surface
 - `PostgresAWSCloudRuntimeDriftEvidenceLoader` — bounded AWS resource →
   active Terraform state → owned Terraform config join for the
@@ -317,7 +317,7 @@ the concrete adapters stay here.
 
 **Recovery**
 
-- `RecoveryStore` / `NewRecoveryStore` — replays `dead_letter` and `failed`
+- `recovery.RecoveryStore` / `recovery.NewRecoveryStore` — replays `dead_letter` and `failed`
   work items to `pending` and marks collector generation commit failures for
   source-level replay
 - `collector.CollectorGenerationDeadLetterStore` /
@@ -405,7 +405,7 @@ the concrete adapters stay here.
 
 **Freshness checks** (implement `reducer` interfaces)
 
-- `NewAcceptedGenerationLookup` / `NewAcceptedGenerationPrefetch`
+- `liveness.NewAcceptedGenerationLookup` / `liveness.NewAcceptedGenerationPrefetch`
 - `NewGenerationFreshnessCheck` / `NewPriorGenerationCheck` —
   `NewGenerationFreshnessCheck` reads the active pointer and the intent
   generation's lifecycle row in one statement; a pending generation, either

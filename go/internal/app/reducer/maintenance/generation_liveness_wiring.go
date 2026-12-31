@@ -8,10 +8,11 @@ import (
 	"log/slog"
 	"time"
 
+	pgliveness "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/liveness"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // LoadGenerationLivenessConfig reads the ESHU_GENERATION_LIVENESS_* settings.
@@ -69,7 +70,7 @@ func WarnGenerationLivenessProgressWindowClamp(ctx context.Context, logger *slog
 // liveness.Recoverer contract, translating the reducer-side
 // policy into the storage-side policy.
 type postgresGenerationLivenessRecoverer struct {
-	store postgres.GenerationLivenessStore
+	store pgliveness.GenerationLivenessStore
 }
 
 // GenerationLivenessRunnerFor constructs the generation liveness recovery
@@ -83,7 +84,7 @@ func GenerationLivenessRunnerFor(
 	}
 	return &liveness.Runner{
 		Recoverer: postgresGenerationLivenessRecoverer{
-			store: postgres.NewGenerationLivenessStore(database),
+			store: pgliveness.NewGenerationLivenessStore(database),
 		},
 		Config: cfg.Runner,
 	}
@@ -94,7 +95,7 @@ func (r postgresGenerationLivenessRecoverer) RecoverWedgedGenerations(
 	policy liveness.Policy,
 	now time.Time,
 ) (liveness.Result, error) {
-	result, err := r.store.RecoverWedgedGenerations(ctx, postgres.GenerationLivenessPolicy{
+	result, err := r.store.RecoverWedgedGenerations(ctx, pgliveness.GenerationLivenessPolicy{
 		ActivationDeadline: policy.ActivationDeadline,
 		MaxRecoverAttempts: policy.MaxRecoverAttempts,
 		BatchLimit:         policy.BatchLimit,
@@ -121,8 +122,8 @@ func (r postgresGenerationLivenessRecoverer) RecoverWedgedGenerations(
 // activeGenerationAgeObserver adapts the Postgres liveness store to the
 // telemetry observer contract for the active-generation age-bucket gauge.
 type activeGenerationAgeObserver struct {
-	store  postgres.GenerationLivenessStore
-	policy postgres.GenerationLivenessPolicy
+	store  pgliveness.GenerationLivenessStore
+	policy pgliveness.GenerationLivenessPolicy
 }
 
 // ActiveGenerationAgeObserverFor builds the Postgres-backed observer that
@@ -132,8 +133,8 @@ func ActiveGenerationAgeObserverFor(
 	cfg GenerationLivenessConfig,
 ) activeGenerationAgeObserver {
 	return activeGenerationAgeObserver{
-		store: postgres.NewGenerationLivenessStore(database),
-		policy: postgres.GenerationLivenessPolicy{
+		store: pgliveness.NewGenerationLivenessStore(database),
+		policy: pgliveness.GenerationLivenessPolicy{
 			ActivationDeadline: cfg.Runner.Policy.ActivationDeadline,
 			MaxRecoverAttempts: cfg.Runner.Policy.MaxRecoverAttempts,
 			BatchLimit:         cfg.Runner.Policy.BatchLimit,

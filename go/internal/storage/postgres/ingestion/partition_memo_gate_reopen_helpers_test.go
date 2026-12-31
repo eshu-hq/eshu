@@ -17,7 +17,7 @@ import (
 
 // seedSucceededReopenWorkItem inserts one succeeded reducer work item for the
 // given domain and (scope_id, generation_id) partition, matching the shape
-// generation_liveness_sql.go's writer produces for a completed reducer run.
+// liveness/generation_sql.go's writer produces for a completed reducer run.
 func seedSucceededReopenWorkItem(
 	t *testing.T,
 	ctx context.Context,

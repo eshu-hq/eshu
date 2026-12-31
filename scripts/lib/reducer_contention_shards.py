@@ -45,6 +45,7 @@ STEP_PACKAGES: dict[str, str] = {
     "Run generation retention package proofs": f"{PACKAGE}/retention/generation",
     "Run supply winners package proofs": f"{PACKAGE}/supply/winners",
     "Run ingestion package proofs": f"{PACKAGE}/ingestion",
+    "Run liveness package proofs": f"{PACKAGE}/liveness",
 }
 
 # Non-inventory or cross-enrolled proofs that relocated out of root

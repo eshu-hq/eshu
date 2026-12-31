@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
@@ -111,16 +112,16 @@ func runReopenedBacklogAgeProof(ctx context.Context, t *testing.T, conn *sql.Con
 		t.Errorf("standalone queue oldest outstanding age = %vs, want %vs", got, float64(wantQueueAge))
 	}
 
-	observer := postgres.NewQueueObserverStore(queryer)
-	observer.Now = func() time.Time { return statusSemanticsAsOf }
-	stageAges, err := observer.QueueOldestAge(ctx)
+	queueObserver := observer.NewQueueObserverStore(queryer)
+	queueObserver.Now = func() time.Time { return statusSemanticsAsOf }
+	stageAges, err := queueObserver.QueueOldestAge(ctx)
 	if err != nil {
 		t.Fatalf("QueueOldestAge() error = %v", err)
 	}
 	if got := stageAges["reducer"]; got != wantQueueAge {
 		t.Errorf("observer reducer oldest age = %vs, want %vs", got, float64(wantQueueAge))
 	}
-	sourceAges, err := observer.SourceQueueOldestAge(ctx)
+	sourceAges, err := queueObserver.SourceQueueOldestAge(ctx)
 	if err != nil {
 		t.Fatalf("SourceQueueOldestAge() error = %v", err)
 	}

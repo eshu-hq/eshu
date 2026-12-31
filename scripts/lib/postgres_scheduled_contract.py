@@ -15,7 +15,7 @@ PACKAGES = {
     "serviceevidence": "github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence",
     "ack_family": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "claim": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery",
     "fanout": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "search": "github.com/eshu-hq/eshu/go/internal/storage/postgres/search",
     "readiness_a": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -72,6 +72,7 @@ PACKAGES = {
     "readiness_b_clouddrift": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
     "disposable_deltaunion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/deltaunion",
     "readiness_b_freshness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness",
+    "readiness_b_liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -91,7 +92,7 @@ READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
                     "readiness_a_ingestion", "readiness_b_ingestion",
                     "readiness_a_ownedpackage", "readiness_a_relationship",
                     "readiness_a_cloudevidence", "readiness_b_clouddrift",
-                    "readiness_b_freshness")
+                    "readiness_b_freshness", "readiness_b_liveness")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -131,6 +132,7 @@ DSNS = {
     "readiness_a_cloudevidence": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_clouddrift": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_freshness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_liveness": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -205,6 +207,7 @@ DATABASES = {
     "readiness_a_cloudevidence": "eshu_readiness_a_cloudevidence_scheduled",
     "readiness_b_clouddrift": "eshu_readiness_b_clouddrift_scheduled",
     "readiness_b_freshness": "eshu_readiness_b_freshness_scheduled",
+    "readiness_b_liveness": "eshu_readiness_b_liveness_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -289,6 +292,7 @@ GROUP_LABELS = {
     "readiness_b_clouddrift": "readiness B clouddrift",
     "disposable_deltaunion": "disposable deltaunion",
     "readiness_b_freshness": "readiness B freshness",
+    "readiness_b_liveness": "readiness B liveness",
 }
 BULK_GROUP_TIMEOUTS = {"secret_lines": "8m", "crossplane": "7m", "infra_inventory": "7m"}
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_family_reducer": "10m",
@@ -300,7 +304,8 @@ QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_f
                         "readiness_a_ingestion": "12m", "readiness_b_ingestion": "12m",
                         "readiness_a_ownedpackage": "12m", "readiness_a_relationship": "12m",
                         "readiness_a_cloudevidence": "12m", "readiness_b_clouddrift": "12m",
-                        "readiness_b_freshness": "12m"}
+                        "readiness_b_freshness": "12m",
+                        "readiness_b_liveness": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
                    "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
 QUEUE_STORAGE_STEPS = (
@@ -326,7 +331,8 @@ GENERATION_READINESS_STEPS = (
     "Create fresh readiness A relationship database", "Run readiness A relationship proofs",
     "Create fresh readiness A cloudevidence database", "Run readiness A cloudevidence proofs",
     "Create fresh readiness B clouddrift database", "Run readiness B clouddrift proofs",
-    "Create fresh readiness B freshness database", "Run readiness B freshness proofs")
+    "Create fresh readiness B freshness database", "Run readiness B freshness proofs",
+    "Create fresh readiness B liveness database", "Run readiness B liveness proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -362,6 +368,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "readiness_b_clouddrift": (1, 3),
     "disposable_deltaunion": (1, 2),
     "readiness_b_freshness": (2, 3),
+    "readiness_b_liveness": (2, 5),
     "claim": (13, 36),
     "liveness": (1, 2),
     "fanout": (3, 3),

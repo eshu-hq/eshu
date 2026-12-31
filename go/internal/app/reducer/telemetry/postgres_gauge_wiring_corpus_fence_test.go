@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // The production store must keep providing the corpus-fence readings.
-var _ telemetry.CorpusFenceObserver = (*postgres.QueueObserverStore)(nil)
+var _ telemetry.CorpusFenceObserver = (*observer.QueueObserverStore)(nil)
 
 // scriptedCorpusFenceStore is the scripted gauge store plus #8247 readings.
 type scriptedCorpusFenceStore struct {

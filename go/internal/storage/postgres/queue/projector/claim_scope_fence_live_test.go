@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -126,7 +128,7 @@ func TestProjectorClaimScopeFenceExcludesCrossSnapshotClaim(t *testing.T) {
 	if status, _, owner := workState(t, database, "scope-s", "gen-s1"); status != "claimed" || owner != "worker-a" {
 		t.Fatalf("gen-s1 = (%s, %q), want claimed by worker-a", status, owner)
 	}
-	observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+	observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 	if got, err := observer.ProjectorScopesWithMultipleLiveLeases(context.Background()); err != nil || got != 0 {
 		t.Fatalf("ProjectorScopesWithMultipleLiveLeases() = (%d, %v), want 0", got, err)
 	}
@@ -146,7 +148,7 @@ func TestQueueObserverCountsProjectorScopesWithMultipleLiveLeases(t *testing.T) 
 	seedClaimMaintenanceWork(t, database, "scope-y", "gen-y2", "pending", "running", time.Hour, durationPtr(time.Minute))
 	seedClaimMaintenanceWork(t, database, "scope-z", "gen-z1", "pending", "claimed", time.Hour, durationPtr(time.Minute))
 
-	observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+	observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 	got, err := observer.ProjectorScopesWithMultipleLiveLeases(context.Background())
 	if err != nil {
 		t.Fatalf("ProjectorScopesWithMultipleLiveLeases() error = %v", err)

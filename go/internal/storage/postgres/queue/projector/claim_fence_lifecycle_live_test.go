@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -121,7 +123,7 @@ func TestProjectorClaimSkipsScopeWithoutFenceRow(t *testing.T) {
 	if status, _, _ := workState(t, database, "scope-m", "gen-m"); status != "pending" {
 		t.Fatalf("gen-m status = %q, want pending (unclaimable, not claimed)", status)
 	}
-	observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+	observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 	missing, err := observer.ProjectorScopesMissingClaimFence(context.Background())
 	if err != nil || missing != 1 {
 		t.Fatalf("ProjectorScopesMissingClaimFence() = (%d, %v), want 1", missing, err)

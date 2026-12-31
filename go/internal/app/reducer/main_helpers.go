@@ -12,6 +12,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
@@ -98,8 +102,8 @@ func configureReducerQueue(
 func configureGraphProjectionRepairQueue(
 	database db.ExecQueryer,
 	clk clock.Clock,
-) *postgres.GraphProjectionPhaseRepairQueueStore {
-	queue := postgres.NewGraphProjectionPhaseRepairQueueStore(database)
+) *recovery.GraphProjectionPhaseRepairQueueStore {
+	queue := recovery.NewGraphProjectionPhaseRepairQueueStore(database)
 	queue.Now = clk.Now
 	return queue
 }
@@ -115,7 +119,7 @@ func graphProjectionPhaseRepairerFor(
 ) *repair.Repairer {
 	return &repair.Repairer{
 		Queue:       queue,
-		AcceptedGen: postgres.NewAcceptedGenerationLookup(database),
+		AcceptedGen: liveness.NewAcceptedGenerationLookup(database),
 		StateLookup: stateStore,
 		Publisher:   stateStore,
 		Config:      config,
@@ -129,7 +133,7 @@ func reducerGraphDrainFor(enabled bool, queryer db.Queryer) projection.ReducerGr
 	if !enabled {
 		return nil
 	}
-	return postgres.NewReducerGraphDrain(queryer)
+	return observer.NewReducerGraphDrain(queryer)
 }
 
 // registerReducerObservableGauges wires the reducer's OpenTelemetry observable
@@ -305,14 +309,14 @@ func newRepoDependencyProjectionRunner(
 		WorkloadReadinessPrefetch:       workloadReadinessPrefetch,
 		GenerationFreshness:             pgingestion.NewGenerationFreshnessCheck(database),
 		AcceptedGen: accepted.GateOnActive(
-			postgres.NewAcceptedGenerationLookup(database),
+			liveness.NewAcceptedGenerationLookup(database),
 			relationshipGenerationActive,
 			instruments,
 		),
 		AcceptedGenPrefetch: func(ctx context.Context, intents []model.Row) (model.AcceptedGenerationLookup, error) {
 			return gatedPrefetch(ctx, intents)
 		},
-		CanonicalQuiescence: postgres.NewReducerGraphDrain(database),
+		CanonicalQuiescence: observer.NewReducerGraphDrain(database),
 		Config:              repoDependencyCfg,
 		Tracer:              tracer,
 		Instruments:         instruments,
@@ -322,7 +326,7 @@ func newRepoDependencyProjectionRunner(
 
 func newReducerFactStore(
 	database db.ExecQueryer,
-	identityCache *postgres.IdentityEpochCache,
+	identityCache *liveness.IdentityEpochCache,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) *postgres.FactStore {

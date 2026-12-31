@@ -35,23 +35,23 @@ func TestProbeIdentityEpochEmptySet(t *testing.T) {
 	}
 	store := NewFactStore(database)
 
-	first, err := store.probeIdentityEpoch(context.Background())
+	first, err := store.ProbeIdentityEpoch(context.Background())
 	if err != nil {
-		t.Fatalf("probeIdentityEpoch on empty set: %v", err)
+		t.Fatalf("ProbeIdentityEpoch on empty set: %v", err)
 	}
-	if first.count != 0 {
-		t.Fatalf("empty-set epoch count = %d, want 0", first.count)
+	if first.Count != 0 {
+		t.Fatalf("empty-set epoch count = %d, want 0", first.Count)
 	}
-	if !first.maxObservedAt.IsZero() {
-		t.Fatalf("empty-set epoch maxObservedAt = %v, want zero time", first.maxObservedAt)
+	if !first.MaxObservedAt.IsZero() {
+		t.Fatalf("empty-set epoch maxObservedAt = %v, want zero time", first.MaxObservedAt)
 	}
-	if first.activeFingerprint != emptySetFingerprint {
-		t.Fatalf("empty-set epoch fingerprint = %q, want %q", first.activeFingerprint, emptySetFingerprint)
+	if first.ActiveFingerprint != emptySetFingerprint {
+		t.Fatalf("empty-set epoch fingerprint = %q, want %q", first.ActiveFingerprint, emptySetFingerprint)
 	}
 
-	second, err := store.probeIdentityEpoch(context.Background())
+	second, err := store.ProbeIdentityEpoch(context.Background())
 	if err != nil {
-		t.Fatalf("second probeIdentityEpoch on empty set: %v", err)
+		t.Fatalf("second ProbeIdentityEpoch on empty set: %v", err)
 	}
 	if second != first {
 		t.Fatalf("empty-set epoch moved between probes: %+v vs %+v", first, second)

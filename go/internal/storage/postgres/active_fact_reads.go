@@ -9,6 +9,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
@@ -20,6 +21,7 @@ import (
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/serviceevidence"
 	supplyadvisory "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/advisory"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
@@ -239,7 +241,7 @@ func (s *FactStore) ListActiveContainerImageIdentityFacts(ctx context.Context) (
 		return nil, fmt.Errorf("fact store database is required")
 	}
 	if s.identityCache != nil {
-		return s.identityCache.get(ctx, s)
+		return s.identityCache.Get(ctx, s)
 	}
 	return s.loadIdentityFactsUncached(ctx)
 }
@@ -329,21 +331,33 @@ func (s *FactStore) ProbeContainerIdentityEpoch(
 	return containerimage.ProbeContainerIdentityEpoch(ctx, s.env())
 }
 
-func (s *FactStore) probeIdentityEpoch(ctx context.Context) (identityEpoch, error) {
+// ProbeIdentityEpoch returns the identity-fact epoch probe used by the cache.
+func (s *FactStore) ProbeIdentityEpoch(ctx context.Context) (liveness.Epoch, error) {
 	epoch, err := containerimage.ProbeIdentityEpoch(ctx, s.env())
 	if err != nil {
-		return identityEpoch{}, err
+		return liveness.Epoch{}, err
 	}
 	return identityEpochFromActive(epoch), nil
 }
 
-func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
+// LoadIdentityFactsUncached loads the active identity fact set without the epoch cache.
+func (s *FactStore) LoadIdentityFactsUncached(ctx context.Context) ([]facts.Envelope, error) {
+	return s.loadIdentityFactsUncached(ctx)
+}
+
+// SupportsIdentityReadSnapshot reports whether identity loads can run in a read snapshot.
+func (s *FactStore) SupportsIdentityReadSnapshot() bool {
+	return s.supportsIdentityReadSnapshot()
+}
+
+// LoadIdentityFactsWithEpochSnapshot loads identity facts and the snapshot epoch together.
+func (s *FactStore) LoadIdentityFactsWithEpochSnapshot(
 	ctx context.Context,
 	recordProbeDuration func(time.Duration),
-) ([]facts.Envelope, identityEpoch, error) {
+) ([]facts.Envelope, liveness.Epoch, error) {
 	loaded, epoch, err := containerimage.LoadIdentityFactsWithEpochSnapshot(ctx, s.env(), recordProbeDuration)
 	if err != nil {
-		return nil, identityEpoch{}, err
+		return nil, liveness.Epoch{}, err
 	}
 	return loaded, identityEpochFromActive(epoch), nil
 }
@@ -366,11 +380,11 @@ func databaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
 	return ok
 }
 
-func identityEpochFromActive(epoch activefacts.Epoch) identityEpoch {
-	return identityEpoch{
-		count:             epoch.Count,
-		maxObservedAt:     epoch.MaxObservedAt,
-		activeFingerprint: epoch.ActiveFingerprint,
+func identityEpochFromActive(epoch activefacts.Epoch) liveness.Epoch {
+	return liveness.Epoch{
+		Count:             epoch.Count,
+		MaxObservedAt:     epoch.MaxObservedAt,
+		ActiveFingerprint: epoch.ActiveFingerprint,
 	}
 }
 
@@ -462,3 +476,17 @@ func (s FactStore) HasLinkedOutOfStampActiveSupplyChainImpactRows(
 ) (bool, error) {
 	return supplyevidence.HasLinkedOutOfStampActiveSupplyChainImpactRows(ctx, s.database, s.instruments, scopeID, generationID, cveIDs)
 }
+
+// ListFactsByKindForScopeGenerations loads one fact kind for many scope
+// generations in one statement, returning rows grouped by pair in the order
+// pairs were given, each group in the stable (observed_at, fact_id) order
+// ListFactsByKind returns.
+func (s FactStore) ListFactsByKindForScopeGenerations(
+	ctx context.Context,
+	pairs []factload.ScopeGenerationPair,
+	factKind string,
+) ([]facts.Envelope, error) {
+	return liveness.ListFactsByKindForScopeGenerations(ctx, s.database, s.impactStaticSnapshot, pairs, factKind)
+}
+
+var _ factload.ScopeGenerationFactKindLoader[facts.Envelope] = FactStore{}

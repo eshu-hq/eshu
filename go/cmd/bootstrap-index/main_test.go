@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"go.opentelemetry.io/otel/trace"
@@ -273,6 +274,9 @@ func TestBuildBootstrapProjectorWiresPhasePublisherAndRepairQueue(t *testing.T) 
 	}
 	if runtime.RepairQueue == nil {
 		t.Fatal("buildBootstrapProjector() RepairQueue = nil, want non-nil")
+	}
+	if _, ok := runtime.RepairQueue.(*recovery.GraphProjectionPhaseRepairQueueStore); !ok {
+		t.Fatalf("buildBootstrapProjector() RepairQueue type = %T, want *recovery.GraphProjectionPhaseRepairQueueStore", runtime.RepairQueue)
 	}
 	if runtime.PackageRegistryIdentityLocker == nil {
 		t.Fatal("buildBootstrapProjector() PackageRegistryIdentityLocker = nil, want non-nil")

@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // The production store must keep providing the reclaim-backlog readings.
-var _ telemetry.ReducerClaimedExpiredObserver = (*postgres.QueueObserverStore)(nil)
+var _ telemetry.ReducerClaimedExpiredObserver = (*observer.QueueObserverStore)(nil)
 
 // scriptedClaimedExpiredStore is the scripted gauge store plus #10865
 // readings.

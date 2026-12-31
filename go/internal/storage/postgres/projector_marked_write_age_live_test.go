@@ -11,6 +11,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 )
 
 // markedWriteOldestAgeSeed plants one marked generation per lifecycle state:
@@ -72,7 +74,7 @@ func TestQueueObserverStoreProjectorMarkedWriteOldestAgeLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	observer := NewQueueObserverStore(SQLDB{DB: database})
+	observer := observer.NewQueueObserverStore(SQLDB{DB: database})
 	age, err := observer.ProjectorMarkedWriteOldestAge(ctx)
 	if err != nil {
 		t.Fatalf("ProjectorMarkedWriteOldestAge() error = %v", err)
@@ -96,7 +98,7 @@ INSERT INTO scope_generations (
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	observer := NewQueueObserverStore(SQLDB{DB: database})
+	observer := observer.NewQueueObserverStore(SQLDB{DB: database})
 	age, err := observer.ProjectorMarkedWriteOldestAge(ctx)
 	if err != nil {
 		t.Fatalf("ProjectorMarkedWriteOldestAge() error = %v", err)

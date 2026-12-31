@@ -29,6 +29,13 @@ class PostgresScheduledContractPathsTest(unittest.TestCase):
             self.assertTrue(entry.strip() == entry and entry != "", f"invalid path entry: {entry!r}")
             self.assertFalse(entry.startswith("/"), f"path must be repo-relative: {entry!r}")
 
+    def test_pr_paths_tracks_relocated_liveness_and_recovery_package_trees(self) -> None:
+        for expected in (
+            "go/internal/storage/postgres/liveness/*.go",
+            "go/internal/storage/postgres/recovery/*.go",
+        ):
+            self.assertIn(expected, contract_paths.PR_PATHS)
+
     def test_pr_paths_tracks_relocated_ingestion_package_tree(self) -> None:
         for expected in (
             "go/internal/storage/postgres/ingestion/*.go",

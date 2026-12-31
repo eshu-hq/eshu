@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -152,7 +154,7 @@ func runReactivationRace(t *testing.T) {
 	f := newActivationMatrix(t, "act_reowe_race", true)
 	refinalize := func() {
 		t.Helper()
-		if _, err := postgres.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
+		if _, err := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: f.db}).RefinalizeScopeProjections(f.ctx,
 			recovery.RefinalizeFilter{ScopeIDs: []string{f.scope}}, time.Now().UTC()); err != nil {
 			t.Fatalf("refinalize: %v", err)
 		}

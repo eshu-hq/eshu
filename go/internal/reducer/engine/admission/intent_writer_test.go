@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 )
 
 // TestAdmissionIntentWriterDefaultsGlobalGateOn pins the surviving
@@ -36,6 +37,9 @@ func TestAdmissionIntentWriterDefaultsGlobalGateOn(t *testing.T) {
 	if admission.config.RetryingHighWaterMark != defaultReducerAdmissionRetryingHighWaterMark {
 		t.Fatalf("RetryingHighWaterMark = %d, want default %d",
 			admission.config.RetryingHighWaterMark, defaultReducerAdmissionRetryingHighWaterMark)
+	}
+	if _, ok := admission.depthReader.(*observer.QueueObserverStore); !ok {
+		t.Fatalf("admission depthReader type = %T, want *observer.QueueObserverStore", admission.depthReader)
 	}
 }
 

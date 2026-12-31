@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -100,7 +102,7 @@ func TestReplayedFailedGenerationWritesAndActivatesLive(t *testing.T) {
 		replay func(context.Context, *sql.DB) error
 	}{
 		{name: "operator_replay", replay: func(ctx context.Context, database *sql.DB) error {
-			result, err := NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
+			result, err := pgrecovery.NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
 				recovery.ReplayFilter{Stage: recovery.StageProjector}, time.Now().UTC())
 			if err == nil && result.Replayed != 1 {
 				return errors.New("operator replay moved no row")
@@ -156,7 +158,7 @@ func TestReplayAfterFullRecordsLatestWriteStartLive(t *testing.T) {
 	t3 := t2.Add(20 * time.Minute)
 	seedReplayGeneration(t, database, "gen-x", "active", 40*time.Minute, true, &t2, "succeeded")
 	seedReplayGeneration(t, database, "gen-f", "failed", 30*time.Minute, false, &t1, "dead_letter")
-	if _, err := NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
+	if _, err := pgrecovery.NewRecoveryStore(SQLDB{DB: database}).ReplayFailedWorkItems(ctx,
 		recovery.ReplayFilter{Stage: recovery.StageProjector}, time.Now().UTC()); err != nil {
 		t.Fatalf("replay: %v", err)
 	}

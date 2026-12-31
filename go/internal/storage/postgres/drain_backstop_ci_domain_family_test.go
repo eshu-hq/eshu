@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
@@ -27,8 +29,8 @@ func TestWave2HotQueriesDomainFamilyPruningAndDrift(t *testing.T) {
 
 		const codePredicate = "AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)"
 		for name, query := range map[string]string{
-			"uncommittedCanonicalCodeScopesQuery":      uncommittedCanonicalCodeScopesQuery,
-			"uncommittedCanonicalCodeScopeSampleQuery": uncommittedCanonicalCodeScopeSampleQuery,
+			"observer.UncommittedCanonicalCodeScopesQuery":      observer.UncommittedCanonicalCodeScopesQuery,
+			"observer.UncommittedCanonicalCodeScopeSampleQuery": observer.UncommittedCanonicalCodeScopeSampleQuery,
 		} {
 			if got := strings.Count(query, codePredicate); got != 1 {
 				t.Fatalf("%s count(%q) = %d, want 1 (Branch 1 only; Branch 2 must stay cross-family)\n%s",
@@ -40,18 +42,18 @@ func TestWave2HotQueriesDomainFamilyPruningAndDrift(t *testing.T) {
 		// for the code scope's active generation; it must remain unfiltered so a
 		// non-code fact (e.g. documentation or supply_chain) still releases the
 		// "no facts emitted yet" arm.
-		idx := strings.Index(uncommittedCanonicalCodeScopePredicate, "NOT EXISTS (")
+		idx := strings.Index(observer.UncommittedCanonicalCodeScopePredicate, "NOT EXISTS (")
 		if idx < 0 {
-			t.Fatalf("uncommittedCanonicalCodeScopePredicate missing Branch 2 NOT EXISTS")
+			t.Fatalf("observer.UncommittedCanonicalCodeScopePredicate missing Branch 2 NOT EXISTS")
 		}
 		// Locate the second NOT EXISTS (inside OR (...)).
-		orIdx := strings.Index(uncommittedCanonicalCodeScopePredicate, "OR (")
+		orIdx := strings.Index(observer.UncommittedCanonicalCodeScopePredicate, "OR (")
 		if orIdx < 0 {
-			t.Fatalf("uncommittedCanonicalCodeScopePredicate missing OR branch")
+			t.Fatalf("observer.UncommittedCanonicalCodeScopePredicate missing OR branch")
 		}
-		branch2 := uncommittedCanonicalCodeScopePredicate[orIdx:]
+		branch2 := observer.UncommittedCanonicalCodeScopePredicate[orIdx:]
 		if strings.Contains(branch2, "domain_family") {
-			t.Fatalf("uncommittedCanonicalCodeScopePredicate Branch 2 must NOT filter domain_family:\n%s", branch2)
+			t.Fatalf("observer.UncommittedCanonicalCodeScopePredicate Branch 2 must NOT filter domain_family:\n%s", branch2)
 		}
 	})
 

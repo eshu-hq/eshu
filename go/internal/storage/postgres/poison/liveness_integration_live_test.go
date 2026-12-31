@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/poison"
@@ -66,8 +68,8 @@ func TestPoisonLivenessIntegration(t *testing.T) {
 		// stuck. Any poison scope surfacing in the gauge would push one of
 		// these buckets above its expected value, so the exact-bucket
 		// assertion pins their absence.
-		livenessStore := postgres.NewGenerationLivenessStore(postgres.SQLDB{DB: db})
-		activeCounts, err := livenessStore.CountActiveGenerationsByAge(ctx, postgres.GenerationLivenessPolicy{
+		livenessStore := liveness.NewGenerationLivenessStore(postgres.SQLDB{DB: db})
+		activeCounts, err := livenessStore.CountActiveGenerationsByAge(ctx, liveness.GenerationLivenessPolicy{
 			ActivationDeadline: 30 * time.Minute,
 		}, now)
 		if err != nil {

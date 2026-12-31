@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -177,7 +179,7 @@ func buildBootstrapProjector(
 			WithConfigArtifactTracer(tracer),
 		IntentWriter:                  reducerQueue,
 		PhasePublisher:                phase.NewGraphProjectionPhaseStateStore(instrumentedDB),
-		RepairQueue:                   postgres.NewGraphProjectionPhaseRepairQueueStore(instrumentedDB),
+		RepairQueue:                   recovery.NewGraphProjectionPhaseRepairQueueStore(instrumentedDB),
 		PackageRegistryIdentityLocker: lockstore.PackageRegistryIdentityLocker{DB: instrumentedDB},
 		Tracer:                        tracer,
 		Instruments:                   instruments,

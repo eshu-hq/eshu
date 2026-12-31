@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
@@ -406,7 +408,7 @@ func TestFlaggedDeadLetterReplayConsumesFlagLive(t *testing.T) {
 	}
 
 	// Recovery replay and its bounded drain variant.
-	recoveryStore := postgres.NewRecoveryStore(postgres.SQLDB{DB: db})
+	recoveryStore := pgrecovery.NewRecoveryStore(postgres.SQLDB{DB: db})
 	for _, tc := range []struct {
 		tag   string
 		limit int

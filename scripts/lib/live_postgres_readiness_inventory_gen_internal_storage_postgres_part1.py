@@ -50,6 +50,11 @@ TABLE = {
         "go/internal/storage/postgres/active_package_manifest_dependency_delta_live_test.go": (
             "TestListActivePackageManifestDependencyFactsDeltaActiveScopeLive",
         ),
+        "go/internal/storage/postgres/active_prefilter_differential_live_test.go": (
+            "TestQueueObserverDerivedOraclePrefixGuard",
+            "TestQueueObserverActivePrefilterDifferentialParityLive",
+            "TestQueueObserverActivePrefilterSkewedExplainLive",
+        ),
         "go/internal/storage/postgres/active_repository_manifest_dependency_live_test.go": (
             "TestListActiveRepositoryManifestDependencyFactsTwoManifestsLive",
             "TestListActiveRepositoryManifestDependencyFactsScopeFilterLive",
@@ -123,9 +128,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/coordinator_claim_plane_live_test.go": (
             "TestCoordinatorSnapshotFromClaimPlaneLive",
-        ),
-        "go/internal/storage/postgres/corpus_fence_observer_live_test.go": (
-            "TestQueueObserverStoreCorpusFenceCountsRunOnPostgres",
         ),
         "go/internal/storage/postgres/corpus_reopen_narrow_live_test.go": (
             "TestNarrowedReopenFingerprintGateLive",

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
@@ -183,7 +185,7 @@ func TestValueFlowRefreshGlobalScopeDoesNotHoldCanonicalLaneLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
-	check := NewReducerGraphDrain(SQLDB{DB: db})
+	check := observer.NewReducerGraphDrain(SQLDB{DB: db})
 	uncommitted, err := check.HasUncommittedCanonicalCodeScopes(ctx)
 	if err != nil {
 		t.Fatalf("check canonical lane: %v", err)

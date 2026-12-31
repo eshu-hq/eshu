@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -158,7 +160,7 @@ func TestProjectorClaimDropsHolderClaimedAfterSnapshot(t *testing.T) {
 	if status, _, _ := workState(t, database, "scope-s", "gen-s2"); status != "pending" {
 		t.Fatalf("gen-s2 = %s, want pending: the paused claimer must not fall through to the held row", status)
 	}
-	observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+	observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 	if got, err := observer.ProjectorScopesWithMultipleLiveLeases(context.Background()); err != nil || got != 0 {
 		t.Fatalf("ProjectorScopesWithMultipleLiveLeases() = (%d, %v), want 0", got, err)
 	}
@@ -209,7 +211,7 @@ func TestProjectorClaimGuardAgreesWithFenceAcrossClocks(t *testing.T) {
 	if !result.ok || result.generation != "gen-z2" {
 		t.Fatalf("paused Claim() = (%q, %v), want gen-z2 in the other scope", result.generation, result.ok)
 	}
-	observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+	observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 	if got, err := observer.ProjectorScopesWithMultipleLiveLeases(context.Background()); err != nil || got != 0 {
 		t.Fatalf("ProjectorScopesWithMultipleLiveLeases() = (%d, %v), want 0", got, err)
 	}

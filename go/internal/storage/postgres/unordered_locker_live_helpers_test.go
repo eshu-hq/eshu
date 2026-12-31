@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	pgrecovery "github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -171,7 +173,7 @@ func (f *lockOrderFixture) heldRowPair(
 // recoveryReplayLocker runs the production recovery replay for filter.
 func recoveryReplayLocker(filter recovery.ReplayFilter) func(context.Context, *sql.DB) ([]string, error) {
 	return func(ctx context.Context, db *sql.DB) ([]string, error) {
-		result, err := NewRecoveryStore(SQLDB{DB: db}).ReplayFailedWorkItems(ctx, filter, time.Now())
+		result, err := pgrecovery.NewRecoveryStore(SQLDB{DB: db}).ReplayFailedWorkItems(ctx, filter, time.Now())
 		return result.WorkItemIDs, err
 	}
 }

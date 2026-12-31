@@ -254,7 +254,7 @@ current pin.
    This is the rebuild-from-facts path
    (`docs/public/operate/graph-rebuild-from-facts.md`):
    `RecoveryStore.RefinalizeScopeProjections`
-   (`go/internal/storage/postgres/recovery.go`) reads the active generation of
+   (`go/internal/storage/postgres/recovery/store.go`) reads the active generation of
    every active scope, waits for live reducer leases, re-enqueues projector
    work, and in the same transaction runs `reset.ApplyPreRetirement`
    (`go/internal/storage/postgres/rebuild/reset`), which deletes the

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
@@ -41,7 +43,7 @@ type wave2PlanStats struct {
 
 // TestWave2HotQueriesDomainFamilyPruningLive proves #13152 (Refs #11231) on
 // live PostgreSQL 18 across all 4 newly-exposed unpruned fact_records queries:
-//   - reducer_graph_drain.go (uncommittedCanonicalCodeScopesQuery / SampleQuery)
+//   - reducer_graph_drain.go (observer.UncommittedCanonicalCodeScopesQuery / SampleQuery)
 //   - relationship_backstop_store.go (latestProducerIdentityActivationAtSQL)
 //   - facts_active_container_image_ci.go (listActiveContainerImageCIFactsQuery)
 //   - backfill/argocd_config.go (ListArgoCDGeneratorConfigFactRecordsFirstPageQuery)
@@ -324,14 +326,14 @@ func stripWave2DomainFamilyPredicates(query string) string {
 func verifyWave2PartitionedPlans(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 
-	// Derive Branch 1 directly from uncommittedCanonicalCodeScopePredicate so
+	// Derive Branch 1 directly from observer.UncommittedCanonicalCodeScopePredicate so
 	// the test always exercises the shipped production SQL (never a hand copy).
-	orIdx := strings.Index(uncommittedCanonicalCodeScopePredicate, "OR (")
+	orIdx := strings.Index(observer.UncommittedCanonicalCodeScopePredicate, "OR (")
 	if orIdx < 0 {
-		t.Fatalf("uncommittedCanonicalCodeScopePredicate missing OR ( boundary marker")
+		t.Fatalf("observer.UncommittedCanonicalCodeScopePredicate missing OR ( boundary marker")
 	}
 	drainBranch1Query := "SELECT scope.scope_id FROM ingestion_scopes AS scope WHERE" +
-		uncommittedCanonicalCodeScopePredicate[:orIdx] + ")"
+		observer.UncommittedCanonicalCodeScopePredicate[:orIdx] + ")"
 
 	cases := []struct {
 		name           string
@@ -344,7 +346,7 @@ func verifyWave2PartitionedPlans(t *testing.T, ctx context.Context, db *sql.DB) 
 		{
 			name:           "reducer_graph_drain_branch1_repository_exists",
 			query:          drainBranch1Query,
-			args:           canonicalCodeQuiescenceArgs(),
+			args:           observer.CanonicalCodeQuiescenceArgs(),
 			wantLeaves:     []string{"fact_records_code"},
 			wantFullLeaves: 8,
 			requireBufDrop: true,
@@ -406,11 +408,11 @@ func verifyWave2PartitionedPlans(t *testing.T, ctx context.Context, db *sql.DB) 
 
 	// Verify exact production behavior on the real queries.
 	var uncommitted bool
-	if err := db.QueryRowContext(ctx, uncommittedCanonicalCodeScopesQuery, canonicalCodeQuiescenceArgs()...).Scan(&uncommitted); err != nil {
-		t.Fatalf("uncommittedCanonicalCodeScopesQuery: %v", err)
+	if err := db.QueryRowContext(ctx, observer.UncommittedCanonicalCodeScopesQuery, observer.CanonicalCodeQuiescenceArgs()...).Scan(&uncommitted); err != nil {
+		t.Fatalf("observer.UncommittedCanonicalCodeScopesQuery: %v", err)
 	}
 	if !uncommitted {
-		t.Fatalf("uncommittedCanonicalCodeScopesQuery = false, want true for repo-uncommitted")
+		t.Fatalf("observer.UncommittedCanonicalCodeScopesQuery = false, want true for repo-uncommitted")
 	}
 	var ciCount int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM ("+listActiveContainerImageCIFactsQuery+") AS q", "repo-committed", nil, "", 500).Scan(&ciCount); err != nil {
@@ -468,7 +470,7 @@ func verifyWave2NullableVisibility(t *testing.T, ctx context.Context, db *sql.DB
 	}
 
 	var uncommitted bool
-	if err := db.QueryRowContext(ctx, uncommittedCanonicalCodeScopesQuery, canonicalCodeQuiescenceArgs()...).Scan(&uncommitted); err != nil {
+	if err := db.QueryRowContext(ctx, observer.UncommittedCanonicalCodeScopesQuery, observer.CanonicalCodeQuiescenceArgs()...).Scan(&uncommitted); err != nil {
 		t.Fatalf("nullable drain: %v", err)
 	}
 	if !uncommitted {

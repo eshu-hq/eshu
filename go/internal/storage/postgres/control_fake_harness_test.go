@@ -20,56 +20,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
-
-// fakeBeginnerExecQueryer is the transactional fake the root claim and
-// recovery proofs share; the workflow control proofs carry their own copy
-// in workflow/control now that the store lives there.
-type fakeBeginnerExecQueryer struct {
-	fakeExecQueryer
-	beginErr   error
-	commitErr  error
-	committed  bool
-	rolledBack bool
-}
-
-func (f *fakeBeginnerExecQueryer) Begin(context.Context) (db.Transaction, error) {
-	if f.beginErr != nil {
-		return nil, f.beginErr
-	}
-	return &fakeTransaction{owner: f}, nil
-}
-
-type fakeTransaction struct {
-	owner *fakeBeginnerExecQueryer
-}
-
-func (tx *fakeTransaction) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return tx.owner.ExecContext(ctx, query, args...)
-}
-
-func (tx *fakeTransaction) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return tx.owner.QueryContext(ctx, query, args...)
-}
-
-func (tx *fakeTransaction) Commit() error {
-	if tx.owner.commitErr != nil {
-		return tx.owner.commitErr
-	}
-	tx.owner.committed = true
-	return nil
-}
-
-func (tx *fakeTransaction) Rollback() error {
-	tx.owner.rolledBack = true
-	return nil
-}
 
 const collectorInstanceProjectionReaderColumns = "instance_id, collector_kind, enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current"
 

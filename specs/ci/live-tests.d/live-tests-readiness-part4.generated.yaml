@@ -64,11 +64,6 @@ tests:
     class: postgres_ci
     reason: "#13558 disposable PostgreSQL 18 proof of the split-DB coordinator status read: the claim-plane snapshot maps onto the coordinator shape while core-owned generation dead letters merge into backpressure (overlapping and dead-letter-only keys), core acknowledgements cover the hot scope and leave the cold scope uncovered, and package_registry.warning skipped counts merge into registry metadata targets, executing every new statement against the bootstrapped schema; isolated schema per test"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/corpus_fence_observer_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8247 disposable PostgreSQL proof that the corpus-fence gauge statement counts exactly the fence holders and the active-generation retrying resolution-not-ready consumers with the oldest deferred age, and plans on the fact_work_items stage/domain/status index at 20k filler rows; isolated schema; 3.89s locally on PostgreSQL 16; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/corpus_reopen_narrow_live_test.go
     tag: ~
     class: postgres_ci

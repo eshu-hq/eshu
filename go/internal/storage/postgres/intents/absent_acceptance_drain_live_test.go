@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -92,8 +94,8 @@ func TestAbsentAcceptanceOrphansStarveHealthyIntentLive(t *testing.T) {
 			store,
 			store,
 			edgeWriter,
-			postgres.NewAcceptedGenerationLookup(database),
-			postgres.NewAcceptedGenerationPrefetch(database),
+			liveness.NewAcceptedGenerationLookup(database),
+			liveness.NewAcceptedGenerationPrefetch(database),
 			nil,
 			nil,
 			nil,

@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -19,11 +20,11 @@ import (
 // keep providing both invariants and the source-queue gauges; the wrappers only
 // forward what the store offers.
 var (
-	_ telemetry.ProjectorClaimInvariantObserver = (*postgres.QueueObserverStore)(nil)
-	_ telemetry.SourceQueueObserver             = (*postgres.QueueObserverStore)(nil)
+	_ telemetry.ProjectorClaimInvariantObserver = (*observer.QueueObserverStore)(nil)
+	_ telemetry.SourceQueueObserver             = (*observer.QueueObserverStore)(nil)
 )
 
-// scriptedClaimStore stands in for postgres.QueueObserverStore: the queue
+// scriptedClaimStore stands in for observer.QueueObserverStore: the queue
 // observer contracts plus the #7115 projector claim invariants.
 type scriptedClaimStore struct {
 	scriptedPostgresGauges

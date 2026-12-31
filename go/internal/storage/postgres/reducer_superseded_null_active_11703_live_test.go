@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -319,7 +321,7 @@ func TestReducerSupersededNullActiveEvalPlanQualAndConcurrencyLive(t *testing.T)
 
 // TestActiveFactWorkItemsNullActiveSupersededParityLive proves both
 // activeFactWorkItemsCTE (materialized) and activeFactWorkItemsPerRowCTE
-// (per-row), plus QueueObserverStore.QueueDepths and readActiveWorkSummary,
+// (per-row), plus observer.QueueObserverStore.QueueDepths and readActiveWorkSummary,
 // hide unleased reducer and projector rows on retired scopes (#11703, #13681)
 // while keeping claimed, failed-generation, pending-generation, and
 // dangling-pointer rows visible.
@@ -376,7 +378,7 @@ func TestActiveFactWorkItemsNullActiveSupersededParityLive(t *testing.T) {
 		t.Fatalf("visible active_fact_work_items = %v, want %v", mat, wantVisible)
 	}
 
-	depths, err := NewQueueObserverStore(sqlConnQueryer{conn: conn}).QueueDepths(ctx)
+	depths, err := observer.NewQueueObserverStore(sqlConnQueryer{conn: conn}).QueueDepths(ctx)
 	if err != nil {
 		t.Fatalf("QueueDepths: %v", err)
 	}

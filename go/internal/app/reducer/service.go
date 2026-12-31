@@ -9,6 +9,10 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -99,14 +103,14 @@ type reducerProjectionStores struct {
 	relationshipStore                *pgrel.RelationshipStore
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
-	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
+	graphProjectionRepairQueue       *recovery.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 }
 
 func newReducerProjectionStores(
 	database db.ExecQueryer,
-	identityCache *postgres.IdentityEpochCache,
+	identityCache *liveness.IdentityEpochCache,
 	lsnReader db.LSNFencedReader,
 	clk clock.Clock,
 	instruments *telemetry.Instruments,
@@ -138,7 +142,7 @@ func buildReducerServiceWithLSNReader(
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	identityCache *postgres.IdentityEpochCache,
+	identityCache *liveness.IdentityEpochCache,
 	lsnReader db.LSNFencedReader,
 	gate *maintgate.Gate,
 ) (engine.Service, error) {
@@ -378,7 +382,7 @@ func buildBaseReducerService(in baseServiceInput) (engine.Service, error) {
 		SharedProjectionEdgeWriter:         in.edgeWriter,
 		SupplyChainImpactWinnersMaintainer: winnersMaintainer,
 		AdvisoryCatalogRollupMaintainer:    maintenance.AdvisoryCatalogRollupMaintainerFor(in.database, in.intentStore, in.getenv, in.tracer, in.instruments, in.logger),
-		QuarantineWriter:                   postgres.NewReducerInputInvalidFactStore(in.database),
+		QuarantineWriter:                   observer.NewReducerInputInvalidFactStore(in.database),
 		IsDeferredFailureClass:             reducerqueue.IsNonCountingReducerRetryFailureClass,
 		RetryMaxAttempts:                   in.retryCfg.MaxAttempts,
 		Workers:                            in.workers,

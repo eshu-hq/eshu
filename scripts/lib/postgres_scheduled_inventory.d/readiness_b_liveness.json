@@ -1,0 +1,19 @@
+{
+  "go/internal/storage/postgres/liveness/generation_pair_facts_live_test.go": {
+    "group": "readiness_b_liveness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness",
+    "tests": [
+      "TestFactStoreScopeGenerationPairFactsLive"
+    ]
+  },
+  "go/internal/storage/postgres/liveness/identity_epoch_cache_live_test.go": {
+    "group": "readiness_b_liveness",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness",
+    "tests": [
+      "TestIdentityEpochProbeDetectsSupersessionLive",
+      "TestIdentityEpochProbeIgnoresIdentityEmptySupersessionLive",
+      "TestIdentityEpochProbeIsValidSQLLive",
+      "TestIdentityEpochProbeOnFIPSPostgresLive"
+    ]
+  }
+}

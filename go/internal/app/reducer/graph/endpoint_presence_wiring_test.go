@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 )
 
 // TestHandlesRouteEndpointPresenceGateEnabledDefaultsOn verifies the
@@ -43,6 +44,20 @@ func TestEndpointPresenceWiringNilWhenDisabled(t *testing.T) {
 	writer, lookup := endpointPresenceWiring(false, nil)
 	if writer != nil || lookup != nil {
 		t.Fatalf("endpointPresenceWiring(false) = (%v, %v), want (nil, nil)", writer, lookup)
+	}
+}
+
+// TestEndpointPresenceWiringUsesLivenessStore confirms an enabled gate wires
+// the leaf liveness endpoint-presence store as both writer and lookup.
+func TestEndpointPresenceWiringUsesLivenessStore(t *testing.T) {
+	t.Parallel()
+
+	writer, lookup := endpointPresenceWiring(true, &fake.ExecQueryer{})
+	if _, ok := writer.(*liveness.GraphEndpointPresenceStore); !ok {
+		t.Fatalf("endpointPresenceWiring(true) writer type = %T, want *liveness.GraphEndpointPresenceStore", writer)
+	}
+	if _, ok := lookup.(*liveness.GraphEndpointPresenceStore); !ok {
+		t.Fatalf("endpointPresenceWiring(true) lookup type = %T, want *liveness.GraphEndpointPresenceStore", lookup)
 	}
 }
 

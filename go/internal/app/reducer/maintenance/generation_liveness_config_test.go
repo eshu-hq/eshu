@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/liveness"
+	pgliveness "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 )
 
 func TestLoadGenerationLivenessConfigProgressWindow(t *testing.T) {
@@ -104,4 +105,23 @@ func TestPostgresGenerationLivenessRecovererForwardsProgressWindow(t *testing.T)
 		t.Fatalf("gauge observer ProgressWindow = %v, want 12m", got)
 	}
 	var _ liveness.Recoverer = postgresGenerationLivenessRecoverer{}
+}
+
+func TestGenerationLivenessRunnerForWiresPostgresStore(t *testing.T) {
+	t.Parallel()
+
+	if runner := GenerationLivenessRunnerFor(nil, GenerationLivenessConfig{}); runner != nil {
+		t.Fatalf("GenerationLivenessRunnerFor(disabled) = %v, want nil", runner)
+	}
+	runner := GenerationLivenessRunnerFor(nil, GenerationLivenessConfig{Enabled: true})
+	if runner == nil {
+		t.Fatal("GenerationLivenessRunnerFor(enabled) = nil, want runner")
+	}
+	recoverer, ok := runner.Recoverer.(postgresGenerationLivenessRecoverer)
+	if !ok {
+		t.Fatalf("runner recoverer type = %T, want postgresGenerationLivenessRecoverer", runner.Recoverer)
+	}
+	if recoverer.store != (pgliveness.GenerationLivenessStore{}) {
+		t.Fatal("enabled runner store was already initialized, want zero-value store around a nil database")
+	}
 }

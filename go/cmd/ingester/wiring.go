@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
@@ -447,7 +449,7 @@ func buildIngesterProjectorRuntime(
 		ContentWriter:                 contentWriter,
 		IntentWriter:                  intentWriter,
 		PhasePublisher:                phase.NewGraphProjectionPhaseStateStore(database),
-		RepairQueue:                   postgres.NewGraphProjectionPhaseRepairQueueStore(database),
+		RepairQueue:                   recovery.NewGraphProjectionPhaseRepairQueueStore(database),
 		RetryInjector:                 retryInjector,
 		PackageRegistryIdentityLocker: packageRegistryIdentityLocker(database),
 		ContentBeforeCanonical:        ingesterContentBeforeCanonical(getenv),

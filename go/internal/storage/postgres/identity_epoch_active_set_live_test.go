@@ -70,7 +70,7 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 	seedIdentityFactLive(t, sqlDB, scopeID, activeGen)
 	store := NewFactStore(SQLDB{DB: sqlDB})
 
-	baseline, err := store.probeIdentityEpoch(ctx)
+	baseline, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("baseline probe: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 		`DELETE FROM fact_records WHERE scope_id = $1 AND generation_id = $2`, scopeID, oldGen); err != nil {
 		t.Fatalf("delete superseded-generation fact: %v", err)
 	}
-	afterSupersededDelete, err := store.probeIdentityEpoch(ctx)
+	afterSupersededDelete, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("probe after superseded delete: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 		"fact-extra-"+stamp, scopeID, activeGen, time.Now().UTC().Add(time.Minute)); err != nil {
 		t.Fatalf("insert active-generation fact: %v", err)
 	}
-	afterInsert, err := store.probeIdentityEpoch(ctx)
+	afterInsert, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("probe after active insert: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 		`DELETE FROM fact_records WHERE fact_id = $1`, "fact-extra-"+stamp); err != nil {
 		t.Fatalf("delete active-generation fact: %v", err)
 	}
-	afterActiveDelete, err := store.probeIdentityEpoch(ctx)
+	afterActiveDelete, err := store.ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("probe after active delete: %v", err)
 	}

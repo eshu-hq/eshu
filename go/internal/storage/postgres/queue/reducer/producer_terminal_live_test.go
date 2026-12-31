@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
@@ -65,7 +67,7 @@ type ownGateConsumer struct {
 func ownGateConsumers(db *sql.DB) []ownGateConsumer {
 	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 	active := pgrel.NewRelationshipGenerationActiveLookup(store)
-	producer := postgres.NewResolutionProducerLookup(postgres.SQLDB{DB: db})
+	producer := liveness.NewResolutionProducerLookup(postgres.SQLDB{DB: db})
 	duc := correlation.DeployableUnitCorrelationHandler{
 		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
 		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,

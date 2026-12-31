@@ -58,7 +58,7 @@ type SeedPlan struct {
 // work reaches queue.StatusSucceeded, a shrinking tail sits in-flight or
 // retrying, and a small tail is stuck (queue.StatusDeadLetter).
 // activeFactWorkItemsCTE
-// (go/internal/storage/postgres/reducer_generation_filter_sql.go) has to scan
+// (go/internal/storage/postgres/observer/reducer_generation_filter_sql.go) has to scan
 // every one of these regardless of status, so the mix — not just the count —
 // drives its cost.
 //

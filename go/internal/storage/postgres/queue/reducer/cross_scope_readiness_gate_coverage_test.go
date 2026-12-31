@@ -255,26 +255,28 @@ func generationLivenessGatedTests(t *testing.T) []string {
 	t.Helper()
 
 	const guardFile = "cross_scope_readiness_gate_coverage_test.go"
-	entries, err := os.ReadDir("../..")
-	if err != nil {
-		t.Fatalf("list package test files: %v", err)
-	}
 	testFunc := regexp.MustCompile(`(?m)^func (Test[A-Za-z0-9_]+)\(`)
 	var names []string
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || name == guardFile || !strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join("../..", name))
+	for _, dir := range []string{"../..", "../../liveness"} {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
+			t.Fatalf("list package test files in %s: %v", dir, err)
 		}
-		if !bytes.Contains(body, []byte(generationLivenessProofDSN)) {
-			continue
-		}
-		for _, m := range testFunc.FindAllSubmatch(body, -1) {
-			names = append(names, string(m[1]))
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || name == guardFile || !strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			body, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatalf("read %s: %v", name, err)
+			}
+			if !bytes.Contains(body, []byte(generationLivenessProofDSN)) {
+				continue
+			}
+			for _, m := range testFunc.FindAllSubmatch(body, -1) {
+				names = append(names, string(m[1]))
+			}
 		}
 	}
 	sort.Strings(names)

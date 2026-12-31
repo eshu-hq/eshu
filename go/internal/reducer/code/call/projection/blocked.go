@@ -37,7 +37,7 @@ const (
 )
 
 // CanonicalCodeQuiescenceDescriber is an optional port that names the scopes
-// holding the canonical-code quiescence gate. postgres.ReducerGraphDrain
+// holding the canonical-code quiescence gate. observer.ReducerGraphDrain
 // implements it. The runner calls it only when a blocked episode starts and
 // then at most once per blockedReportInterval, never per cycle, so the
 // per-cycle gate stays a short-circuit EXISTS.

@@ -38,7 +38,7 @@ workflows:
   - go/internal/storage/postgres/containerimage/schema_cutover.go
   - go/internal/storage/postgres/facts/keys/indexes.go
   - go/internal/storage/postgres/freshness/links/journal_sql.go
-  - go/internal/storage/postgres/generation_liveness_sql.go
+  - go/internal/storage/postgres/liveness/generation_sql.go
   - go/internal/storage/postgres/gomodules/fence.go
   - go/internal/storage/postgres/ingestion/generation_freshness.go
   - go/internal/storage/postgres/ingestion/generation_freshness_reproject.go
@@ -88,9 +88,9 @@ workflows:
   - go/internal/storage/postgres/queue/replay_allowance.go
   - go/internal/storage/postgres/rebuild/reset/refinalize.go
   - go/internal/storage/postgres/rebuild/reset/reset.go
-  - go/internal/storage/postgres/recovery.go
-  - go/internal/storage/postgres/reducer_generation_filter_sql.go
-  - go/internal/storage/postgres/reducer_generation_sweep_sql.go
+  - go/internal/storage/postgres/recovery/store.go
+  - go/internal/storage/postgres/observer/reducer_generation_filter_sql.go
+  - go/internal/storage/postgres/observer/reducer_generation_sweep_sql.go
   - go/internal/storage/postgres/relationship/completion_wake.go
   - go/internal/storage/postgres/relationship/resolved.go
   - go/internal/storage/postgres/relationship/schema.go
@@ -377,8 +377,15 @@ workflows:
   - go/internal/storage/postgres/gcp/iam/readmodel/*.go
   - go/internal/storage/postgres/gcp/iam/readmodel/plans_live_test.go
   - go/internal/storage/postgres/gcp/iam/readmodel/store_live_test.go
-  - go/internal/storage/postgres/generation_pair_facts.go
-  - go/internal/storage/postgres/generation_pair_facts_live_test.go
+  - go/internal/storage/postgres/liveness/*.go
+  - go/internal/storage/postgres/liveness/generation_integration_live_test.go
+  - go/internal/storage/postgres/liveness/generation_pair_facts.go
+  - go/internal/storage/postgres/liveness/generation_pair_facts_live_test.go
+  - go/internal/storage/postgres/liveness/identity_epoch_cache_live_test.go
+  - go/internal/storage/postgres/liveness/generation_progress_integration_live_test.go
+  - go/internal/storage/postgres/liveness/generation_refinalize_duplicate_integration_live_test.go
+  - go/internal/storage/postgres/liveness/generation_repo_dependency_integration_live_test.go
+  - go/internal/storage/postgres/liveness/generation_write_time_race_live_test.go
   - go/internal/storage/postgres/generation_pair_wiring_live_test.go
   - go/internal/storage/postgres/generation_retention*.go
   - go/internal/storage/postgres/generation_transitions_live_test.go
@@ -500,8 +507,9 @@ workflows:
   - go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go
   - go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack_live_test.go
   - go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go
-  - go/internal/storage/postgres/queue_observer_test.go
-  - go/internal/storage/postgres/recovery_replay_superseded_live_test.go
+  - go/internal/storage/postgres/observer/queue_test.go
+  - go/internal/storage/postgres/recovery/*.go
+  - go/internal/storage/postgres/recovery/replay_superseded_live_test.go
   - go/internal/storage/postgres/relationship/backstop_lease_spy_test.go
   - go/internal/storage/postgres/relationship/backstop_live_test.go
   - go/internal/storage/postgres/relationship/backstop_store.go

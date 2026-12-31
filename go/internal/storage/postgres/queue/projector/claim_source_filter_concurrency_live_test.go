@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -247,7 +249,7 @@ func TestProjectorClaimSourceFilterConcurrencyLive(t *testing.T) {
 		if len(seenScope) != len(eligibleScopes) {
 			t.Fatalf("claimed %d distinct eligible scopes, want %d", len(seenScope), len(eligibleScopes))
 		}
-		observer := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
+		observer := observer.NewQueueObserverStore(statusstore.SQLQueryer{DB: database})
 		if multi, err := observer.ProjectorScopesWithMultipleLiveLeases(context.Background()); err != nil || multi != 0 {
 			t.Fatalf("ProjectorScopesWithMultipleLiveLeases() = (%d, %v), want 0", multi, err)
 		}
