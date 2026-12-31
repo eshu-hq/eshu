@@ -7,7 +7,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
