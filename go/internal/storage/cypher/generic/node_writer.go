@@ -22,8 +22,8 @@ type NodeWriteSpec struct {
 	// Label is the target Neo4j node label. Must satisfy graph.IsRegisteredLabel.
 	Label string
 	// IdentityKeys are the MERGE identity properties (for example ["uid"],
-	// ["id"], or ["name", "path", "line_number"]). Every key must appear in
-	// graph.IdentityKeysForLabel(Label).
+	// ["id"], or ["name", "path", "line_number"]). They must match one complete
+	// uniqueness/node-key group in graph.IdentityKeyGroupsForLabel(Label).
 	IdentityKeys []string
 	// Properties lists mutable node property names to SET from each row,
 	// excluding IdentityKeys and standardized provenance keys.

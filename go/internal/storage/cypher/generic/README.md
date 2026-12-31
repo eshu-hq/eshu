@@ -45,7 +45,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- `internal/graph` — `IsRegisteredLabel`, `IdentityKeysForLabel`
+- `internal/graph` — `IsRegisteredLabel`, `IdentityKeyGroupsForLabel`
 - `internal/graph/edgetype` — `IsRegistered`
 - `internal/storage/cypher` — `Executor`, `GroupExecutor`, `PostureExistenceReader`, `Statement`, `BuildBatchedStatements`, `ChunkStrings`, `ValidateStaticGraphToken`, `WrapRetryableNeo4jError`
 - `internal/storage/cypher/infra/search` — `Dialect`, `MustDialect`, `Statement`, `Fields`
@@ -61,8 +61,10 @@ telemetry observe generic writes identically to bespoke canonical writers.
 ## Gotchas / invariants
 
 - **Fail-closed schema validation:** every label must satisfy
-  `graph.IsRegisteredLabel`, every identity key must appear in
-  `graph.IdentityKeysForLabel`, every edge type must satisfy
+  `graph.IsRegisteredLabel`, every identity key set must match one complete
+  uniqueness/node-key group in `graph.IdentityKeyGroupsForLabel` (rejecting
+  subsets such as `Function{name}` or cross-group mixes such as
+  `Repository{id, path}`), every edge type must satisfy
   `edgetype.IsRegistered`, and every property name must match
   `[A-Za-z_][A-Za-z0-9_]*` (excluding `"attributes"`).
 - **Standardized provenance and explicit `nil`:** every write stamps

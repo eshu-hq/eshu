@@ -58,8 +58,11 @@ func ValidateEdgeType(edgeType string) error {
 	return nil
 }
 
-// ValidateIdentityKeys verifies that every key in keys is a non-empty,
-// deduplicated static identifier declared in graph.IdentityKeysForLabel(label).
+// ValidateIdentityKeys verifies that keys is a non-empty, deduplicated slice
+// of static identifiers matching one complete uniqueness or node-key group
+// returned by graph.IdentityKeyGroupsForLabel(label) (order-insensitive).
+// Partial subsets (for example Function{name}) and cross-group combinations
+// (for example Repository{id, path}) fail closed.
 func ValidateIdentityKeys(label string, keys []string) error {
 	if err := ValidateLabel(label); err != nil {
 		return err
@@ -67,9 +70,9 @@ func ValidateIdentityKeys(label string, keys []string) error {
 	if len(keys) == 0 {
 		return fmt.Errorf("graph label %q requires at least one identity key", label)
 	}
-	allowed, ok := graph.IdentityKeysForLabel(label)
-	if !ok || len(allowed) == 0 {
-		return fmt.Errorf("graph label %q has no registered identity keys", label)
+	groups, ok := graph.IdentityKeyGroupsForLabel(label)
+	if !ok || len(groups) == 0 {
+		return fmt.Errorf("graph label %q has no registered identity key groups", label)
 	}
 	seen := make(map[string]struct{}, len(keys))
 	for _, key := range keys {
@@ -79,12 +82,24 @@ func ValidateIdentityKeys(label string, keys []string) error {
 		if _, dup := seen[key]; dup {
 			return fmt.Errorf("duplicate identity key %q for label %q", key, label)
 		}
-		if !slices.Contains(allowed, key) {
-			return fmt.Errorf("identity key %q is not registered for label %q (allowed: %v)", key, label, allowed)
-		}
 		seen[key] = struct{}{}
 	}
-	return nil
+	for _, group := range groups {
+		if len(group) != len(seen) {
+			continue
+		}
+		matched := true
+		for _, prop := range group {
+			if _, present := seen[prop]; !present {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return nil
+		}
+	}
+	return fmt.Errorf("identity keys %v do not match any uniqueness key group for label %q (valid groups: %v)", keys, label, groups)
 }
 
 // ValidatePropertyName verifies that name is a safe Cypher property identifier

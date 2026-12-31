@@ -5,7 +5,8 @@ builders, metadata, timeout/backpressure/instrumentation wrappers, and shared
 write-count helpers for Eshu's canonical graph. Domain writers and retry
 middleware live in focused leaf subpackages (`canonical/writer`, `tfstate`,
 `retry`, `reconciliation`, `retirement`, `crossplane`, `edge/writer/...`,
-`semantic/entity`, `sweep/orphan`, `kubernetes`, `cloud/...`, `testkit`).
+`semantic/entity`, `sweep/orphan`, `kubernetes`, `cloud/...`, `generic`,
+`testkit`).
 
 ## Where this fits in the pipeline
 

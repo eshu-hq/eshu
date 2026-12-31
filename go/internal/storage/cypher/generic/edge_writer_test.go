@@ -169,6 +169,20 @@ func TestGenericEdgeWriterValidationFailsClosed(t *testing.T) {
 			rows:     []map[string]any{{"source_uid": "s1"}},
 			prov:     prov,
 		},
+		{
+			name:     "partial composite source identity key rejected (Function name only)",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "Function", TargetLabel: "Function", SourceIdentityKeys: []string{"name"}, TargetIdentityKeys: []string{"uid"}, EdgeType: string(edgetype.Calls)},
+			rows:     []map[string]any{{"source_name": "fn", "target_uid": "u2"}},
+			prov:     prov,
+		},
+		{
+			name:     "cross-group target identity keys rejected (Repository id and path)",
+			executor: &recordingExecutor{},
+			spec:     EdgeWriteSpec{SourceLabel: "Repository", TargetLabel: "Repository", SourceIdentityKeys: []string{"id"}, TargetIdentityKeys: []string{"id", "path"}, EdgeType: string(edgetype.DependsOn)},
+			rows:     []map[string]any{{"source_id": "r1", "target_id": "r2", "target_path": "/r2"}},
+			prov:     prov,
+		},
 	}
 
 	for _, tc := range cases {
@@ -255,7 +269,7 @@ func TestGenericEdgeWriterRetractScopeFencedAndSequential(t *testing.T) {
 		}
 	}
 
-	// Fail closed on unregistered edge type or missing evidence_source.
+	// Fail closed on unregistered edge type, missing evidence_source, or partial identity key on anchored retract.
 	if err := writer2.RetractEdges(context.Background(), EdgeRetractSpec{
 		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
 		EdgeTypes: []string{"UNREGISTERED_TYPE"}, ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/x",
@@ -267,6 +281,68 @@ func TestGenericEdgeWriterRetractScopeFencedAndSequential(t *testing.T) {
 		EdgeTypes: []string{string(edgetype.LogsTo)}, ScopeIDs: []string{"s1"},
 	}); err == nil {
 		t.Fatal("RetractEdges(missing evidence_source) = nil, want error")
+	}
+	if err := writer2.RetractEdgesBySourceIDs(context.Background(), EdgeRetractSpec{
+		SourceLabel: "Function", EdgeTypes: []string{string(edgetype.Calls)},
+		SourceIdentityKey: "name", ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/x",
+	}, []string{"fn"}); err == nil {
+		t.Fatal("RetractEdgesBySourceIDs(Function{name}) = nil, want uniqueness-group error")
+	}
+}
+
+func TestGenericEdgeWriterAcceptsCompleteIdentityKeyGroups(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{ScopeID: "scope-1", EvidenceSource: "reducer/test", TruthLevel: TruthLevelExact}
+	cases := []struct {
+		name string
+		spec EdgeWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "Function uid to Function composite key",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "Function",
+				TargetLabel:        "Function",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"name", "path", "line_number"},
+				EdgeType:           string(edgetype.Calls),
+			},
+			row: map[string]any{
+				"source_uid":         "fn-1",
+				"target_name":        "helper",
+				"target_path":        "a.go",
+				"target_line_number": 10,
+			},
+		},
+		{
+			name: "Repository id to Repository path",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "Repository",
+				TargetLabel:        "Repository",
+				SourceIdentityKeys: []string{"id"},
+				TargetIdentityKeys: []string{"path"},
+				EdgeType:           string(edgetype.DependsOn),
+			},
+			row: map[string]any{
+				"source_id":   "repo-1",
+				"target_path": "/repos/lib",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			w := NewGenericEdgeWriter(exec, 100)
+			if err := w.WriteEdges(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err != nil {
+				t.Fatalf("WriteEdges(%s) error = %v", tc.name, err)
+			}
+			if len(exec.calls) != 1 {
+				t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+			}
+		})
 	}
 }
 

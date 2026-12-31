@@ -21,8 +21,9 @@ type EdgeWriteSpec struct {
 	// SourceLabel and TargetLabel must satisfy graph.IsRegisteredLabel.
 	SourceLabel string
 	TargetLabel string
-	// SourceIdentityKeys and TargetIdentityKeys must be registered identity
-	// keys for their respective labels.
+	// SourceIdentityKeys and TargetIdentityKeys must each match one complete
+	// uniqueness/node-key group in graph.IdentityKeyGroupsForLabel for their
+	// respective labels.
 	SourceIdentityKeys []string
 	TargetIdentityKeys []string
 	// SourceRowKeys and TargetRowKeys optionally override the row map field
@@ -57,8 +58,8 @@ type EdgeRetractSpec struct {
 	// entry must satisfy edgetype.IsRegistered.
 	EdgeTypes []string
 	// SourceIdentityKey names the source identity property anchored by
-	// RetractEdgesBySourceIDs. Must be registered in
-	// graph.IdentityKeysForLabel(SourceLabel).
+	// RetractEdgesBySourceIDs. Must match a standalone single-property
+	// uniqueness group in graph.IdentityKeyGroupsForLabel(SourceLabel).
 	SourceIdentityKey string
 	// ScopeIDs and EvidenceSource are required so edge retracts never delete
 	// foreign-scope or foreign-writer edges.

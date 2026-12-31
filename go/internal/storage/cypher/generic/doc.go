@@ -7,8 +7,9 @@
 // Every Cypher token interpolated by GenericNodeWriter, GenericEdgeWriter, and
 // GenericNodePropertyWriter is validated fail-closed before any statement is
 // built: node labels against graph.IsRegisteredLabel, identity keys against
-// graph.IdentityKeysForLabel, edge types against edgetype.IsRegistered, and
-// property identifiers against the static Cypher identifier allowlist.
+// exact uniqueness/node-key groups in graph.IdentityKeyGroupsForLabel, edge
+// types against edgetype.IsRegistered, and property identifiers against the
+// static Cypher identifier allowlist.
 //
 // All writes standardize provenance and epistemic metadata (scope_id,
 // generation_id, evidence_source, truth_level, source_fact_id, rule_pack,

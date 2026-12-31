@@ -15,8 +15,8 @@ func benchCloudResourceEdgeRows(n int) []map[string]any {
 		rows = append(rows, map[string]any{
 			"source_uid":        fmt.Sprintf("src-%d", i),
 			"target_uid":        fmt.Sprintf("tgt-%d", i),
-			"relationship_type": "lambda_function_uses_image",
-			"target_type":       "aws_ecr_image",
+			"relationship_type": "USES_KMS_KEY",
+			"target_type":       "aws_kms_key",
 			"resolution_mode":   "arn",
 			"scope_id":          "scope-1",
 			"generation_id":     "gen-1",

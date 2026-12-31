@@ -346,10 +346,8 @@ func BenchmarkNodePropertyUpsert_EC2BlockDeviceKMSPosture(b *testing.B) {
 	}
 }
 
-func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
-	rows := benchPostureRows(benchCorpusRows)
-	writer := NewGenericNodePropertyWriterWithDialect(noopGroupExecutor{}, 500, search.On)
-	spec := NodePropertyWriteSpec{
+func benchNodePropertySpec() NodePropertyWriteSpec {
+	return NodePropertyWriteSpec{
 		Label:        "CloudResource",
 		IdentityKeys: []string{"uid"},
 		Properties: []string{
@@ -377,18 +375,47 @@ func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
 		ProvenancePrefix: "ec2_block_device_kms_",
 		Phase:            "ec2_block_device_kms_posture",
 	}
-	prov := Provenance{
+}
+
+func benchNodePropertyProv() Provenance {
+	return Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/ec2-kms",
 		TruthLevel:     TruthLevelDerived,
 	}
+}
+
+func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
+	rows := benchPostureRows(benchCorpusRows)
+	writer := NewGenericNodePropertyWriterWithDialect(noopGroupExecutor{}, 500, search.On)
+	spec := benchNodePropertySpec()
+	prov := benchNodePropertyProv()
 	ctx := context.Background()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if err := writer.WriteNodeProperties(ctx, spec, rows, prov); err != nil {
 			b.Fatalf("WriteNodeProperties: %v", err)
+		}
+	}
+}
+
+// BenchmarkNodePropertyUpsert_GenericNodePropertyWriter_WithExistenceReader
+// matches EC2BlockDeviceKMSPostureNodeWriter's exact shape (batched
+// PostureExistenceReader pre-filter + GroupExecutor MERGE) for an
+// apples-to-apples Gate 4 comparison.
+func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter_WithExistenceReader(b *testing.B) {
+	rows := benchPostureRows(benchCorpusRows)
+	writer := NewGenericNodePropertyWriterWithExistenceReader(noopGroupExecutor{}, noopAllExistPostureReader{}, 500, search.On)
+	spec := benchNodePropertySpec()
+	prov := benchNodePropertyProv()
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := writer.WriteNodeProperties(ctx, spec, rows, prov); err != nil {
+			b.Fatalf("WriteNodeProperties(existence-gated): %v", err)
 		}
 	}
 }

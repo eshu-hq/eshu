@@ -184,6 +184,54 @@ func TestGenericNodeWriterCompositeIdentityKeysAndNonUIDLabels(t *testing.T) {
 	if strings.Contains(exec.calls[0].Cypher, "infra_search_key") {
 		t.Fatalf("non-infra label Parameter should not carry infra_search_key:\n%s", exec.calls[0].Cypher)
 	}
+
+	// Complete uniqueness groups on multi-group labels are accepted (including
+	// order-insensitive composite keys): Function{uid}, Function{name, path, line_number},
+	// Function{line_number, name, path}, Repository{id}, and Repository{path}.
+	acceptCases := []struct {
+		name string
+		spec NodeWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "Function uid",
+			spec: NodeWriteSpec{Label: "Function", IdentityKeys: []string{"uid"}},
+			row:  map[string]any{"uid": "fn-1"},
+		},
+		{
+			name: "Function composite key",
+			spec: NodeWriteSpec{Label: "Function", IdentityKeys: []string{"name", "path", "line_number"}},
+			row:  map[string]any{"name": "run", "path": "a/b.go", "line_number": 42},
+		},
+		{
+			name: "Function composite key reordered",
+			spec: NodeWriteSpec{Label: "Function", IdentityKeys: []string{"line_number", "name", "path"}},
+			row:  map[string]any{"name": "run", "path": "a/b.go", "line_number": 42},
+		},
+		{
+			name: "Repository id",
+			spec: NodeWriteSpec{Label: "Repository", IdentityKeys: []string{"id"}},
+			row:  map[string]any{"id": "repo-1"},
+		},
+		{
+			name: "Repository path",
+			spec: NodeWriteSpec{Label: "Repository", IdentityKeys: []string{"path"}},
+			row:  map[string]any{"path": "/repos/eshu"},
+		},
+	}
+	for _, tc := range acceptCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := &recordingExecutor{}
+			w := NewGenericNodeWriter(e, 100)
+			if err := w.WriteNodes(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err != nil {
+				t.Fatalf("WriteNodes(%s) error = %v", tc.name, err)
+			}
+			if len(e.calls) != 1 {
+				t.Fatalf("WriteNodes(%s) calls = %d, want 1", tc.name, len(e.calls))
+			}
+		})
+	}
 }
 
 func TestGenericNodeWriterValidationFailsClosed(t *testing.T) {
@@ -239,6 +287,20 @@ func TestGenericNodeWriterValidationFailsClosed(t *testing.T) {
 			executor: &recordingExecutor{},
 			spec:     NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid", "uid"}},
 			rows:     validRows,
+			prov:     validProv,
+		},
+		{
+			name:     "partial composite identity key subset rejected (Function name only)",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "Function", IdentityKeys: []string{"name"}},
+			rows:     []map[string]any{{"name": "fn"}},
+			prov:     validProv,
+		},
+		{
+			name:     "cross-group identity keys rejected (Repository id and path)",
+			executor: &recordingExecutor{},
+			spec:     NodeWriteSpec{Label: "Repository", IdentityKeys: []string{"id", "path"}},
+			rows:     []map[string]any{{"id": "repo-1", "path": "/repo"}},
 			prov:     validProv,
 		},
 		{

@@ -33,6 +33,7 @@ observe it.
 `relationship_type = "ecs_task_runs_on_ec2_instance"` targeting
 `aws_ec2_instance` onto the canonical `RUNS_ON` relationship type so host blast
 radius and container-image traversals can follow ECS tasks running on EC2
-instances. Every resolved AWS relationship type is validated through
-`edgetype.IsRegistered` before interpolation so unregistered relationship
-tokens fail closed.
+instances. All other AWS relationship types remain open under the `AWS_` prefix
+after fail-closed non-empty `[A-Za-z0-9_]` (no whitespace) charset validation
+before interpolation (other providers remain `GCP_*`, `AZURE_*`,
+`CLOUDFLARE_*`).

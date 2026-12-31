@@ -425,15 +425,15 @@ func UIDUniquenessConstrainedLabels() []string {
 	return sortedLabels(uidConstrainedLabelSet)
 }
 
-// registeredLabelIdentityKeys maps every schema-registered node label (from
-// uidConstraintLabels and CREATE CONSTRAINT statements in schemaConstraints) to
-// its deduplicated uniqueness identity property names. Labels in
-// uidConstraintLabels place "uid" first, followed by any additional constraint
-// properties from schemaConstraints in DDL order.
-var registeredLabelIdentityKeys = func() map[string][]string {
-	keysByLabel := make(map[string][]string, len(uidConstraintLabels)+len(schemaConstraints))
+// registeredLabelIdentityKeyGroups maps every schema-registered node label
+// (from uidConstraintLabels and CREATE CONSTRAINT statements in
+// schemaConstraints) to its distinct uniqueness/node-key constraint key
+// groups. Labels in uidConstraintLabels place ["uid"] first, followed by any
+// additional constraint key groups from schemaConstraints in DDL order.
+var registeredLabelIdentityKeyGroups = func() map[string][][]string {
+	groupsByLabel := make(map[string][][]string, len(uidConstraintLabels)+len(schemaConstraints))
 	for _, label := range uidConstraintLabels {
-		keysByLabel[label] = []string{"uid"}
+		groupsByLabel[label] = [][]string{{"uid"}}
 	}
 	for _, stmt := range schemaConstraints {
 		if !strings.HasPrefix(stmt, "CREATE CONSTRAINT ") {
@@ -443,16 +443,41 @@ var registeredLabelIdentityKeys = func() map[string][]string {
 		if err != nil {
 			panic(fmt.Sprintf("graph: parse schema constraint %q: %v", stmt, err))
 		}
-		if parsed.IsRelationship {
+		if parsed.IsRelationship || len(parsed.Properties) == 0 {
 			continue
 		}
-		existing := keysByLabel[parsed.Label]
-		for _, prop := range parsed.Properties {
-			if !slices.Contains(existing, prop) {
-				existing = append(existing, prop)
+		group := slices.Clone(parsed.Properties)
+		existing := groupsByLabel[parsed.Label]
+		duplicate := false
+		for _, g := range existing {
+			if slices.Equal(g, group) {
+				duplicate = true
+				break
 			}
 		}
-		keysByLabel[parsed.Label] = existing
+		if !duplicate {
+			groupsByLabel[parsed.Label] = append(existing, group)
+		}
+	}
+	return groupsByLabel
+}()
+
+// registeredLabelIdentityKeys maps every schema-registered node label to the
+// sorted union of properties participating in any uniqueness or node-key
+// constraint on that label.
+var registeredLabelIdentityKeys = func() map[string][]string {
+	keysByLabel := make(map[string][]string, len(registeredLabelIdentityKeyGroups))
+	for label, groups := range registeredLabelIdentityKeyGroups {
+		var union []string
+		for _, group := range groups {
+			for _, prop := range group {
+				if !slices.Contains(union, prop) {
+					union = append(union, prop)
+				}
+			}
+		}
+		slices.Sort(union)
+		keysByLabel[label] = union
 	}
 	return keysByLabel
 }()
@@ -461,14 +486,39 @@ var registeredLabelIdentityKeys = func() map[string][]string {
 // graph schema (covered by uidConstraintLabels or a CREATE CONSTRAINT entry in
 // schemaConstraints). The match is exact and case-sensitive.
 func IsRegisteredLabel(label string) bool {
-	_, ok := registeredLabelIdentityKeys[label]
+	_, ok := registeredLabelIdentityKeyGroups[label]
 	return ok
 }
 
-// IdentityKeysForLabel returns the uniqueness identity property keys declared
-// for label in uidConstraintLabels and schemaConstraints, as a fresh defensive
-// copy that callers may mutate safely. Returns (nil, false) for unregistered
-// labels.
+// IdentityKeyGroupsForLabel returns the distinct uniqueness and node-key
+// constraint key groups declared for label in uidConstraintLabels and
+// schemaConstraints (in constraint order, with ["uid"] first when label is in
+// uidConstraintLabels), as a fresh defensive copy whose outer and inner slices
+// callers may mutate safely. Returns (nil, false) for unregistered labels.
+//
+// MERGE callers must validate their chosen identity key set against one
+// complete group returned here so MERGE always matches an active uniqueness or
+// node-key constraint rather than a partial subset or cross-group combination.
+func IdentityKeyGroupsForLabel(label string) ([][]string, bool) {
+	groups, ok := registeredLabelIdentityKeyGroups[label]
+	if !ok {
+		return nil, false
+	}
+	out := make([][]string, len(groups))
+	for i, group := range groups {
+		out[i] = slices.Clone(group)
+	}
+	return out, true
+}
+
+// IdentityKeysForLabel returns the sorted union of properties participating in
+// any uniqueness or node-key constraint on label (from uidConstraintLabels and
+// schemaConstraints), as a fresh defensive copy that callers may mutate safely.
+// Returns (nil, false) for unregistered labels.
+//
+// For MERGE identity validation, call IdentityKeyGroupsForLabel instead so
+// callers match one complete uniqueness or node-key group rather than an
+// arbitrary subset or cross-group combination of keys.
 func IdentityKeysForLabel(label string) ([]string, bool) {
 	keys, ok := registeredLabelIdentityKeys[label]
 	if !ok {
@@ -480,8 +530,8 @@ func IdentityKeysForLabel(label string) ([]string, bool) {
 // RegisteredLabels returns every label IsRegisteredLabel reports true for,
 // sorted in ascending order, as a fresh defensive copy.
 func RegisteredLabels() []string {
-	labels := make([]string, 0, len(registeredLabelIdentityKeys))
-	for label := range registeredLabelIdentityKeys {
+	labels := make([]string, 0, len(registeredLabelIdentityKeyGroups))
+	for label := range registeredLabelIdentityKeyGroups {
 		labels = append(labels, label)
 	}
 	slices.Sort(labels)

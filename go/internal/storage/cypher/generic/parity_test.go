@@ -9,11 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
+	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -122,11 +125,115 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 	}
 }
 
-// TestParityWithCloudResourceEdgeWriter verifies upsert and retract contract
-// parity between GenericEdgeWriter and CloudResourceEdgeWriter (two-MATCH
-// no-fabrication MERGE, GroupExecutor atomic upsert, sequential Execute
-// scope-fenced DELETE rel and anchored retract by source IDs).
-func TestParityWithCloudResourceEdgeWriter(t *testing.T) {
+// TestParityWithEdgeWriter verifies upsert and retract contract parity between
+// GenericEdgeWriter and shared EdgeWriter for registered edge types (using
+// DomainWorkloadDependency / DEPENDS_ON as the reference registered domain):
+// two-MATCH no-fabrication MERGE, GroupExecutor atomic upsert batching,
+// deterministic replay, and sequential Execute DELETE rel retracts.
+func TestParityWithEdgeWriter(t *testing.T) {
+	t.Parallel()
+
+	refExec := &recordingGroupExecutor{}
+	genExec := &recordingGroupExecutor{}
+	refWriter := edgewriter.NewEdgeWriter(refExec, 2)
+	genWriter := NewGenericEdgeWriter(genExec, 2)
+
+	intentRows := []sharedintent.Row{
+		{IntentID: "i1", ProjectionDomain: reducercontract.DomainWorkloadDependency, RepositoryID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-1", Payload: map[string]any{"workload_id": "w1", "target_workload_id": "w2"}},
+		{IntentID: "i2", ProjectionDomain: reducercontract.DomainWorkloadDependency, RepositoryID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-1", Payload: map[string]any{"workload_id": "w2", "target_workload_id": "w3"}},
+		{IntentID: "i3", ProjectionDomain: reducercontract.DomainWorkloadDependency, RepositoryID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-1", Payload: map[string]any{"workload_id": "w3", "target_workload_id": "w4"}},
+	}
+	genericRows := []map[string]any{
+		{"workload_id": "w1", "target_workload_id": "w2"},
+		{"workload_id": "w2", "target_workload_id": "w3"},
+		{"workload_id": "w3", "target_workload_id": "w4"},
+	}
+	spec := EdgeWriteSpec{
+		SourceLabel:        "Workload",
+		TargetLabel:        "Workload",
+		SourceIdentityKeys: []string{"id"},
+		TargetIdentityKeys: []string{"id"},
+		SourceRowKeys:      []string{"workload_id"},
+		TargetRowKeys:      []string{"target_workload_id"},
+		EdgeType:           string(edgetype.DependsOn),
+		Phase:              "workload_dependency",
+	}
+	prov := Provenance{
+		ScopeID:        "scope-1",
+		GenerationID:   "gen-1",
+		EvidenceSource: "finalization/workloads",
+		TruthLevel:     TruthLevelDerived,
+	}
+
+	if _, err := refWriter.WriteEdges(context.Background(), reducercontract.DomainWorkloadDependency, intentRows, "finalization/workloads"); err != nil {
+		t.Fatalf("ref EdgeWriter.WriteEdges() error = %v", err)
+	}
+	if err := genWriter.WriteEdges(context.Background(), spec, genericRows, prov); err != nil {
+		t.Fatalf("GenericEdgeWriter.WriteEdges() error = %v", err)
+	}
+
+	if len(refExec.groupCalls) != len(genExec.groupCalls) || len(refExec.groupCalls[0]) != len(genExec.groupCalls[0]) {
+		t.Fatalf("EdgeWriter upsert group dispatch mismatch: ref=%d/%d gen=%d/%d",
+			len(refExec.groupCalls), len(refExec.groupCalls[0]),
+			len(genExec.groupCalls), len(genExec.groupCalls[0]))
+	}
+	if len(refExec.executeCalls) != 0 || len(genExec.executeCalls) != 0 {
+		t.Fatalf("unexpected sequential Execute calls on GroupExecutor upsert")
+	}
+	for _, want := range []string{
+		"UNWIND $rows AS row",
+		"MATCH (source:Workload {id: row.workload_id})",
+		"MATCH (target:Workload {id: row.target_workload_id})",
+		"MERGE (source)-[rel:DEPENDS_ON]->(target)",
+	} {
+		if !strings.Contains(genExec.groupCalls[0][0].Cypher, want) {
+			t.Fatalf("GenericEdgeWriter cypher missing %q:\n%s", want, genExec.groupCalls[0][0].Cypher)
+		}
+	}
+
+	// Deterministic replay parity.
+	genExecReplay := &recordingGroupExecutor{}
+	genWriterReplay := NewGenericEdgeWriter(genExecReplay, 2)
+	if err := genWriterReplay.WriteEdges(context.Background(), spec, genericRows, prov); err != nil {
+		t.Fatalf("replay GenericEdgeWriter.WriteEdges() error = %v", err)
+	}
+	if !reflect.DeepEqual(genExec.groupCalls, genExecReplay.groupCalls) {
+		t.Fatal("GenericEdgeWriter replay did not produce identical statements and parameters")
+	}
+
+	// Retract parity: sequential Execute (never ExecuteGroup), OperationCanonicalRetract, fenced DELETE rel.
+	if err := refWriter.RetractEdges(context.Background(), reducercontract.DomainWorkloadDependency, intentRows, "finalization/workloads"); err != nil {
+		t.Fatalf("ref EdgeWriter.RetractEdges() error = %v", err)
+	}
+	if err := genWriter.RetractEdges(context.Background(), EdgeRetractSpec{
+		SourceLabel:    "Workload",
+		TargetLabel:    "Workload",
+		EdgeTypes:      []string{string(edgetype.DependsOn)},
+		ScopeIDs:       []string{"scope-1"},
+		EvidenceSource: "finalization/workloads",
+		GenerationID:   "gen-1",
+	}); err != nil {
+		t.Fatalf("GenericEdgeWriter.RetractEdges() error = %v", err)
+	}
+	if len(refExec.executeCalls) != 1 || len(genExec.executeCalls) != 1 {
+		t.Fatalf("EdgeWriter retract execute count mismatch: ref=%d gen=%d", len(refExec.executeCalls), len(genExec.executeCalls))
+	}
+	if len(genExec.groupCalls) != 1 {
+		t.Fatalf("GenericEdgeWriter retract unexpectedly used ExecuteGroup: groupCalls=%d", len(genExec.groupCalls))
+	}
+	if !strings.Contains(genExec.executeCalls[0].Cypher, "DELETE rel") || strings.Contains(genExec.executeCalls[0].Cypher, "DETACH DELETE") {
+		t.Fatalf("GenericEdgeWriter retract must DELETE rel only:\n%s", genExec.executeCalls[0].Cypher)
+	}
+}
+
+// TestParityWithRegisteredCloudResourceEdgeTypes verifies upsert and retract
+// contract parity between GenericEdgeWriter and CloudResourceEdgeWriter
+// strictly for registered edge types (such as AWS_lambda_function_uses_image).
+// Open dynamic AWS_* collector relationship edges (validated by AWS_ prefix +
+// [A-Za-z0-9_] charset rather than edgetype.IsRegistered) intentionally remain
+// on CloudResourceEdgeWriter; GenericEdgeWriter fails closed on unregistered
+// edge types.
+func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	t.Parallel()
 
 	refExec := &recordingGroupExecutor{}
@@ -204,6 +311,22 @@ func TestParityWithCloudResourceEdgeWriter(t *testing.T) {
 	}
 	if len(genExec.groupCalls) != 1 {
 		t.Fatalf("anchored edge retract must never use ExecuteGroup: groupCalls=%d", len(genExec.groupCalls))
+	}
+
+	// Explicit boundary check: open dynamic AWS_* collector edges (not in
+	// edgetype) remain accepted by CloudResourceEdgeWriter and rejected
+	// fail-closed by GenericEdgeWriter.
+	openRows := []map[string]any{
+		{"source_uid": "s1", "target_uid": "t1", "relationship_type": "USES_KMS_KEY", "target_type": "aws_kms_key", "resolution_mode": "arn"},
+	}
+	openRefExec := &recordingExecutor{}
+	if err := resource.NewCloudResourceEdgeWriter(openRefExec, 100).WriteCloudResourceEdges(context.Background(), openRows, "scope-1", "gen-1", "reducer/aws-relationships"); err != nil {
+		t.Fatalf("CloudResourceEdgeWriter rejected open dynamic AWS_ edge: %v", err)
+	}
+	openGenSpec := spec
+	openGenSpec.EdgeType = "AWS_USES_KMS_KEY"
+	if err := NewGenericEdgeWriter(&recordingExecutor{}, 100).WriteEdges(context.Background(), openGenSpec, openRows, prov); err == nil {
+		t.Fatal("GenericEdgeWriter accepted unregistered AWS_USES_KMS_KEY edge, want fail-closed error")
 	}
 }
 

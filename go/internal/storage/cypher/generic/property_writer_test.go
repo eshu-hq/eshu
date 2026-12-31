@@ -247,3 +247,97 @@ func TestGenericNodePropertyWriterRetractScopeFencedRemoveSequential(t *testing.
 		t.Fatal("RetractNodeProperties without properties = nil, want error")
 	}
 }
+
+func TestGenericNodePropertyWriterIdentityKeyGroupValidation(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{ScopeID: "scope-1", EvidenceSource: "reducer/test", TruthLevel: TruthLevelDerived}
+
+	// Reject partial composite key (Function{name}) and cross-group mix (Repository{id, path}).
+	rejectCases := []struct {
+		name string
+		spec NodePropertyWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "Function partial key name only",
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name"}, Properties: []string{"tag"}},
+			row:  map[string]any{"name": "fn", "tag": "v"},
+		},
+		{
+			name: "Repository cross-group mix id and path",
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id", "path"}, Properties: []string{"tag"}},
+			row:  map[string]any{"id": "r1", "path": "/r1", "tag": "v"},
+		},
+	}
+	for _, tc := range rejectCases {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			w := NewGenericNodePropertyWriter(exec, 100)
+			if err := w.WriteNodeProperties(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err == nil {
+				t.Fatalf("WriteNodeProperties(%s) = nil, want uniqueness-group rejection", tc.name)
+			}
+			if len(exec.calls) != 0 {
+				t.Fatalf("executed %d calls on validation failure, want 0", len(exec.calls))
+			}
+		})
+	}
+
+	// Accept complete uniqueness groups for Function and Repository.
+	acceptCases := []struct {
+		name string
+		spec NodePropertyWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "Function uid",
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"uid"}, Properties: []string{"tag"}},
+			row:  map[string]any{"uid": "fn-1", "tag": "v"},
+		},
+		{
+			name: "Function composite key",
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name", "path", "line_number"}, Properties: []string{"tag"}},
+			row:  map[string]any{"name": "fn", "path": "a.go", "line_number": 12, "tag": "v"},
+		},
+		{
+			name: "Repository id",
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id"}, Properties: []string{"tag"}},
+			row:  map[string]any{"id": "r1", "tag": "v"},
+		},
+		{
+			name: "Repository path",
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"path"}, Properties: []string{"tag"}},
+			row:  map[string]any{"path": "/r1", "tag": "v"},
+		},
+	}
+	for _, tc := range acceptCases {
+		t.Run("accept/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			w := NewGenericNodePropertyWriter(exec, 100)
+			if err := w.WriteNodeProperties(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err != nil {
+				t.Fatalf("WriteNodeProperties(%s) error = %v", tc.name, err)
+			}
+			if len(exec.calls) != 1 {
+				t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+			}
+		})
+	}
+
+	// RetractNodePropertiesByIDs rejects partial composite key Function{name} and accepts Function{uid}.
+	exec := &recordingExecutor{}
+	w := NewGenericNodePropertyWriter(exec, 100)
+	if err := w.RetractNodePropertiesByIDs(context.Background(), NodePropertyRetractSpec{
+		Label: "Function", IdentityKey: "name", Properties: []string{"tag"},
+		ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/test",
+	}, []string{"fn"}); err == nil {
+		t.Fatal("RetractNodePropertiesByIDs(Function{name}) = nil, want uniqueness-group error")
+	}
+	if err := w.RetractNodePropertiesByIDs(context.Background(), NodePropertyRetractSpec{
+		Label: "Function", IdentityKey: "uid", Properties: []string{"tag"},
+		ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/test",
+	}, []string{"fn-1"}); err != nil {
+		t.Fatalf("RetractNodePropertiesByIDs(Function{uid}) error = %v", err)
+	}
+}

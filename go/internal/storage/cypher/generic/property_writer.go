@@ -29,7 +29,8 @@ type NodePropertyWriteSpec struct {
 	// Label is the target Neo4j node label. Must satisfy graph.IsRegisteredLabel.
 	Label string
 	// IdentityKeys are the MATCH/lookup identity properties (for example
-	// ["uid"]). Every key must appear in graph.IdentityKeysForLabel(Label).
+	// ["uid"]). They must match one complete uniqueness/node-key group in
+	// graph.IdentityKeyGroupsForLabel(Label).
 	IdentityKeys []string
 	// Properties lists the Neo4j node property names owned by this writer.
 	// Every name must pass ValidatePropertyName.
