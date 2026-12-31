@@ -202,6 +202,7 @@ func checkDeterminism(run *correlationDSLRun, mutant string) (string, error) {
 			return "", err
 		}
 		perms++
+		// #nosec G404 -- deterministic fixed seed for reproducible conformance input permutation tests
 		rng := rand.New(rand.NewSource(int64(correlationDSLDeterminismSeed)))
 		for i := 0; i < correlationDSLShuffleCount; i++ {
 			shuffled := slices.Clone(facts)

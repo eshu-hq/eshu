@@ -105,6 +105,7 @@ func loadExternalCorrelationDSLRun(opts CorrelationDSLOptions, packPath, fixture
 	if err != nil {
 		return nil, fmt.Errorf("resolve -pack path: %w", err)
 	}
+	// #nosec G304 -- offline conformance CLI reads the operator-supplied -pack YAML file
 	data, err := os.ReadFile(absPack)
 	if err != nil {
 		return nil, fmt.Errorf("read -pack %s: %w", absPack, err)
@@ -231,6 +232,7 @@ func bundledCorrelationDSLDir(repoRoot string) (string, error) {
 }
 
 func readCorrelationDSLCorpus(path string) (correlationDSLCorpus, error) {
+	// #nosec G304 -- offline conformance CLI reads the local corpus YAML manifest
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return correlationDSLCorpus{}, fmt.Errorf("read correlation-dsl corpus %s: %w", path, err)
@@ -347,12 +349,14 @@ func (r *correlationDSLRun) loadPack(rel string) (pack.Pack, []byte, error) {
 		return p, r.targetBytes, nil
 	}
 	if cached, ok := r.packCache[path]; ok {
+		// #nosec G304 -- offline conformance CLI reads local pack YAML files from the configured corpus
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return pack.Pack{}, nil, fmt.Errorf("read pack %s: %w", path, err)
 		}
 		return cached, data, nil
 	}
+	// #nosec G304 -- offline conformance CLI reads local pack YAML files from the configured corpus
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return pack.Pack{}, nil, fmt.Errorf("read pack %s: %w", path, err)
