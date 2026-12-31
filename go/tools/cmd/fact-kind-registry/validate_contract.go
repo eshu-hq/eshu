@@ -368,7 +368,7 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 				}
 			}
 		}
-		if valid {
+		if valid && !bind.isPack {
 			for _, kind := range b.Kinds {
 				bound[kind] = append(bound[kind], bind)
 			}
@@ -390,7 +390,12 @@ func (c *validationContext) validateKindStates(bound map[string][]discoveredBind
 			}
 		}
 		pos := fam.kindPos[name]
-		bindings := bound[name]
+		var bindings []discoveredBinding
+		for _, b := range bound[name] {
+			if !b.isPack {
+				bindings = append(bindings, b)
+			}
+		}
 		hasDisposition := declared.Disposition != "" || declared.NoReducerReason != "" || declared.NoReducerEvidence != ""
 		if len(bindings) > 0 {
 			if hasDisposition {

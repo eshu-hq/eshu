@@ -336,6 +336,7 @@ func (pv *pathValidator) resolveArrayElement(loc, ref string, scope map[string]r
 			PackPath: pv.packPath,
 			Location: loc,
 			Kind:     "invalid_payload_field_path",
+			FactKind: factKind,
 			Message:  fmt.Sprintf("path %q on fact_kind %q (%s) is not an array with items schema", ref, factKind, schemaFile),
 		})
 		return nil, "", false
@@ -378,6 +379,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 					PackPath: pv.packPath,
 					Location: loc,
 					Kind:     "invalid_payload_field_path",
+					FactKind: binding.factKind,
 					Message:  fmt.Sprintf("envelope field %q cannot be descended into (ref %q)", segments[1], ref),
 				})
 				return nil, "", "", false
@@ -389,6 +391,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 					PackPath: pv.packPath,
 					Location: loc,
 					Kind:     "invalid_payload_field_path",
+					FactKind: binding.factKind,
 					Message:  fmt.Sprintf("ref %q must name a field under attributes", ref),
 				})
 				return nil, "", "", false
@@ -404,6 +407,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 					PackPath: pv.packPath,
 					Location: loc,
 					Kind:     "missing_payload_schema",
+					FactKind: binding.factKind,
 					Message:  fmt.Sprintf("cannot verify ref %q: %v", ref, err),
 				})
 				return nil, "", "", false
@@ -416,6 +420,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 				PackPath: pv.packPath,
 				Location: loc,
 				Kind:     "invalid_payload_field_path",
+				FactKind: binding.factKind,
 				Message:  fmt.Sprintf("unknown fact field %q in ref %q (expected id, kind, scope_id, or attributes.<path>)", segments[1], ref),
 			})
 			return nil, "", "", false
@@ -438,6 +443,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 					PackPath: pv.packPath,
 					Location: loc,
 					Kind:     "undeclared_payload_field",
+					FactKind: binding.factKind,
 					Message: fmt.Sprintf("ref %q references undeclared field %q on fact_kind %q (schema %s)",
 						ref, strings.Join(append(walked, seg), "."), binding.factKind, schemaFile),
 				})
@@ -457,6 +463,7 @@ func (pv *pathValidator) resolveRefNode(loc, ref string, scope map[string]rootBi
 			PackPath: pv.packPath,
 			Location: loc,
 			Kind:     "undeclared_payload_field",
+			FactKind: binding.factKind,
 			Message: fmt.Sprintf("ref %q descends into non-object field %q at segment %q on fact_kind %q (schema %s)",
 				ref, strings.Join(walked, "."), seg, binding.factKind, schemaFile),
 		})

@@ -181,6 +181,7 @@ type kindShard struct {
 	AdmissionExempt          bool     `yaml:"admission_exempt,omitempty"`
 	Producers                []string `yaml:"producers"`
 	ReducerBindings          []string `yaml:"reducer_bindings,omitempty"`
+	PackBindings             []string `yaml:"pack_bindings,omitempty"`
 	Disposition              string   `yaml:"disposition,omitempty"`
 	NoReducerReason          string   `yaml:"no_reducer_reason,omitempty"`
 	NoReducerEvidence        string   `yaml:"no_reducer_evidence,omitempty"`
@@ -188,12 +189,25 @@ type kindShard struct {
 }
 
 // bindingShard is the generated bindings/<directory>/<name>.yaml
-// shape, preserving the full unchanged binding ID.
+// shape for a Go reducer contract.Bind declaration, preserving the
+// full unchanged binding ID.
 type bindingShard struct {
 	ID          string   `yaml:"id"`
 	FamilyID    string   `yaml:"family_id"`
 	ReducerDir  string   `yaml:"reducer_dir"`
 	Symbol      string   `yaml:"symbol"`
+	Kinds       []string `yaml:"kinds"`
+	Declaration string   `yaml:"declaration"`
+}
+
+// packBindingShard is the generated bindings/pack/<name>.yaml shape for a
+// declarative correlation-pack/v1 pack binding.
+type packBindingShard struct {
+	ID          string   `yaml:"id"`
+	BindingKind string   `yaml:"binding_kind"`
+	FamilyID    string   `yaml:"family_id"`
+	PackPath    string   `yaml:"pack_path"`
+	PackName    string   `yaml:"pack_name"`
 	Kinds       []string `yaml:"kinds"`
 	Declaration string   `yaml:"declaration"`
 }
@@ -224,10 +238,15 @@ func renderShards(families []discoveredFamily, bindings []discoveredBinding, ent
 	for _, entry := range entries {
 		entryByKind[entry.Kind] = entry
 	}
-	bindingsByKind := map[string][]string{}
+	reducerBindingsByKind := map[string][]string{}
+	packBindingsByKind := map[string][]string{}
 	for _, bind := range bindings {
 		for _, kind := range bind.binding.Kinds {
-			bindingsByKind[kind] = append(bindingsByKind[kind], bind.binding.ID)
+			if bind.isPack {
+				packBindingsByKind[kind] = append(packBindingsByKind[kind], bind.binding.ID)
+			} else {
+				reducerBindingsByKind[kind] = append(reducerBindingsByKind[kind], bind.binding.ID)
+			}
 		}
 	}
 	var outputs []outputFile
@@ -271,8 +290,10 @@ func renderShards(families []discoveredFamily, bindings []discoveredBinding, ent
 		outputs = append(outputs, outputFile{rel: contractsDirName + "/families/" + f.ID + ".yaml", data: data})
 		for _, kind := range f.Kinds {
 			entry := entryByKind[kind.Kind]
-			bindingIDs := append([]string(nil), bindingsByKind[kind.Kind]...)
-			sort.Strings(bindingIDs)
+			reducerIDs := append([]string(nil), reducerBindingsByKind[kind.Kind]...)
+			sort.Strings(reducerIDs)
+			packIDs := append([]string(nil), packBindingsByKind[kind.Kind]...)
+			sort.Strings(packIDs)
 			kindOut := kindShard{
 				FamilyID: f.ID, Kind: kind.Kind, SchemaVersion: entry.SchemaVersion,
 				ReadSurface: entry.ReadSurface, PayloadSchema: entry.PayloadSchema,
@@ -282,7 +303,7 @@ func renderShards(families []discoveredFamily, bindings []discoveredBinding, ent
 				DeprecatedIn:             entry.DeprecatedIn, RemovedIn: entry.RemovedIn,
 				AdmissionExempt: entry.AdmissionExempt,
 				Producers:       sortedUnique(producersByKind[kind.Kind]),
-				ReducerBindings: bindingIDs, Disposition: string(kind.Disposition),
+				ReducerBindings: reducerIDs, PackBindings: packIDs, Disposition: string(kind.Disposition),
 				NoReducerReason: kind.NoReducerReason, NoReducerEvidence: kind.NoReducerEvidence,
 				Declaration: fam.kindPos[kind.Kind].String(),
 			}
@@ -294,17 +315,27 @@ func renderShards(families []discoveredFamily, bindings []discoveredBinding, ent
 		}
 		outputs = append(outputs, outputFile{
 			rel:  contractsDirName + "/families/" + f.ID + ".md",
-			data: renderCatalogPage(fam, entryByKind, bindingsByKind, producersByKind),
+			data: renderCatalogPage(fam, entryByKind, reducerBindingsByKind, packBindingsByKind, producersByKind),
 		})
 	}
 	for _, bind := range bindings {
 		b := bind.binding
 		kinds := append([]string(nil), b.Kinds...)
 		sort.Strings(kinds)
-		data, err := marshalShard(bindingShard{
-			ID: b.ID, FamilyID: b.FamilyID, ReducerDir: b.ReducerDir,
-			Symbol: b.Symbol, Kinds: kinds, Declaration: bind.pos.String(),
-		})
+		var shardDoc any
+		if bind.isPack {
+			shardDoc = packBindingShard{
+				ID: b.ID, BindingKind: "correlation_pack", FamilyID: b.FamilyID,
+				PackPath: bind.packPath, PackName: bind.packName,
+				Kinds: kinds, Declaration: bind.pos.String(),
+			}
+		} else {
+			shardDoc = bindingShard{
+				ID: b.ID, FamilyID: b.FamilyID, ReducerDir: b.ReducerDir,
+				Symbol: b.Symbol, Kinds: kinds, Declaration: bind.pos.String(),
+			}
+		}
+		data, err := marshalShard(shardDoc)
 		if err != nil {
 			return nil, err
 		}

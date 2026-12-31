@@ -61,7 +61,9 @@ The command also ingests bundled `correlation-pack/v1` YAML packs under
 `go/internal/correlation/pack/bundled/` (configurable via `-packs-dir`),
 validates them against the fact-kind registry, checked-in JSON Schemas, graph
 labels/identity keys, edge types, and truth ceilings, emits `bindings/pack/*`
-shards, and generates
+shards (`binding_kind: correlation_pack`, `pack_path`, `pack_name`) and
+`pack_bindings:` entries on kind shards without counting packs as Go reducer
+consumption in kind-state validation, and generates
 `go/internal/storage/cypher/retractable_pack_surfaces.generated.go` so
 retraction and replay-depth lockstep coverage include pack-emitted surfaces.
 

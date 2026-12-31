@@ -124,6 +124,9 @@ ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_r
 triggers_ok=0
 for watched_path in \
   'go/internal/reducer/**' \
+  'go/internal/graph/**' \
+  'go/internal/graph/edgetype/**' \
+  'go/internal/correlation/pack/**' \
   'go/internal/correlation/pack/bundled/**' \
   'go/internal/projector/**' \
   'go/internal/storage/postgres/**' \
@@ -132,7 +135,8 @@ for watched_path in \
   'go/go.mod' \
   'go/go.sum' \
   'go/tools/internal/payloadusage/**' \
-  'go/tools/cmd/payload-usage-manifest/**'; do
+  'go/tools/cmd/payload-usage-manifest/**' \
+  'specs/schemas/correlation-pack.v1.schema.json'; do
   if ! rg -F -q -- "- '${watched_path}'" "$workflow"; then
     printf 'missing workflow payload filter: %s\n' "$watched_path" >&2
     triggers_ok=1

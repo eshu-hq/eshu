@@ -80,14 +80,14 @@ func discoverAndValidatePacks(
 			}
 			packBindings = append(packBindings, discoveredBinding{
 				binding: contract.Binding{
-					ID:         "pack/" + bindName,
-					FamilyID:   famID,
-					ReducerDir: slashDir(dp.RelPath),
-					Symbol:     dp.Pack.Metadata.Name,
-					Kinds:      kinds,
+					ID:       "pack/" + bindName,
+					FamilyID: famID,
+					Kinds:    kinds,
 				},
-				pos:    sourcePos{file: dp.RelPath, line: 1},
-				isPack: true,
+				pos:      sourcePos{file: dp.RelPath, line: 1},
+				isPack:   true,
+				packPath: dp.RelPath,
+				packName: dp.Pack.Metadata.Name,
 			})
 		}
 	}

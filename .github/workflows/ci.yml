@@ -585,6 +585,9 @@ jobs:
               - '.github/workflows/ci.yml'
             payload:
               - 'go/internal/reducer/**'
+              - 'go/internal/graph/**'
+              - 'go/internal/graph/edgetype/**'
+              - 'go/internal/correlation/pack/**'
               - 'go/internal/correlation/pack/bundled/**'
               - 'go/internal/projector/**'
               - 'go/internal/storage/postgres/**'
@@ -597,6 +600,7 @@ jobs:
               - 'go/tools/internal/payloadusage/**'
               - 'go/tools/cmd/payload-usage-manifest/**'
               - 'go/tools/internal/**'
+              - 'specs/schemas/correlation-pack.v1.schema.json'
               - 'scripts/verify/payload-usage-manifest.sh'
               - 'scripts/tests/test-verify-payload-usage-manifest.sh'
               - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'

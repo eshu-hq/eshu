@@ -528,11 +528,11 @@ func checkCorrelationPacks(resolved Paths) ([]Violation, error) {
 	out := make([]Violation, 0, len(rawViolations))
 	for _, v := range rawViolations {
 		out = append(out, Violation{
-			FactKind:    v.Kind,
-			DecodeFunc:  "correlation-pack/v1",
-			File:        v.PackPath,
-			GoFieldName: v.Location,
-			Detail:      v.String(),
+			FactKind:      v.FactKind,
+			File:          v.PackPath,
+			ViolationKind: v.Kind,
+			Location:      v.Location,
+			Detail:        v.String(),
 		})
 	}
 	return out, nil
