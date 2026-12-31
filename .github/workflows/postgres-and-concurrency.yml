@@ -7,6 +7,8 @@
 #     enrolled proofs
 #   - calibration-*: manual-only fixed 8-shard calibration, not a gate
 #   - contention-gate*: nightly 02:45 UTC real-Postgres contention proofs
+#     (TestReducerContentionPostgresProofsRunInTheReducerContentionGate and
+#     TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate guard enrollment)
 name: Postgres and Concurrency
 on:
   workflow_call:
