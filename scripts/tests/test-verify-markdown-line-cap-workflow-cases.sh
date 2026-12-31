@@ -14,14 +14,15 @@ mdcap_check_workflow_job() {
 			gsub(/"/, "\047", value)
 			return value
 		}
-		function plan_if(line, value, quote, expected) {
+		function plan_if(line, value, quote, expected, scheduled_expected) {
 			value = normalize_if(line)
 			quote = sprintf("%c", 39)
 			expected = "github.event_name!=" quote "pull_request" quote "||" \
 				"needs.pr-plan.result==" quote "success" quote "&&" \
 				"containsfromJSONneeds.pr-plan.outputs.jobs||" quote "{}" quote \
-				"[" quote "test.yml" quote "]," quote "markdown-file-cap" quote
-			return value == expected
+				"[" quote "ci.yml" quote "]," quote "markdown-file-cap" quote
+			scheduled_expected = "github.event_name!=" quote "schedule" quote "&&" expected
+			return value == expected || value == scheduled_expected
 		}
 		/^  markdown-file-cap:[[:space:]]*$/ { inside=1; found=1; next }
 		inside && /^  [^[:space:]#][^:]*:/ { inside=0 }
@@ -85,7 +86,7 @@ name: fixture
 jobs:
   markdown-file-cap:
     needs: [pr-plan]
-    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'markdown-file-cap')) }}
+    if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'markdown-file-cap')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify Markdown file cap
@@ -101,7 +102,7 @@ YAML
 	awk '
 		/^  markdown-file-cap:/ {
 			print
-			print "    if: ${{ ((github.event_name != '\''pull_request'\'' || (needs.pr-plan.result == '\''success'\'' && contains(fromJSON(needs.pr-plan.outputs.jobs || '\''{}'\'')['\''test.yml'\''], '\''markdown-file-cap'\'')))) }}"
+			print "    if: ${{ ((github.event_name != '\''pull_request'\'' || (needs.pr-plan.result == '\''success'\'' && contains(fromJSON(needs.pr-plan.outputs.jobs || '\''{}'\'')['\''ci.yml'\''], '\''markdown-file-cap'\'')))) }}"
 			next
 		}
 		{ print }

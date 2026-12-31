@@ -88,6 +88,7 @@ func loadBuildTagCorpus(root string) ([][]byte, error) {
 		filepath.Join(root, "Makefile"),
 		filepath.Join(root, "scripts"),
 		filepath.Join(root, "specs", "ci", "live-tests.d"),
+		filepath.Join(root, "go", "tools", "internal", "conformance", "stack"),
 	}
 	for _, target := range targets {
 		info, err := os.Stat(target)

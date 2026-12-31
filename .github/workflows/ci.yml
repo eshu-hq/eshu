@@ -25,6 +25,11 @@ on:
     - cron: "23 9 * * 1"
   workflow_dispatch:
     inputs:
+      lane:
+        description: Optional lane selector (all, factschema, product-claims, scorecard, deadcode, fuzz, mutation, race-graph-writes, coverage, tier)
+        required: false
+        default: all
+        type: string
       fuzz_time:
         description: Optional fuzz duration override (e.g. 5s)
         required: false
@@ -666,7 +671,7 @@ jobs:
               - 'go/tools/cmd/payload-usage-manifest/**'
 
   factschema-test-mirror:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-test-mirror')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'factschema')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-test-mirror')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'factschema')))) }}
     name: Verify factschema-diff test mirror
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -718,7 +723,7 @@ jobs:
           if-no-files-found: warn
 
   factschema-gate:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.factschema-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-gate')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'factschema')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.factschema-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'factschema-gate')) && (needs.contracts-changes.outputs.factschema == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'factschema')))) }}
     name: Verify factschema-diff gate
     needs: [pr-plan, contracts-changes, factschema-test-mirror]
     timeout-minutes: 10
@@ -763,7 +768,7 @@ jobs:
           if-no-files-found: warn
 
   product-claims:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'product-claims')) && (needs.contracts-changes.outputs.product_claims == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'product-claims')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'product-claims')) && (needs.contracts-changes.outputs.product_claims == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'product-claims')))) }}
     name: Verify product claim ledger
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 15
@@ -828,7 +833,7 @@ jobs:
           if-no-files-found: warn
 
   scorecard-test:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-test')) && (needs.contracts-changes.outputs.scorecard == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'scorecard')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-test')) && (needs.contracts-changes.outputs.scorecard == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
     name: Scorecard example go test
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -854,7 +859,7 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-pagerduty-test:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-pagerduty-test')) && (needs.contracts-changes.outputs.pagerduty == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'scorecard')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-pagerduty-test')) && (needs.contracts-changes.outputs.pagerduty == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
     name: PagerDuty example go test
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -880,7 +885,7 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-template-collector-test:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-template-collector-test')) && (needs.contracts-changes.outputs.template_collector == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'scorecard')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-template-collector-test')) && (needs.contracts-changes.outputs.template_collector == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
     name: Template collector go test
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -907,7 +912,7 @@ jobs:
 
   agent-hygiene-test:
     needs: [pr-plan]
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'agent-hygiene'))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'agent-hygiene'))) }}
     name: Agent hygiene test mirror
     timeout-minutes: 10
     runs-on: ubuntu-24.04
@@ -1011,7 +1016,7 @@ jobs:
         run: scripts/tests/test-verify-agent-text-regrowth.sh
 
   agent-hygiene:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'agent-hygiene'))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'agent-hygiene'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'agent-hygiene'))) }}
     name: Agent hygiene gate
     timeout-minutes: 10
     runs-on: ubuntu-24.04
@@ -1111,7 +1116,7 @@ jobs:
 
   ci-gate-registry-test:
     needs: [pr-plan]
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'ci-gate-registry'))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry-test'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'ci-gate-registry'))) }}
     name: Verify ci-gate registry test mirror
     timeout-minutes: 15
     runs-on: ubuntu-24.04
@@ -1240,7 +1245,7 @@ jobs:
           python3 scripts/tests/test_pr_scheduling.py
 
   ci-gate-registry:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'ci-gate-registry'))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'ci-gate-registry'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'ci-gate-registry'))) }}
     name: Verify ci-gate registry + drift
     timeout-minutes: 15
     runs-on: ubuntu-24.04
@@ -1277,7 +1282,7 @@ jobs:
         run: scripts/verify/ci-gates-registry.sh --drift
 
   mcp-tool-count:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-tool-count'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-tool-count'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
     name: Verify ReadOnlyTools count
     # 10 minutes (#11815): restoring the shared ~5.6 GB
     # build cache took up to 4m27s, and the pre-warm plus test build add over a
@@ -1330,7 +1335,7 @@ jobs:
   # failures surface in a single CI run.
   capability-verify:
     needs: [pr-plan]
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'capability-verify'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mcp-schema-drift'))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'capability-verify'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) }}
     name: Verify capability inventory
     timeout-minutes: 15
     env: {GOCACHE: /tmp/eshu-ci/go-build}
@@ -1408,7 +1413,7 @@ jobs:
 
   # ── Gate 3: Full MCP test suite ──
   mcp-test-suite:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-test-suite'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && (((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mcp-test-suite'))) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mcp-schema-drift'))) && (github.event_name == 'workflow_dispatch' || ((needs.contracts-changes.outputs.code == 'true' && needs.contracts-changes.outputs.go_mcp == 'true') || needs.contracts-changes.outputs.lockstep == 'true')))) }}
     name: Full MCP test suite
     timeout-minutes: 15
     env: {GOCACHE: /tmp/eshu-ci/go-build}
@@ -1449,7 +1454,7 @@ jobs:
         run: go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s
 
   payload-test-mirror:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-test-mirror')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'payload-usage-manifest')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-test-mirror')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'payload-usage-manifest')))) }}
     name: Verify payload-usage-manifest test mirror
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -1504,7 +1509,7 @@ jobs:
           if-no-files-found: warn
 
   payload-gate:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.payload-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-gate')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'payload-usage-manifest')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && needs.payload-test-mirror.result == 'success' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'payload-gate')) && (needs.contracts-changes.outputs.payload == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'payload-usage-manifest'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.payload == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'payload-usage-manifest')))) }}
     name: Verify payload-usage-manifest gate
     needs: [pr-plan, contracts-changes, payload-test-mirror]
     timeout-minutes: 10
@@ -1724,7 +1729,7 @@ jobs:
               - 'specs/ci/pr-workflows.d/go-quality.yml'
 
   deadcode-self-test:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode-self-test')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'deadcode'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode-self-test')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'deadcode'))) }}
     name: Go deadcode runner self-test
     needs: [pr-plan, go-quality-changes]
     timeout-minutes: 15
@@ -1754,7 +1759,7 @@ jobs:
         run: bash scripts/tests/test-verify-go-deadcode.sh
 
   deadcode:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'deadcode'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'deadcode')) && (needs.go-quality-changes.outputs.deadcode == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'deadcode'))) }}
     name: Go deadcode
     needs: [pr-plan, go-quality-changes]
     timeout-minutes: 30
@@ -1790,7 +1795,7 @@ jobs:
         run: exec bash scripts/verify/go-deadcode.sh
 
   fuzz-self-test:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz-self-test')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'fuzz'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz-self-test')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'fuzz'))) }}
     name: Go fuzz runner self-test
     needs: [pr-plan, go-quality-changes]
     timeout-minutes: 15
@@ -1823,7 +1828,7 @@ jobs:
         run: bash scripts/tests/test-verify-parser-fuzz-coverage.sh
 
   fuzz:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'fuzz'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'fuzz')) && (needs.go-quality-changes.outputs.fuzz == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'fuzz'))) }}
     name: Go fuzz
     needs: [pr-plan, go-quality-changes]
     timeout-minutes: 75
@@ -1906,7 +1911,7 @@ jobs:
           retention-days: 30
 
   mutation-self-test:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-self-test')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mutation'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-self-test')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
     name: Go mutation runner self-test
     needs: [pr-plan, go-quality-changes]
     timeout-minutes: 15
@@ -1933,7 +1938,7 @@ jobs:
         run: bash scripts/tests/test-verify-go-mutation.sh
 
   mutation-shards:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-shards')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mutation'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation-shards')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
     name: Go mutation shard (${{ matrix.shard }}/4)
     needs: [pr-plan, go-quality-changes]
     strategy:
@@ -2016,7 +2021,7 @@ jobs:
           overwrite: 'true'
 
   mutation:
-    if: ${{ always() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'mutation'))) }}
+    if: ${{ always() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'mutation')) && (needs.go-quality-changes.outputs.mutation == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'mutation'))) }}
     name: Go mutation
     needs: [pr-plan, go-quality-changes, mutation-shards]
     timeout-minutes: 10
@@ -2051,7 +2056,7 @@ jobs:
         run: test "$SHARD_RESULT" = success
 
   race-graph-writes:
-    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'race-graph-writes')) && (needs.go-quality-changes.outputs.race_graph_writes == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'race-graph-writes'))) }}
+    if: ${{ always() && !cancelled() && needs.go-quality-changes.result != 'failure' && needs.go-quality-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'race-graph-writes')) && (needs.go-quality-changes.outputs.race_graph_writes == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.go-quality-changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'race-graph-writes'))) }}
     name: Race graph writes
     needs: [pr-plan, go-quality-changes]
     runs-on: ubuntu-24.04
@@ -2191,7 +2196,7 @@ jobs:
               - 'specs/ci/pr-workflows.d/conformance-suite.yml'
 
   coverage-gate:
-    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'coverage-gate')) && (needs.replay-changes.outputs.coverage == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-coverage-gate'))) || (github.event_name == 'push' && needs.replay-changes.outputs.coverage == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'coverage'))) }}
+    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'coverage-gate')) && (needs.replay-changes.outputs.coverage == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-coverage-gate'))) || (github.event_name == 'push' && needs.replay-changes.outputs.coverage == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'coverage'))) }}
     name: coverage-gate (blocking)
     needs: [pr-plan, replay-changes]
     runs-on: ubuntu-24.04
@@ -2243,7 +2248,7 @@ jobs:
           if-no-files-found: error
 
   replay-tier:
-    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'tier'))) }}
+    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'tier'))) }}
     name: Offline replay tier vs real Neo4j
     needs: [pr-plan, replay-changes]
     runs-on: ubuntu-24.04
