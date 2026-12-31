@@ -31,7 +31,6 @@ evidence-continuity.sh
 factschema-diff.sh
 filename-stutter.sh
 gitignore-rg-parity.sh
-golden-corpus-gate.sh
 graph-rebuild-from-facts.sh
 hosted-auth-audit-proof.sh
 hosted-backup-restore-proof.sh
@@ -41,11 +40,6 @@ hosted-governance-proof.sh
 hosted-governance-remote-compose-proof.sh
 hosted-governance-retention-proof.sh
 hosted-growth-postgres-proof.sh
-ifa-dead-letter-determinism.sh
-ifa-dead-letter-matrix.sh
-ifa-determinism.sh
-ifa-fault-injection.sh
-ifa-replay-drive.sh
 k8s-two-team-governance-proof.sh
 live-postgres-readiness-drift.sh
 live-required-status-checks.sh

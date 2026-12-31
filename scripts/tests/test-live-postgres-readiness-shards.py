@@ -57,7 +57,7 @@ class ShardContractTest(unittest.TestCase):
 
     def test_failed_package_upload_includes_hidden_streams(self) -> None:
         """Keep failure logs discoverable without widening the upload path."""
-        workflow = (SCRIPT.parents[2] / ".github/workflows/live-postgres.yml").read_text(
+        workflow = (SCRIPT.parents[2] / ".github/workflows/postgres-and-concurrency.yml").read_text(
             encoding="utf-8")
         owner = workflow.split("\n  live-postgres-readiness-shards:\n", 1)[1]
         owner = owner.split("\n  live-postgres-readiness:\n", 1)[0]

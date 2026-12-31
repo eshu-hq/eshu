@@ -117,9 +117,7 @@ else
 fi
 
 # --- (d) trigger coverage: every checked source surface wakes the gate ---
-workflow="${repo_root}/.github/workflows/contracts.yml"
-fragment="${repo_root}/specs/ci/pr-workflows.d/contracts.yml"
-caller="${repo_root}/.github/workflows/test.yml"
+workflow="${repo_root}/.github/workflows/ci.yml"
 registry="${tmp_root}/ci-gates.flat.yaml"
 . "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_root}"
@@ -143,9 +141,7 @@ for watched_path in \
     triggers_ok=1
   fi
 done
-if ! rg -q '^  synchronize: true$' "$fragment" ||
-  ! rg -q 'call-contracts:.*uses: ./\.github/workflows/contracts.yml' "$caller" ||
-  ! rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'payload-test-mirror'\)" "$workflow"; then
+if ! rg -q "if: .*contains\(fromJSON\(needs\.pr-plan\.outputs\.jobs \|\| '\{\}'\)\['ci\.yml'\], 'payload-test-mirror'\)" "$workflow"; then
   printf 'payload-usage planned PR route is incomplete\n' >&2
   triggers_ok=1
 fi

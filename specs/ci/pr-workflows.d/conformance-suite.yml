@@ -7,9 +7,11 @@ workflows:
   paths:
   - go/**
   - specs/**
+  - testdata/cassettes/**
   - testdata/e2e/**
   - .github/workflows/conformance-suite.yml
   - specs/ci/pr-workflows.d/conformance-suite.yml
+  - go/cmd/bootstrap-index/**
   - go/internal/app/reducer/**
   - go/internal/facts/**
   - go/internal/projector/**
@@ -22,6 +24,7 @@ workflows:
   - go/tools/internal/ifa/saturation/**
   - go/tools/internal/ifa/throughput/**
   - go/tools/internal/perfcontract/**
+  - specs/ifa-materialized-edge-coverage.v1.yaml
   - scripts/ci/go-mod-download-retry.sh
   - '!**/*.md'
   - go/cmd/README.md

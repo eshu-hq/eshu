@@ -60,7 +60,7 @@ run_markdown_workflow_cases() {
 	local fixture_dir fixture output status mutation
 	fixture_dir="$(mktemp -d)"
 	fixture="${fixture_dir}/valid.yml"
-	output="$(mdcap_check_workflow_job "${script_root}/../../.github/workflows/test.yml" 2>&1)"
+	output="$(mdcap_check_workflow_job "${script_root}/../../.github/workflows/ci.yml" 2>&1)"
 	status=$?
 	printf 'workflow live CLI wiring exit=%d\n%s\n' "${status}" "${output}"
 	assert_exit "${status}" 0 "live workflow always runs cap selftests and --all for docs"

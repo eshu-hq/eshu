@@ -61,7 +61,7 @@ ok=0
 rg -q -e "${banned_lang}" "${verifier}" "${proc_lib}" "${testutil_lib}" "${testutil_suite}" "${BASH_SOURCE[0]}" && ok=1
 verdict "no script depends on a scripting-language launcher" "${ok}"
 ok=1
-if rg -q -e 'run: exec bash scripts/verify/go-deadcode\.sh' "${repo_root}/.github/workflows/go-quality.yml"; then ok=0; fi
+if rg -q -e 'run: exec bash scripts/verify/go-deadcode\.sh' "${repo_root}/.github/workflows/ci.yml"; then ok=0; fi
 verdict "the workflow step execs the verifier so cancel signals reach it" "${ok}"
 
 tmp_root="$(mktemp -d)"

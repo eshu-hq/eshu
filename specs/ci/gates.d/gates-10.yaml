@@ -12,6 +12,7 @@ gates:
       - "go/tools/internal/conformance/**"
       - "go/tools/internal/ifa/**"
       - "go/internal/facts/**"
+      - "testdata/cassettes/**"
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/conformance-suite.yml"
     local:

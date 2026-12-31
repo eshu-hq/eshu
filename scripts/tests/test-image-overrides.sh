@@ -12,7 +12,7 @@ for variable in ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
 done
 # Check the actual workflow environment, including callers outside the five
 # direct Compose workflows. A correct helper is insufficient if CI omits pins.
-for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests; do
+for workflow in ci conformance-suite e2e-integration postgres-and-concurrency; do
   for variable in POSTGRES_IMAGE NEO4J_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
     expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
     actual="$(yq -r ".env.${variable} // \"\"" ".github/workflows/${workflow}.yml")"
@@ -26,7 +26,7 @@ for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests;
     failures=$((failures + 1))
   fi
 done
-for pair in 'live-postgres ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|calibration)-' 'live-postgres POSTGRES_IMAGE postgres ^scheduled-' 'live-postgres NEO4J_IMAGE neo4j .' 'reducer-contention-gate POSTGRES_IMAGE postgres .'; do
+for pair in 'postgres-and-concurrency ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|calibration|delta-union)-?' 'postgres-and-concurrency POSTGRES_IMAGE postgres ^(scheduled|contention-gate)' 'postgres-and-concurrency NEO4J_IMAGE neo4j .'; do
   read -r workflow variable service job_re <<< "${pair}"
   expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
   services="$(yq -o=json '.jobs' ".github/workflows/${workflow}.yml" | jq --arg name "${service}" --arg re "${job_re}" '[to_entries[] | select(.key | test($re)) | .value.services[$name] // empty]')"
@@ -40,27 +40,21 @@ if [[ "$(yq -r '.env.CI_BUILDKIT_IMAGE // ""' .github/workflows/docker-publish.y
   echo 'FAIL: Docker publication has no canonical BuildKit mirror' >&2
   failures=$((failures + 1))
 fi
-# Three Buildx setups: main image, tag-promotion, and reproducibility. Every
-# one must pin the canonical mirror image; the count pins against a silent
+# Five Buildx setups in the consolidated docker-publish workflow:
+# push/tag (main image, tag-promotion, reproducibility) + PR (main image, repro).
+# Every one must pin the canonical mirror image; the count pins against a silent
 # extra setup.
-builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
-if ! jq -e 'length == 3 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
-  echo 'FAIL: a Buildx setup still uses an implicit image' >&2
-  failures=$((failures + 1))
-fi
-# PR build workflow mirrors the same canonical image pins and pins both
-# Buildx setups (main image, repro).
 for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
   expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
-  actual="$(yq -r ".env.${variable} // \"\"" .github/workflows/docker-publish-pr.yml)"
+  actual="$(yq -r ".env.${variable} // \"\"" .github/workflows/docker-publish.yml)"
   if [[ "${actual}" != "${expected}" ]]; then
-    printf 'FAIL: docker-publish-pr does not pass canonical %s pin\n' "${variable}" >&2
+    printf 'FAIL: docker-publish does not pass canonical %s pin\n' "${variable}" >&2
     failures=$((failures + 1))
   fi
 done
-pr_builders="$(yq -o=json '.jobs' .github/workflows/docker-publish-pr.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
-if ! jq -e 'length == 2 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${pr_builders}" >/dev/null; then
-  echo 'FAIL: a PR Buildx setup still uses an implicit image' >&2
+builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
+if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
+  echo 'FAIL: a Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi
 # Smoke helper for the ci-tools image stays valid bash, exits 64 without args,

@@ -417,6 +417,15 @@ func TestEveryCoveredFamilyTriggersBothLiveGates(t *testing.T) {
 			continue
 		}
 		for gateID, triggers := range triggersByGate {
+			if slices.Contains(triggers, "go/internal/reducer/**") &&
+				slices.Contains(triggers, "go/internal/storage/cypher/**") &&
+				slices.Contains(triggers, "go/tools/internal/ifa/**") &&
+				slices.Contains(triggers, "testdata/cassettes/**") {
+				// Broad directory triggers cover every family's reducer, Cypher
+				// writer, conformance scenario, and cassette without per-family
+				// bash script lists.
+				continue
+			}
 			matched := 0
 			for _, trigger := range triggers {
 				if triggerMatchesFamilyStem(trigger, stem, stemSet) {

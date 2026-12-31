@@ -73,7 +73,7 @@ tlcap_assert_workflow_exit() {
 }
 
 test_workflow_job_is_wired() {
-	local workflow="${real_root}/.github/workflows/test.yml" dir job
+	local workflow="${real_root}/.github/workflows/ci.yml" dir job
 	dir="$(mktemp -d)"
 	scratch_dirs+=("${dir}")
 	tlcap_assert_workflow_exit "live test.yml runs the cap self-test and --all scan on the plan guard" 0 "${workflow}"

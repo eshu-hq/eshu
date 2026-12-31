@@ -73,8 +73,8 @@ tool_seed() {
 	printf '%s' "${bin}"
 }
 
-golangci_version="$(rg -o 'golangci-lint@v[0-9.]+' "${repo_root}/.github/workflows/test.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
-gosec_version="$(rg -o 'gosec@v[0-9][0-9A-Za-z._+-]*' "${repo_root}/.github/workflows/security-scan.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
+golangci_version="$(rg -o 'golangci-lint@v[0-9.]+' "${repo_root}/.github/workflows/ci.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
+gosec_version="$(rg -o 'gosec@v[0-9][0-9A-Za-z._+-]*' "${repo_root}/.github/workflows/security.yml" 2>/dev/null | head -1 | sed 's/.*@//')"
 golangci_version="${golangci_version:-v2.13.0}"
 gosec_version="${gosec_version:-v2.31.0}"
 
@@ -140,9 +140,9 @@ mkdir -p "${fx}/tools/go-mutate"
 printf 'module example.com/fxgomutate\n\ngo 1.22\n' >"${fx}/tools/go-mutate/go.mod"
 printf 'package gmutatefix\n\n// Double doubles n.\nfunc Double(n int) int { return 2 * n }\n' >"${fx}/tools/go-mutate/fix.go"
 printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@%s\n' \
-	"${golangci_version}" >"${fx}/.github/workflows/test.yml"
+	"${golangci_version}" >"${fx}/.github/workflows/ci.yml"
 printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' \
-	"${gosec_version}" >"${fx}/.github/workflows/security-scan.yml"
+	"${gosec_version}" >"${fx}/.github/workflows/security.yml"
 git -C "${fx}" add -A
 git -C "${fx}" commit -q -m base
 git -C "${fx}" update-ref refs/remotes/origin/main HEAD

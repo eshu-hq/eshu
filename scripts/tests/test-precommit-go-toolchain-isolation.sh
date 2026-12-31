@@ -194,9 +194,9 @@ make_mini_repo() {
 	printf 'module mini\n\ngo 1.26.6\n' >"${mini}/go/go.mod"
 	printf 'linters:\n  enable:\n    - filelength\n' >"${mini}/go/.golangci.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0\n' \
-		>"${mini}/.github/workflows/test.yml"
+		>"${mini}/.github/workflows/ci.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1\n' \
-		>"${mini}/.github/workflows/security-scan.yml"
+		>"${mini}/.github/workflows/security.yml"
 	printf '%s' "${mini}"
 }
 

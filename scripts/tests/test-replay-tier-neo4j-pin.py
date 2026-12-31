@@ -28,7 +28,7 @@ from replay_tier_routes import (  # noqa: E402
     workflow_paths,
 )
 
-GOLDEN_WORKFLOW = ".github/workflows/golden-corpus-gate.yml"
+GOLDEN_WORKFLOW = ".github/workflows/e2e-integration.yml"
 COMPOSE_REL = Path("compose/docker-compose.neo4j.yml")
 
 TIER_PATTERN = re.compile(
@@ -92,18 +92,16 @@ def require_golden_wired(trigger_sets: dict[str, set[str]],
 
 def live_trigger_sets(root: Path) -> tuple[dict[str, set[str]], re.Pattern[str]]:
     """Read the live replay-tier trigger sets with the production parsers."""
-    workflow = (root / ".github/workflows/replay.yml").read_text()
+    from replay_tier_routes import _active_lines, _filter_sequence, _paths
+    workflow = (root / ".github/workflows/ci.yml").read_text()
     registry = (root / "specs/ci/gates.d/gates-15.yaml").read_text()
-    fragment = (root / "specs/ci/pr-workflows.d/replay.yml"
-                ).read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
+    tier_entries = _filter_sequence(_active_lines(workflow, "ci workflow"), "tier")
     sets = {
-        ".github/workflows/replay.yml tier filter paths":
-            verify_workflow_liveness(workflow),
+        ".github/workflows/ci.yml tier filter paths":
+            _paths(tier_entries, 14, "'", "workflow tier filter paths"),
         "specs/ci/gates.d/gates-15.yaml replay-tier triggers":
             replay_gate_triggers(registry),
-        "specs/ci/pr-workflows.d/replay.yml paths":
-            workflow_paths(fragment, "replay.yml"),
     }
     return sets, _prepr_selector(prepr)
 
@@ -225,32 +223,27 @@ class Neo4jPinLockstepTest(unittest.TestCase):
             validate_lockstep(self.GOOD, self.GOOD, bad_ref)
 
     def test_removed_trigger_wiring_fails(self) -> None:
-        wf = (ROOT / ".github/workflows/replay.yml").read_text()
+        from replay_tier_routes import _active_lines, _filter_sequence, _paths
+        wf = (ROOT / ".github/workflows/ci.yml").read_text()
         reg = (ROOT / "specs/ci/gates.d/gates-15.yaml").read_text()
-        frag = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()
         prepr = (ROOT / "scripts/dev/pre-pr.sh").read_text()
         live_sets, live_sel = live_trigger_sets(ROOT)
         head, marker, tail = wf.partition("            tier:\n")
         self.assertTrue(marker)
+        mutated_wf = head + marker + tail.replace(f"              - '{GOLDEN_WORKFLOW}'\n", "", 1)
+        mutated_tier = _paths(
+            _filter_sequence(_active_lines(mutated_wf, "ci workflow"), "tier"),
+            14, "'", "workflow tier filter paths")
         with self.assertRaisesRegex(ValueError, "does not trigger"):
-            require_golden_wired(
-                {"workflow": verify_workflow_liveness(
-                    head + marker + tail.replace(f"              - '{GOLDEN_WORKFLOW}'\n", "", 1))},
-                live_sel)
+            require_golden_wired({"workflow": mutated_tier}, live_sel)
         with self.assertRaisesRegex(ValueError, "does not trigger"):
             require_golden_wired(
                 {"registry": replay_gate_triggers(
                     reg.replace(f'      - "{GOLDEN_WORKFLOW}"\n', "", 1))},
                 live_sel)
-        with self.assertRaisesRegex(ValueError, "does not trigger"):
-            require_golden_wired(
-                {"fragment": workflow_paths(
-                    frag.replace(f"  - {GOLDEN_WORKFLOW}\n", "", 1),
-                    "replay.yml")},
-                live_sel)
         prefix, marker, suffix = prepr.partition("run_or_defer replay-tier ")
         self.assertTrue(marker)
-        mutated_suffix = suffix.replace("|golden-corpus-gate", "", 1)
+        mutated_suffix = suffix.replace("|e2e-integration", "", 1)
         self.assertNotEqual(mutated_suffix, suffix)
         with self.assertRaisesRegex(ValueError, "pre-pr replay-tier selector"):
             _prepr_selector(prefix + marker + mutated_suffix)

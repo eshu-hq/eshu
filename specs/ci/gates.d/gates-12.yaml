@@ -8,13 +8,22 @@ gates:
     tier: ci-heavy
     blocking: true
     triggers:
+      - "go/cmd/bootstrap-index/**"
       - "go/tools/cmd/eshu-conformance/**"
       - "go/tools/internal/conformance/**"
+      - "go/tools/internal/ifa/**"
       - "go/internal/app/reducer/**"
+      - "go/internal/reducer/**"
+      - "go/internal/projector/**"
+      - "go/internal/storage/cypher/**"
       - "go/internal/storage/cypher/fault/**"
+      - "specs/ifa-materialized-edge-coverage.v1.yaml"
+      - "testdata/cassettes/**"
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/conformance-suite.yml"
-    ci_only_reason: "requires isolated Docker Postgres and Neo4j containers per fault class; run locally with (cd go/tools && go run ./cmd/eshu-conformance fault-injection)"
+    local:
+      command: "cd go/tools && go run ./cmd/eshu-conformance fault-injection"
+    ci_only_reason: ""
     ci:
       workflow: conformance-suite.yml
       job: "fault-injection"

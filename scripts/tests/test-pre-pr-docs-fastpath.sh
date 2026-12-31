@@ -200,7 +200,7 @@ assert_lane "makefile_is_full" full "Makefile"
 assert_lane "dockerfile_is_full" full "Dockerfile"
 assert_lane "dockerfile_suffixed_is_full" full "Dockerfile.runtime"
 assert_lane "scripts_dir_is_full" full "scripts/dev/pre-pr.sh"
-assert_lane "github_workflow_is_full" full ".github/workflows/test.yml"
+assert_lane "github_workflow_is_full" full ".github/workflows/ci.yml"
 assert_lane "non_matrix_spec_yaml_is_full" full "specs/fact-kind-registry.v1.yaml"
 assert_lane "nested_markdown_not_root_is_full" full "go/internal/query/README.md"
 assert_lane "one_go_file_among_docs_is_full" full \

@@ -72,9 +72,9 @@ new_repo() {
 	cp "${repo_root}/scripts/lib/common/precommit-go-filecap.sh" "${repo_root}/scripts/lib/common/go-toolchain.sh" "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${repo_root}/scripts/lib/common/precommit-go-plugins.sh" "${repo_dir}/scripts/lib/common/"
 	chmod +x "${repo_dir}/scripts/dev/precommit-go.sh"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.0\n' \
-		>"${repo_dir}/.github/workflows/test.yml"
+		>"${repo_dir}/.github/workflows/ci.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@v2.27.1\n' \
-		>"${repo_dir}/.github/workflows/security-scan.yml"
+		>"${repo_dir}/.github/workflows/security.yml"
 	git_in "${repo_dir}" init -q -b main
 	git_in "${repo_dir}" config user.email "test@example.invalid"
 	git_in "${repo_dir}" config user.name "Eshu Test"

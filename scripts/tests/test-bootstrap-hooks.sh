@@ -14,10 +14,10 @@ fail() {
 bash -n "${target}" || fail "syntax check failed"
 
 # Header workflow pointer stays live.
-rg -qF -- '.github/workflows/contracts.yml' "${target}" \
-	|| fail "header must reference .github/workflows/contracts.yml"
-[[ -f "${repo_root}/.github/workflows/contracts.yml" ]] \
-	|| fail ".github/workflows/contracts.yml is missing"
+rg -qF -- '.github/workflows/ci.yml' "${target}" \
+	|| fail "header must reference .github/workflows/ci.yml"
+[[ -f "${repo_root}/.github/workflows/ci.yml" ]] \
+	|| fail ".github/workflows/ci.yml is missing"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
