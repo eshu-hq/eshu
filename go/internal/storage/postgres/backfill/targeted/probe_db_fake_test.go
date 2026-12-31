@@ -53,6 +53,10 @@ type probeDB struct {
 	factLoadCounts     map[string]int
 	// memoLookupErr injects a memo-table read error to test SkipSetUnavailable.
 	memoLookupErr error
+	// memoLookupFailOnGen injects a memo-table read error only when the
+	// queried generation list contains this generation, isolating secondary
+	// lookups over affected \ load from the fact loader's memo gate (#13678).
+	memoLookupFailOnGen string
 	// phaseWrites, replayFlags, and owedDeletes record per-pass writes (#11536).
 	phaseWrites, replayFlags, owedDeletes map[int][]backfill.ScopeGenerationPartition
 	// failOwedAutocommitPass fails the first autocommit owed insert (site
@@ -196,6 +200,8 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	case strings.Contains(query, `@> '[{"data_type": "terraform_remote_state"}]'`):
 		// The #12701 remote-state reader scan: this corpus has no reads.
 		return &probeRows{}, nil
+	case strings.Contains(query, "SELECT DISTINCT source_repo_id") && strings.Contains(query, "relationship_evidence_facts"):
+		return &probeRows{}, nil
 	case strings.HasPrefix(query, backfill.ActiveScopeGenerationQuery):
 		scopeID, _ := args[0].(string)
 		for i := 0; i < probeCorpusSize; i++ {
@@ -255,6 +261,15 @@ func (d *probeDB) query(query string, args []any) (db.Rows, error) {
 	case query == backfill.LookupDeferredBackfillPartitionMemosQuery:
 		if d.memoLookupErr != nil {
 			return nil, d.memoLookupErr
+		}
+		if d.memoLookupFailOnGen != "" && len(args) > 1 {
+			if gens, ok := args[1].(array.StringArray); ok {
+				for _, genID := range gens {
+					if genID == d.memoLookupFailOnGen {
+						return nil, fmt.Errorf("probeDB: injected secondary memo lookup failure for %s", genID)
+					}
+				}
+			}
 		}
 		rows := make([][]any, 0, len(d.memo))
 		for partition, fingerprint := range d.memo {

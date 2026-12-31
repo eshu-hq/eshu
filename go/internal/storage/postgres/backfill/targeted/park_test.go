@@ -17,6 +17,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
@@ -382,16 +384,32 @@ func TestTargetedPassModuleSourceRetractionGatesOnHasAnchorsAndExcludesParked(t 
 			}
 		}
 
-		// Pass 2: all partitions already have matching memos written in pass 1
-		// (except parked partition 0, which we keep healthy now to prove memo
-		// hits on siblings stay untouched while freshly loaded partition 0
-		// retracts).
+		// Pass 2: request both owed partitions 0 and 1 so scope-01/gen-01 is in
+		// closure.load (verified via result.Loaded), already memo-hit from pass
+		// 1 (verified via zero extra fact-load queries), and therefore excluded
+		// from TERRAFORM_MODULE_SOURCE retraction while freshly loaded
+		// scope-00/gen-00 retracts.
 		delete(database.factLoadErrByScope, probeScope(0))
+		priorScope1Loads := database.factLoadCount(probeScope(1))
 		database.setPass(2)
-		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(
-			context.Background(), nil, nil, probeOwed(0),
-		); err != nil {
+		pass2Res, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(0, 1),
+		)
+		if err != nil {
 			t.Fatalf("pass 2 error = %v", err)
+		}
+		loadedScope1 := false
+		for _, p := range pass2Res.Loaded {
+			if p.ScopeID == probeScope(1) && p.GenerationID == probeGen(1) {
+				loadedScope1 = true
+				break
+			}
+		}
+		if !loadedScope1 {
+			t.Fatalf("pass 2 result.Loaded = %v, want %s/%s in closure.load", pass2Res.Loaded, probeScope(1), probeGen(1))
+		}
+		if got := database.factLoadCount(probeScope(1)); got != priorScope1Loads {
+			t.Fatalf("pass 2 factLoadCount(%s) = %d, want %d (must be memo-skipped)", probeScope(1), got, priorScope1Loads)
 		}
 		pass2 := make(map[string]bool, len(database.moduleSourceRetracts[2]))
 		for _, pair := range database.moduleSourceRetracts[2] {
@@ -402,6 +420,88 @@ func TestTargetedPassModuleSourceRetractionGatesOnHasAnchorsAndExcludesParked(t 
 		}
 		if pass2["gen-01|repo-01"] {
 			t.Fatalf("pass 2 memo-hit gen-01|repo-01 must not retract module-source evidence: %v", database.moduleSourceRetracts[2])
+		}
+	})
+
+	t.Run("secondary_memo_gate_error_preserves_load_skip_exclusion", func(t *testing.T) {
+		database := newProbeDB()
+		store := newProbeStore(database, 1)
+
+		// Pass 1 seeds scope-01/gen-01's memo row under the current catalog.
+		database.setPass(1)
+		if _, err := store.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(1),
+		); err != nil {
+			t.Fatalf("pass 1 error = %v", err)
+		}
+		if _, ok := database.memo[probePartition(1)]; !ok {
+			t.Fatalf("pass 1 did not write memo for %v", probePartition(1))
+		}
+		delete(database.memo, probePartition(0))
+
+		// Pass 2 adds a remote-state read for repo-02 observed at an older
+		// generation (gen-02-stale) reading a key owned by repo-01. Requesting
+		// probeOwed(1) pulls scope-00/gen-00 (inbound) and scope-02/gen-02-stale
+		// (remote-state) into load, while affected contains repo-02's active
+		// {scope-02, gen-02} — so affected \ load is {scope-02, gen-02}.
+		// Failing the memo lookup on gen-02 isolates targetedMaintenanceSkipSet's
+		// secondary lookup (returning nil / SkipSetUnavailable=true) while the
+		// fact loader's own memo gate still skipped scope-01/gen-01.
+		key := tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "shared/terraform.tfstate"}
+		ts := store.TargetedStore()
+		ts.Backfill.LoadTerraformRemoteState = func(context.Context) (relationships.TerraformRemoteStateIndex, error) {
+			return relationships.TerraformRemoteStateIndex{
+				Reads: []relationships.TerraformRemoteStateRead{{
+					ReaderRepoID:       probeRepo(2),
+					ReaderScopeID:      probeScope(2),
+					ReaderGenerationID: "gen-02-stale",
+					FilePath:           "data.tf",
+					DataName:           "shared",
+					Request:            tfstatebackend.StateKeyRequest{Key: key, ConsumerRepoID: probeRepo(2)},
+				}},
+				Owners: map[tfstatebackend.BackendStateKey][]tfstatebackend.StateKeyOwner{
+					key: {{
+						Row:      tfstatebackend.TerraformBackendRow{RepoID: probeRepo(1), ScopeID: probeScope(1), CommitID: probeGen(1), BackendKind: "s3"},
+						StateKey: key.StateKey,
+					}},
+				},
+			}, nil
+		}
+		database.memoLookupFailOnGen = probeGen(2)
+		priorScope1Loads := database.factLoadCount(probeScope(1))
+
+		database.setPass(2)
+		res, err := ts.RunDeferredRelationshipMaintenanceForPartitions(
+			context.Background(), nil, nil, probeOwed(1),
+		)
+		if err != nil {
+			t.Fatalf("pass 2 error = %v", err)
+		}
+		if !res.SkipSetUnavailable {
+			t.Fatal("pass 2 SkipSetUnavailable = false, want true when secondary memo lookup fails")
+		}
+		loadedScope1 := false
+		for _, p := range res.Loaded {
+			if p.ScopeID == probeScope(1) && p.GenerationID == probeGen(1) {
+				loadedScope1 = true
+				break
+			}
+		}
+		if !loadedScope1 {
+			t.Fatalf("pass 2 result.Loaded = %v, want %s/%s in closure.load", res.Loaded, probeScope(1), probeGen(1))
+		}
+		if got := database.factLoadCount(probeScope(1)); got != priorScope1Loads {
+			t.Fatalf("pass 2 factLoadCount(%s) = %d, want %d (must stay memo-skipped)", probeScope(1), got, priorScope1Loads)
+		}
+		retracts := make(map[string]bool, len(database.moduleSourceRetracts[2]))
+		for _, pair := range database.moduleSourceRetracts[2] {
+			retracts[pair] = true
+		}
+		if !retracts["gen-00|repo-00"] {
+			t.Fatalf("pass 2 loaded gen-00|repo-00 missing from moduleSourceRetracts = %v", database.moduleSourceRetracts[2])
+		}
+		if retracts["gen-01|repo-01"] {
+			t.Fatalf("pass 2 memo-hit gen-01|repo-01 retracted despite facts never being loaded (secondary skip-set failure): %v", database.moduleSourceRetracts[2])
 		}
 	})
 }

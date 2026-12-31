@@ -254,12 +254,15 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 
 	snapshot, snapshotConflicts := targetedMaintenanceSnapshotForPass(closure)
 	result.SnapshotConflicts = snapshotConflicts
-	discovered, skipped, parked, err := s.loadTargetedMaintenanceEvidence(
+	evidenceLoad, err := s.loadTargetedMaintenanceEvidence(
 		ctx, catalog, catalogFingerprint, params, hasAnchors, closure, affected, snapshot, &result,
 	)
 	if err != nil {
 		return result, err
 	}
+	discovered := evidenceLoad.discovered
+	skipped := evidenceLoad.skipped
+	parked := evidenceLoad.parked
 
 	// Remote-state evidence is memo-exempt: it comes from the canonical index,
 	// not the loaded facts, and a memo-hit partition that gains a row is
@@ -284,13 +287,16 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	// Every affected reader's remote-state evidence was resolved forward over
 	// all its reads, so its stale rows under the observed generation are
 	// retracted in its batch (#12724). Partitions whose source facts loaded in
-	// full (hasAnchors && closure.load minus skipped and parked) also retract
-	// stale TERRAFORM_MODULE_SOURCE evidence (#13678).
+	// full (hasAnchors && closure.load minus loader loadSkipped and parked)
+	// also retract stale TERRAFORM_MODULE_SOURCE evidence (#13678); the plan
+	// uses evidenceLoad.loadSkipped directly rather than skipped so a secondary
+	// memo-gate failure over affected \ load never drops a loader memo-hit
+	// exclusion.
 	s.Backfill = s.Backfill.WithTerraformRemoteStateRetraction(
 		backfill.TerraformRemoteStateRetractionFor(remoteState, repoIDSet(closure.affectedRepos)), instruments)
 	if hasAnchors {
 		s.Backfill = s.Backfill.WithTerraformModuleSourceRetraction(
-			backfill.TerraformModuleSourceRetractionForTargeted(closure.load, skipped, parked), instruments)
+			backfill.TerraformModuleSourceRetractionForTargeted(closure.load, evidenceLoad.loadSkipped, parked), instruments)
 	}
 	// The write revises skipped with its inserted rows (#7636; nil stays nil)
 	// and owes the other contributing partitions before its memo (#11728).
@@ -336,6 +342,18 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 	return result, nil
 }
 
+// targetedEvidenceLoad separates the fact loader's own memo-hit set
+// (loadSkipped, authoritative for destructive TERRAFORM_MODULE_SOURCE
+// retraction over closure.load) from the broader reopen skip set (skipped,
+// which can degrade to nil if a secondary memo lookup over affected \ load
+// fails).
+type targetedEvidenceLoad struct {
+	discovered  []relationships.EvidenceFact
+	loadSkipped map[backfill.ScopeGenerationPartition]struct{}
+	skipped     map[backfill.ScopeGenerationPartition]struct{}
+	parked      map[backfill.ScopeGenerationPartition]struct{}
+}
+
 // loadTargetedMaintenanceEvidence loads non-parked closure partitions, merges
 // any newly parked partitions with closure.parked, derives discovered evidence
 // and the reopen skip-set, and strips parked partitions from snapshot and
@@ -350,8 +368,9 @@ func (s Store) loadTargetedMaintenanceEvidence(
 	affected map[backfill.ScopeGenerationPartition]struct{},
 	snapshot map[string]string,
 	result *TargetedMaintenanceResult,
-) ([]relationships.EvidenceFact, map[backfill.ScopeGenerationPartition]struct{}, map[backfill.ScopeGenerationPartition]struct{}, error) {
+) (targetedEvidenceLoad, error) {
 	var discovered []relationships.EvidenceFact
+	var loadSkipped map[backfill.ScopeGenerationPartition]struct{}
 	skipped := map[backfill.ScopeGenerationPartition]struct{}{}
 	parked := make(map[backfill.ScopeGenerationPartition]struct{}, len(closure.parked))
 	for partition := range closure.parked {
@@ -359,10 +378,13 @@ func (s Store) loadTargetedMaintenanceEvidence(
 	}
 	if hasAnchors {
 		loadCandidates := partitionsOutside(sortedPartitions(closure.load), closure.parked)
-		loaded, loadSkipped, park, err := s.Backfill.LoadDeferredScopedFactsAcrossPartitionsWithPark(
+		var loaded []facts.Envelope
+		var park *backfill.PartitionLoadPark
+		var err error
+		loaded, loadSkipped, park, err = s.Backfill.LoadDeferredScopedFactsAcrossPartitionsWithPark(
 			ctx, s.Backfill.DB, params, loadCandidates, nil)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("load partition-scoped deferred facts: %w", err)
+			return targetedEvidenceLoad{}, fmt.Errorf("load partition-scoped deferred facts: %w", err)
 		}
 		if !park.Empty() {
 			for _, partition := range park.Partitions {
@@ -371,7 +393,7 @@ func (s Store) loadTargetedMaintenanceEvidence(
 		}
 		loaded, err = s.Backfill.AppendArgoCDGeneratorConfigFacts(ctx, s.Backfill.DB, catalog, loaded)
 		if err != nil {
-			return nil, nil, nil, err
+			return targetedEvidenceLoad{}, err
 		}
 		discovered = relationships.DedupeEvidenceFacts(facts.MustRelationshipDiscoverer().DiscoverEvidence(loaded, catalog))
 		skipped = s.targetedMaintenanceSkipSet(ctx, catalogFingerprint, loadSkipped, closure.load, affected)
@@ -382,7 +404,12 @@ func (s Store) loadTargetedMaintenanceEvidence(
 		delete(skipped, partition)
 	}
 	result.Parked = owedPartitionsOf(sortedPartitions(parked))
-	return discovered, skipped, parked, nil
+	return targetedEvidenceLoad{
+		discovered:  discovered,
+		loadSkipped: loadSkipped,
+		skipped:     skipped,
+		parked:      parked,
+	}, nil
 }
 
 // normalizeOwedPartitions trims, drops blank, de-duplicates and sorts owed.

@@ -92,11 +92,22 @@ has several owners when any of them is owed, and `loadStoredRemoteStateReaders`
 adds a reader whose stored `TERRAFORM_REMOTE_STATE` evidence, under the
 generation the index observed it in, targets an owed repository. The second
 query rides `relationship_evidence_generation_idx`; kind and type are bound
-from the Go constants. The pass then plans the retraction for affected readers
-only (`backfill.TerraformRemoteStateRetractionFor`).
+from the Go constants. The pass then plans remote-state retraction for affected
+readers only (`backfill.TerraformRemoteStateRetractionFor`).
 `remote_state_retraction_live_test.go` is the live differential for an owner
 that drops the key, an owner that moves it, a second owner that makes it
 ambiguous, an idempotent repeat, and a reader superseded mid-pass.
+
+Module-source retraction (#13678): when catalog anchors exist (`hasAnchors`),
+the pass also installs `backfill.WithTerraformModuleSourceRetraction` over
+`closure.load` minus budget-parked partitions and partitions skipped by the
+fact loader's own memo gate (`loadSkipped`, independent of secondary reopen
+skip-set lookup failures over `affected \ load`). For each planned partition,
+the batch writer deletes stale `TERRAFORM_MODULE_SOURCE` `USES_MODULE` rows
+outside the current discovered set, counts deleted rows as changed so
+`deployment_mapping` reopens, logs
+`deferred_backfill_terraform_module_source_retracted`, and increments
+`eshu_dp_relationship_generation_retractions_total{kind="terraform_module_source_evidence_deleted"}`.
 
 Live differentials call the actual root whole and targeted entry points
 against isolated PostgreSQL schemas. Shared schema, seed, snapshot, and
@@ -112,10 +123,10 @@ breaches the fact-load budget (the inbound byte budget on the streaming
 loader, or the deferred loader's 120s statement timeout — both surface as
 `backfill.ErrRelationshipFactLoadBudgetExceeded`) is parked alone: it is not
 re-queried later in the pass, its scope leaves the pass snapshot (so the batch
-and fan-in guards skip it), the reopen skip-set, and the reopen/owed-clear
-affected list (withholding `FlagInFlightReplay`, item reopens, and
-`ClearReopenOwed`), it publishes no phase and no memo row, and the result
-reports it in `Parked`. Healthy closure siblings commit and publish in the
+and fan-in guards skip it), the module-source retraction plan, the reopen
+skip-set, and the reopen/owed-clear affected list (withholding
+`FlagInFlightReplay`, item reopens, and `ClearReopenOwed`), it publishes no
+phase and no memo row, and the result reports it in `Parked`. Healthy closure siblings commit and publish in the
 same pass. `TargetedMaintenanceReason` classifies the raw budget sentinel
 as `fact_load_budget_exceeded`, and when an owed applicable partition is
 parked the pass returns `ErrTargetedMaintenanceFactLoadBudgetExceeded` so
