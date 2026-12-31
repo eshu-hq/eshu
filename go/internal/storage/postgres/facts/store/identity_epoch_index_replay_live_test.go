@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS fact_records_identity_epoch_idx
 // Run with:
 //
 //	ESHU_POSTGRES_TEST_DSN=postgresql://user:pass@localhost:<port>/eshu \
-//	go test -tags integration ./internal/storage/postgres \
+//	go test -tags integration ./internal/storage/postgres/facts/store \
 //	  -run TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive -count=1
 func TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) {
 	const (

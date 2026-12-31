@@ -32,7 +32,9 @@ func (r *proofRows) Scan(dest ...any) error {
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
-	row := r.rows[r.index]
+	rowIdx := r.index
+	r.index++
+	row := r.rows[rowIdx]
 	if len(dest) == 9 && len(row) == 8 {
 		row = append(row[:5:5], append([]any{int64(0)}, row[5:]...)...)
 	}
@@ -119,7 +121,6 @@ func (r *proofRows) Scan(dest ...any) error {
 		}
 	}
 
-	r.index++
 	return nil
 }
 

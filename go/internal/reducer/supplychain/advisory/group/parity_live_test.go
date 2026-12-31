@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -148,9 +148,9 @@ func TestAdvisoryGroupParityLive(t *testing.T) {
 		}
 	}
 
-	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
+	winners := supplyimpact.NewWinnersReader(postgres.SQLDB{DB: db})
 	handler := advisorygroup.Handler{
-		Winners: store,
+		Winners: winners,
 		Writer:  advisorywriter.NewAdvisoryGroupWriter(exec, 0),
 	}
 	for _, groupID := range []string{groupA, groupB} {
@@ -163,7 +163,7 @@ func TestAdvisoryGroupParityLive(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("Handle(%s): %v", groupID, err)
 		}
-		rows, err := store.QualifyingAdvisoryGroupWinners(ctx, groupID)
+		rows, err := winners.QualifyingAdvisoryGroupWinners(ctx, groupID)
 		if err != nil {
 			t.Fatalf("reader(%s): %v", groupID, err)
 		}

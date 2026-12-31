@@ -66,7 +66,9 @@ func (r *benchFleetRows) Scan(dest ...any) error {
 	if r.index >= len(r.rows) {
 		return fmt.Errorf("scan called without row")
 	}
-	row := r.rows[r.index]
+	rowIdx := r.index
+	r.index++
+	row := r.rows[rowIdx]
 	if len(dest) != len(row) {
 		return fmt.Errorf("scan destination count = %d, want %d", len(dest), len(row))
 	}
@@ -106,7 +108,6 @@ func (r *benchFleetRows) Scan(dest ...any) error {
 			return fmt.Errorf("unsupported scan target %T", dest[i])
 		}
 	}
-	r.index++
 	return nil
 }
 

@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
-
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
