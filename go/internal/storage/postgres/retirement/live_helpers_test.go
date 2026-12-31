@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package retirement
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+)
+
+type liveSQLDB struct{ DB *sql.DB }
+
+func (d liveSQLDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return d.DB.ExecContext(ctx, query, args...)
+}
+
+func (d liveSQLDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return d.DB.QueryContext(ctx, query, args...)
+}
+
+func (d liveSQLDB) Begin(ctx context.Context) (db.Transaction, error) {
+	tx, err := d.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return liveSQLTx{Tx: tx}, nil
+}
+
+type liveSQLTx struct{ Tx *sql.Tx }
+
+func (t liveSQLTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return t.Tx.ExecContext(ctx, query, args...)
+}
+
+func (t liveSQLTx) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	return t.Tx.QueryContext(ctx, query, args...)
+}
+
+func (t liveSQLTx) Commit() error   { return t.Tx.Commit() }
+func (t liveSQLTx) Rollback() error { return t.Tx.Rollback() }
+
+func applyLiveBootstrap(ctx context.Context, database *sql.DB) error {
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.PublicOnly {
+			continue
+		}
+		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
+			return fmt.Errorf("apply %s: %w", def.Name, err)
+		}
+	}
+	return nil
+}
+
+func openIsolatedLiveDB(t *testing.T, _ string, skipMessage string) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := os.Getenv("ESHU_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip(skipMessage)
+	}
+	optIn := os.Getenv("ESHU_POSTGRES_DISPOSABLE")
+	if optIn != "1" {
+		t.Skip("set ESHU_POSTGRES_DISPOSABLE=1 to run this proof on a disposable PostgreSQL database (absent opt-in skips, never fails)")
+	}
+	adminDSN, err := postgresproof.WithDatabase(dsn, "postgres")
+	if err != nil {
+		t.Fatalf("derive postgres administrative DSN: %v", err)
+	}
+	_, database := postgresproof.OpenDisposableBootstrapDatabase(t, adminDSN, optIn, 5*time.Minute, func(ctx context.Context, database *sql.DB) error {
+		return applyLiveBootstrap(ctx, database)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return database, ctx
+}

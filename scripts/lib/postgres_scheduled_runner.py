@@ -59,12 +59,8 @@ GROUP_TIMEOUTS = {
     "readiness_c": "12m",
     "fanout": "15m",
     # #12614: the scaled trust-chain proof (1M decoy rows) adds ~91 s under
-    # -race locally to a group that ran 96.8 s hosted (job 150580764822);
-    # projected hosted 213-279 s. 10m keeps about 2x headroom and still fires
-    # before the 40 min job cap, since this group runs last in its leg.
-    # Split the scaled proof into its own group if the first hosted run with
-    # it exceeds 300 s, or later before this group passes 360 s (60% of 600 s).
-    "disposable_storage": "10m",
+    # -race locally; keep 10m timeout on its trustchain package group.
+    "disposable_storage": "10m", "trustchain": "10m",
 }
 GROUP_TIMEOUTS.update(QUEUE_GROUP_TIMEOUTS)
 

@@ -203,14 +203,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
     def test_disposable_storage_admin_envs(self) -> None:
-        """Keep the delta-union and #12614 secrets/IAM proofs on the disposable storage leg."""
-        prefixes = CONTRACT.ADMIN_ENVS["disposable_storage"]
-        for prefix in (
-            "ESHU_TEST_DELTA_UNION_POSTGRES",
-            "ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES",
-        ):
-            with self.subTest(prefix=prefix):
-                self.assertIn(prefix, prefixes)
+        """Keep delta-union on disposable_storage and #12614 secrets/IAM proofs on trustchain."""
+        self.assertIn("ESHU_TEST_DELTA_UNION_POSTGRES", CONTRACT.ADMIN_ENVS["disposable_storage"])
+        self.assertIn("ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES", CONTRACT.ADMIN_ENVS["trustchain"])
 
     def test_secrets_iam_scale_helpers_enrolled_in_pr_paths(self) -> None:
         """Keep the #12614 proofs triggering on the SQL they measure and their helpers.
@@ -222,11 +217,11 @@ class PostgresScheduledContractTests(unittest.TestCase):
         PR_PATHS to stay in the frozen PR trigger.
         """
         for target in (
-            "go/internal/storage/postgres/secrets_iam_trust_chain_anchor_decode.go",
-            "go/internal/storage/postgres/secrets_iam_trust_chain_evidence_loader.go",
-            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_explain_test.go",
-            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go",
-            "go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go",
+            "go/internal/storage/postgres/secret/trustchain/anchor_decode.go",
+            "go/internal/storage/postgres/secret/trustchain/evidence_loader.go",
+            "go/internal/storage/postgres/secret/trustchain/scale_explain_test.go",
+            "go/internal/storage/postgres/secret/trustchain/scale_plan_test.go",
+            "go/internal/storage/postgres/secret/trustchain/scale_seed_test.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")

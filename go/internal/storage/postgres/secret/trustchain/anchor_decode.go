@@ -1,76 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
-)
-
-// postgresFactDecodeError wraps a classified factschema decode failure for
-// storage loaders that feed reducer work. It keeps malformed payloads terminal
-// and operator-visible instead of retrying or harvesting zero-value anchors.
-type postgresFactDecodeError struct {
-	factKind string
-	err      *factschema.DecodeError
-}
-
-func (e *postgresFactDecodeError) Error() string {
-	return fmt.Sprintf("decode %s payload: %s", e.factKind, e.err.Error())
-}
-
-func (e *postgresFactDecodeError) Unwrap() error {
-	return e.err
-}
-
-func (e *postgresFactDecodeError) Retryable() bool {
-	return false
-}
-
-func (e *postgresFactDecodeError) FailureClass() string {
-	return e.err.Classification
-}
-
-// newPostgresFactDecodeError preserves factschema classification metadata for
-// storage-loader errors that flow into reducer queue failure handling.
-func newPostgresFactDecodeError(factKind string, err error) *postgresFactDecodeError {
-	var decodeErr *factschema.DecodeError
-	if errors.As(err, &decodeErr) {
-		return &postgresFactDecodeError{factKind: factKind, err: decodeErr}
-	}
-	return &postgresFactDecodeError{
-		factKind: factKind,
-		err: &factschema.DecodeError{
-			FactKind:       factKind,
-			Classification: factschema.ClassificationInputInvalid,
-			Err:            err,
-		},
-	}
-}
-
-// postgresFactschemaEnvelope adapts the internal fact envelope to the SDK
-// decoder input while treating persisted "0.0.0" as a versionless v1 payload.
-func postgresFactschemaEnvelope(env facts.Envelope) factschema.Envelope {
-	schemaVersion := env.SchemaVersion
-	if schemaVersion == "" || schemaVersion == postgresPersistedVersionlessSchemaVersion {
-		schemaVersion = postgresDefaultSchemaMajorVersion
-	}
-	return factschema.Envelope{
-		FactKind:      env.FactKind,
-		SchemaVersion: schemaVersion,
-		Payload:       env.Payload,
-	}
-}
-
-const (
-	postgresDefaultSchemaMajorVersion         = "1.0.0"
-	postgresPersistedVersionlessSchemaVersion = "0.0.0"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // secretsIAMTrustChainAnchorOnlyFactKinds lists the kinds the anchor
@@ -91,7 +30,7 @@ var secretsIAMTrustChainAnchorOnlyFactKinds = []string{
 // addEnvelope decodes one secrets/IAM fact through factschema only when that
 // fact kind can contribute a join anchor used by the trust-chain SQL predicate.
 func (a *secretsIAMTrustChainAnchors) addEnvelope(env facts.Envelope) error {
-	schemaEnv := postgresFactschemaEnvelope(env)
+	schemaEnv := pgshared.FactschemaEnvelope(env)
 	switch env.FactKind {
 	case factsidentity.AWSIAMPrincipalFactKind,
 		factsidentity.AWSIAMTrustPolicyFactKind,
@@ -126,32 +65,32 @@ func (a *secretsIAMTrustChainAnchors) addAWSEnvelope(
 	case factsidentity.AWSIAMPrincipalFactKind:
 		principal, err := factschema.DecodeAWSIAMPrincipal(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindAWSIAMPrincipal, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindAWSIAMPrincipal, err)
 		}
 		a.roleARNs.add(principal.PrincipalARN)
 	case factsidentity.AWSIAMTrustPolicyFactKind:
 		policy, err := factschema.DecodeAWSIAMTrustPolicy(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindAWSIAMTrustPolicy, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindAWSIAMTrustPolicy, err)
 		}
 		a.roleARNs.add(policy.RoleARN)
 		a.webIdentitySubjectFingerprints.addAll(policy.WebIdentitySubjectFingerprints)
 	case factsidentity.AWSIAMPermissionPolicyFactKind:
 		policy, err := factschema.DecodeAWSIAMPermissionPolicy(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindAWSIAMPermissionPolicy, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindAWSIAMPermissionPolicy, err)
 		}
 		a.roleARNs.add(policy.PrincipalARN)
 	case factsidentity.AWSIAMPolicyAttachmentFactKind:
 		attachment, err := factschema.DecodeAWSIAMPolicyAttachment(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindAWSIAMPolicyAttachment, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindAWSIAMPolicyAttachment, err)
 		}
 		a.roleARNs.add(attachment.PrincipalARN)
 	case factsidentity.AWSIAMPermissionBoundaryFactKind:
 		boundary, err := factschema.DecodeAWSIAMPermissionBoundary(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindAWSIAMPermissionBoundary, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindAWSIAMPermissionBoundary, err)
 		}
 		a.roleARNs.add(boundary.PrincipalARN)
 	}
@@ -166,13 +105,13 @@ func (a *secretsIAMTrustChainAnchors) addGCPEnvelope(
 	case factsidentity.GCPIAMPrincipalFactKind:
 		principal, err := factschema.DecodeGCPIAMPrincipal(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindGCPIAMPrincipal, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindGCPIAMPrincipal, err)
 		}
 		a.gcpPrincipalFingerprints.add(principal.PrincipalFingerprint)
 	case factsidentity.GCPIAMTrustPolicyFactKind:
 		policy, err := factschema.DecodeGCPIAMTrustPolicy(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindGCPIAMTrustPolicy, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindGCPIAMTrustPolicy, err)
 		}
 		a.gcpPrincipalFingerprints.add(policy.TargetPrincipalFingerprint)
 		a.gcpServiceAccountEmailDigests.add(policy.TargetServiceAccountEmailDigest)
@@ -180,7 +119,7 @@ func (a *secretsIAMTrustChainAnchors) addGCPEnvelope(
 	case factsidentity.GCPIAMPermissionPolicyFactKind:
 		policy, err := factschema.DecodeGCPIAMPermissionPolicy(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindGCPIAMPermissionPolicy, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindGCPIAMPermissionPolicy, err)
 		}
 		a.gcpPrincipalFingerprints.add(policy.PrincipalFingerprint)
 	}
@@ -195,19 +134,19 @@ func (a *secretsIAMTrustChainAnchors) addKubernetesEnvelope(
 	case factsidentity.KubernetesServiceAccountFactKind:
 		account, err := factschema.DecodeKubernetesServiceAccount(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindKubernetesServiceAccount, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindKubernetesServiceAccount, err)
 		}
 		a.serviceAccountJoinKeys.add(account.ServiceAccountJoinKey)
 	case factsidentity.KubernetesWorkloadIdentityUseFactKind:
 		use, err := factschema.DecodeKubernetesWorkloadIdentityUse(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindKubernetesWorkloadIdentityUse, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindKubernetesWorkloadIdentityUse, err)
 		}
 		a.serviceAccountJoinKeys.add(use.ServiceAccountJoinKey)
 	case factsidentity.KubernetesGCPWorkloadIdentityBindingFactKind:
 		binding, err := factschema.DecodeKubernetesGCPWorkloadIdentityBinding(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindKubernetesGCPWorkloadIdentityBinding, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindKubernetesGCPWorkloadIdentityBinding, err)
 		}
 		a.serviceAccountJoinKeys.add(binding.ServiceAccountJoinKey)
 		a.gcpServiceAccountEmailDigests.add(binding.GCPServiceAccountEmailDigest)
@@ -215,13 +154,13 @@ func (a *secretsIAMTrustChainAnchors) addKubernetesEnvelope(
 	case factsidentity.KubernetesServiceAccountTokenPostureFactKind:
 		posture, err := factschema.DecodeKubernetesServiceAccountTokenPosture(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindKubernetesServiceAccountTokenPosture, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindKubernetesServiceAccountTokenPosture, err)
 		}
 		a.serviceAccountJoinKeys.add(posture.ServiceAccountJoinKey)
 	case factsidentity.EKSIRSAAnnotationFactKind:
 		annotation, err := factschema.DecodeEKSIRSAAnnotation(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindEKSIRSAAnnotation, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindEKSIRSAAnnotation, err)
 		}
 		a.serviceAccountJoinKeys.add(annotation.ServiceAccountJoinKey)
 		a.roleARNs.add(annotation.RoleARN)
@@ -229,7 +168,7 @@ func (a *secretsIAMTrustChainAnchors) addKubernetesEnvelope(
 	case factsidentity.EKSPodIdentityAssociationFactKind:
 		association, err := factschema.DecodeEKSPodIdentityAssociation(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindEKSPodIdentityAssociation, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindEKSPodIdentityAssociation, err)
 		}
 		a.serviceAccountJoinKeys.add(association.ServiceAccountJoinKey)
 		a.roleARNs.add(association.RoleARN)
@@ -245,7 +184,7 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 	case factsidentity.VaultAuthRoleFactKind:
 		role, err := factschema.DecodeVaultAuthRole(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindVaultAuthRole, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindVaultAuthRole, err)
 		}
 		a.serviceAccountJoinKeys.addAll(role.BoundServiceAccountJoinKeys)
 		a.vaultPolicyJoinKeys.addAll(role.TokenPolicyJoinKeys)
@@ -266,7 +205,7 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 	case factsidentity.VaultACLPolicyFactKind:
 		policy, err := factschema.DecodeVaultACLPolicy(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindVaultACLPolicy, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindVaultACLPolicy, err)
 		}
 		a.vaultPolicyJoinKeys.add(policy.PolicyJoinKey)
 		clusterID := strings.TrimSpace(stringPtrValue(policy.VaultClusterID))
@@ -277,7 +216,7 @@ func (a *secretsIAMTrustChainAnchors) addVaultEnvelope(
 	case factsidentity.VaultKVMetadataFactKind:
 		metadata, err := factschema.DecodeVaultKVMetadata(schemaEnv)
 		if err != nil {
-			return newPostgresFactDecodeError(factschema.FactKindVaultKVMetadata, err)
+			return pgshared.NewFactDecodeError(factschema.FactKindVaultKVMetadata, err)
 		}
 		a.vaultKVPathFingerprints.add(metadata.KVPathFingerprint)
 	}
@@ -356,7 +295,7 @@ func shouldKeepExpandedSecretsIAMEnvelope(
 	if env.FactKind != factsidentity.VaultAuthRoleFactKind || len(frontier.gcpServiceAccountEmailDigests) == 0 {
 		return true
 	}
-	role, err := factschema.DecodeVaultAuthRole(postgresFactschemaEnvelope(env))
+	role, err := factschema.DecodeVaultAuthRole(pgshared.FactschemaEnvelope(env))
 	if err != nil {
 		return true
 	}

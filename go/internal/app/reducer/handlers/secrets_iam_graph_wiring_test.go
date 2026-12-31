@@ -9,7 +9,10 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 // envFunc builds a getenv closure backed by a fixed map.
@@ -130,5 +133,34 @@ func TestSecretsIAMGraphProjectionWriterLogsEnabledStartup(t *testing.T) {
 	}
 	if got, want := entry["domain"], string(reducer.DomainSecretsIAMGraphProjection); got != want {
 		t.Fatalf("domain = %v, want %q", got, want)
+	}
+}
+
+// TestSecretsIAMWiringConstructsTrustChainLoaderAndFollowUp verifies that the
+// extracted trustchain evidence loader and follow-up writer wire directly into
+// BuildSupplyChainSecurityHandlers and secretsIAMGraphProjectionFollowUpWriter.
+func TestSecretsIAMWiringConstructsTrustChainLoaderAndFollowUp(t *testing.T) {
+	t.Parallel()
+
+	database := &fake.ExecQueryer{}
+	if got := secretsIAMGraphProjectionFollowUpWriter(database, nil); got != nil {
+		t.Fatalf("secretsIAMGraphProjectionFollowUpWriter(nil graphWriter) = %#v, want nil", got)
+	}
+	graphWriter, err := SecretsIAMGraphProjectionWriter(envFunc(map[string]string{
+		secretsIAMGraphProjectionEnabledEnv: "true",
+	}), nil, 100, nil)
+	if err != nil {
+		t.Fatalf("SecretsIAMGraphProjectionWriter() error = %v", err)
+	}
+	followUp := secretsIAMGraphProjectionFollowUpWriter(database, graphWriter)
+	if followUp == nil {
+		t.Fatal("secretsIAMGraphProjectionFollowUpWriter(non-nil graphWriter) = nil")
+	}
+	handlers := BuildSupplyChainSecurityHandlers(database, postgres.FactStore{}, graphWriter, graph.EndpointPresenceWirings{}, nil)
+	if handlers.SecretsIAMTrustChainEvidenceLoader == nil {
+		t.Fatal("SecretsIAMTrustChainEvidenceLoader = nil")
+	}
+	if handlers.SecretsIAMGraphProjectionFollowUp == nil {
+		t.Fatal("SecretsIAMGraphProjectionFollowUp = nil")
 	}
 }

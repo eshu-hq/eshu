@@ -36,10 +36,6 @@ TABLE = {
         "go/internal/storage/postgres/retire_reads_live_test.go": (
             "TestRetireUnclaimedLiveReadsUnaffected",
         ),
-        "go/internal/storage/postgres/retirement_table_census_live_test.go": (
-            "TestRetirementTableCensusClassifiesEveryScopeKeyedTable",
-            "TestRetirementTableCensusSeededViolationProvesSensitivity",
-        ),
         "go/internal/storage/postgres/satisfied_by_read_delta_live_test.go": (
             "TestListActiveCrossplaneXRDFactsDeltaActiveScopeLive",
             "TestCrossplaneSatisfiedByDeltaKeepsUnchangedEdgesLive",
@@ -71,13 +67,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/shared_intent_pending_age_plan_live_test.go": (
             "TestSharedIntentPendingAgeIndexOnlyScanLive",
-        ),
-        "go/internal/storage/postgres/standalone_retirements_live_test.go": (
-            "TestScopeRetirementsEndToEndLive",
-            "TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive",
-            "TestScopeRetirementsAccumulateGraphCountsAcrossRetriesLive",
-            "TestScopeRetirementsConcurrentClaimAndStaleLeaseLive",
-            "TestStandaloneScopeCensusClassifiesEveryTableLive",
         ),
         "go/internal/storage/postgres/stored_advisory_names_live_test.go": (
             "TestListStoredAdvisoryPackageNamesReturnsDroppedNameLive",

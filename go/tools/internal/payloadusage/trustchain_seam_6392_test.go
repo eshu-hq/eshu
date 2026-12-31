@@ -10,7 +10,7 @@ import (
 )
 
 // fixtureTrustChainAnchorCalls mirrors the decode-call shape of
-// go/internal/storage/postgres/secrets_iam_trust_chain_anchor_decode.go: the
+// go/internal/storage/postgres/secret/trustchain/anchor_decode.go: the
 // loader decodes directly through factschema.Decode* with no local wrapper,
 // then reads join-anchor fields off each decoded value — including the real
 // file's switch-on-fact-kind dispatch that reuses the `policy` identifier

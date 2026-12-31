@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // driftedFindingsQuery reads active reducer_code_drifted_finding facts for
@@ -154,7 +155,7 @@ func (s PostgresCodeDriftedFindingStore) queryDriftedEnvelopes(
 // assembling into a finding. This call is also the kind's registered read
 // consumer for the fact-kind consumer gate.
 func decodeDriftedFindingPayload(env facts.Envelope) (reducerderivedv1.CodeDriftedFinding, error) {
-	finding, err := factschema.DecodeReducerCodeDriftedFinding(postgresFactschemaEnvelope(env))
+	finding, err := factschema.DecodeReducerCodeDriftedFinding(pgshared.FactschemaEnvelope(env))
 	if err != nil {
 		return reducerderivedv1.CodeDriftedFinding{}, fmt.Errorf("decode code drifted finding payload: %w", err)
 	}

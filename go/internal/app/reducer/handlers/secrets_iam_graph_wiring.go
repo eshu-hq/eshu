@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/trustchain"
 )
 
 // secretsIAMGraphProjectionEnabledEnv opts the reducer into live secrets/IAM
@@ -53,7 +53,7 @@ func secretsIAMGraphProjectionFollowUpWriter(
 	if secretsIAMGraphWriter == nil {
 		return nil
 	}
-	return postgres.NewSecretsIAMGraphProjectionFollowUpWriter(database)
+	return trustchain.NewSecretsIAMGraphProjectionFollowUpWriter(database)
 }
 
 // secretsIAMGraphProjectionWriter returns the live graph writer when the

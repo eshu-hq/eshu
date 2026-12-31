@@ -23,8 +23,8 @@ import (
 // enforce, not the pre-Contract-System silent-empty-string behavior.
 //
 // Every string field is TrimSpace'd, mirroring the pre-Contract-System
-// payloadString helper's universal trim (go/internal/storage/postgres
-// secrets_iam_trust_chain_evidence_loader.go): the typed decode seam itself
+// payloadString helper's universal trim (go/internal/storage/postgres/secret/trustchain/
+// evidence_loader.go): the typed decode seam itself
 // does not trim, so a padded function_uid would otherwise flow through
 // untrimmed into the graph node attachment key.
 //

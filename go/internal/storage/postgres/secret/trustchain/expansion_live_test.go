@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -14,6 +14,9 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // secretsIAMTrustChainIndex495SQL is the frozen pre-squash 495 index
@@ -296,7 +299,7 @@ ANALYZE scope_generations;
 	// at the same observed_at as match-irsa, so the page boundary falls
 	// inside a single observed_at value and only the fact_id half of the
 	// keyset cursor can separate the pages.
-	bulkMatches := listFactsByKindPageSize + 1
+	bulkMatches := pgshared.ListFactsByKindPageSize + 1
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
     fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, schema_version,
@@ -320,7 +323,7 @@ FROM generate_series(1, $1) AS i
 
 	definitions := secretsIAMTrustChainIndexDefinitions(t)
 	for pass := 1; pass <= 2; pass++ {
-		if err := ApplyDefinitions(ctx, SQLDB{DB: db}, definitions); err != nil {
+		if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, definitions); err != nil {
 			t.Fatalf("apply migration 495 pass %d: %v", pass, err)
 		}
 	}
@@ -330,7 +333,7 @@ FROM generate_series(1, $1) AS i
 
 	anchors := emptySecretsIAMTrustChainAnchors()
 	anchors.serviceAccountJoinKeys.add(saKey)
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, postgres.NewFactStore(postgres.SQLDB{DB: db}))
 	loaded, err := store.listActiveSecretsIAMTrustChainFacts(ctx, anchors, seedScope, seedGen)
 	if err != nil {
 		t.Fatalf("listActiveSecretsIAMTrustChainFacts() error = %v, want nil", err)
@@ -375,9 +378,9 @@ FROM generate_series(1, $1) AS i
 	}
 }
 
-func secretsIAMTrustChainIndexDefinitions(t *testing.T) []Definition {
+func secretsIAMTrustChainIndexDefinitions(t *testing.T) []postgres.Definition {
 	t.Helper()
-	return []Definition{{
+	return []postgres.Definition{{
 		Name: "fact_records_secrets_iam_trust_chain_idx",
 		Path: "test/495_fact_records_secrets_iam_trust_chain_idx.sql",
 		SQL:  secretsIAMTrustChainIndex495SQL,
@@ -447,8 +450,8 @@ func assertSecretsIAMExpansionPlan(
 		t.Fatalf("read %s plan under %s plan: %v", label, planMode, err)
 	}
 	planText := plan.String()
-	if !strings.Contains(planText, secretsIAMTrustChainExpansionIndexName) {
-		t.Fatalf("%s statement did not use %s under %s plan:\n%s", label, secretsIAMTrustChainExpansionIndexName, planMode, planText)
+	if !strings.Contains(planText, postgres.SecretsIAMTrustChainExpansionIndexName) {
+		t.Fatalf("%s statement did not use %s under %s plan:\n%s", label, postgres.SecretsIAMTrustChainExpansionIndexName, planMode, planText)
 	}
 	if strings.Contains(planText, "fact_records_scope_generation_keyset_idx") {
 		t.Fatalf("%s statement fell back to the per-generation keyset scan under %s plan:\n%s", label, planMode, planText)

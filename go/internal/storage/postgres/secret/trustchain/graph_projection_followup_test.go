@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 // TestSecretsIAMGraphProjectionFollowUpWriterEnqueuesProjectionIntent proves
@@ -17,20 +19,20 @@ import (
 func TestSecretsIAMGraphProjectionFollowUpWriterEnqueuesProjectionIntent(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
+	db := &fake.ExecQueryer{}
 	writer := NewSecretsIAMGraphProjectionFollowUpWriter(db)
 	if err := writer.EnqueueGraphProjectionFollowUp(
 		context.Background(), "vault:scope", "gen-1", "secrets_iam_posture",
 	); err != nil {
 		t.Fatalf("EnqueueGraphProjectionFollowUp() error = %v, want nil", err)
 	}
-	if len(db.execs) != 2 {
-		t.Fatalf("exec calls = %d, want 2 (enqueue + pg_notify)", len(db.execs))
+	if len(db.Execs) != 2 {
+		t.Fatalf("exec calls = %d, want 2 (enqueue + pg_notify)", len(db.Execs))
 	}
-	if !strings.Contains(db.execs[1].query, "pg_notify") {
-		t.Fatalf("second exec = %q, want pg_notify wake", db.execs[1].query)
+	if !strings.Contains(db.Execs[1].Query, "pg_notify") {
+		t.Fatalf("second exec = %q, want pg_notify wake", db.Execs[1].Query)
 	}
-	args := db.execs[0].args
+	args := db.Execs[0].Args
 	joined := make([]string, 0, len(args))
 	for _, arg := range args {
 		switch value := arg.(type) {

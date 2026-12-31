@@ -128,13 +128,13 @@ PR_PATHS = {
     "go/internal/storage/postgres/deadclient/*.go",
     # #12614: the trust-chain expansion SQL and anchor decoding both proofs
     # measure, so a change to the statement runs them before merge.
-    "go/internal/storage/postgres/secrets_iam_trust_chain_anchor_decode.go",
-    "go/internal/storage/postgres/secrets_iam_trust_chain_evidence_loader.go",
-    # #12614: helper files of the disposable_storage scaled proof; the
+    "go/internal/storage/postgres/secret/trustchain/anchor_decode.go",
+    "go/internal/storage/postgres/secret/trustchain/evidence_loader.go",
+    # #12614: helper files of the trustchain scaled proof; the
     # test file itself is enrolled through the inventory fragment.
-    "go/internal/storage/postgres/secrets_iam_trust_chain_scale_explain_test.go",
-    "go/internal/storage/postgres/secrets_iam_trust_chain_scale_plan_test.go",
-    "go/internal/storage/postgres/secrets_iam_trust_chain_scale_seed_test.go",
+    "go/internal/storage/postgres/secret/trustchain/scale_explain_test.go",
+    "go/internal/storage/postgres/secret/trustchain/scale_plan_test.go",
+    "go/internal/storage/postgres/secret/trustchain/scale_seed_test.go",
     "go/internal/storage/postgres/search/index/retention/*.go",
     "go/internal/storage/postgres/supply/chain/index/*.go",
     "go/internal/storage/postgres/supply/evidence/*.go",

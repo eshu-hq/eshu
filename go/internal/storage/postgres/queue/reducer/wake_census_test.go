@@ -22,7 +22,7 @@ var waitingItemsMutationAllowlist = map[string]string{
 	"internal/storage/postgres/queue/reducer/producer_terminal.go": "WakeProducerTerminalCrossScope",
 	"internal/storage/postgres/queue/reducer/audit.go":             "reconcileWaitingRow (deleteWaitingRowQuery)",
 	"internal/storage/postgres/retirement/store/purge_sql.go":      "scope retirement purge",
-	"internal/storage/postgres/standalone_retirements_purge.go":    "standalone scope retirement purge",
+	"internal/storage/postgres/retirement/standalone_purge.go":     "standalone scope retirement purge",
 }
 
 // TestWaitingItemsMutationSitesCensused walks every non-test Go file under go/

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -19,11 +19,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // secretsIAMScaleBeforeStatement is the pre-fix expansion statement
 // frozen verbatim from commit 75d6074b4b
-// (go/internal/storage/postgres/secrets_iam_trust_chain_evidence_loader.go,
+// (go/internal/storage/postgres/secret/trustchain/evidence_loader.go,
 // listActiveSecretsIAMTrustChainFactsQuery at that commit), following
 // the derived-legacy-statement pattern of the deferred-trigger and
 // stamped-summary scale proofs: the before and after statements run
@@ -84,7 +85,7 @@ LIMIT $11
 
 func drainSecretsIAMScaleAfter(
 	ctx context.Context,
-	store *FactStore,
+	store EvidenceLoader,
 	anchors secretsIAMTrustChainAnchors,
 	seedScope string,
 	seedGen string,
@@ -195,7 +196,7 @@ func querySecretsIAMScaleBeforePage(
 func timeSecretsIAMScaleAfterPages(
 	ctx context.Context,
 	t *testing.T,
-	store *FactStore,
+	store EvidenceLoader,
 	anchors secretsIAMTrustChainAnchors,
 	seedScope string,
 	seedGen string,
@@ -228,9 +229,9 @@ func timeSecretsIAMScaleAfterPages(
 	if err != nil {
 		t.Fatalf("new cursor page: %v", err)
 	}
-	if len(cursorPage) != listFactsByKindPageSize {
+	if len(cursorPage) != pgshared.ListFactsByKindPageSize {
 		t.Fatalf("new cursor page returned %d facts, want full page %d",
-			len(cursorPage), listFactsByKindPageSize)
+			len(cursorPage), pgshared.ListFactsByKindPageSize)
 	}
 	return elapsed, ids, cursorElapsed
 }
@@ -266,7 +267,7 @@ func timeSecretsIAMScaleBeforePages(
 
 	started := time.Now()
 	page, err := querySecretsIAMScaleBeforePage(
-		ctx, conn, anchors, nil, "", listFactsByKindPageSize)
+		ctx, conn, anchors, nil, "", pgshared.ListFactsByKindPageSize)
 	elapsed := time.Since(started)
 	if err != nil {
 		return 0, 0, false, err
@@ -281,7 +282,7 @@ func timeSecretsIAMScaleBeforePages(
 	cursorObservedAt := last.ObservedAt.UTC()
 	started = time.Now()
 	if _, err := querySecretsIAMScaleBeforePage(
-		ctx, conn, anchors, &cursorObservedAt, last.FactID, listFactsByKindPageSize); err != nil {
+		ctx, conn, anchors, &cursorObservedAt, last.FactID, pgshared.ListFactsByKindPageSize); err != nil {
 		return elapsed, 0, true, err
 	}
 	return elapsed, time.Since(started), false, nil

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -16,6 +16,8 @@ import (
 	"time"
 
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // secretsIAMScalePlan carries the parsed JSON plan plus the text plan
@@ -149,9 +151,9 @@ func explainSecretsIAMScaleGenericPlan(
 		t.Fatalf("explain %s generic plan (text): %v", stmtName, err)
 	}
 	plan.Text = planText
-	if !strings.Contains(plan.Text, secretsIAMTrustChainExpansionIndexName) {
+	if !strings.Contains(plan.Text, postgres.SecretsIAMTrustChainExpansionIndexName) {
 		t.Fatalf("%s generic plan does not use %s:\n%s",
-			stmtName, secretsIAMTrustChainExpansionIndexName, plan.Text)
+			stmtName, postgres.SecretsIAMTrustChainExpansionIndexName, plan.Text)
 	}
 	return plan
 }
@@ -273,7 +275,7 @@ func secretsIAMScaleBeforeExecuteArgs(
 		secretsIAMScaleTextArrayLiteral(anchors.gcpServiceAccountEmailDigests.values()),
 		cursorTS,
 		quotedCursorID,
-		strconv.Itoa(listFactsByKindPageSize),
+		strconv.Itoa(pgshared.ListFactsByKindPageSize),
 	}, ", ")
 }
 
@@ -294,7 +296,7 @@ func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 	walk = func(node map[string]any) (bool, int64) {
 		isTarget := false
 		var ownRows int64
-		if indexName, _ := node["Index Name"].(string); indexName == secretsIAMTrustChainExpansionIndexName {
+		if indexName, _ := node["Index Name"].(string); indexName == postgres.SecretsIAMTrustChainExpansionIndexName {
 			isTarget = true
 			loops := maxFloat(planNumber(node, "Actual Loops"), 1)
 			perLoop := planNumber(node, "Actual Rows") +
@@ -327,7 +329,7 @@ func secretsIAMScaleRowsExamined(t *testing.T, plan secretsIAMScalePlan) int64 {
 	hasTarget, examined := walk(plan.Root)
 	if !hasTarget {
 		t.Fatalf("json plan has no scan node for %s:\n%s",
-			secretsIAMTrustChainExpansionIndexName, plan.Text)
+			postgres.SecretsIAMTrustChainExpansionIndexName, plan.Text)
 	}
 	return examined
 }

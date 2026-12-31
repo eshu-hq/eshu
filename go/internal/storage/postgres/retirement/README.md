@@ -1,13 +1,16 @@
 # storage/postgres/retirement
 
 Package `retirement` is the lease-claim store over `repository_retirements`
-for the repository retirement runner. The reducer's retirement
-runner claims fenced tombstones through it; the parent `postgres` package
-still owns opening, fencing, purging, and reading tombstones.
+for the repository retirement runner, the `ScopeRetirementStore` over
+`scope_retirements` for standalone non-repository collector scope retirement
+(`standalone.go`, `standalone_sql.go`, `standalone_purge.go`), and the
+schema retirement table census (`table_census.go`). The reducer's retirement
+runners drive both claim/purge flows through this package while `retirement/store`
+owns single-transaction repository mark, fence, and purge.
 
 ## Ownership boundary
 
-This package owns the runner's statements: `ClaimNext`, `Heartbeat`,
+This package owns the repository runner's statements: `ClaimNext`, `Heartbeat`,
 `CompareAndSetPlanHash`, `Park`, and `Fail` (`store.go`, `lease.go`), the
 S2 stage writes in `barrier.go` — `AdvancePhase`, `StampIntentBarrier`,
 and `DeleteSharedIntentsBatch` — and the S3 durable graph progress in
@@ -17,9 +20,16 @@ recorded (notably `ParameterRetractSkippedKey`). Tombstone mutations write only
 `repository_retirements`; `DeleteSharedIntentsBatch` also deletes chunked
 2b rows from `shared_projection_intents` and
 `shared_projection_unroutable_intents` while atomically updating
-`repository_retirements.rows_deleted` in the same statement. It depends
-only on `internal/storage/postgres/db` (`db.ExecQueryer`), never on the
-parent package, so the parent directory stays within its file budget.
+`repository_retirements.rows_deleted` in the same statement.
+
+It also owns standalone collector scope retirement (`ScopeRetirementStore`,
+`standalone.go`, `standalone_sql.go`, `standalone_purge.go`), including
+`PreviewScopes`, `FenceScopes`, `GetByID`, `ClaimNextPending`,
+`RecordGraphRetracted`, `ScheduleRetry`, `PurgeStandaloneScope`,
+`IsRepositoryScope`, and `IsSupportedStandaloneCollectorKind`, plus the
+schema retirement census (`RetirementCensusUnclassified`, `table_census.go`).
+It depends only on `internal/storage/postgres/db`, `facts/keys`,
+and contract/scope packages, never on the parent `postgres` package.
 
 ## Claim contract
 

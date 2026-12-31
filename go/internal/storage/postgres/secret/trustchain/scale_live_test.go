@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package trustchain
 
 import (
 	"context"
@@ -18,6 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -148,7 +150,7 @@ JOIN pg_namespace AS n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`).S
 		fullMode, decoyRows, stats.TrustRows, stats.OtherActiveTrustRows, stats.IndexRows, time.Since(seedStarted))
 	load.sample(t, "after seed")
 
-	store := NewFactStore(SQLDB{DB: db})
+	store := NewEvidenceLoader(postgres.SQLDB{DB: db}, postgres.NewFactStore(postgres.SQLDB{DB: db}))
 	anchors := secretsIAMScaleAnchors()
 	t.Logf("anchor arrays: service_account=%d role_arn=%d subject=%d policy=%d kv=%d gcp_principal=%d gcp_email=%d",
 		len(anchors.serviceAccountJoinKeys), len(anchors.roleARNs),
@@ -259,7 +261,7 @@ func runSecretsIAMScaleShape(
 	ctx context.Context,
 	t *testing.T,
 	db *sql.DB,
-	store *FactStore,
+	store EvidenceLoader,
 	shape secretsIAMScaleShape,
 	anchors secretsIAMTrustChainAnchors,
 	beforeIDs []string,
@@ -291,8 +293,8 @@ func runSecretsIAMScaleShape(
 		if pageErr != nil {
 			t.Fatalf("%s: load page 1 for cursor proof: %v", shape.name, pageErr)
 		}
-		if len(page1) != listFactsByKindPageSize {
-			t.Fatalf("%s: page 1 returned %d facts, want %d", shape.name, len(page1), listFactsByKindPageSize)
+		if len(page1) != pgshared.ListFactsByKindPageSize {
+			t.Fatalf("%s: page 1 returned %d facts, want %d", shape.name, len(page1), pgshared.ListFactsByKindPageSize)
 		}
 		last := page1[len(page1)-1]
 		ts := last.ObservedAt.UTC()
@@ -366,9 +368,9 @@ func runSecretsIAMScaleShape(
 			runAfter := func() {
 				elapsed, ids, cursorElapsed := timeSecretsIAMScaleAfterPages(
 					ctx, t, store, anchors, shape.seedScope, shape.seedGen, shape.wantCursor)
-				if shape.wantCursor && len(ids) != listFactsByKindPageSize {
+				if shape.wantCursor && len(ids) != pgshared.ListFactsByKindPageSize {
 					t.Fatalf("%s: first page returned %d facts, want full page %d",
-						shape.name, len(ids), listFactsByKindPageSize)
+						shape.name, len(ids), pgshared.ListFactsByKindPageSize)
 				}
 				afterFirst = append(afterFirst, elapsed)
 				if shape.wantCursor {
@@ -482,7 +484,7 @@ func secretsIAMScaleExecuteArgs(
 		secretsIAMScaleTextArrayLiteral(anchors.vaultKVClusterMounts.values()),
 		"'" + seedScope + "'",
 		"'" + seedGen + "'",
-	}, ", ") + ", " + cursorPrefix + strconv.Itoa(listFactsByKindPageSize)
+	}, ", ") + ", " + cursorPrefix + strconv.Itoa(pgshared.ListFactsByKindPageSize)
 }
 
 func secretsIAMScaleTextArrayLiteral(values []string) string {
