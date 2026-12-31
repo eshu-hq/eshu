@@ -101,6 +101,8 @@ CONTRACT_COMMANDS = (
     "python3 scripts/lib/reducer_contention_events.py",
     "python3 scripts/tests/test-reducer-contention-events.py",
     "python3 scripts/tests/test-reducer-contention-ledger-policy.py",
+    "python3 scripts/tests/test-reducer-contention-shard-cases.py",
+    "python3 scripts/tests/test-reducer-contention-split-cases.py",
     "bash scripts/verify/live-tests-ledger.sh",
 )
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})

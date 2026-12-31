@@ -120,6 +120,9 @@ jobs:
           python3 scripts/tests/test-postgres-scheduled-runner.py
           python3 scripts/tests/test-postgres-scheduled-fragments.py
           python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-events.py
+          python3 scripts/tests/test-reducer-contention-shard-cases.py
+          python3 scripts/tests/test-reducer-contention-split-cases.py
           python3 scripts/tests/test-ifa-scheduled-events.py
           python3 scripts/tests/test-ifa-scheduled-manifest.py
           python3 scripts/tests/test-ifa-scheduled-bundle.py

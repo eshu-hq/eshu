@@ -53,6 +53,8 @@ jobs:
           python3 scripts/lib/reducer_contention_events.py
           python3 scripts/tests/test-reducer-contention-events.py
           python3 scripts/tests/test-reducer-contention-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-shard-cases.py
+          python3 scripts/tests/test-reducer-contention-split-cases.py
           bash scripts/verify/live-tests-ledger.sh
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

@@ -443,6 +443,7 @@ workflows:
   - scripts/run/live-postgres-migrations.sh
   - scripts/tests/suites/test-verify-live-tests-ledger.sh
   - scripts/tests/test-live-postgres-migrations.py
+  - scripts/tests/test-postgres-scheduled-bulk-plans.golden.json
   - scripts/tests/test-postgres-scheduled-bulk.py
   - scripts/tests/test-postgres-scheduled-contract.py
   - scripts/tests/test-postgres-scheduled-fragments.py
