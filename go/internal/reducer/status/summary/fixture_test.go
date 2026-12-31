@@ -15,9 +15,9 @@ import (
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -197,11 +197,18 @@ func storedAsOf(ctx context.Context, t *testing.T, database *sql.DB) time.Time {
 	return asOf
 }
 
-// summaryMigrationSQL returns the embedded migration 161, so a test that
-// drops the table reinstalls it from the shipped file.
-func summaryMigrationSQL(t *testing.T) string {
+// reinstallShippedSchema replays every shipped bootstrap definition one at a
+// time, the way production bootstrap does, so a test that dropped
+// status_summary_snapshots gets the table back from the shipped files. The
+// layout holds a sole CREATE INDEX CONCURRENTLY file (005), which PostgreSQL
+// rejects inside a transaction block (SQLSTATE 25001); one joined
+// multi-statement Exec opens that block implicitly. The definitions are
+// idempotent, so the replay leaves the rest of the schema untouched.
+func reinstallShippedSchema(ctx context.Context, t *testing.T, database *sql.DB) {
 	t.Helper()
-	return baselineSQLForTest()
+	if err := testfixtures.ApplyShippedMigrations(ctx, database); err != nil {
+		t.Fatalf("reinstall shipped schema: %v", err)
+	}
 }
 
 func mustExec(ctx context.Context, t *testing.T, database *sql.DB, query string, args ...any) {
@@ -217,19 +224,3 @@ type txQueryer struct{ tx *sql.Tx }
 func (q txQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return q.tx.QueryContext(ctx, query, args...)
 }
-
-// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
-// Wave 2A squash: tests that asserted on a single pre-squash migration
-// file now assert on the final baseline shape instead.
-func baselineSQLForTest() string {
-	var sb strings.Builder
-	for _, def := range migrations.BootstrapDefinitions() {
-		sb.WriteString(def.SQL)
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
-// baselineStatementsForTest returns the non-PublicOnly baseline
-// statements for exec fixtures that used to stitch minimal schemas from
-// individual pre-squash migration files.

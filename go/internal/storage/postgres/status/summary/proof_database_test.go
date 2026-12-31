@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -39,18 +39,17 @@ func openProofDatabase(t *testing.T) (context.Context, *sql.DB) {
 	)
 }
 
-// summaryMigrationSQL returns the embedded migration that creates
-// status_summary_snapshots, so a test applies the shipped file and not a copy.
-func summaryMigrationSQL(t *testing.T) string {
-	t.Helper()
-	return baselineSQLForTest()
-}
-
-// applySummaryMigration applies the shipped migration to database.
+// applySummaryMigration applies every shipped bootstrap definition to database
+// one definition at a time, the way production bootstrap does. The bootstrap
+// layout includes a sole CREATE INDEX CONCURRENTLY file (005), and PostgreSQL
+// rejects that inside a transaction block (SQLSTATE 25001), which a single
+// joined multi-statement Exec opens implicitly. The definitions are
+// idempotent, so a second call is the second-boot no-op the migration test
+// asserts.
 func applySummaryMigration(ctx context.Context, t *testing.T, database *sql.DB) {
 	t.Helper()
-	if _, err := database.ExecContext(ctx, summaryMigrationSQL(t)); err != nil {
-		t.Fatalf("apply migration 161: %v", err)
+	if err := testfixtures.ApplyShippedMigrations(ctx, database); err != nil {
+		t.Fatalf("apply shipped migrations: %v", err)
 	}
 }
 
@@ -110,19 +109,3 @@ func (c connStore) ExecContext(ctx context.Context, query string, args ...any) (
 func (c connStore) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return c.conn.QueryContext(ctx, query, args...)
 }
-
-// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
-// Wave 2A squash: tests that asserted on a single pre-squash migration
-// file now assert on the final baseline shape instead.
-func baselineSQLForTest() string {
-	var sb strings.Builder
-	for _, def := range migrations.BootstrapDefinitions() {
-		sb.WriteString(def.SQL)
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
-// baselineStatementsForTest returns the non-PublicOnly baseline
-// statements for exec fixtures that used to stitch minimal schemas from
-// individual pre-squash migration files.

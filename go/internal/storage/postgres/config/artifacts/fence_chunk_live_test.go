@@ -114,7 +114,7 @@ SELECT 1 FROM content_file_references WHERE repo_id = $1 AND relative_path = $2 
 			result, pruneErr = generation.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).
 				PruneSupersededGenerations(ctx, policy)
 		}()
-		waitForLockWaiters(ctx, t, db, "DELETE FROM content_file_references AS t", 1)
+		waitForLockWaiters(ctx, t, db, retentionCycleActivityFragment, 1)
 
 		mat := content.Materialization{RepoID: repo, ScopeID: "scope-writer", GenerationID: "gen-writer"}
 		mat.Records = []content.Record{

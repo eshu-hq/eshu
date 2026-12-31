@@ -210,7 +210,7 @@ type batchResult struct {
 // lock_timeout below deadlock_timeout (a relation-lock backstop; see
 // lockTimeoutSetting), takes FOR KEY SHARE SKIP LOCKED on the generation row
 // (so this transaction already holds the lock its cache invalidation needs,
-// in the purge cascade's lock order), and runs one statement that re-checks
+// in the purge cascade's lock order on an upgraded install), and runs one statement that re-checks
 // eligibility in its own snapshot and locks its page FOR UPDATE SKIP LOCKED,
 // so it never waits for a row lock another transaction holds (#10855). A
 // short page is settled by the table's held probe: rows still held elsewhere

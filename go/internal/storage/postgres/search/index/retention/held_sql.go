@@ -7,8 +7,10 @@ package indexretention
 // on the generation's scope_generations row that the batch's row-count-cache
 // invalidation takes after a mutating batch — but the batch takes it first,
 // before it holds any search index row (#10855). The lock order is the
-// point: the repository purge reaches the search rows through its scope
-// cascade holding the generation row, so a batch that deletes search rows
+// point: on an upgraded install the repository purge reaches the search rows
+// through its scope cascade holding the generation row (the cascade fires
+// the generations foreign key before the search index ones; a fresh install
+// fires the search index foreign keys first, see README.md), so a batch that deletes search rows
 // first and only then waits for KEY SHARE (the pre-#10855 order) closes a
 // lock cycle the deadlock detector breaks on whichever side queued first —
 // measured live on PostgreSQL 18.7 with the purge as the 40P01 victim while

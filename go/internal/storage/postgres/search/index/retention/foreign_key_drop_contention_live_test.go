@@ -137,7 +137,7 @@ func TestTermsForeignKeyDropLiveBoundsConcurrentWriters(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.active, 50, 4)
 	f.seedIndex(t, f.old, 50, 4)
-	migration := baselineSQLForTest()
+	migration := termsForeignKeyDropSQL
 	conn, _ := f.migrationConn(t)
 
 	f.restoreTermsForeignKey(t, termsForeignKeyNames[0])
