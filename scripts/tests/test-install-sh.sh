@@ -76,6 +76,12 @@ check_valid_target() {
   if ! awk '/install-local-binaries\.sh/ { found=1 } END { exit !found }' "${out_file}"; then
     fail "missing local-service mode note in output for ${expected_asset}"
   fi
+  if awk '/eshu graph start/ { found=1 } END { exit !found }' "${out_file}"; then
+    fail "retired 'eshu graph start' hint appeared in output for ${expected_asset}"
+  fi
+  if ! awk '/eshu-deploy/ && /eshu local/ { found=1 } END { exit !found }' "${out_file}"; then
+    fail "missing updated stack/local guidance in output for ${expected_asset}"
+  fi
   if ! awk -v d="${dest}" 'index($0, d) > 0 && /PATH/ { found=1 } END { exit !found }' "${out_file}"; then
     fail "missing PATH guidance in output for ${expected_asset}"
   fi

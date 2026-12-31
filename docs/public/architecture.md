@@ -91,9 +91,9 @@ The main ownership rules are:
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
   the read-only MCP tool catalog (221 tools in the verified core catalog; the
-  shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm
+  shipped `eshu-mcp` `v0.3.2` (`ghcr.io/eshu-hq/eshu-mcp:0.3.2`, used by Helm
   and the default `eshu-deploy` Compose stack `compose/docker-compose.yaml`)
-  expands to 228 tools — 224 under its
+  expands to 230 tools — 226 under its
   opt-in `production` query profile — over Streamable HTTP (`POST /mcp`) and
   legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 3-tool router that
   adds `batch_call_tools`) and turns each tool call into an HTTP request to
@@ -110,7 +110,7 @@ standalone `eshu-local` companion binary (delegated from `eshu local` in
 
 ## See what runs where
 
-The core `ghcr.io/eshu-hq/eshu` image ships only its 8 core binaries and
+The core `ghcr.io/eshu-hq/eshu` image ships only its 7 pure-Go core binaries and
 defaults to `CMD ["eshu-ingester"]`. `eshu-api`, `eshu-mcp`, and
 `eshu-collector-git` run from their own satellite images. The table maps each
 runtime to the image it runs from, the repository that owns its source, and
@@ -120,7 +120,7 @@ its deployment names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | --- | --- | --- | --- | --- | --- |
 | HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-api` | `extractedApi` | `eshu` |
 | Auth/session lifecycle (admin bootstrap, sign-in session refresh) | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` | `eshu-api` | `extractedApi` | `eshu` |
-| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
+| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.2` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
 | Git intake, parsing, and source-local projection | `eshu-ingester` (`--role=collect\|project\|all`) | core image | `eshu` | `ingester` | `ingester` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |
 | Workflow coordinator | `eshu-workflow` | `ghcr.io/eshu-hq/eshu-workflow` (standalone service; in-tree coordinator removed from core) | `eshu-workflow` | `workflowCoordinator` | `workflow-coordinator` |

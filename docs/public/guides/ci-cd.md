@@ -55,17 +55,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go/go.mod
-      - name: Build Eshu
+      - name: Install Eshu CLI
         run: |
-          cd go
-          go build -o ../eshu ./cmd/eshu
+          curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Index the repo
-        run: ./eshu index .
+        run: eshu index .
       - name: Check dead code
-        run: ./eshu analyze dead-code --repo payments --exclude @app.route --fail-on-found
+        run: eshu analyze dead-code --repo payments --exclude @app.route --fail-on-found
 ```
 
 ### What each step does

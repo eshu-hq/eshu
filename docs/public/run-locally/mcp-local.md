@@ -9,7 +9,7 @@ your scope:
   radius, `get_repo_map` hub/cluster summary, and dead-code candidates) with no
   Docker, Postgres, or Neo4j required.
 - **Docker Compose MCP service (Neo4j + Postgres):** Best for org-wide,
-  multi-repository, cloud/IaC, security, and full SDLC context (228 tools).
+  multi-repository, cloud/IaC, security, and full SDLC context (230 tools).
 - The older workspace-local embedded owner (`eshu graph start` /
   workspace-local `eshu mcp start`) remains **not currently validated**.
 
@@ -87,8 +87,8 @@ docker compose -f compose/docker-compose.neo4j.yml up -d --build
 The MCP service listens on `http://localhost:8081`:
 
 - Both `compose/docker-compose.yaml` and `compose/docker-compose.neo4j.yml`
-  run the pre-built `ghcr.io/eshu-hq/eshu-mcp:0.3.0` satellite image and serve
-  Streamable HTTP at `http://localhost:8081/mcp` (228 tools, 3-tool router
+  run the pre-built `ghcr.io/eshu-hq/eshu-mcp:0.3.2` satellite image and serve
+  Streamable HTTP at `http://localhost:8081/mcp` (230 tools, 3-tool router
   `find_tool`, `call_tool`, `batch_call_tools`), while also keeping legacy
   HTTP+SSE (`GET /sse` + `POST /mcp/message`) available for older clients.
 

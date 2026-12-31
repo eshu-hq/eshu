@@ -23,11 +23,11 @@ guess the rest. Eshu connects those facts so engineers and assistants ask
 directly and get cited, truth-labeled answers — or an explicit gap when
 evidence is missing.
 
-![Eshu Console home page in demo mode. A banner reads Prospect demo: demo fixtures only; no real workspace or customer data is being queried. The page shows a plain-English question box, items that need attention such as urgent vulnerabilities and out-of-date documentation, which data sources are connected, and teams with the services they own.](assets/console-home-full.png)
+![Eshu Console Atlas workspace in Fixtures demo mode showing the 420-repository synthetic fleet, the interactive Blast Graph for checkout-api with its repository, Kubernetes deployment, RDS database, downstream services, CVE, and on-call schedule, and the right-hand Inspector Drawer with a truth-labeled provenance chain and canonical summary.](assets/console-home-full.png)
 
-*The Console home page running on built-in demo fixtures (demo mode currently
-shows illustrative org-scale hero numbers alongside its 6-repo local fixture
-sidebar; no real workspace data is queried).*
+*The Console Atlas workspace running on built-in synthetic Fixtures demo data
+(420 repositories, 148 workloads, 64.2k nodes; no real workspace data is
+queried).*
 
 ## How Eshu differs
 
@@ -127,8 +127,8 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
   queues, content, status) and Neo4j (the canonical validated graph backend),
   consumed by the Console (built-in OIDC/SAML/GitHub SSO, TOTP MFA, RBAC, audit
   logs), standalone `eshu-cli`, HTTP API, and `eshu-mcp` (221 verified core
-  read-only tools; `eshu-mcp:0.3.0`, used across Helm and Compose,
-  serves 228 tools — 224 under `production` — over
+  read-only tools; `eshu-mcp:0.3.2`, used across Helm and Compose,
+  serves 230 tools — 226 under `production` — over
   Streamable HTTP `POST /mcp` and legacy HTTP+SSE with a 3-tool router). See
   [Architecture](architecture.md).
 
@@ -143,7 +143,7 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
   telemetry, read-only collectors (Vault reads metadata only; Terraform state
   redacts secrets), MIT-licensed open source.
 - **Honest maturity limits:** Eshu is pre-release `0.x` software (Helm chart
-  `0.5.1`; pin versions and start with an evaluation). Neo4j is the only
+  `0.5.3`; pin versions and start with an evaluation). Neo4j is the only
   supported deployed graph backend (an embedded local graph backend is not currently
   validated).
   Check [Collector and reducer readiness](reference/collector-reducer-readiness.md)

@@ -93,8 +93,9 @@ exercises the chain deterministically with synthetic package
 
 ### Part A — Offline scan, refusal, and SARIF
 
-Build `eshu` from `go/` (`go build -o ../bin/eshu ./cmd/eshu`) and run from the
-repository root:
+Install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
+(`curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh`)
+and run from the `eshu` repository root:
 
 ```bash
 eshu vuln-scan repo examples/supply-chain-demo/app --json
@@ -105,14 +106,15 @@ eshu vuln-scan repo examples/supply-chain-demo/app --export sarif > app.sarif.js
 
 Offline without advisory facts, `app/` reports advisory evidence not owned, and
 `missing-evidence/` returns `evidence_incomplete` with
-`missing_evidence: ["advisory_sources"]` (exit code `4`). Guarded by:
+`missing_evidence: ["advisory_sources"]` (exit code `4`). The offline CLI
+contract (`app/` exiting `3` with `ready_with_findings` when advisory evidence
+is present, and `missing-evidence/` exiting `4`) is guarded in
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli); core reducer supply-chain
+materialization is guarded by:
 
 ```bash
-cd go && go test ./cmd/eshu -run TestRunVulnScanRepoSupplyChainDemo -count=1
+cd go && go test ./internal/reducer/supplychain/... -count=1
 ```
-
-(asserts `app/` exits `3` with `ready_with_findings` when advisory envelope is
-stubbed, and `missing-evidence/` exits `4`).
 
 ### Part B — Full chain (Compose + seeded facts + localhost TLS OCI)
 

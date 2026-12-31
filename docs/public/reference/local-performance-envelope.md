@@ -130,11 +130,13 @@ Promote across `local/dev` -> `hosted-small` -> `hosted-growth` only with matchi
 
 ## Manual Gates and Open Evidence
 
+Local-authoritative workspace CLI startup and synthetic graph envelopes moved
+with the standalone CLI and local workspace engine (`eshu-cli` and `eshu-local`;
+the retired in-tree `cmd/eshu` entrypoint is no longer built in core). From this
+repository, verify the core operator CLI and reducer/storage envelopes with:
+
 ```bash
-ESHU_LOCAL_AUTHORITATIVE_PERF=true go test -tags nolocalllm ./cmd/eshu -run TestLocalAuthoritativeStartupEnvelope -count=1 -v
-ESHU_LOCAL_AUTHORITATIVE_PERF=true go test -tags nolocalllm ./cmd/eshu -run TestLocalAuthoritativeCallChainSyntheticEnvelope -count=1 -v
-ESHU_LOCAL_AUTHORITATIVE_PERF=true go test -tags nolocalllm ./cmd/eshu -run TestLocalAuthoritativeTransitiveCallersSyntheticEnvelope -count=1 -v
-ESHU_LOCAL_AUTHORITATIVE_PERF=true go test -tags nolocalllm ./cmd/eshu -run TestLocalAuthoritativeDeadCodeSyntheticEnvelope -count=1 -v
+cd go && go test ./cmd/eshu-admin ./internal/reducer/... -count=1
 ```
 
 Open targets pending accepted perf gates: active-repo dead-code scan, `50K`-fact reducer bulk write throughput, host+graph memory budgets, active-repo transitive-caller/call-chain latency, and full-corpus `local_authoritative` queue-zero drain.

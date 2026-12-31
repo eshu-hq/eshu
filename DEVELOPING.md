@@ -171,6 +171,33 @@ Shared runtime concerns live under `go/internal/runtime/`,
 If a change affects probes, retries, admin/status, or recovery, update both the
 runtime package tests and the operator docs.
 
+### Building Core Binaries Locally
+
+For routine local development, use Docker Compose with Neo4j from
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+(`compose/docker-compose.neo4j.yml` builds from a local `eshu` checkout). The
+embedded local binary mode (`eshu graph start` and workspace-local
+`eshu mcp start` over an embedded graph backend) is **not currently validated**
+and remains deferred until an embedded graph backend is qualified.
+
+If you need locally compiled host binaries — the 7 pure-Go core binaries
+(`eshu-admin`, `eshu-ingester`, `eshu-bootstrap-index`, `eshu-reducer`,
+`eshu-collector-component-extension`, `eshu-derived-planner`, and
+`eshu-bootstrap-data-plane`) plus the pinned pure-Go `eshu-api` and
+`eshu-mcp-server` satellites on `PATH` — you need Go 1.26.x (pinned in
+`go/go.mod`) and outbound GitHub access (no C compiler is required):
+
+```bash
+./scripts/install-local-binaries.sh
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+See [Local binaries](docs/public/run-locally/index.md#local-binaries-unvalidated)
+for current status and details. User-facing CLI commands ship from
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`scripts/install.sh`), and
+zero-Docker workspace-local SQLite MCP ships from
+[`eshu-local`](https://github.com/eshu-hq/eshu-local).
+
 ## Testing Strategy And Common Gates
 
 For the full verification matrix, use

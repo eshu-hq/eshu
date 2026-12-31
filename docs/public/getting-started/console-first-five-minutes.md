@@ -29,11 +29,12 @@ By the end you will have:
 6. An OIDC identity provider added, tested, and enabled from
    **Admin -> Identity & Access**.
 
-Once you are signed in, the home page lets anyone ask in plain English and
-shows where each answer came from. This capture uses the Console's built-in
-demo fixtures, not a real workspace:
+Once you are signed in, the Console opens in the Atlas workspace where anyone
+can search across services, repositories, CVEs, and Kubernetes clusters and
+inspect the provenance behind every edge. This capture uses the Console's
+built-in 420-repository synthetic Fixtures demo data, not a real workspace:
 
-![Eshu Console home page in demo mode, with a Prospect demo banner reading Demo fixtures only; no real workspace or customer data is being queried, a What do you want to know? search box, audience filters, and suggested questions](../assets/console-home.png)
+![Eshu Console Atlas workspace in Fixtures demo mode showing the 420-repository synthetic fleet, the Blast Graph for checkout-api connecting repository, Kubernetes deployment, RDS database, downstream services, CVE, and on-call schedule, and the right-hand Inspector Drawer with a truth-labeled provenance chain](../assets/console-home.png)
 
 !!! warning "Local development only"
     This guide uses the default local Compose stack (`compose/docker-compose.yaml`).

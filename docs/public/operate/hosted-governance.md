@@ -649,7 +649,7 @@ Use these gates for hosted governance-related changes:
 | Hosted retention or deletion policy docs | Strict MkDocs build and `git diff --check`; runtime implementation must add focused deletion, tombstone, stale-read, and graph-rebuild tests. |
 | Hosted governance audit events or readbacks | `go test ./internal/governanceaudit ./internal/storage/postgres ./internal/query ./cmd/ingester -count=1`, package-doc gates, performance-evidence gate, and strict MkDocs build. |
 | Hosted extension egress claim gate | `go test ./internal/coordinator/... -run 'Test(ParseExtensionEgressPolicyJSON|ExtensionEgressPolicy|LoadConfigParsesExtensionEgressPolicy|ServiceRun.*ComponentExtension|ServiceComponentExtension)' -count=1`, package-doc gates, performance-evidence gate, and strict MkDocs build. |
-| Hosted onboarding or setup CLI | `go test ./cmd/eshu -count=1`. |
+| Hosted onboarding or setup CLI | `cd go && go test ./cmd/eshu-admin -count=1` (and `eshu-cli` hosted onboarding/setup tests in `eshu-hq/eshu-cli`). |
 | API/MCP status surfaces | `go test ./internal/query ./cmd/ingester -count=1`. |
 | Semantic extraction status or queue readbacks | `go test ./internal/storage/postgres ./internal/status ./internal/query ./internal/telemetry -count=1`. |
 | Compose hosted profile shape | `scripts/tests/test-remote-e2e-hosted-compose-render.sh`. |

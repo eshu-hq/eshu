@@ -208,7 +208,7 @@ main() {
       printf "Add %s to your PATH:\n  export PATH=\"%s:\$PATH\"\n" "$install_dir" "$install_dir"
       ;;
   esac
-  printf 'Note: full local-service mode (eshu graph start) still uses ./scripts/install-local-binaries.sh from a checkout.\n'
+  printf 'Note: to run the full local stack use Docker Compose (eshu-deploy), use eshu local for workspace-local SQLite indexing, or run ./scripts/install-local-binaries.sh from a core checkout to build host binaries.\n'
 }
 
 main "$@"

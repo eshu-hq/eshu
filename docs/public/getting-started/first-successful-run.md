@@ -56,7 +56,7 @@ Prerequisites:
 The default stack (`compose/docker-compose.yaml` in `eshu-deploy`) runs
 **Neo4j**, Postgres, and published pre-built images
 (`ghcr.io/eshu-hq/eshu:0.1.0`, `ghcr.io/eshu-hq/eshu-api:0.7.0`,
-`ghcr.io/eshu-hq/eshu-mcp:0.3.0`), so no source build is required.
+`ghcr.io/eshu-hq/eshu-mcp:0.3.2`), so no source build is required.
 
 !!! warning "Local development only"
     The Compose stacks use placeholder passwords and a publicly known
@@ -133,7 +133,7 @@ If you are explicitly testing or qualifying embedded local mode (an existing
 workspace with a PostgreSQL 16 data directory from an earlier build fails
 closed and prints manual reset instructions):
 
-1. Install the local commands (requires Go 1.26.x and a C compiler for CGO):
+1. Install the local commands (requires Go 1.26.x; core binaries and satellites are pure Go, so no C compiler is required):
 
    ```bash
    ./scripts/install-local-binaries.sh
@@ -196,7 +196,7 @@ Follow only the instruction for the path you chose:
   ready-made config from [Connect MCP](../mcp/index.md#copy-paste-client-configs),
   and restart the client with `ESHU_API_KEY` set. Both Compose stacks
   (`compose/docker-compose.yaml` and source-build
-  `compose/docker-compose.neo4j.yml`) run `eshu-mcp:0.3.0` and serve Streamable
+  `compose/docker-compose.neo4j.yml`) run `eshu-mcp:0.3.2` and serve Streamable
   HTTP at `http://localhost:8081/mcp` (with legacy HTTP+SSE at
   `http://localhost:8081/sse` also available for older clients).
 - **Local binaries**: Keep the client configuration generated in the
