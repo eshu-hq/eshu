@@ -366,7 +366,7 @@ class RealTreeMutantTest(unittest.TestCase):
         owns that rejection."""
         root = self.mutant(
             "ci.yml",
-            "    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && ('' == 'all' || '' == 'tier'))) }}\n",
+            "    if: ${{ (github.event_name != 'schedule') && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'replay-tier')) && (needs.replay-changes.outputs.tier == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.replay-changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'tier'))) }}\n",
             "")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 

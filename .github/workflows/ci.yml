@@ -100,7 +100,7 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           predicate-quantifier: 'some'
-          # Strict superset of all test.yml go-core registry gate triggers.
+          # Strict superset of all ci.yml go-core registry gate triggers.
           filters: .github/leaf-go-core-filter.yml
       - name: Verify Go core filter superset contract
         run: python3 scripts/tests/test-go-core-filter-superset.py

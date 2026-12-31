@@ -153,6 +153,8 @@ bash "${repo_root}/scripts/verify/evidence-continuity.sh" >/dev/null \
 
 ESHU_DEPLOY_CHECKOUT="${tmp_dir}" bash "${repo_root}/scripts/verify/read-api-latency-gate.sh" --help >/dev/null \
   || fail "read-api-latency-gate.sh --help failed"
+bash -c 'set -euo pipefail; log() { :; }; source "$1"; declare -F golden_corpus_git >/dev/null' _ "${repo_root}/scripts/lib/common/host-helpers.sh" \
+  || fail "scripts/lib/common/host-helpers.sh failed to source cleanly or define golden_corpus_git"
 rc=0
 help_out="$(bash "${repo_root}/scripts/dev/run-selected-gates.sh" --help 2>&1)" || rc=$?
 [[ "${help_out}" == *"Usage"* || "${help_out}" == *"usage"* ]] \

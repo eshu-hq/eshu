@@ -1,4 +1,4 @@
-# Paths that require test.yml's go-core lane (golangci-lint, gofumpt, go build,
+# Paths that require ci.yml's go-core lane (golangci-lint, gofumpt, go build,
 # filelength plugin, and go-core test mirrors) on PRs.
 # Must remain a strict superset of every registry gate with ci.job == "go-core"
 # in specs/ci/gates.d/; guarded by scripts/tests/test-go-core-filter-superset.py.

@@ -40,7 +40,7 @@ on:
       - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
       - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
       - '.github/workflows/postgres-and-concurrency.yml'
-      - '.github/workflows/required-gates.yml'
+      - '.github/workflows/ci.yml'
   schedule:
     - cron: '15 2 * * *'
     - cron: '45 2 * * *'
@@ -120,8 +120,8 @@ jobs:
               - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
               - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
               - '.github/workflows/postgres-and-concurrency.yml'
-              - '.github/workflows/required-gates.yml'
-              - 'specs/ci/pr-workflows.d/live-postgres.yml'
+              - '.github/workflows/ci.yml'
+              - 'specs/ci/pr-workflows.d/postgres-and-concurrency.yml'
             scheduled:
               - 'specs/ci/pr-workflows.d/postgres-and-concurrency.yml'
               - '.github/actions/postgres-scheduled-bulk/action.yml'
@@ -1826,10 +1826,6 @@ jobs:
           python3 scripts/tests/test-postgres-scheduled-runner.py
           python3 scripts/tests/test-postgres-scheduled-fragments.py
           python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
-          python3 scripts/tests/test-ifa-scheduled-events.py
-          python3 scripts/tests/test-ifa-scheduled-manifest.py
-          python3 scripts/tests/test-ifa-scheduled-bundle.py
-          python3 scripts/tests/test-ifa-scheduled-ledger-policy.py
           python3 scripts/tests/test-delta-union-scheduled.py
           bash scripts/tests/test-remote-e2e-hosted-compose-render.sh
 

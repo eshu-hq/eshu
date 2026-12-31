@@ -14,10 +14,10 @@
 # shellcheck source=scripts/lib/common/cgo-cflags.sh
 # (The literal scripts/ path lets the ci-gates trigger walk see this dependency.)
 source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/common/cgo-cflags.sh"
-# shellcheck source=scripts/lib/golden/corpus-git.sh
+# shellcheck source=scripts/lib/common/git-sanitized.sh
 # All gate git traffic runs through golden_corpus_git (sanitized env/config),
 # including the satellite clone below.
-source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/golden/corpus-git.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/common/git-sanitized.sh"
 
 # ESHU_MCP_REF and ESHU_API_REF pin the satellite releases whose serving
 # binaries the gates run after in-tree retirement (#9670, #11453, #13260).

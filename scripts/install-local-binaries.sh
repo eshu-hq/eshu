@@ -60,7 +60,7 @@ main() {
     # launchers still
     # resolve `eshu-mcp-server` from PATH, so the installer builds the pinned
     # satellite release under that name. Same tag pin as the gates
-    # (scripts/lib/golden/corpus-host-helpers.sh); override with ESHU_MCP_REF
+    # (scripts/lib/common/host-helpers.sh); override with ESHU_MCP_REF
     # only to measure another satellite release.
     : "${ESHU_MCP_REF:=v0.3.1}"
     MCP_SRC_DIR="$(mktemp -d)"
