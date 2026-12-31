@@ -78,6 +78,8 @@ class InventoryFragmentTest(unittest.TestCase):
 
     def test_containerimage_has_real_bootstrap_and_exact_source_closure(self) -> None:
         """Keep the complete identity-writer family and its bootstrap route."""
+        import postgres_scheduled_bulk as bulk
+
         inventory = runner.load_inventory()
         rows = {path: row for path, row in inventory.items()
                 if row["group"] == "containerimage"}
@@ -85,29 +87,26 @@ class InventoryFragmentTest(unittest.TestCase):
         self.assertGreater(sum(len(row["tests"]) for row in rows.values()), 0)
         fragment = (ROOT / runner.FRAGMENT).read_text()
         self.assertIn("go/internal/reducer/container/image/identity/*.go", fragment)
+        plan = bulk.plan_bulk_group("containerimage", inventory)
+        self.assertEqual(
+            plan.extra_args,
+            ("-args", "-containerimage-bootstrap=1",
+             "-containerimage-database=eshu_containerimage_scheduled"),
+        )
+        self.assertEqual(plan.database, "eshu_containerimage_scheduled")
         action = (ROOT / runner.BULK_ACTION).read_text()
-        args = ("-args -containerimage-bootstrap=1 "
-                "-containerimage-database=eshu_containerimage_scheduled")
-        self.assertIn(args, action)
+        self.assertIn("containerimage.jsonl", action)
         runner.verify_inventory(ROOT, inventory)
-        for old, new in (
-            ("-containerimage-bootstrap=1", "-containerimage-bootstrap=0"),
-            ("-containerimage-database=eshu_containerimage_scheduled",
-             "-containerimage-database=eshu_existing"),
-            ("CREATE DATABASE eshu_containerimage_scheduled", "CREATE DATABASE eshu_existing"),
-            ("containerimage.jsonl", "missing-containerimage.jsonl"),
-        ):
-            with self.subTest(old=old):
-                mutated = action.replace(old, new)
-                self.assertNotEqual(mutated, action)
-                original_read = Path.read_text
-                def read(path: Path, *args: object, **kwargs: object) -> str:
-                    if path == ROOT / runner.BULK_ACTION:
-                        return mutated
-                    return original_read(path, *args, **kwargs)
-                with mock.patch.object(Path, "read_text", read):
-                    with self.assertRaises(ValueError):
-                        runner.verify_inventory(ROOT, inventory)
+        mutated = action.replace("containerimage.jsonl", "missing-containerimage.jsonl")
+        self.assertNotEqual(mutated, action)
+        original_read = Path.read_text
+        def read(path: Path, *args: object, **kwargs: object) -> str:
+            if path == ROOT / runner.BULK_ACTION:
+                return mutated
+            return original_read(path, *args, **kwargs)
+        with mock.patch.object(Path, "read_text", read):
+            with self.assertRaises(ValueError):
+                runner.verify_inventory(ROOT, inventory)
 
     # Wave 2A retired TestSupplyChainRuntimeFallbackIndexRestartSafetyLive
     # with the pre-squash index-migration restart proofs; its disposable
@@ -270,16 +269,15 @@ class InventoryFragmentTest(unittest.TestCase):
             workflow = root / runner.WORKFLOW
             workflow.parent.mkdir(parents=True)
             workflow.write_text((ROOT / runner.WORKFLOW).read_text())
-            action = root / runner.BULK_ACTION
-            original = action.read_text()
+            storage = root / runner.STORAGE_ACTION
+            original = storage.read_text()
             removed = (
                 "        ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: "
                 "postgres://eshu:change-me@localhost:15432/"
                 "postgres?sslmode=disable\n"
             )
-            # #9488/#13261: disposable_storage moved to storage action; disposable_query retired.
             self.assertEqual(original.count(removed), 1)
-            action.write_text(original.replace(removed, "", 1))
+            storage.write_text(original.replace(removed, "", 1))
             with self.assertRaisesRegex(ValueError, "missing admin DSN"):
                 runner.verify_inventory(root, inventory)
 
@@ -332,16 +330,13 @@ class InventoryFragmentTest(unittest.TestCase):
             ("            --backend-identity \"$postgres_identity\"\n",
              "            --backend-identity \"$postgres_identity\"\n"
              "          python3 -c 'print(1)'\n"),
-            ("-c 'CREATE DATABASE eshu_crossplane_scheduled'\n",
-             "-c 'CREATE DATABASE eshu_crossplane_scheduled'\n"
-             "        run: python3 -c 'print(1)'\n"),
-            ("        ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE: '1'\n",
-             "        ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE: '1'\n"
+            ("        POSTGRES_CONTAINER: ${{ inputs.postgres_container }}\n",
+             "        POSTGRES_CONTAINER: ${{ inputs.postgres_container }}\n"
              "        BASH_ENV: /tmp/x\n"),
-            ("        set -euo pipefail\n        test -z \"${GOFLAGS:-}\"\n",
-             "        set -euo pipefail\n        set +e\n        test -z \"${GOFLAGS:-}\"\n"),
-            ("      shell: bash\n      run: |\n        set -euo pipefail\n",
-             "      run: |\n        set -euo pipefail\n"),
+            ("      run: |\n        set -euo pipefail\n        python3 scripts/lib/postgres_scheduled_bulk.py",
+             "      run: |\n        set -euo pipefail\n        set +e\n        python3 scripts/lib/postgres_scheduled_bulk.py"),
+            ("      shell: bash\n      env:\n        POSTGRES_CONTAINER: ${{ inputs.postgres_container }}\n      run: |\n",
+             "      env:\n        POSTGRES_CONTAINER: ${{ inputs.postgres_container }}\n      run: |\n"),
             ('            --output-proof-bundle "${RUNNER_TEMP}/proof-bundle"\n',
              '            --output-proof-bundle "${RUNNER_TEMP}/proof-bundle"\n'
              "          python3 -c 'print(1)'\n"),
@@ -379,9 +374,9 @@ class InventoryFragmentTest(unittest.TestCase):
 
     def test_go_proof_guard_rejects_dirty_checkout(self) -> None:
         """The actual pre-test shell rejects tracked and untracked source drift."""
-        action = (ROOT / runner.BULK_ACTION).read_text(encoding="utf-8")
+        action = (ROOT / runner.STORAGE_ACTION).read_text(encoding="utf-8")
         match = re.search(
-            r"(?ms)^    - name: Run Crossplane proofs\n.*?^      run: \|\n"
+            r"(?ms)^    - name: Run claim proofs\n.*?^      run: \|\n"
             r"(.*?)(?=^        selector=)", action)
         self.assertIsNotNone(match)
         script = "\n".join(line[8:] for line in match.group(1).splitlines())

@@ -1,36 +1,17 @@
 #!/usr/bin/env python3
-"""Partition the storage/postgres contention suite into balanced CI shards.
+"""Partition the storage/postgres contention suite into balanced CI shards
+and emit dynamic `-run` / `--select` selectors for every contention gate step.
 
-#11696: the reducer contention gate runs the storage/postgres live proofs as
-parallel jobs, one `go test -run` per job. Two jobs could not absorb the 1.7x
-runner-speed spread (the same tests took 690 s on a fast runner and 1158.6 s on
-a slow one against a 1200 s step cap), and #11867/#11868 added the uniform-hot
-drain acceptance proofs, so the suite is four shards.
+The single source of truth for storage/postgres shard assignment is
+`reducer_contention_shards.json`, and for subpackage test enrollment is
+`reducer_contention_inventory.json`. Workflow steps read their selector at
+runtime via:
 
-The single source of truth is `reducer_contention_shards.json`. It lists every
-`-run` alternative with its measured seconds (the slowest observed per test,
-summed over the tests the alternative selects) and the shard that runs it. The
-workflow filters are that file rendered: `--write` regenerates them, and
-`reducer_contention_events.py` refuses any drift, any shard whose seconds pass
-the budget share of its step timeout, and any step timeout that differs from
-the file's. The partition rule is deterministic:
+    python3 ../scripts/lib/reducer_contention_shards.py --selector --step '<step>'
 
-1. Alternatives that select a common enrolled test form one group, because
-   splitting them would run that test in two shards.
-2. Groups sort by seconds descending (ties by pattern text) and each goes to
-   the shard with the least seconds so far (ties by shard index):
-   longest-processing-time-first, a 4/3-optimal greedy bin packing.
-3. Inside a shard, alternatives sort by pattern text.
-
-The result is a pure function of the set of (pattern, seconds) rows, so a
-second `--rebalance` changes no byte.
-
-`--rebalance` applies the rule to the file's alternatives and `--write`
-renders the workflow. Adding a proof means appending an alternative with its
-seconds, then running both. Run from the repository root:
+Rebalance the shard file deterministically with:
 
     python3 scripts/lib/reducer_contention_shards.py --rebalance --write
-    python3 scripts/lib/reducer_contention_shards.py --write   # render only
 """
 
 import argparse
@@ -46,6 +27,51 @@ PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 RUN_FLAG = re.compile(r"(?<=-run ')[^']+(?=')")
 SELECT_FLAG = re.compile(r"(?<=--select ')[^']+(?=')")
 TIMEOUT_FLAG = re.compile(r"(?<=-timeout )[0-9]+(?=s )")
+
+STRESS_STEP = "Run fan-out stress proof"
+STRESS_TEST = "TestFanOutRaceConcurrentStressLive"
+
+STEP_PACKAGES: dict[str, str] = {
+    "Run projector queue contention proofs": f"{PACKAGE}/queue/projector",
+    "Run reducer queue contention proofs": f"{PACKAGE}/queue/reducer",
+    "Run readiness wait ledger proofs": f"{PACKAGE}/readiness/wait",
+    "Run workflow control contention proofs": f"{PACKAGE}/workflow/control",
+    "Run supply fan-out package proofs": f"{PACKAGE}/supply/fanout",
+    STRESS_STEP: f"{PACKAGE}/supply/fanout",
+    "Run supply evidence package proofs": f"{PACKAGE}/supply/evidence",
+    "Run shared intents package proofs": f"{PACKAGE}/intents",
+    "Run status store package proofs": f"{PACKAGE}/status/store",
+    "Run generation retention package proofs": f"{PACKAGE}/retention/generation",
+    "Run supply winners package proofs": f"{PACKAGE}/supply/winners",
+    "Run ingestion package proofs": f"{PACKAGE}/ingestion",
+}
+
+# Non-inventory or cross-enrolled proofs that relocated out of root
+# storage/postgres into their owning subpackages and remain pinned by Go
+# enrollment guards in reducer-contention-gate.
+STEP_EXTRA_PATTERNS: dict[str, tuple[str, ...]] = {
+    "Run shared intents package proofs": (
+        "TestCoveredByEmittedFullSuccessorShapesAgainstPostgres",
+        "TestSupersededGenerationIDsAgainstPostgres",
+        "TestSupersededGenerationIDsDefersToInFlightProducersAgainstPostgres",
+        "TestSupersededGenerationIDsDefersToPhaseRepairRowsAgainstPostgres",
+    ),
+    "Run reducer queue contention proofs": (
+        "TestReducerClaimFencedSiblingBecomesClaimableAfterAck",
+        "TestReducerContentionGateCrossScopeReadinessConvergesAtTheElapsedBound",
+        "TestReducerContentionGateCrossScopeReadinessDeferralKeepsItsAttemptBudget",
+        "TestReducerQueueAckBatchFencesSupersededClaimLive",
+    ),
+    "Run supply winners package proofs": (
+        "TestPendingSentinelStaysStickyLive",
+        "TestReopenShadowCountsWouldSkipButStillReopensLive",
+        "TestReopenShadowFailClosedMatrixLive",
+        "TestReopenUnionsStampOnSucceededHolderLive",
+        "TestScopePassStateWatermarkIsGenerationBoundLive",
+        "TestSupplyChainImpactWinnersEnrichmentCarry11466Live",
+        "TestSupplyChainImpactWinnersEnrichmentCarryConcurrent11466Live",
+    ),
+}
 
 
 def split_alternatives(expression: str) -> list[str]:
@@ -73,6 +99,8 @@ def split_alternatives(expression: str) -> list[str]:
 
 def render_filter(patterns: list[str]) -> str:
     """Return the `-run` and `--select` expression for one shard."""
+    if not patterns:
+        raise ValueError("shard filter cannot be empty")
     return "^(" + "|".join(patterns) + ")"
 
 
@@ -82,6 +110,40 @@ def load_shards(path: Path = SHARD_FILE) -> dict:
     if not isinstance(data.get("shards"), list) or not data["shards"]:
         raise ValueError("shard file needs a nonempty shards list")
     return data
+
+
+def step_selector(
+    step: str,
+    *,
+    root: Path | None = None,
+    inventory: dict[str, dict[str, object]] | None = None,
+    data: dict | None = None,
+) -> str:
+    """Return the exact `-run` / `--select` regex for one workflow proof step."""
+    shard_data = data if data is not None else load_shards()
+    for shard in shard_data["shards"]:
+        if shard["step"] == step:
+            return render_filter([alt["pattern"] for alt in shard["alternatives"]])
+    if step == STRESS_STEP:
+        return f"^({STRESS_TEST})$"
+    if step not in STEP_PACKAGES:
+        raise ValueError(f"unknown contention step: {step}")
+    package = STEP_PACKAGES[step]
+    if inventory is None:
+        inv_path = (root / "scripts/lib" / INVENTORY.name) if root is not None else INVENTORY
+        inventory = json.loads(inv_path.read_text(encoding="utf-8"))
+    tests = {
+        name
+        for row in inventory.values()
+        if row.get("package") == package
+        for name in row.get("tests", [])
+    }
+    if step == "Run supply fan-out package proofs":
+        tests.discard(STRESS_TEST)
+    tests.update(STEP_EXTRA_PATTERNS.get(step, ()))
+    if not tests:
+        raise ValueError(f"no tests selected for contention step: {step}")
+    return "^(" + "|".join(sorted(tests)) + ")$"
 
 
 def dump_shards(data: dict) -> str:
@@ -172,15 +234,16 @@ def step_block(workflow: str, step: str) -> re.Match[str]:
 
 
 def rewrite_workflow(workflow: str, data: dict) -> str:
-    """Render every shard's filter and timeout into its workflow step."""
+    """Render every shard's timeout (and any legacy inline filters) into its step."""
     for shard in data["shards"]:
         match = step_block(workflow, shard["step"])
         block = match.group(0)
-        filter_text = render_filter([alt["pattern"] for alt in shard["alternatives"]])
-        for flag in (RUN_FLAG, SELECT_FLAG):
-            if len(flag.findall(block)) != 1:
-                raise ValueError(f"step {shard['step']} needs one {flag.pattern} filter")
-            block = flag.sub(lambda _: filter_text, block, count=1)
+        if '-run "${selector}"' not in block:
+            filter_text = render_filter([alt["pattern"] for alt in shard["alternatives"]])
+            for flag in (RUN_FLAG, SELECT_FLAG):
+                if len(flag.findall(block)) != 1:
+                    raise ValueError(f"step {shard['step']} needs one {flag.pattern} filter")
+                block = flag.sub(lambda _: filter_text, block, count=1)
         block = TIMEOUT_FLAG.sub(lambda _: str(data["timeout_seconds"]), block, count=1)
         workflow = workflow[: match.start()] + block + workflow[match.end():]
     return workflow
@@ -198,14 +261,21 @@ def inventory_tests(root: Path) -> list[str]:
 
 
 def main() -> int:
-    """Rebalance the shard file and or render it into the workflow."""
+    """Rebalance shards, update workflow timeouts, or print one step selector."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--rebalance", action="store_true", help="repartition the shard file")
-    parser.add_argument("--write", action="store_true", help="render the workflow filters")
+    parser.add_argument("--write", action="store_true", help="render workflow timeouts/filters")
+    parser.add_argument("--selector", action="store_true", help="print the -run selector for --step")
+    parser.add_argument("--step", help="workflow step name for --selector")
     args = parser.parse_args()
+    if args.selector:
+        if args.rebalance or args.write or not args.step:
+            parser.error("--selector requires --step and cannot combine with --rebalance/--write")
+        print(step_selector(args.step, root=args.repo_root))
+        return 0
     if not (args.rebalance or args.write):
-        parser.error("pass --rebalance, --write, or both")
+        parser.error("pass --selector --step STEP, --rebalance, --write, or both")
     data = load_shards()
     if args.rebalance:
         data = rebalance(data, inventory_tests(args.repo_root))

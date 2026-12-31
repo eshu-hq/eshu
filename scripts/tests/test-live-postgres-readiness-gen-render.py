@@ -31,6 +31,10 @@ class LivePostgresReadinessGenRenderTests(unittest.TestCase):
             4,
         )
 
+    def test_read_dsn_fails_closed_without_standby_fixture(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no standby fixture"):
+            RENDER.workflow_value("ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN")
+
 
 if __name__ == "__main__":
     unittest.main()

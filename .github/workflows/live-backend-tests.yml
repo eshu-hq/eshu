@@ -113,6 +113,7 @@ jobs:
           python3 scripts/tests/test-live-backend-shards.py
           python3 scripts/tests/test-live-backend-lifecycle.py
           python3 scripts/tests/test-live-backend-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
           python3 scripts/tests/test-postgres-scheduled-contract.py
           python3 scripts/tests/test-postgres-scheduled-workflow.py
           python3 scripts/tests/test-postgres-scheduled-preambles.py

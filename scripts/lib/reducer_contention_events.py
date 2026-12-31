@@ -36,13 +36,9 @@ OWNER_JOB = {
 }
 STEP_NAME = re.compile(r"(?m)^      - name: ([^\n]+)\n")
 PROOF_STEPS = {
-    # #10148 S5: the stress test runs in its own step against the same
-    # package, so one package may own several steps; enrollment holds when
-    # every proof is selected by at least one of them (union).
     "github.com/eshu-hq/eshu/go/internal/storage/postgres": (
         "Run reducer contention gate",
         "Run supply-chain and holder fan-out proofs",
-        "Run fan-out stress proof",
         "Run storage contention shard 3 proofs",
         "Run storage contention shard 4 proofs",
     ),
@@ -60,6 +56,7 @@ PROOF_STEPS = {
     ),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout": (
         "Run supply fan-out package proofs",
+        "Run fan-out stress proof",
     ),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": (
         "Run supply evidence package proofs",
@@ -80,23 +77,24 @@ PROOF_STEPS = {
         "Run ingestion package proofs",
     ),
 }
-# Indexes into the storage/postgres PROOF_STEPS entry of the four shards
-# (#11252, #11696, #11867). reducer_contention_shards.json assigns alternatives to them.
 SUITE_SHARDS = {
-    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 3, 4),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres": (0, 1, 2, 3),
 }
-# A step's -timeout may not exceed this bound (#11252, #11696). The job cap is
-# 45 min and its worst case is 1 min setup + 13 min cold build + the step cap +
-# the other steps (the 240 s stress cap or a measured 6 min tail; their caps sum
-# to 20 min, leaving 1.7 min of slack), so a cap above
-# 1400 s (23.3 min) breaks that arithmetic (43.3 min worst case in the first
-# job). The shard file's timeout_seconds is the real cap, sized so each shard's
-# measured seconds stay within its budget_fraction share.
 MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
+_PKG_RE = r"(\./internal/(?:storage/postgres/workflow/control|storage/postgres/intents|storage/postgres/status/store|storage/postgres/retention/generation|storage/postgres/supply/winners|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres/ingestion|storage/postgres|query)/)"
 GO_CAPTURE = re.compile(
-    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/intents|storage/postgres/status/store|storage/postgres/retention/generation|storage/postgres/supply/winners|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres/ingestion|storage/postgres|query)/) "
+    rf"^go test {_PKG_RE} "
     r"-run '([^']+)' -json -race -count=1 -timeout ([0-9]+)s(?: -v)? "
+    r'\| tee "(\$\{RUNNER_TEMP\}/contention-[\w-]+\.jsonl)"$'
+)
+DYNAMIC_SELECTOR = re.compile(
+    r'^selector="\$\(python3 \.\./scripts/lib/reducer_contention_shards\.py '
+    r"--selector --step '([^']+)'\)\"$"
+)
+DYNAMIC_GO_CAPTURE = re.compile(
+    rf"^go test {_PKG_RE} "
+    r'-run "\$\{selector\}" -json -race -count=1 -timeout ([0-9]+)s(?: -v)? '
     r'\| tee "(\$\{RUNNER_TEMP\}/contention-[\w-]+\.jsonl)"$'
 )
 CONTRACT_COMMANDS = (
@@ -222,7 +220,52 @@ def active_commands(steps: dict[str, str], name: str) -> list[str]:
     return [line[10:] for line in lines]
 
 
-def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> None:
+def _parse_proof_commands(
+    commands: list[str], name: str, package: str,
+    inventory: dict[str, dict[str, object]], shard_data: dict | None = None,
+) -> tuple[str, int]:
+    """Validate one proof step's commands and return (selector_regex, timeout_s)."""
+    if len(commands) == 4 and commands[0] == "set -o pipefail":
+        sel_match = DYNAMIC_SELECTOR.fullmatch(commands[1])
+        capture = DYNAMIC_GO_CAPTURE.fullmatch(commands[2])
+        if sel_match is None or capture is None or sel_match.group(1) != name:
+            raise ValueError(f"non-fail-closed Go event capture for {package}")
+        relative_package, timeout, events = capture.groups()
+        expression = shards.step_selector(name, inventory=inventory, data=shard_data)
+        expected_verifier = (
+            "python3 ../scripts/lib/reducer_contention_events.py "
+            f'--events "{events}" --package {package} --select "${{selector}}"'
+        )
+        actual_verifier = commands[3]
+    elif len(commands) == 3 and commands[0] == "set -o pipefail":
+        capture = GO_CAPTURE.fullmatch(commands[1])
+        if capture is None:
+            raise ValueError(f"non-fail-closed Go event capture for {package}")
+        relative_package, expression, timeout, events = capture.groups()
+        expected_verifier = (
+            "python3 ../scripts/lib/reducer_contention_events.py "
+            f'--events "{events}" --package {package} '
+            f"--select '{expression}'"
+        )
+        actual_verifier = commands[2]
+    else:
+        raise ValueError(f"non-fail-closed Go event capture for {package}")
+    if int(timeout) > MAX_STEP_TIMEOUT_SECONDS:
+        raise ValueError(
+            f"step timeout {timeout}s exceeds the {MAX_STEP_TIMEOUT_SECONDS}s "
+            f"bound for {package}"
+        )
+    selected_package = "github.com/eshu-hq/eshu/go/" + relative_package[2:].rstrip("/")
+    if selected_package != package:
+        raise ValueError(f"no workflow selector for {package}")
+    if actual_verifier != expected_verifier:
+        raise ValueError(f"missing event verifier for {package}")
+    return expression, int(timeout)
+
+
+def verify_inventory(
+    root: Path, inventory: dict[str, dict[str, object]], shard_data: dict | None = None
+) -> None:
     """Reject source or workflow drift from the reviewed enrollment."""
     workflow = (root / WORKFLOW).read_text(encoding="utf-8")
     steps = workflow_steps(workflow)
@@ -233,27 +276,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
         owned: list[re.Pattern[str]] = []
         for name in names:
             commands = active_commands(steps, name)
-            if len(commands) != 3 or commands[0] != "set -o pipefail":
-                raise ValueError(f"non-fail-closed Go event capture for {package}")
-            capture = GO_CAPTURE.fullmatch(commands[1])
-            if capture is None:
-                raise ValueError(f"non-fail-closed Go event capture for {package}")
-            relative_package, expression, timeout, events = capture.groups()
-            if int(timeout) > MAX_STEP_TIMEOUT_SECONDS:
-                raise ValueError(
-                    f"step timeout {timeout}s exceeds the {MAX_STEP_TIMEOUT_SECONDS}s "
-                    f"bound for {package}"
-                )
-            selected_package = "github.com/eshu-hq/eshu/go/" + relative_package[2:].rstrip("/")
-            if selected_package != package:
-                raise ValueError(f"no workflow selector for {package}")
-            verifier = (
-                "python3 ../scripts/lib/reducer_contention_events.py "
-                f'--events "{events}" --package {package} '
-                f"--select '{expression}'"
-            )
-            if commands[2] != verifier:
-                raise ValueError(f"missing event verifier for {package}")
+            expression, _ = _parse_proof_commands(commands, name, package, inventory, shard_data)
             owned.append(re.compile(expression))
         selectors[package] = owned
     suite = SUITE_SHARDS.get("github.com/eshu-hq/eshu/go/internal/storage/postgres")
@@ -320,6 +343,14 @@ def verify_shards(
         raise ValueError(f"shard timeout {timeout} exceeds the {MAX_STEP_TIMEOUT_SECONDS}s bound")
     if len(data["shards"]) != len(SUITE_SHARDS[PACKAGE]):
         raise ValueError("shard file and SUITE_SHARDS disagree on the shard count")
+    root_pg_dir = root / "go/internal/storage/postgres"
+    root_pg_tests: set[str] | None = None
+    if root_pg_dir.is_dir():
+        root_pg_tests = {
+            name
+            for path in root_pg_dir.glob("*_test.go")
+            for name in TEST_PATTERN.findall(path.read_text(encoding="utf-8"))
+        }
     seen: set[str] = set()
     for shard, index in zip(data["shards"], SUITE_SHARDS[PACKAGE]):
         if shard["step"] != PROOF_STEPS[PACKAGE][index]:
@@ -328,6 +359,13 @@ def verify_shards(
         if seen & set(patterns):
             raise ValueError(f"alternative in two shards: {sorted(seen & set(patterns))}")
         seen.update(patterns)
+        if root_pg_tests is not None:
+            stale = [
+                pat for pat in patterns
+                if not any(re.search("^(?:" + pat + ")", t) for t in root_pg_tests)
+            ]
+            if stale:
+                raise ValueError(f"stale shard alternative(s) match no root storage/postgres Go test: {stale}")
         used = shards.shard_seconds(shard)
         limit = data["budget_fraction"] * timeout
         if used > limit:
@@ -336,21 +374,29 @@ def verify_shards(
                 f"({data['budget_fraction']} of {timeout} s); run "
                 "python3 scripts/lib/reducer_contention_shards.py --rebalance --write"
             )
-        capture = GO_CAPTURE.fullmatch(shards_command(steps, shard["step"]))
-        expression, workflow_timeout = capture.group(2), capture.group(3)
-        if expression != shards.render_filter(patterns) or int(workflow_timeout) != timeout:
+        expression, workflow_timeout = shards_command(steps, shard["step"], inventory, data)
+        if expression != shards.render_filter(patterns) or workflow_timeout != timeout:
             raise ValueError(
                 f"{shard['step']}: workflow filter or -timeout drifts from the shard "
                 "file; run python3 scripts/lib/reducer_contention_shards.py --write"
             )
+        rx = re.compile(expression)
+        if not any(
+            rx.search(t)
+            for row in inventory.values()
+            if row["package"] == PACKAGE
+            for t in row["tests"]
+        ):
+            raise ValueError(f"{shard['step']}: selects zero enrolled inventory tests")
 
 
-def shards_command(steps: dict[str, str], name: str) -> str:
-    """Return the `go test` capture command of one shard step."""
+def shards_command(
+    steps: dict[str, str], name: str,
+    inventory: dict[str, dict[str, object]], data: dict,
+) -> tuple[str, int]:
+    """Return (expression, timeout_seconds) of one shard step."""
     commands = active_commands(steps, name)
-    if len(commands) != 3 or GO_CAPTURE.fullmatch(commands[1]) is None:
-        raise ValueError(f"non-fail-closed Go event capture for shard step {name}")
-    return commands[1]
+    return _parse_proof_commands(commands, name, PACKAGE, inventory, data)
 
 
 def verify_events(

@@ -282,7 +282,8 @@ GROUP_LABELS = {
     "readiness_a_cloudevidence": "readiness A cloudevidence",
     "readiness_b_clouddrift": "readiness B clouddrift",
 }
-QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
+BULK_GROUP_TIMEOUTS = {"secret_lines": "8m", "crossplane": "7m", "infra_inventory": "7m"}
+QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_family_reducer": "10m",
                         "fanout_ingestion": "15m", "fanout_clouddrift": "15m",
                         "readiness_a_queue": "12m", "readiness_b_queue": "12m",
                         "readiness_a_generation": "12m", "readiness_b_generation": "12m",

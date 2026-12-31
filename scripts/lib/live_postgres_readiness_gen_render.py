@@ -78,8 +78,6 @@ GRAPH_EXTRAS = (
 )
 DSN_VALUE = ("postgres://postgres:local-proof-only@127.0.0.1:15432"
              "/postgres?sslmode=disable")
-READER_VALUE = ("postgres://postgres:local-proof-only@127.0.0.1:15433"
-                "/postgres?sslmode=disable")
 MAX_GENERATED_LINES = 500
 # Lines reserved below the cap per shard so later enrollments grow a shard
 # instead of tripping the budget on every addition.
@@ -225,7 +223,7 @@ def workflow_value(var: str) -> str:
     if var == "ESHU_NEO4J_DATABASE":
         return "neo4j"
     if var.endswith("_READ_DSN"):
-        return READER_VALUE
+        raise fail(f"no standby fixture for {var}")
     if var.endswith("_DSN"):
         return DSN_VALUE
     if var.endswith("_DISPOSABLE"):

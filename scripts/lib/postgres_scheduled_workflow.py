@@ -9,7 +9,6 @@ from postgres_scheduled_contract import (
     QUEUE_ACK_STEPS,
     QUEUE_READINESS_STEPS, GENERATION_READINESS_STEPS,
     INGESTION_STORAGE_STEPS, QUEUE_STORAGE_STEPS,
-    READ_MODEL_PROOF_STEPS,
 )
 from postgres_scheduled_envs import GROUP_EXTRA_ENVS
 
@@ -84,31 +83,8 @@ JOB_STEPS = {
     ),
     "scheduled-bulk": (
         *_JOB_PREAMBLE,
-        "Create fresh Crossplane database", "Run Crossplane proofs",
-        "Create fresh inventory database", "Run infra inventory proofs",
-        "Create fresh containerimage database", "Run containerimage proofs",
-        "Create fresh container_image_retention database", "Run container_image_retention proofs",
-        "Run disposable golden corpus residual proof",
-        "Create fresh completion database", "Run completion proofs",
-        "Create fresh reachability database", "Run reachability proofs",
-        "Run secret_lines proofs",
-        "Create fresh supply_chain_index database", "Run supply_chain_index proofs",
-        "Create fresh search_index_retention database", "Run search_index_retention proofs",
-        "Create fresh retirement_claim database", "Run retirement_claim proofs",
-        "Create fresh aws_cloud database", "Run aws_cloud proofs",
-        "Create fresh clouddns database", "Run clouddns proofs",
-        "Create fresh cloudflare database", "Run cloudflare proofs",
-        "Create fresh tfstate database", "Run tfstate proofs",
-        "Create fresh terraform_catalog database", "Run terraform_catalog proofs",
-        "Create fresh ssmhost database", "Run ssmhost proofs",
-        "Create fresh kubernetes_objects database", "Run kubernetes_objects proofs",
-        "Create fresh observability_assets database", "Run observability_assets proofs",
-        "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
-        "Create fresh cloud_posture database", "Run cloud_posture proofs",
-        "Create fresh supply_readmodel database", "Run supply_readmodel proofs", *READ_MODEL_PROOF_STEPS,
-        "Create fresh supply_fanout database", "Run supply_fanout proofs",
-        "Create fresh supply_evidence database", "Run supply_evidence proofs",
-        "Run reducer_lock_session proofs", "Upload bulk proof streams",
+        "Run bulk proof loop",
+        "Upload bulk proof streams",
     ),
     "scheduled-storage": (
         *_JOB_PREAMBLE,
@@ -358,6 +334,7 @@ def verify_setup_steps(setup_steps: list[str]) -> None:
     expected_harness = [
         " Check exact enrollment and negative cases",
         "        run: |",
+        "          python3 scripts/tests/test-postgres-scheduled-bulk.py",
         "          python3 scripts/tests/test-postgres-scheduled-contract.py",
         "          python3 scripts/tests/test-postgres-scheduled-workflow.py",
         "          python3 scripts/tests/test-postgres-scheduled-runner.py",
@@ -491,3 +468,19 @@ def verify_proof_step_exact(
     ]
     if lines[run_index + 1:] != expected_run:
         raise ValueError(f"non-fail-closed proof step command body for {group}")
+
+
+def verify_bulk_loop_step(step: str) -> None:
+    """Require exact fail-closed bulk loop step in scheduled-bulk."""
+    expected = [
+        " Run bulk proof loop",
+        "        env:",
+        "          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}",
+        "        run: |",
+        "          set -euo pipefail",
+        '          python3 scripts/lib/postgres_scheduled_bulk.py --postgres-container "${POSTGRES_CONTAINER}"',
+    ]
+    if re.search(r"(?m)^\s*if:", step):
+        raise ValueError("conditional proof step for scheduled-bulk")
+    if active_lines(step) != expected:
+        raise ValueError("non-fail-closed bulk proof loop step")

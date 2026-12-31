@@ -73,59 +73,49 @@ class EventProofTest(unittest.TestCase):
             source.write_text("package wait\nfunc TestWaitLive(t *testing.T) {}\n")
             workflow = root / MODULE.WORKFLOW
             workflow.parent.mkdir(parents=True)
-            actual_workflow = (
-                Path(__file__).resolve().parents[2] / MODULE.WORKFLOW
-            ).read_text()
-            workflow.write_text(
-                actual_workflow.replace(
-                    "-run '^TestReadinessWait.*Live$'",
-                    "-run '^TestWaitLive$'",
-                    1,
-                ).replace(
-                    "--select '^TestReadinessWait.*Live$'",
-                    "--select '^TestWaitLive$'",
-                    1,
-                )
-            )
+            repo_root = Path(__file__).resolve().parents[2]
+            actual_workflow = (repo_root / MODULE.WORKFLOW).read_text()
             inventory = {
                 "go/internal/storage/postgres/readiness/wait/proof_live_test.go": {
                     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait",
                     "tests": ["TestWaitLive"],
                 }
             }
-            MODULE.verify_inventory(root, inventory)
+            wait_pkg = "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
+            wait_dyn = (
+                '          selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step \'Run readiness wait ledger proofs\')"\n'
+                '          go test ./internal/storage/postgres/readiness/wait/ -run "${selector}" -json -race -count=1 -timeout 120s | tee "${RUNNER_TEMP}/contention-readiness_wait.jsonl"\n'
+                f'          python3 ../scripts/lib/reducer_contention_events.py --events "${{RUNNER_TEMP}}/contention-readiness_wait.jsonl" --package {wait_pkg} --select "${{selector}}"'
+            )
+            wait_lit = (
+                '          go test ./internal/storage/postgres/readiness/wait/ -run \'^TestWaitLive$\' -json -race -count=1 -timeout 120s | tee "${RUNNER_TEMP}/contention-readiness_wait.jsonl"\n'
+                f'          python3 ../scripts/lib/reducer_contention_events.py --events "${{RUNNER_TEMP}}/contention-readiness_wait.jsonl" --package {wait_pkg} --select \'^TestWaitLive$\''
+            )
+            self.assertIn(wait_dyn, actual_workflow)
+            fixture_inv = {k: v for k, v in MODULE.load_inventory().items() if v["package"] != wait_pkg}
+            fixture_inv.update(inventory)
+            for rel in fixture_inv:
+                if rel not in inventory:
+                    dst = root / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(repo_root / rel, dst)
+            workflow.write_text(actual_workflow.replace(wait_dyn, wait_lit, 1))
+            MODULE.verify_inventory(root, fixture_inv)
             source.write_text(source.read_text() + "func TestNewLive(t *testing.T) {}\n")
             with self.assertRaisesRegex(ValueError, "source Test inventory changed"):
-                MODULE.verify_inventory(root, inventory)
-            inventory["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = [
-                "TestNewLive", "TestWaitLive"
-            ]
+                MODULE.verify_inventory(root, fixture_inv)
+            fixture_inv["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = ["TestNewLive", "TestWaitLive"]
             with self.assertRaisesRegex(ValueError, "unselected tests"):
-                MODULE.verify_inventory(root, inventory)
-            inventory["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = [
-                "TestWaitLive"
-            ]
+                MODULE.verify_inventory(root, fixture_inv)
+            fixture_inv["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = ["TestWaitLive"]
             source.write_text("package wait\nfunc TestWaitLive(t *testing.T) {}\n")
             valid_workflow = workflow.read_text()
-            workflow.write_text(
-                valid_workflow.replace(
-                    'python3 ../scripts/lib/reducer_contention_events.py '
-                    '--events "${RUNNER_TEMP}/contention-readiness_wait.jsonl"',
-                    "echo event verifier removed",
-                    1,
-                )
-            )
+            workflow.write_text(valid_workflow.replace('python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-readiness_wait.jsonl"', "echo event verifier removed", 1))
             with self.assertRaisesRegex(ValueError, "missing event verifier"):
-                MODULE.verify_inventory(root, inventory)
-            workflow.write_text(
-                valid_workflow.replace(
-                    "go test ./internal/storage/postgres/readiness/wait/",
-                    "# go test ./internal/storage/postgres/readiness/wait/",
-                    1,
-                )
-            )
+                MODULE.verify_inventory(root, fixture_inv)
+            workflow.write_text(valid_workflow.replace("go test ./internal/storage/postgres/readiness/wait/", "# go test ./internal/storage/postgres/readiness/wait/", 1))
             with self.assertRaisesRegex(ValueError, "fail-closed"):
-                MODULE.verify_inventory(root, inventory)
+                MODULE.verify_inventory(root, fixture_inv)
 
     def test_second_postgres_step_covers_by_union(self) -> None:
         """A proof selected only by the stress step stays enrolled."""
@@ -193,7 +183,7 @@ class EventProofTest(unittest.TestCase):
             + job(
                 "contention-gate-storage-b",
                 proof_step("Run supply-chain and holder fan-out proofs", "./internal/storage/postgres/", "^(TestSecondHalfLive)$", "contention-storage_postgres_supply_chain")
-                + proof_step("Run fan-out stress proof", "./internal/storage/postgres/", "^(TestStressLive)$", "contention-storage_postgres_stress"),
+                + proof_step("Run fan-out stress proof", "./internal/storage/postgres/supply/fanout/", "^(TestStressLive)$", "contention-storage_postgres_stress"),
             )
             + job(
                 "contention-gate-storage-c",
@@ -207,7 +197,7 @@ class EventProofTest(unittest.TestCase):
         stress_verifier = (
             "python3 ../scripts/lib/reducer_contention_events.py "
             '--events "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl" '
-            f"--package {package} --select '^(TestStressLive)$'"
+            f"--package {package}/supply/fanout --select '^(TestStressLive)$'"
         )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -219,7 +209,6 @@ class EventProofTest(unittest.TestCase):
                     "package postgres\n"
                     "func TestMainLive(t *testing.T) {}\n"
                     "func TestSecondHalfLive(t *testing.T) {}\n"
-                    "func TestStressLive(t *testing.T) {}\n"
                     "func TestThirdShardLive(t *testing.T) {}\n"
                     "func TestFourthShardLive(t *testing.T) {}\n"
                 ),
@@ -227,13 +216,15 @@ class EventProofTest(unittest.TestCase):
             inventory = {
                 "go/internal/storage/postgres/proof_live_test.go": {
                     "package": package,
-                    "tests": ["TestFourthShardLive", "TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
+                    "tests": ["TestFourthShardLive", "TestMainLive", "TestSecondHalfLive", "TestThirdShardLive"],
                 },
             }
             for _, subpkg, pkg_name, test_name, _ in subpkg_specs:
                 rel = f"go/internal/storage/postgres/{subpkg}/proof_live_test.go"
-                sources[rel] = f"package {pkg_name}\nfunc {test_name}(t *testing.T) {{}}\n"
-                inventory[rel] = {"package": f"{package}/{subpkg}", "tests": [test_name]}
+                extra = "func TestStressLive(t *testing.T) {}\n" if subpkg == "supply/fanout" else ""
+                tests_list = sorted([test_name, "TestStressLive"]) if subpkg == "supply/fanout" else [test_name]
+                sources[rel] = f"package {pkg_name}\nfunc {test_name}(t *testing.T) {{}}\n{extra}"
+                inventory[rel] = {"package": f"{package}/{subpkg}", "tests": tests_list}
             for relative, body in sources.items():
                 target = root / relative
                 target.parent.mkdir(parents=True)
@@ -423,16 +414,9 @@ class EventProofTest(unittest.TestCase):
                 ),
             )
         )
-        verifier = (
-            "--package github.com/eshu-hq/eshu/go/internal/storage/"
-            "postgres/readiness/wait --select '^TestReadinessWait.*Live$'\n"
-        )
-        mutations.append(
-            (
-                "suppressed verifier",
-                change_step(proof_steps[1], verifier, verifier.rstrip("\n") + " || true\n"),
-            )
-        )
+        verifier = '--package github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait --select "${selector}"\n'
+        mutations.append(("suppressed verifier", change_step(proof_steps[1], verifier, verifier.rstrip("\n") + " || true\n")))
+        mutations.append(("mismatched dynamic selector step", change_step(proof_steps[1], "--selector --step 'Run readiness wait ledger proofs'", "--selector --step 'Run workflow control contention proofs'")))
         mutations.append(
             (
                 "suppressed shell",

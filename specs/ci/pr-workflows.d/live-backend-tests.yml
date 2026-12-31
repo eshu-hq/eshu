@@ -89,12 +89,14 @@ workflows:
   - scripts/lib/postgres_scheduled_inventory.d/**
   - scripts/lib/postgres_scheduled_fragments.py
   - scripts/lib/postgres_scheduled_artifacts.py
+  - scripts/lib/postgres_scheduled_bulk.py
   - scripts/lib/postgres_scheduled_matrix.py
   - scripts/lib/postgres_scheduled_preambles.py
   - scripts/lib/postgres_scheduled_actions.py
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
+  - scripts/tests/test-postgres-scheduled-bulk.py
   - scripts/tests/test-postgres-scheduled-contract.py
   - scripts/tests/test-postgres-scheduled-fragments.py
   - scripts/tests/test-postgres-scheduled-matrix.py

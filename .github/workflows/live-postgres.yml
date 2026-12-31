@@ -2,7 +2,7 @@
 #   - live-postgres-migrations: blocking five-test migration fixture on PR
 #     (workflow_call) and main push (formerly Live PostgreSQL Migrations)
 #   - hermetic / readiness-plan / live-postgres-readiness-shards /
-#     live-postgres-readiness: 4-hourly readiness proofs (formerly
+#     live-postgres-readiness: nightly 02:15 UTC readiness proofs (formerly
 #     Live PostgreSQL Readiness)
 #   - scheduled-*: daily 04:35 UTC sharded live proofs, also per-PR for
 #     enrolled proofs (formerly Scheduled PostgreSQL Live Proofs)
@@ -43,7 +43,7 @@ on:
       - '.github/workflows/live-postgres.yml'
       - '.github/workflows/required-gates.yml'
   schedule:
-    - cron: '15 */4 * * *'
+    - cron: '15 2 * * *'
     - cron: '35 4 * * *'
   workflow_dispatch:
     inputs:
@@ -60,9 +60,9 @@ on:
           - calibration
 permissions:
   contents: read
-# Workflow-level concurrency intentionally serializes the 04:15 UTC readiness
-# and 04:35 UTC scheduled crons on main (cancel-in-progress is false on non-PR
-# events, so 04:35 queues behind 04:15 and finishes well before the 08:15 tick).
+# Workflow-level concurrency serializes the 02:15 UTC readiness and 04:35 UTC
+# scheduled crons on main (cancel-in-progress is false on non-PR events; 02:15
+# plus the worst-case ~80 min chain ends well before the 04:35 tick).
 concurrency:
   group: live-postgres-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -534,6 +534,7 @@ jobs:
               - 'scripts/lib/live_tests_registry.py'
               - 'scripts/lib/postgres_scheduled_actions.py'
               - 'scripts/lib/postgres_scheduled_artifacts.py'
+              - 'scripts/lib/postgres_scheduled_bulk.py'
               - 'scripts/lib/postgres_scheduled_contract.py'
               - 'scripts/lib/postgres_scheduled_contract_paths.py'
               - 'scripts/lib/postgres_scheduled_fragments.py'
@@ -546,6 +547,7 @@ jobs:
               - 'scripts/lib/postgres_scheduled_workflow.py'
               - 'scripts/lib/reducer_contention_events.py'
               - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
+              - 'scripts/tests/test-postgres-scheduled-bulk.py'
               - 'scripts/tests/test-postgres-scheduled-contract.py'
               - 'scripts/tests/test-postgres-scheduled-fragments.py'
               - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
@@ -602,7 +604,7 @@ jobs:
         run: bash scripts/run/live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
 
   hermetic:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     name: live-postgres-readiness hermetic
     runs-on: ubuntu-24.04
     # The fake-Go runner checks every ledger-selected proof and its fail-closed
@@ -685,7 +687,7 @@ jobs:
           bash "$script" finish || echo "::warning title=hermetic job summary failed::$script finish exited $?"
 
   readiness-plan:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     name: live-postgres-readiness plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -710,7 +712,7 @@ jobs:
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   live-postgres-readiness-shards:
-    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
+    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}
     needs: [readiness-plan]
     name: live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-24.04
@@ -814,9 +816,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Check physical-standby fixture fail-closed behavior
-        run: bash scripts/tests/test-live-postgres-standby-fixture.sh
-
       - name: Tune ephemeral PostgreSQL for CI
         run: >-
           docker exec '${{ job.services.postgres.id }}' psql -v ON_ERROR_STOP=1 -U postgres -d postgres
@@ -824,9 +823,6 @@ jobs:
           -c "ALTER SYSTEM SET synchronous_commit = off;"
           -c "ALTER SYSTEM SET full_page_writes = off;"
           -c "SELECT pg_reload_conf();"
-
-      - name: Start disposable physical standby
-        run: bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
 
       - name: Run live readiness proofs
         env:
@@ -928,10 +924,6 @@ jobs:
           include-hidden-files: 'true'
           if-no-files-found: ignore
 
-      - name: Stop disposable physical standby
-        if: always()
-        run: bash scripts/ci/live-postgres-standby-fixture.sh stop '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
-
       - name: Summarize shard job outcome
         if: ${{ always() }}
         env:
@@ -947,7 +939,7 @@ jobs:
           bash "$script" finish || echo "::warning title=shard job summary failed::$script finish exited $?"
 
   live-postgres-readiness:
-    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}
+    if: ${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}
     needs: [readiness-plan, live-postgres-readiness-shards]
     name: live-postgres-readiness (postgres18)
     runs-on: ubuntu-24.04
@@ -1025,6 +1017,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
       - name: Check exact enrollment and negative cases
         run: |
+          python3 scripts/tests/test-postgres-scheduled-bulk.py
           python3 scripts/tests/test-postgres-scheduled-contract.py
           python3 scripts/tests/test-postgres-scheduled-workflow.py
           python3 scripts/tests/test-postgres-scheduled-runner.py
@@ -1668,15 +1661,12 @@ jobs:
         run: scripts/ci/install-apt-packages.sh ripgrep
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Start disposable physical standby
-        run: bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' 'cal-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
       - name: Run fixed calibration proofs
         shell: bash
         run: |
           set -euo pipefail
           source scripts/lib/common/live-postgres-readiness-env.sh
           primary='postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable'
-          standby='postgres://postgres:local-proof-only@127.0.0.1:15433/postgres?sslmode=disable'
           for name in "${READINESS_DSN_VARS[@]}"; do
             printf -v "$name" '%s' "$primary"
             export "$name"
@@ -1687,7 +1677,6 @@ jobs:
           done
           export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DSN="$primary"
           export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DISPOSABLE=1
-          export ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN="$standby"
           export ESHU_GRAPH_BACKEND=neo4j ESHU_NEO4J_DATABASE=neo4j
           export ESHU_NEO4J_URI='neo4j://127.0.0.1:7687'
           export ESHU_NEO4J_USERNAME=neo4j ESHU_NEO4J_PASSWORD=local-proof-only
@@ -1714,9 +1703,6 @@ jobs:
           path: .readiness-debug/
           include-hidden-files: true
           if-no-files-found: ignore
-      - name: Stop disposable physical standby
-        if: ${{ always() }}
-        run: bash scripts/ci/live-postgres-standby-fixture.sh stop 'cal-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'
 
   calibration-coverage:
     name: readiness-calibration coverage

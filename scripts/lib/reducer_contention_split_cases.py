@@ -35,40 +35,35 @@ def build(module):
 
         def test_shards_must_not_overlap(self) -> None:
             """RED: a proof selected by two shards would run twice on two runners."""
+            import copy
 
-            def overlap(text: str) -> str:
-                marker = "      - name: Run supply-chain and holder fan-out proofs\n"
-                start = text.index(marker)
-                return text[:start] + text[start:].replace(
-                    "-run '^(", "-run '^(TestReducerContentionGate|", 1
-                ).replace("--select '^(", "--select '^(TestReducerContentionGate|", 1)
-
-            self.check(overlap, "more than one shard")
+            inventory = module.load_inventory()
+            data = copy.deepcopy(module.shards.load_shards())
+            dup = data["shards"][0]["alternatives"][0]
+            data["shards"][1]["alternatives"].append(copy.deepcopy(dup))
+            with self.assertRaisesRegex(ValueError, "more than one shard"):
+                module.verify_inventory(self.repo, inventory, shard_data=data)
 
         def test_a_proof_dropped_from_its_shard_is_refused(self) -> None:
             """RED: removing a proof's alternative from the shard that selects it loses it."""
+            import copy
 
-            def drop(step: str, alternative: str):
-                def mutate(text: str) -> str:
-                    marker = f"      - name: {step}\n"
-                    start = text.index(marker)
-                    end = text.find("\n      - name:", start + len(marker))
-                    end = len(text) if end < 0 else end
-                    block = text[start:end]
-                    self.assertEqual(block.count(alternative), 2)  # -run and --select
-                    return text[:start] + block.replace(alternative, "") + text[end:]
-
-                return mutate
-
-            def owner(pattern: str) -> str:
-                """Return the step the shard file assigns the alternative to."""
-                for shard in module.shards.load_shards()["shards"]:
-                    if any(alt["pattern"] == pattern for alt in shard["alternatives"]):
-                        return shard["step"]
-                raise AssertionError(f"no shard owns {pattern}")
-
-            for pattern in ("TestReducerContentionGate", "TestCrossScopeCompletionCICDBoundedAndRecovery11966Live"):
-                self.check(drop(owner(pattern), pattern + "|"), "unselected tests")
+            inventory = module.load_inventory()
+            for pattern, expected in (
+                ("TestReducerContentionGate", "unselected tests|cannot be empty"),
+                ("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", "unselected tests"),
+                ("TestOSPackageNarrowedQueryUsesTheIndexAtScaleLive", "unselected tests"),
+            ):
+                data = copy.deepcopy(module.shards.load_shards())
+                removed = False
+                for shard in data["shards"]:
+                    before = len(shard["alternatives"])
+                    shard["alternatives"] = [a for a in shard["alternatives"] if a["pattern"] != pattern]
+                    if len(shard["alternatives"]) < before:
+                        removed = True
+                self.assertTrue(removed, f"pattern {pattern} not found in shards")
+                with self.assertRaisesRegex(ValueError, expected):
+                    module.verify_inventory(self.repo, inventory, shard_data=data)
 
         def test_a_step_timeout_above_the_bound_is_refused(self) -> None:
             """RED: a cap of 85000 s defeats the job-cap arithmetic; GREEN is the real cap."""

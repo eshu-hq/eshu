@@ -64,8 +64,7 @@ type readinessService struct {
 }
 
 const (
-	readinessCleanupSelection = "always()"
-	readinessAlways           = "${{ always() }}"
+	readinessAlways = "${{ always() }}"
 
 	readinessShardJob      = "live-postgres-readiness-shards"
 	readinessShardName     = "live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})"
@@ -73,8 +72,6 @@ const (
 	readinessShardRunner   = `bash scripts/run/live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json`
 	readinessShardContract = "python3 scripts/tests/test-live-postgres-readiness-shards.py"
 	readinessSelfTestSeeds = "bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh"
-	readinessFixtureStart  = "bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'"
-	readinessFixtureStop   = "bash scripts/ci/live-postgres-standby-fixture.sh stop '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'"
 	readinessAggregateJob  = "live-postgres-readiness"
 	readinessArtifactPath  = "readiness-shard-reports"
 )
@@ -111,8 +108,8 @@ func checkReadinessSplit(workflow []byte) string {
 	// file with PR/push lanes, so each readiness job must pin exact schedule or
 	// explicit readiness dispatch gating without widening to push or PR events.
 	const (
-		wantReadinessIf          = "${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}"
-		wantReadinessAggregateIf = "${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}"
+		wantReadinessIf          = "${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}"
+		wantReadinessAggregateIf = "${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}"
 	)
 	for _, jobID := range []string{"hermetic", "readiness-plan", readinessShardJob} {
 		job, ok := parsed.Jobs[jobID]
@@ -120,7 +117,7 @@ func checkReadinessSplit(workflow []byte) string {
 			return "missing readiness job " + jobID
 		}
 		if job.If != wantReadinessIf {
-			return "readiness job " + jobID + " must pin exact 4-hourly schedule or readiness dispatch if, got " + job.If
+			return "readiness job " + jobID + " must pin exact nightly schedule or readiness dispatch if, got " + job.If
 		}
 	}
 	if _, ok := parsed.Jobs[readinessAggregateJob]; !ok {
@@ -282,8 +279,8 @@ func TestReadinessWorkflowSplit(t *testing.T) {
 	clean := string(workflow)
 	for _, m := range []struct{ name, from, to, want string }{
 		{"merge_group trigger rejected", "on:\n  workflow_call:", "on:\n  merge_group:\n  workflow_call:", "merge_group"},
-		{"push widening on readiness job rejected", "    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}\n    name: live-postgres-readiness hermetic", "    if: ${{ github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push' }}\n    name: live-postgres-readiness hermetic", "must pin exact 4-hourly schedule"},
-		{"push widening on aggregate rejected", "    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}", "    if: ${{ always() && (github.event.schedule == '15 */4 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push') }}", "aggregate must wait"},
+		{"push widening on readiness job rejected", "    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) }}\n    name: live-postgres-readiness hermetic", "    if: ${{ github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push' }}\n    name: live-postgres-readiness hermetic", "must pin exact nightly schedule"},
+		{"push widening on aggregate rejected", "    if: ${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness'))) }}", "    if: ${{ always() && (github.event.schedule == '15 2 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'readiness')) || github.event_name == 'push') }}", "aggregate must wait"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			if !strings.Contains(clean, m.from) {

@@ -275,41 +275,22 @@ class ScheduledRunnerTest(unittest.TestCase):
             workflow = root / MODULE.WORKFLOW
             workflow.parent.mkdir(parents=True)
             original = (ROOT / MODULE.WORKFLOW).read_text()
-            action = root / MODULE.BULK_ACTION
-            original_action = action.read_text()
+            action, storage = root / MODULE.BULK_ACTION, root / MODULE.STORAGE_ACTION
+            original_action, original_storage = action.read_text(), storage.read_text()
             for old, new, error in (
                 ("ci-postgres-alpine@sha256:", "postgres:latest #", "pinned PostgreSQL"),
                 ("35 4 * * *", "35 5 * * *", "cadence"),
                 ('-run "${selector}"', "-run '^(TestMissing)$'", "selector"),
                 ("--selector --group ack_family", "--selector --group readiness_a", "selector"),
-                (
-                    "CREATE DATABASE eshu_inventory_scheduled",
-                    "CREATE DATABASE eshu_crossplane_scheduled",
-                    "fresh database",
-                ),
-                (
-                    "CREATE DATABASE eshu_ack_scheduled",
-                    "CREATE DATABASE eshu_crossplane_scheduled",
-                    "fresh database",
-                ),
-                (
-                    '--events "${RUNNER_TEMP}/ack_family.jsonl" --group ack_family',
-                    '--events "${RUNNER_TEMP}/ack_family.jsonl" --group disposable_storage',
-                    "event verifier",
-                ),
-                (
-                    "ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/"
-                    "eshu_ack_scheduled",
-                    "ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/"
-                    "postgres",
-                    "secondary DSN",
-                ),
+                ("CREATE DATABASE eshu_liveness_scheduled", "CREATE DATABASE eshu_claim_scheduled", "fresh database"),
+                ("CREATE DATABASE eshu_ack_scheduled", "CREATE DATABASE eshu_crossplane_scheduled", "fresh database"),
+                ('--events "${RUNNER_TEMP}/ack_family.jsonl" --group ack_family', '--events "${RUNNER_TEMP}/ack_family.jsonl" --group disposable_storage', "event verifier"),
+                ("ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled", "ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres", "secondary DSN"),
+                ('python3 scripts/lib/postgres_scheduled_bulk.py --postgres-container "${POSTGRES_CONTAINER}"', "echo bulk-skipped", "bulk proof loop"),
             ):
-                subject = workflow if old in original else action
-                source = original if subject == workflow else original_action
+                subject, source = (workflow, original) if old in original else ((action, original_action) if old in original_action else (storage, original_storage))
                 self.assertIn(old, source)
-                changed = source.replace(old, new, 1)
-                subject.write_text(changed)
+                subject.write_text(source.replace(old, new, 1))
                 with self.assertRaisesRegex(ValueError, error):
                     MODULE.verify_inventory(root, inventory)
                 subject.write_text(source)
@@ -326,13 +307,12 @@ class ScheduledRunnerTest(unittest.TestCase):
             workflow = root / MODULE.WORKFLOW
             workflow.parent.mkdir(parents=True)
             workflow.write_text((ROOT / MODULE.WORKFLOW).read_text())
-            action = root / MODULE.BULK_ACTION
+            storage_action = root / MODULE.STORAGE_ACTION
             removed = "        ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: "
             removed += "postgres://eshu:change-me@localhost:15432/"
             removed += "postgres?sslmode=disable\n"
-            # #9488/#13261: disposable_storage moved to storage action; disposable_query retired.
-            self.assertEqual(action.read_text().count(removed), 1)
-            action.write_text(action.read_text().replace(removed, "", 1))
+            self.assertEqual(storage_action.read_text().count(removed), 1)
+            storage_action.write_text(storage_action.read_text().replace(removed, "", 1))
             with self.assertRaisesRegex(ValueError, "missing admin DSN"):
                 MODULE.verify_inventory(root, inventory)
 
@@ -469,6 +449,9 @@ class ScheduledRunnerTest(unittest.TestCase):
     def test_disposable_storage_and_trustchain_group_timeouts_are_10m(self) -> None:
         self.assertEqual((MODULE.GROUP_TIMEOUTS.get("disposable_storage"), MODULE.GROUP_TIMEOUTS.get("trustchain")), ("10m", "10m"))
         self.assertIn("TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive", MODULE.group_selector(MODULE.load_inventory(), "trustchain"))
+
+    def test_claim_reducer_group_timeout_is_10m(self) -> None:
+        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("claim_reducer"), "10m")
 
     def test_fanout_ingestion_group_timeout_and_selector(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("fanout_ingestion"), "15m")
