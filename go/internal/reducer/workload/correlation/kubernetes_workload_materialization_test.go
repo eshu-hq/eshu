@@ -517,8 +517,9 @@ func TestKubernetesWorkloadMaterializationReconcilesCompleteSnapshotsAndFencesRe
 		env.ObservedAt = t2
 		writer := &recordingKubernetesWorkloadNodeWriter{}
 		publisher := &recordingGraphProjectionPhasePublisher{}
+		loader := &kindFilteringFactLoader{envelopes: []facts.Envelope{env}}
 		handler := KubernetesWorkloadMaterializationHandler{
-			FactLoader:     &stubFactLoader{envelopes: []facts.Envelope{env}},
+			FactLoader:     loader,
 			NodeWriter:     writer,
 			PhasePublisher: publisher,
 		}
@@ -533,6 +534,9 @@ func TestKubernetesWorkloadMaterializationReconcilesCompleteSnapshotsAndFencesRe
 		})
 		if err != nil {
 			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(loader.loadedKinds) != 1 || loader.loadedKinds[0] != cloud.KubernetesPodTemplateFactKind {
+			t.Fatalf("complete snapshot loadedKinds = %v, want [%s]", loader.loadedKinds, cloud.KubernetesPodTemplateFactKind)
 		}
 		if len(writer.rows) != 1 {
 			t.Fatalf("rows = %d, want 1", len(writer.rows))

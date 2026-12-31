@@ -6,4 +6,5 @@ symbol: Handle
 kinds:
     - kubernetes_live.namespace
     - kubernetes_live.pod_template
+    - kubernetes_live.warning
 declaration: go/internal/reducer/workload/correlation/fact_bindings.go:10

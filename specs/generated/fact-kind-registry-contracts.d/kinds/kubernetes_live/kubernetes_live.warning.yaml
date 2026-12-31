@@ -9,5 +9,6 @@ producers:
     - collector-kubernetes-live
 reducer_bindings:
     - correlation/kubernetescorrelation_handle
+    - correlation/reducer_handle_kubernetes_live
     - objects/project
 declaration: go/internal/facts/cloud/kubernetes_live.go:223
