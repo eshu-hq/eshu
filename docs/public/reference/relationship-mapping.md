@@ -398,7 +398,7 @@ aliases against a catalog derived from `repository` facts.
 `relationships.RepositoryCatalogEntry` (`go/internal/contract/relationship/catalog.go`, aliased by `relationships/catalog_matcher.go`) is the single
 source of truth for that derivation: it turns a decoded repository fact payload
 into a `CatalogEntry` (RepoID plus its aliases). The Postgres streaming commit
-path and Ifá's offline derived catalog both call it, so a generation's
+path and the Conformance Suite's offline derived catalog both call it, so a generation's
 committed repository identity is computed identically to any catalog derived
 offline from the same facts. Do not re-implement repository-alias derivation in
 an extractor; use this helper so alias-drift detection compares consistently

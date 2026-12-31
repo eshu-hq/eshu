@@ -372,7 +372,7 @@ gates:
     name: scripts/ 500-line file cap
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a tracked file under scripts/ exceeds the 500-line cap, or a pinned grandfather row grows (#8221)."
+    purpose: "Fails when a tracked file under scripts/ exceeds the 500-line cap, or a pinned grandfather row grows."
     tier: pre-commit
     blocking: true
     triggers:
@@ -438,7 +438,7 @@ gates:
     name: Shipped Postgres migration immutability and lock shape
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a shipped Postgres migration is edited instead of added as a new one, or an added one combines table-locking DDL with bulk DML (#7961)."
+    purpose: "Fails when a shipped Postgres migration is edited instead of added as a new one, or an added one combines table-locking DDL with bulk DML."
     tier: pre-push
     blocking: true
     triggers:
@@ -469,7 +469,7 @@ gates:
     name: Tracked files visible to ripgrep from every search root
     category: hygiene
     layer: hygiene
-    purpose: "Fails when an anchored .gitignore line (e.g. go/<binary>) relativizes under a subdirectory search root and hides tracked files from rg (#7750)."
+    purpose: "Fails when an anchored .gitignore line (e.g. go/<binary>) relativizes under a subdirectory search root and hides tracked files from rg."
     tier: pre-push
     blocking: true
     triggers:

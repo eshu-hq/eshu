@@ -23,8 +23,9 @@ func TestRenderLayerIndex(t *testing.T) {
 
 	for _, want := range []string{
 		"## Gates by layer",
-		"**Ifá** is Eshu's conformance platform",
-		"An **Odù** is one of its scenarios",
+		"The **Conformance Suite** replays recorded scenarios",
+		"Each **scenario** is a set of recorded",
+		"[Conformance and Testing](../concepts/conformance-and-testing.md).",
 		"### Hygiene: Is the change well-formed? (1 gate)",
 		"- `go-fmt` (blocking): Fails when Go files are not gofumpt-formatted.",
 		"### Contract: Do declared or generated artifacts match the code? (1 gate)",
@@ -35,6 +36,11 @@ func TestRenderLayerIndex(t *testing.T) {
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("RenderLayerIndex output is missing %q\n--- output ---\n%s", want, got)
+		}
+	}
+	for _, banned := range []string{"Ifá", "Odù", "ifa-conformance-platform.md"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("RenderLayerIndex output must not contain %q\n--- output ---\n%s", banned, got)
 		}
 	}
 	if strings.Contains(got, "\n| `") {

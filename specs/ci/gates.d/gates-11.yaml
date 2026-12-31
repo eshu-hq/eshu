@@ -2,10 +2,10 @@ version: v1
 gates:
   - id: ifa-determinism
   # See specs/ci/gates.d/ifa-determinism.comments.md for the original gate commentary.
-    name: Ifa P3 graph-determinism matrix (+ --teeth non-idempotent-write gate)
+    name: Graph determinism matrix (+ non-idempotent-write teeth check)
     category: exactness
     layer: replay
-    purpose: "Runs each Ifá scenario (Odù) at 1, 2 and 4 workers on real Postgres and Neo4j and fails if the resulting graph differs."
+    purpose: "Runs each conformance scenario at 1, 2 and 4 workers on real Postgres and Neo4j and fails if the resulting graph differs."
     tier: pre-pr
     blocking: true
     triggers:
@@ -406,10 +406,10 @@ gates:
     ci_only_reason: ""
 
   - id: ifa-dead-letter-matrix
-    name: Ifa P3 failure-path (dead-letter set) determinism matrix
+    name: Dead-letter set determinism matrix
     category: exactness
     layer: replay
-    purpose: "Drives a deliberately malformed Odù cassette at 1, 2, and 4 workers and fails if the dead-letter row set ever differs."
+    purpose: "Drives a deliberately malformed conformance cassette at 1, 2, and 4 workers and fails if the dead-letter row set ever differs."
     tier: pre-pr
     blocking: true
     triggers:

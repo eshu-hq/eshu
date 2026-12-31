@@ -23,7 +23,12 @@ func TestConformancePositive(t *testing.T) {
 
 	manifest := loadManifest(t)
 	result := mustCollect(t, "complete.json", testClaim(), testObservedAt(), "")
-	report := conformance.Run(conformance.Request{Manifest: manifest, Fixtures: []sdk.Result{result}, Mode: conformance.ModeFixture})
+	report := conformance.Run(conformance.Request{
+		Manifest:       manifest,
+		Fixtures:       []sdk.Result{result},
+		Mode:           conformance.ModeFixture,
+		PayloadSchemas: templatePayloadSchemas(t),
+	})
 	if !report.OK() {
 		t.Fatalf("conformance findings = %#v, want passed", report.Findings)
 	}

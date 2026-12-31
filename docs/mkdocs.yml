@@ -66,7 +66,7 @@ nav:
     - Architecture: architecture.md
     - Graph Model: concepts/graph-model.md
     - Operating Modes: concepts/modes.md
-    - Conformance Platform: concepts/ifa-conformance-platform.md
+    - Conformance & Testing: concepts/conformance-and-testing.md
     - Glossary: glossary.md
     - Flow Atlas:
       - Overview: concepts/flows/index.md

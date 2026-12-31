@@ -157,7 +157,7 @@
       "id": 5,
       "type": "stat",
       "title": "Queue Depth",
-      "description": "Current queue depth across all queues and statuses: max per queue/status partition collapses duplicate reporters, then sum totals the partitions (#11560). Sustained non-zero is backpressure; pair with eshu_dp_queue_oldest_age_seconds for staleness.",
+      "description": "Current queue depth across all queues and statuses: max per queue/status partition collapses duplicate reporters, then sum totals the partitions. Sustained non-zero is backpressure; pair with eshu_dp_queue_oldest_age_seconds for staleness.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 4, "w": 6, "x": 18, "y": 1},
       "targets": [
@@ -194,7 +194,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Queue Depth by Status",
-      "description": "Per-status queue depth (pending / claimed / done / failed): max per queue collapses duplicate reporters, then sum totals the queues in each status (#11560). Pair with Queue Oldest Age below for staleness.",
+      "description": "Per-status queue depth (pending / claimed / done / failed): max per queue collapses duplicate reporters, then sum totals the queues in each status. Pair with Queue Oldest Age below for staleness.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
       "targets": [
@@ -444,7 +444,7 @@
       "id": 22,
       "type": "timeseries",
       "title": "Flux Cross-Repo URL Resolution (by outcome)",
-      "description": "Per-second rate of Flux GitRepository spec.url cross-repo resolution attempts by outcome (issue #5483 C2). linked is the healthy steady state; a sustained unresolved or ambiguous rate means cross-repo Flux lineage is under-linking (a url naming an unindexed repository, or two catalog repos sharing a normalized remote), and self is a same-repo GitRepository already covered by RECONCILES_FROM. Never fabricated: unresolved and ambiguous are honest non-links, not guessed edges.",
+      "description": "Per-second rate of Flux GitRepository spec.url cross-repo resolution attempts by outcome. linked is the healthy steady state; a sustained unresolved or ambiguous rate means cross-repo Flux lineage is under-linking (a url naming an unindexed repository, or two catalog repos sharing a normalized remote), and self is a same-repo GitRepository already covered by RECONCILES_FROM. Never fabricated: unresolved and ambiguous are honest non-links, not guessed edges.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 48},
       "targets": [
@@ -561,7 +561,7 @@
       "id": 27,
       "type": "timeseries",
       "title": "Lock-Only Gate Rows (per family)",
-      "description": "Issue #5101: how much lock-only gating traffic each posture/exposure writer is doing. Read this beside the lock-wait panel — rising volume on one family only matters next to a rising wait, and volume alone is not a contention signal.",
+      "description": "Lock-only gating traffic per posture/exposure writer family. Read this beside the lock-wait panel — rising volume on one family only matters next to a rising wait, and volume alone is not a contention signal.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 72},
       "targets": [
@@ -582,7 +582,7 @@
       "id": 30,
       "type": "timeseries",
       "title": "Fair-Claim Rotation (per tier, per key)",
-      "description": "Issue #8469: per-second claim grants by priority tier (a stalled tier shows here first), pending depth of the top fairness keys per collector family, and the distinct pending key count per family (the denominator of the round-robin wait bound).",
+      "description": "Per-second claim grants by priority tier (a stalled tier shows here first), pending depth of the top fairness keys per collector family, and the distinct pending key count per family (the denominator of the round-robin wait bound).",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 80},
       "targets": [
@@ -615,7 +615,7 @@
       "id": 31,
       "type": "timeseries",
       "title": "Claim Pacing (engaged, active, stuck, depth)",
-      "description": "Issue #8470: latch engagements per signal, whether pacing is on right now, engagements wedged past the bound (stuck is loud, never silently released), and the grant delay paced claims carry. Issue #8472: the pending depth behind each consult, per family and system-wide. A paced system is otherwise indistinguishable from a slow one.",
+      "description": "Latch engagements per signal, whether pacing is on right now, engagements wedged past the bound (stuck is loud, never silently released), grant delay carried by paced claims, and pending depth behind each consult per family and system-wide. A paced system is otherwise indistinguishable from a slow one.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 88},
       "targets": [
@@ -666,7 +666,7 @@
       "id": 28,
       "type": "timeseries",
       "title": "Lock-Only Gate Lock Wait p95 (per family)",
-      "description": "Issue #5101: advisory-lock acquisition wait on the lock-only path. The pre-#5101 signal was a slow-wait log at a 100ms threshold, so every wait under it was invisible and a slow creep toward that threshold could not be seen coming.",
+      "description": "Advisory-lock acquisition wait on the lock-only path. The earlier slow-wait log fired only above a 100ms threshold, leaving sub-threshold waits invisible; this histogram surfaces gradual lock-wait creep before it crosses that threshold.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 72},
       "targets": [
@@ -695,7 +695,7 @@
       "id": 33,
       "type": "timeseries",
       "title": "Terraform Backend Ownership Read Duration p50 / p95",
-      "description": "Issue #8875: canonical backends reader (read=canonical) and its filtered sibling sharing the migration-273 hot arm (read=filtered), successful reads only. Issue #10102: split by caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown) so API reads stay comparable with workflow-coordinator and other service reads. Sustained p95 growth without saturation is a regression; compare against the 15.3 s pre-index baseline as directional context, not a gate.",
+      "description": "Canonical backends reader (read=canonical) and its filtered sibling sharing the indexed hot arm (read=filtered), successful reads only, split by caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown) so API reads stay comparable with workflow-coordinator and other service reads. Sustained p95 growth without saturation is a regression; compare against the 15.3 s pre-index baseline as directional context, not a gate.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 16, "x": 0, "y": 97},
       "targets": [
@@ -722,7 +722,7 @@
       "id": 34,
       "type": "timeseries",
       "title": "Terraform Backend Ownership Read Rate and Errors",
-      "description": "Issue #8875: calls per second by reader and outcome. Issue #10102: split by caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown). A sustained outcome=error rate is an alarm; error samples are excluded from the duration percentiles.",
+      "description": "Calls per second by reader, caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown), and outcome. A sustained outcome=error rate is an alarm; error samples are excluded from the duration percentiles.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 8, "x": 16, "y": 97},
       "targets": [
@@ -742,7 +742,7 @@
     {
       "id": 35,
       "type": "row",
-      "title": "Claim Plane Client (#8875 C8)",
+      "title": "Claim Plane Client",
       "collapsed": false,
       "gridPos": {"h": 1, "w": 24, "x": 0, "y": 105},
       "panels": []
@@ -778,7 +778,7 @@
       "id": 37,
       "type": "timeseries",
       "title": "Claim-Plane Requests by Outcome",
-      "description": "Per-second claim-plane request rate by outcome. outcome=pacing_signal_unknown counts boundary remaps (#10377); a sustained invalid or server_error rate is an alarm.",
+      "description": "Per-second claim-plane request rate by outcome. outcome=pacing_signal_unknown counts boundary remaps; a sustained invalid or server_error rate is an alarm.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 8, "x": 8, "y": 106},
       "targets": [
@@ -799,7 +799,7 @@
       "id": 38,
       "type": "timeseries",
       "title": "Commit Pin Slack",
-      "description": "Claim-plane pin deadline minus the clock at the pre-COMMIT check (#9376). Samples below the 5 s margin precede a deadline refusal; healthy steady state holds tens of seconds of slack.",
+      "description": "Claim-plane pin deadline minus the clock at the pre-COMMIT check. Samples below the 5 s margin precede a deadline refusal; healthy steady state holds tens of seconds of slack.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
       "gridPos": {"h": 8, "w": 8, "x": 16, "y": 106},
       "targets": [

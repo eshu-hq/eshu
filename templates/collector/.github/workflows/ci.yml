@@ -1,16 +1,18 @@
 name: ci
 
 # Org gate contract for eshu-hq collector repos: stable job names, a changes
-# path-filter, govulncheck and gosec scans, and a ci-complete aggregator.
-# ci-complete is the only context the main ruleset requires. No static gates:
-# lanes judge the code itself, except the 500-line .go file cap (plain wc -l
-# step in the reusable lint lane).
+# path-filter, govulncheck and gosec scans, docs-check, public hygiene checks,
+# and a ci-complete aggregator. ci-complete is the only context the main
+# ruleset requires. No static gates: lanes judge the code itself, except the
+# 500-line .go file cap (plain wc -l step in the reusable lint lane).
 #
-# Lane bodies run from the pinned eshu-hq/.github reusable (eshu-hq/eshu#10986).
+# Lane bodies run from the pinned eshu-hq/.github reusable workflows.
 # The caller keeps the changes path-filter and the ci-complete aggregator, so
 # the required context name never churns; only the bodies live upstream.
-# Pinned to the peeled v2 commit (never the mutable tag); advance the SHA and
-# the `# v2` comment together, and re-prove every lane on the advance.
+# Pinned to an immutable commit SHA (never a mutable tag). This pins the v3
+# reusable commit on eshu-hq/.github main (carrying run-docs-check and
+# check-no-tracker-leaks.yml) pending the v3 tag cut; advance the SHA and
+# version comment together, and re-prove every lane on the advance.
 #
 # This file seeds every new collector (copied from templates/collector), so
 # keep it thin: per-repo differences are inputs below, never inline lane
@@ -31,9 +33,8 @@ on:
     branches: [main]
   schedule:
     # Weekly Monday 05:17 UTC sweep: every lane runs as a record. Scan
-    # findings on scheduled runs fail their lanes; triage rides the run
-    # artifacts until the reusable grows a filing hook (upstream follow-up
-    # eshu-hq/.github#10).
+    # findings on scheduled runs fail their lanes and upload artifacts for
+    # triage.
     - cron: '17 5 * * 1'
 
 permissions:
@@ -56,6 +57,7 @@ jobs:
       fixtures: ${{ steps.filter.outputs.fixtures }}
       shell: ${{ steps.filter.outputs.shell }}
       deps: ${{ steps.filter.outputs.deps }}
+      docs: ${{ steps.filter.outputs.docs }}
       workflow: ${{ steps.filter.outputs.workflow }}
       image: ${{ steps.filter.outputs.image }}
       misc: ${{ steps.filter.outputs.misc }}
@@ -79,9 +81,8 @@ jobs:
               # testdata/** via conformance_test.go (os.ReadFile
               # testdata/+name), **/*.json via grant_test.go
               # (grant.example.json) and testdata/*.json, manifest.yaml via
-              # conformance_test.go plus manifest.go (go:embed). NOT
-              # fixtures: config.example.yaml has no test readers
-              # (README-only), so it stays out.
+              # conformance_test.go. NOT fixtures: config.example.yaml has no
+              # test readers (README-only), so it stays out.
               - 'testdata/**'
               - '**/*.json'
               - 'manifest.yaml'
@@ -92,6 +93,12 @@ jobs:
               - 'go.mod'
               - 'go.sum'
               - '.golangci.yml'
+            docs:
+              - '**/*.md'
+              - 'docs/**'
+              - 'manifest.yaml'
+              - 'doc.go'
+              - '**/doc.go'
             workflow:
               - '.github/workflows/**'
             image:
@@ -99,11 +106,13 @@ jobs:
               - 'cmd/**'
             misc:
               # Fail-closed catch-all: anything not classified above runs
-              # the full Go lanes (lint+test+race). Docs stay skipped so a
-              # docs-only PR keeps passing vacuously; every classified
-              # pattern is negated too so narrow lanes keep their shape.
+              # the full Go lanes (lint+test+race). Docs stay out of misc so a
+              # docs-only PR runs docs-check without triggering Go lanes;
+              # every classified pattern is negated too so narrow lanes keep
+              # their shape.
               - '**'
               - '!**/*.md'
+              - '!docs/**'
               - '!LICENSE'
               - '!CODEOWNERS'
               - '!**/*.go'
@@ -124,15 +133,15 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
     with:
       module: collector
       go-version-file: go.mod
       coverage-floor: 0
       # Pin the tool set explicitly. Reusable defaults float across tags, so a
       # SHA advance must neither downgrade nor silently upgrade a scanner:
-      # review these pins on every advance. gosec is v2.31.0, the first
-      # release that carries the directory loader (#11241, #11243).
+      # review these pins on every advance. gosec v2.31.0 carries the directory
+      # loader required for modern Go modules.
       golangci-lint-version: v2.12.2
       govulncheck-version: v1.9.0
       gosec-version: v2.31.0
@@ -157,10 +166,19 @@ jobs:
       # each port flips this deliberately when it starts triaging.
       gosec-fail-on-findings: false
       run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true' }}
+      run-docs-check: ${{ github.event_name != 'pull_request' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflow == 'true' }}
+      # The template directory inside the monorepo cannot ship a nested
+      # AGENTS.md; flip this to true once the new standalone repository adds
+      # its root AGENTS.md.
+      require-agents-md: false
+
+  public-hygiene:
+    name: public-hygiene
+    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
 
   ci-complete:
     name: ci-complete
-    needs: [changes, lanes]
+    needs: [changes, lanes, public-hygiene]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

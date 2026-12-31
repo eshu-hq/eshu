@@ -149,26 +149,37 @@ gates:
     ci_only_reason: "requires macOS hosted runner; nightly/dispatch only and non-blocking (0 of 29 macOS failures since 2026-09-21 were macOS-only, ~30 macOS-min/day for the single nightly run)"
   # ─── EVIDENCE / LEDGER / DRIFT ─────────────────────────────────────────────
   - id: no-ephemeral-docs
-    name: Block new ephemeral docs, stray go/ proofs, and PR-log H2 dumps
+    name: Block ephemeral docs, PR dumps, and public-hygiene leaks
     category: exactness
     layer: hygiene
-    purpose: "Blocks new ephemeral docs, stray go/ proof or prep files, internal SQL packets, and PR evidence markers or PR-log H2 headings in go/ and docs/public/."
+    purpose: "Blocks ephemeral docs, stray go/ proofs, PR-log dumps, and internal codes or tracker refs in public docs, dashboards, workflow names, and gate names."
     tier: pre-commit
     blocking: true
     triggers:
+      - "README.md"
       - "docs/**"
       - "go/**/*.md"
+      - "scripts/lib/common/operator-dashboard-*.json.tmpl"
+      - ".github/workflows/*.yml"
+      - "specs/ci/gates.d/*.yaml"
+      - "specs/ci-gates.v1.yaml"
       - "scripts/verify/no-ephemeral-docs.sh"
       - "scripts/tests/test-verify-no-ephemeral-docs.sh"
+      - "scripts/verify/public-hygiene.sh"
+      - "scripts/tests/test-verify-public-hygiene.sh"
       - "scripts/lib/common/gate-diff-base.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
       - "scripts/verify/no-ephemeral-docs.sh"
       - "scripts/tests/test-verify-no-ephemeral-docs.sh"
+      - "scripts/verify/public-hygiene.sh"
+      - "scripts/tests/test-verify-public-hygiene.sh"
       - "scripts/lib/common/gate-diff-base.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
     local:
       command: "bash scripts/verify/no-ephemeral-docs.sh"
       pre_push: floor
-      test_command: "bash scripts/tests/test-verify-no-ephemeral-docs.sh"
+      test_command: "bash scripts/tests/test-verify-no-ephemeral-docs.sh && bash scripts/tests/test-verify-public-hygiene.sh"
     ci:
       workflow: test.yml
       job: "docs-helm-hygiene"

@@ -33,9 +33,9 @@ bash scripts/verify/ci-gates-registry.sh --drift
 
 - [Golden Corpus Gate](local-testing/golden-corpus-gate.md) — end-to-end
   deterministic snapshot verification over the representative corpus.
-- [How Eshu Proves Itself](../concepts/ifa-conformance-platform.md#the-proof-landscape) — overview of
+- [How Eshu Proves Itself](../concepts/conformance-and-testing.md#the-proof-landscape) — overview of
   Eshu's proof tiers and accuracy boundaries.
-- [The Ifá Conformance Platform](../concepts/ifa-conformance-platform.md) —
+- [Conformance & Testing](../concepts/conformance-and-testing.md) —
   replay, determinism, and fault-injection conformance model.
 
 ## Common Compose Environment
@@ -77,5 +77,5 @@ pre-push workflow details live in the repository under `docs/internal/`:
 - CI Gates Reference
   (`docs/internal/gates/registry.md`): generated from `specs/ci-gates.v1.yaml`.
 - Run the proof suite
-  (`docs/internal/testing/run-the-proof-suite.md`): Ifá/Odù conformance
+  (`docs/internal/testing/run-the-proof-suite.md`): Conformance Suite
   execution guide.

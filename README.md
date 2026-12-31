@@ -231,7 +231,7 @@ who owns architecture, data invariants, and release decisions:
 - **Independent review and zero-bypass CI:** Cross-provider review plus strict
   lint, race, mutation, dead-code, security, and product-claim verification gates.
 
-See [Ifá verification & conformance platform](docs/public/concepts/ifa-conformance-platform.md#the-proof-landscape)
+See [Conformance & Testing](docs/public/concepts/conformance-and-testing.md#the-proof-landscape)
 and [DEVELOPING.md](DEVELOPING.md).
 
 ## Maturity At A Glance

@@ -131,7 +131,7 @@ gates:
     name: Go workflows and entrypoints set the cgo C dialect flag
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a Go workflow, CGO_ENABLED=1 go script, or developer entrypoint lacks CGO_CFLAGS -std=gnu17, which keeps the perl grammar building on GCC 15 (#9066)."
+    purpose: "Fails when a Go workflow, CGO_ENABLED=1 go script, or developer entrypoint lacks CGO_CFLAGS -std=gnu17, which keeps the perl grammar building on GCC 15."
     tier: pre-push
     blocking: true
     triggers:
@@ -177,7 +177,7 @@ gates:
     name: No live NornicDB CI leg while the owner order stands
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a live CI job starts NornicDB, a disabled job has a blocking row, or an active doc names NornicDB as default backend (#7331)."
+    purpose: "Fails when a live CI job starts NornicDB, a disabled job has a blocking row, or an active doc names NornicDB as default backend."
     tier: pre-push
     blocking: true
     triggers:

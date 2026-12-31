@@ -33,7 +33,7 @@ gates:
     name: GHCR build cache prune (daily)
     category: hygiene
     layer: secondary
-    purpose: "Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache (#9632)."
+    purpose: "Deletes untagged eshu-buildcache versions older than 7 days, keeping the 4 newest; that GHCR package holds the docker-publish BuildKit cache."
     tier: ci-heavy
     blocking: false
     triggers:
@@ -110,10 +110,10 @@ gates:
   # standalone files; the rows keep each job a deliberate advisory decision
   # for the job-ownership drift check instead of an unowned job.
   - id: ifa-two-stacks-trial-run
-    name: Ifá two-stacks A/B trial (manual)
+    name: Conformance two-stacks A/B trial (manual)
     category: exactness
     layer: secondary
-    purpose: "Manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner fault-injection execution for #8791; evidence only."
+    purpose: "Manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner fault-injection execution; evidence only."
     tier: manual
     blocking: false
     triggers:
@@ -228,7 +228,7 @@ gates:
     name: Go race cache warm (main push)
     category: exactness
     layer: secondary
-    purpose: "Deterministically populates the shared gobuildrace-v2 GOCACHE entry on main pushes for test.yml go-race shards (#11550)."
+    purpose: "Deterministically populates the shared gobuildrace-v2 GOCACHE entry on main pushes for test.yml go-race shards."
     tier: ci-heavy
     blocking: false
     triggers:

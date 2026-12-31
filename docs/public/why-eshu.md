@@ -152,7 +152,7 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
 - **How Eshu is built:** Code is authored by AI coding agents under a human
   maintainer who owns architecture, data model, and release decisions, backed
   by golden-corpus replay, cross-provider review, and machine-enforced CI
-  gates. See [The Ifá conformance platform](concepts/ifa-conformance-platform.md).
+  gates. See [Conformance & Testing](concepts/conformance-and-testing.md).
 
 ## Next steps
 

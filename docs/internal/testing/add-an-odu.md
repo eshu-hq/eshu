@@ -17,7 +17,7 @@ snapshot.
 ## 1. Declare the input
 
 Choose one of two shapes. Both are cassette-backed in the sense described in
-[Odù and cassettes](../../public/concepts/ifa-conformance-platform.md#odu-and-cassettes):
+[Scenarios and cassettes](../../public/concepts/conformance-and-testing.md#scenarios-and-cassettes):
 
 - Drop a **v1 cassette** under `testdata/cassettes/`. The format is
   fail-closed: a non-v1 cassette is rejected at load time.

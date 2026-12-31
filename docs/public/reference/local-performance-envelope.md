@@ -44,7 +44,7 @@ Reproduce local SQLite indexing directly with `eshu local index --worktree .`
 and stdio MCP tool timings against `eshu-mcp`.
 
 - **`eshu mcp start` owner default:** Selects `local_authoritative` when starting an ephemeral owner (so graph-backed MCP queries work immediately; `eshu index` keeps `local_lightweight`).
-- **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Ifá contract-layer test, hermetic determinism/dead-letter mirrors, `ifa coverage` reconcile — excluding Layer 2 Docker matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.
+- **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Conformance Suite contract-layer test, hermetic determinism/dead-letter mirrors, and coverage reconciliation — excluding the Docker determinism matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.
 - **Compose semantic-search default:** API, MCP, and reducer default to `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER=auto_hash` (deterministic no-network `local-hash-v1` vectors when no governed provider profile is configured; yields to one governed profile if configured; bootstrap/ingester make no provider calls).
 
 ## Incremental Indexing v2 (`O(changed files)`)
