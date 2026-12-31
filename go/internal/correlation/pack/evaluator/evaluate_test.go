@@ -10,7 +10,9 @@ import (
 	"math/rand"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
@@ -683,8 +685,8 @@ func TestEvaluateUngroupedCandidateNeverJoinsAGroupByTie(t *testing.T) {
 
 // TestEvaluateBuildIndexIsLinearUnderSharedKey pins two invariants of
 // buildIndex: repeated for_each keys from one fact still collapse to a single
-// bucket claimant, and 50,000 distinct facts sharing one index key complete in
-// linear time instead of O(k^2).
+// bucket claimant, and 40,000 distinct facts sharing one index key scale
+// linearly (8x input vs 5,000 facts stays <= 20x wall time) instead of O(k^2).
 func TestEvaluateBuildIndexIsLinearUnderSharedKey(t *testing.T) {
 	t.Parallel()
 
@@ -728,38 +730,64 @@ func TestEvaluateBuildIndexIsLinearUnderSharedKey(t *testing.T) {
 		}
 	})
 
-	t.Run("50k facts under one shared key complete without quadratic scan", func(t *testing.T) {
+	t.Run("40k facts under one shared key scale linearly rather than O(k^2)", func(t *testing.T) {
 		t.Parallel()
 
-		const rightCount = 50_000
-		p := pack.Pack{
-			APIVersion:   "correlation-pack/v1",
-			Metadata:     pack.Metadata{Name: "shared-key-linear", Version: "1.0.0", Domain: "test"},
-			TiePolicy:    pack.TieAbstainAmbiguous,
-			TruthCeiling: pack.TruthLevelDerived,
-			Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: rightCount + 10, MaxForEach: 4, MaxMatches: 4, MaxIntents: 100},
-			Inputs: []pack.Input{
-				{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
-				{Name: "right", FactKind: "right_fact", Scope: pack.ScopeCross},
-			},
-			Indexes: []pack.Index{
-				{Name: "by_shared", Rule: "right_key", ConflictPolicy: pack.ConflictMarkAmbiguous},
-			},
-			Rules: []pack.Rule{
-				{Name: "left_key", Kind: pack.RuleKindExtractKey, Input: "left", Key: &pack.Expr{Literal: ptr("shared")}},
-				{Name: "right_key", Kind: pack.RuleKindExtractKey, Input: "right", Key: &pack.Expr{Literal: ptr("shared")}},
-				{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", Index: "by_shared", MaxMatches: ptr(3)},
-				{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
-			},
-			Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
-		}
-		facts := make([]evaluator.Fact, 0, rightCount+1)
-		facts = append(facts, fact("left_fact", "s1", "l1", nil))
-		for i := 0; i < rightCount; i++ {
-			facts = append(facts, fact("right_fact", "s1", fmt.Sprintf("r-%05d", i), nil))
+		const (
+			smallCount = 5_000
+			largeCount = 40_000 // 8x input: ~8x time in O(k) vs ~64x time in O(k^2)
+		)
+		makePack := func(n int) (pack.Pack, []evaluator.Fact) {
+			p := pack.Pack{
+				APIVersion:   "correlation-pack/v1",
+				Metadata:     pack.Metadata{Name: "shared-key-linear", Version: "1.0.0", Domain: "test"},
+				TiePolicy:    pack.TieAbstainAmbiguous,
+				TruthCeiling: pack.TruthLevelDerived,
+				Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: n + 10, MaxForEach: 4, MaxMatches: 4, MaxIntents: 100},
+				Inputs: []pack.Input{
+					{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
+					{Name: "right", FactKind: "right_fact", Scope: pack.ScopeCross},
+				},
+				Indexes: []pack.Index{
+					{Name: "by_shared", Rule: "right_key", ConflictPolicy: pack.ConflictMarkAmbiguous},
+				},
+				Rules: []pack.Rule{
+					{Name: "left_key", Kind: pack.RuleKindExtractKey, Input: "left", Key: &pack.Expr{Literal: ptr("shared")}},
+					{Name: "right_key", Kind: pack.RuleKindExtractKey, Input: "right", Key: &pack.Expr{Literal: ptr("shared")}},
+					{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", Index: "by_shared", MaxMatches: ptr(3)},
+					{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
+				},
+				Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+			}
+			facts := make([]evaluator.Fact, 0, n+1)
+			facts = append(facts, fact("left_fact", "s1", "l1", nil))
+			for i := 0; i < n; i++ {
+				facts = append(facts, fact("right_fact", "s1", fmt.Sprintf("r-%05d", i), nil))
+			}
+			return p, facts
 		}
 
-		res := mustEvaluate(t, p, facts)
+		smallPack, smallFacts := makePack(smallCount)
+		largePack, largeFacts := makePack(largeCount)
+
+		// Warm up once, then measure median of 3 runs at N and 8N so a single
+		// GC pause cannot skew the scaling ratio.
+		_ = mustEvaluate(t, smallPack, smallFacts)
+		measureMedian := func(p pack.Pack, facts []evaluator.Fact) (time.Duration, evaluator.Result) {
+			var durs [3]time.Duration
+			var last evaluator.Result
+			for i := range durs {
+				start := time.Now()
+				last = mustEvaluate(t, p, facts)
+				durs[i] = time.Since(start)
+			}
+			slices.Sort(durs[:])
+			return durs[1], last
+		}
+
+		smallDur, _ := measureMedian(smallPack, smallFacts)
+		largeDur, res := measureMedian(largePack, largeFacts)
+
 		d := decisionByLeft(t, res, "l1")
 		if d.State != model.CandidateStateConflict || d.Reason != evaluator.ReasonMaxMatches {
 			t.Fatalf("decision = %s/%s, want conflict/max_matches", d.State, d.Reason)
@@ -770,5 +798,109 @@ func TestEvaluateBuildIndexIsLinearUnderSharedKey(t *testing.T) {
 		if n := len(intentsOfKind(res, evaluator.IntentAdmissionDecision)); n != 1 {
 			t.Fatalf("admission_decision intents = %d, want 1", n)
 		}
+		// 8x input growth takes ~8x time in O(k) and ~64x time in O(k^2).
+		// Cap at 20x (2.5x headroom above linear, >3x below quadratic).
+		ratio := float64(largeDur) / float64(max(smallDur, time.Nanosecond))
+		if ratio > 20.0 {
+			t.Fatalf("8x bucket size scaling ratio = %.1fx (N=%d: %s, N=%d: %s), want <= 20x (linear O(k), not O(k^2))",
+				ratio, smallCount, smallDur, largeCount, largeDur)
+		}
 	})
+}
+
+// TestEvaluateResolveTiesBoundsCompetingWith proves that a large tie group on
+// one group_by key caps CompetingWith (and the admission_decision competing_with
+// property) at limits.max_matches instead of allocating O(n^2) competitor lists.
+func TestEvaluateResolveTiesBoundsCompetingWith(t *testing.T) {
+	t.Parallel()
+
+	const (
+		groupSize  = 2_000
+		maxMatches = 4
+	)
+	for _, tc := range []struct {
+		name      string
+		tiePolicy pack.TiePolicy
+		addLower  bool
+		wantState model.CandidateState
+	}{
+		{"abstain_ambiguous_equal_confidence", pack.TieAbstainAmbiguous, true, model.CandidateStateAmbiguous},
+		{"abstain_on_conflict", pack.TieAbstainOnConflict, false, model.CandidateStateConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			rules := []pack.Rule{
+				{Name: "left_key", Kind: pack.RuleKindExtractKey, Input: "left", Key: &pack.Expr{Literal: ptr("shared")}},
+				{Name: "right_key", Kind: pack.RuleKindExtractKey, Input: "right", Key: &pack.Expr{Literal: ptr("shared")}},
+				{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", Index: "by_shared", MaxMatches: ptr(maxMatches)},
+				{
+					Name:          "admit_top",
+					Kind:          pack.RuleKindAdmit,
+					Match:         "join",
+					When:          &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}},
+					Confidence:    ptr(0.9),
+					MinConfidence: ptr(0.8),
+					GroupBy:       &pack.Expr{Literal: ptr("one-group")},
+				},
+			}
+			if tc.addLower {
+				rules = append(rules, pack.Rule{
+					Name:          "admit_lower",
+					Kind:          pack.RuleKindAdmit,
+					Match:         "join",
+					When:          &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}},
+					Confidence:    ptr(0.85),
+					MinConfidence: ptr(0.8),
+					GroupBy:       &pack.Expr{Literal: ptr("one-group")},
+				})
+			}
+			p := pack.Pack{
+				APIVersion:   "correlation-pack/v1",
+				Metadata:     pack.Metadata{Name: "bounded-tie-group", Version: "1.0.0", Domain: "test"},
+				TiePolicy:    tc.tiePolicy,
+				TruthCeiling: pack.TruthLevelDerived,
+				Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: groupSize + 10, MaxForEach: 4, MaxMatches: maxMatches, MaxIntents: groupSize*2 + 10},
+				Inputs: []pack.Input{
+					{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
+					{Name: "right", FactKind: "right_fact", Scope: pack.ScopeCross},
+				},
+				Indexes: []pack.Index{
+					{Name: "by_shared", Rule: "right_key", ConflictPolicy: pack.ConflictFirstWriterWins},
+				},
+				Rules:      rules,
+				Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+			}
+			facts := make([]evaluator.Fact, 0, groupSize+1)
+			facts = append(facts, fact("right_fact", "s1", "r1", nil))
+			for i := 0; i < groupSize; i++ {
+				facts = append(facts, fact("left_fact", "s1", fmt.Sprintf("l-%04d", i), nil))
+			}
+
+			res := mustEvaluate(t, p, facts)
+			for _, d := range res.Decisions {
+				if len(d.CompetingWith) != maxMatches {
+					t.Fatalf("decision %s (%s) CompetingWith len = %d, want bounded %d", d.ID, d.State, len(d.CompetingWith), maxMatches)
+				}
+				if slices.Contains(d.CompetingWith, d.ID) {
+					t.Fatalf("decision %s lists itself in CompetingWith", d.ID)
+				}
+				if !slices.IsSorted(d.CompetingWith) {
+					t.Fatalf("decision %s CompetingWith is not sorted: %v", d.ID, d.CompetingWith)
+				}
+				if d.Rule == "admit_top" && d.State != tc.wantState {
+					t.Fatalf("decision %s state = %q, want %q", d.ID, d.State, tc.wantState)
+				}
+				if d.Rule == "admit_lower" && d.State != model.CandidateStateSuperseded {
+					t.Fatalf("lower-confidence decision %s state = %q, want superseded", d.ID, d.State)
+				}
+			}
+			for _, in := range intentsOfKind(res, evaluator.IntentAdmissionDecision) {
+				parts := strings.Split(in.Properties["competing_with"], ",")
+				if len(parts) != maxMatches {
+					t.Fatalf("intent %s competing_with has %d entries, want bounded %d", in.ID, len(parts), maxMatches)
+				}
+			}
+		})
+	}
 }

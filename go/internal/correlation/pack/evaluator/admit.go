@@ -158,25 +158,43 @@ func factTier(f *Fact) pack.TruthLevel {
 	return f.TruthLevel
 }
 
+// boundCompeting returns at most limit sorted competing IDs excluding self,
+// matching lookup's cap so a large tie group on one group_by key cannot
+// allocate O(n^2) competitor lists before emitAll enforces limits.max_intents.
+func boundCompeting(sortedIDs []string, self string, limit int) []string {
+	if limit <= 0 || len(sortedIDs) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(sortedIDs), limit))
+	for _, id := range sortedIDs {
+		if id == self {
+			continue
+		}
+		out = append(out, id)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out
+}
+
 // resolveTies settles admitted candidates that compete for one subject. It never
 // breaks a tie by identifier or any other arbitrary order: equal top confidence
-// abstains.
+// abstains. CompetingWith is capped at limits.max_matches just like lookup.
 func (r *run) resolveTies(group []*candidate) {
 	if len(group) < 2 {
 		return
 	}
+	limit := r.p.Limits.MaxMatches
 	ids := make([]string, len(group))
 	for i, c := range group {
 		ids[i] = c.d.ID
 	}
 	slices.Sort(ids)
-	others := func(self string) []string {
-		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == self })
-	}
 
 	if r.p.TiePolicy == pack.TieAbstainOnConflict {
 		for _, c := range group {
-			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateConflict, ReasonCompetingAdmitted, others(c.d.ID)
+			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateConflict, ReasonCompetingAdmitted, boundCompeting(ids, c.d.ID, limit)
 		}
 		return
 	}
@@ -191,13 +209,14 @@ func (r *run) resolveTies(group []*candidate) {
 		}
 	}
 	slices.Sort(tied)
+	boundedTied := boundCompeting(tied, "", limit)
 	for _, c := range group {
 		switch {
 		case c.d.Confidence < top:
-			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateSuperseded, ReasonOutranked, tied
+			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateSuperseded, ReasonOutranked, slices.Clone(boundedTied)
 		case len(tied) > 1:
 			c.d.State, c.d.Reason = model.CandidateStateAmbiguous, ReasonTiedConfidence
-			c.d.CompetingWith = slices.DeleteFunc(slices.Clone(tied), func(id string) bool { return id == c.d.ID })
+			c.d.CompetingWith = boundCompeting(tied, c.d.ID, limit)
 		}
 	}
 }

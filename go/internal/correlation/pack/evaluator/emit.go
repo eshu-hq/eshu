@@ -203,7 +203,11 @@ func (r *run) decisionIntent(c *candidate) Intent {
 		props["right_fact_id"] = d.RightFactID
 	}
 	if len(d.CompetingWith) > 0 {
-		props["competing_with"] = strings.Join(d.CompetingWith, ",")
+		competing := d.CompetingWith
+		if limit := r.p.Limits.MaxMatches; limit > 0 && len(competing) > limit {
+			competing = competing[:limit]
+		}
+		props["competing_with"] = strings.Join(competing, ",")
 	}
 	for k, v := range d.Explanation {
 		props["explain."+k] = v
