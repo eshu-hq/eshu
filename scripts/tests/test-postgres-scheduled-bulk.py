@@ -27,6 +27,42 @@ import postgres_scheduled_runner as RUNNER  # noqa: E402
 class PostgresScheduledBulkPlanTests(unittest.TestCase):
     """Pin every bulk group's plan, DB isolation, env, preamble, timeout, and args."""
 
+    GOLDEN_PLANS_PATH = Path(__file__).with_name("test-postgres-scheduled-bulk-plans.golden.json")
+
+    @staticmethod
+    def _serialize_plans(plans: list[BULK.BulkGroupPlan]) -> list[dict[str, object]]:
+        return [
+            {
+                "group": plan.group,
+                "package": plan.package,
+                "working_dir": plan.working_dir,
+                "package_path": plan.package_path,
+                "database": plan.database,
+                "env": [[k, v] for k, v in plan.env],
+                "preamble_cmds": [list(cmd) for cmd in plan.preamble_cmds],
+                "timeout": plan.timeout,
+                "extra_args": list(plan.extra_args),
+                "output_name": plan.output_name,
+            }
+            for plan in plans
+        ]
+
+    def test_bulk_groups_match_frozen_golden_plans(self) -> None:
+        inventory = RUNNER.load_inventory()
+        plans = BULK.verify_bulk_groups(inventory)
+        golden = json.loads(self.GOLDEN_PLANS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(len(golden), 29)
+        self.assertEqual(self._serialize_plans(plans), golden)
+
+        # Seeded RED: dropping a single extra env key or preamble diverges from the frozen golden snapshot.
+        dropped_extra = {k: v for k, v in ENVS.GROUP_EXTRA_ENVS.items() if k != "crossplane"}
+        mutated_env_plans = BULK.verify_bulk_groups(inventory, extra_envs=dropped_extra)
+        self.assertNotEqual(self._serialize_plans(mutated_env_plans), golden)
+
+        dropped_preamble = {k: v for k, v in CONTRACT.GROUP_PREAMBLES.items() if k != "aws_cloud"}
+        mutated_preamble_plans = BULK.verify_bulk_groups(inventory, preambles=dropped_preamble)
+        self.assertNotEqual(self._serialize_plans(mutated_preamble_plans), golden)
+
     def test_bulk_groups_cover_all_non_dedicated_groups(self) -> None:
         inventory = RUNNER.load_inventory()
         plans = BULK.verify_bulk_groups(inventory)

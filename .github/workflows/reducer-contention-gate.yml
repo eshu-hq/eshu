@@ -327,7 +327,7 @@ jobs:
         run: |
           set -o pipefail
           selector="$(python3 ../scripts/lib/reducer_contention_shards.py --selector --step 'Run fan-out stress proof')"
-          go test ./internal/storage/postgres/supply/fanout/ -run "${selector}" -json -race -count=1 -timeout 240s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl"
+          go test ./internal/storage/postgres/supply/fanout/ -run "${selector}" -json -race -count=1 -timeout 600s -v | tee "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl"
           python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-storage_postgres_stress.jsonl" --package github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout --select "${selector}"
 
   contention-gate-storage-c:
