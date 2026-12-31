@@ -73,7 +73,7 @@
 // ValueFlowFixpointComponentStore persists solved value-flow component results
 // by content-derived component key so unchanged components can be reused across
 // reducer restarts without widening reducer transactions around the solve.
-// CollectorGenerationDeadLetterStore persists bounded commit-failure metadata
+// collector.CollectorGenerationDeadLetterStore persists bounded commit-failure metadata
 // for generations that failed before projector work rows existed and exposes a
 // source-level replay request/completion path plus unresolved status aggregates
 // without storing consumed fact payloads.
@@ -420,15 +420,15 @@
 // ReconcileCollectorInstances writes each collector instance's
 // extension_hosted and scan interval projection in the same upsert as its
 // configuration, derived from the jsonb-canonical text by the helper the
-// status reader shares, at CollectorInstanceProjectionVersion.
+// status reader shares, at collector.CollectorInstanceProjectionVersion.
 // ReconcilePublicAdvisoryRegistrations sends the same projection on each
 // element, and migration 368's reconcile_public_advisories_v1 stores it on the
 // public-advisory-owned rows the migration 254 fence hides from the
 // coordinator. RepairCollectorInstanceProjections is a single-row
 // compare-and-set sweep of rows whose generated projection_current flag is
-// false; a miss whose row is unchanged counts as suppressed by a row trigger, not raced. Under the same gate it counts AckedDisabledNotCurrent (#11755): disabled or deactivated rows still not current that a hosted-sensitive acknowledgement names, decided in Go by BoundedFailureClassForInstance. BackfillCollectorInstanceProjections runs the sweep as the owner role from bootstrap-data-plane and returns ErrCollectorInstanceProjectionBackfillSuppressed when a row is still suppressed. NewProjectedTerminalFailureAckStore reads only the projection
+// false; a miss whose row is unchanged counts as suppressed by a row trigger, not raced. Under the same gate it counts AckedDisabledNotCurrent (#11755): disabled or deactivated rows still not current that a hosted-sensitive acknowledgement names, decided in Go by BoundedFailureClassForInstance. BackfillCollectorInstanceProjections runs the sweep as the owner role from bootstrap-data-plane and returns ErrCollectorInstanceProjectionBackfillSuppressed when a row is still suppressed. collector.NewProjectedTerminalFailureAckStore reads only the projection
 // columns and refuses an enabled live row that is not current. See
-// terminal-failure-acknowledgement.md (#11715, #11666).
+// collector/terminal-failure-acknowledgement.md (#11715, #11666).
 //
 // The Gen-1 supports backfill, its readiness gate and its old-writer
 // dirty-fence drain retired in #12921: migration 358 write-stops finding

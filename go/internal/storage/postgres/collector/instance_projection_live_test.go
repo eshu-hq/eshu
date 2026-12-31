@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #11715 disposable PostgreSQL 18 proof of the collector_instances extension_hosted and scan interval projection: a NOLOGIN reader role granted seven named columns reads the projection and gets 42501 for configuration, SELECT *, configuration in WHERE, the digest column, a whole-row reference, row_to_json and UPDATE; the projected (instance, kind, enabled, deactivated, extension_hosted, scan interval) set equals listCoordinatorCollectorInstances over the golden corpus, three duplicate-key documents, disabled and deactivated rows, all written by ReconcileCollectorInstances and all current; the ON CONFLICT DO UPDATE branch rewrites the projection; the migration's ALTER rewrites the table once (relfilenode changes) and a re-run changes nothing; isolated bootstrapped database per test; wall time is logged, not gated
@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -126,7 +127,7 @@ FROM collector_instances ORDER BY collector_kind, instance_id`)
 // coreInstances is core's own answer, from listCoordinatorCollectorInstances.
 func coreInstances(t *testing.T, ctx context.Context, database *sql.DB) []projectedInstance {
 	t.Helper()
-	instances, err := statusstore.ListCoordinatorCollectorInstances(ctx, SQLDB{DB: database})
+	instances, err := statusstore.ListCoordinatorCollectorInstances(ctx, pgshared.SQLDB{DB: database})
 	if err != nil {
 		t.Fatalf("listCoordinatorCollectorInstances() error = %v", err)
 	}
@@ -172,7 +173,7 @@ func projectionCorpus() []workflow.DesiredCollectorInstance {
 func TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive(t *testing.T) {
 	started := time.Now()
 	database, ctx := openIsolatedLiveDB(t, "collector_instance_projection_grant", collectorInstanceProjectionLiveSkip)
-	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: database})
+	store := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: database})
 	corpus := projectionCorpus()
 	observedAt := time.Now().UTC().Truncate(time.Second)
 	if err := store.ReconcileCollectorInstances(ctx, observedAt, corpus); err != nil {
@@ -242,7 +243,7 @@ func TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive(t *testing.T) 
 
 func TestCollectorInstanceProjectionUpsertConflictBranchLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "collector_instance_projection_conflict", collectorInstanceProjectionLiveSkip)
-	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: database})
+	store := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: database})
 	instance := workflow.DesiredCollectorInstance{
 		InstanceID: "conflict", CollectorKind: scope.CollectorGit, Mode: workflow.CollectorModeContinuous,
 		Enabled: true, Configuration: `{"scan_interval":"15m"}`,

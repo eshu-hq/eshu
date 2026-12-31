@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // hostedActivationConfiguration is a complete component activation document:
@@ -116,7 +117,7 @@ func (q *routedQueryer) QueryContext(_ context.Context, query string, _ ...any) 
 		return nil, fmt.Errorf("query issued while %d earlier read(s) still hold open rows", q.open)
 	}
 	switch query {
-	case workflowCoordinatorCollectorInstancesQuery:
+	case statusstore.WorkflowCoordinatorCollectorInstancesQuery:
 		q.reads = append(q.reads, "instances")
 		return q.rows(q.instances), nil
 	case terminalFailureListQuery:

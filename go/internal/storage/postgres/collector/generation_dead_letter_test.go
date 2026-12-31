@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 import (
 	"context"
@@ -9,19 +9,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector"
+	"github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 func TestCollectorGenerationDeadLetterStatusQueryCountsUnresolvedRows(t *testing.T) {
 	t.Parallel()
 
+	q := statusstore.CollectorGenerationDeadLetterStatusQuery
 	for _, want := range []string{
 		"SUM(replay_count) FILTER (WHERE status IN ('dead_letter', 'replay_requested'))",
 		"MIN(last_dead_lettered_at) FILTER (WHERE status IN ('dead_letter', 'replay_requested'))",
 	} {
-		if !strings.Contains(collectorGenerationDeadLetterStatusQuery, want) {
-			t.Fatalf("status query missing unresolved-row aggregate %q:\n%s", want, collectorGenerationDeadLetterStatusQuery)
+		if !strings.Contains(q, want) {
+			t.Fatalf("status query missing unresolved-row aggregate %q:\n%s", want, q)
 		}
 	}
 }

@@ -70,7 +70,7 @@ const (
 
 // Rebuilder reconciles collector_evidence_summary to the
 // current active fact set. Implemented by
-// postgres.CollectorEvidenceSummaryStore.RebuildAllCollectorEvidence.
+// collector.CollectorEvidenceSummaryStore.RebuildAllCollectorEvidence.
 type Rebuilder interface {
 	RebuildAllCollectorEvidence(ctx context.Context, materializedAt any) error
 }
@@ -87,7 +87,7 @@ type LeaseManager interface {
 // MAX(materialized_at) over collector_evidence_summary before the first
 // post-519 resweep), or ok=false when neither exists yet. After a post-519
 // resweep completes, ok is true even when the active fleet is empty.
-// Implemented by postgres.CollectorEvidenceSummaryStore.LastCollectorEvidenceMaterializedAt.
+// Implemented by collector.CollectorEvidenceSummaryStore.LastCollectorEvidenceMaterializedAt.
 //
 // It is the durable last-materialized guard: because the lease is released after
 // each resweep, every reducer replica could otherwise reclaim it and run the full

@@ -7,16 +7,24 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -63,66 +71,170 @@ func (tx *fakeTransaction) Rollback() error {
 	return nil
 }
 
-// collectorInstanceProjectionGoldenRow is one pinned version-1 derivation
-// for the root live proofs; the unit corpus lives with the derivation in
-// workflow/control.
-type collectorInstanceProjectionGoldenRow struct {
-	name           string
-	configuration  string
-	scanInterval   sql.NullString
-	wantHosted     bool
-	wantIntervalNS sql.NullInt64
-	wantMalformed  bool
-}
+const collectorInstanceProjectionReaderColumns = "instance_id, collector_kind, enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current"
 
-func collectorInstanceProjectionMigration(t *testing.T) Definition {
+var collectorInstanceProjectionRoleSeq atomic.Int64
+
+func collectorInstanceProjectionReaderConn(t *testing.T, ctx context.Context, database *sql.DB, extraGrants ...string) (*sql.Conn, string) {
 	t.Helper()
-	return Definition{
-		Name: "collector_instances_projection",
-		Path: "test/367_collector_instances_projection.sql",
-		SQL:  pgshared.CollectorInstanceProjectionSchemaSQL,
+	role := fmt.Sprintf("projection_reader_%d_%d", time.Now().UnixNano(), collectorInstanceProjectionRoleSeq.Add(1))
+	statements := []string{
+		`CREATE ROLE ` + role + ` NOLOGIN`,
+		`GRANT USAGE ON SCHEMA public TO ` + role,
+		`GRANT SELECT (` + collectorInstanceProjectionReaderColumns + `) ON collector_instances TO ` + role,
 	}
+	for _, grant := range extraGrants {
+		statements = append(statements, strings.ReplaceAll(grant, "{role}", role))
+	}
+	for _, statement := range statements {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = database.ExecContext(context.Background(), `DROP OWNED BY `+role)
+		_, _ = database.ExecContext(context.Background(), `DROP ROLE IF EXISTS `+role)
+	})
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		t.Fatalf("pin a connection: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.ExecContext(context.Background(), `RESET ROLE`)
+		_ = conn.Close()
+	})
+	if _, err := conn.ExecContext(ctx, `SET ROLE `+role); err != nil {
+		t.Fatalf("set role: %v", err)
+	}
+	return conn, role
 }
 
-var collectorInstanceProjectionGolden = []collectorInstanceProjectionGoldenRow{
-	// extension_hosted: a document that fails to decode as an activation
-	// config counts as hosted, because the generic planner owns its error.
-	{name: "host string", configuration: `{"host": "https://x"}`, wantHosted: true},
-	{name: "runtime string", configuration: `{"runtime": "x"}`, wantHosted: true},
-	{name: "publisher number", configuration: `{"publisher": 7}`, wantHosted: true},
-	{name: "schema_version number", configuration: `{"schema_version": 7}`, wantHosted: true},
-	{
-		name:          "full activation document",
-		configuration: `{"runtime": {"adapter": "process", "sdk_protocol": "collector-sdk/v1alpha1"}, "publisher": "eshu", "component_id": "dev.eshu.example", "config_handle": "example", "schema_version": "eshu.component.instance.v1", "manifest_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "component_version": "1.0.0"}`,
-		wantHosted:    true,
-	},
-	{name: "blank", configuration: ``, wantHosted: false},
-	{name: "empty object", configuration: `{}`, wantHosted: false},
-	{name: "array", configuration: `[]`, wantHosted: true},
-	{name: "string", configuration: `"x"`, wantHosted: true},
-	{name: "null", configuration: `null`, wantHosted: false},
-	{name: "number", configuration: `7`, wantHosted: true},
-	{name: "in-tree target", configuration: `{"targets": [{"org": "eshu-hq"}]}`, wantHosted: false},
-	// scan_interval: NULL unless set and readable; a set value keeps its sign.
-	{name: "interval 15m", configuration: `{"scan_interval": "15m"}`, scanInterval: nullText(`"15m"`), wantIntervalNS: nanos(15 * time.Minute)},
-	{name: "interval 0s", configuration: `{"scan_interval": "0s"}`, scanInterval: nullText(`"0s"`), wantIntervalNS: nanos(0)},
-	{name: "interval -5m", configuration: `{"scan_interval": "-5m"}`, scanInterval: nullText(`"-5m"`), wantIntervalNS: nanos(-5 * time.Minute)},
-	{name: "interval number", configuration: `{"scan_interval": 12}`, scanInterval: nullText(`12`), wantMalformed: true},
-	{name: "interval null", configuration: `{"scan_interval": null}`, scanInterval: nullText(`null`), wantMalformed: true},
-	{name: "interval empty string", configuration: `{"scan_interval": ""}`, scanInterval: nullText(`""`)},
-	{name: "interval bogus", configuration: `{"scan_interval": "bogus"}`, scanInterval: nullText(`"bogus"`), wantMalformed: true},
-	{name: "interval max hours", configuration: `{"scan_interval": "2562047h"}`, scanInterval: nullText(`"2562047h"`), wantIntervalNS: nanos(2562047 * time.Hour)},
-	{name: "interval overflow", configuration: `{"scan_interval": "2562048h"}`, scanInterval: nullText(`"2562048h"`), wantMalformed: true},
-	{name: "interval absent", configuration: `{"provider": "github"}`},
-	// #12470: a component activation's top-level scan_interval sizes the
-	// status window like any other instance's.
-	{
-		name:           "activation with scan_interval",
-		configuration:  `{"host": {"scope": {"id": "aws:123456789012:us-east-1:core", "kind": "aws"}, "source_system": "aws"}, "runtime": {"adapter": "process", "sdk_protocol": "collector-sdk/v1alpha1"}, "publisher": "eshu", "component_id": "dev.eshu.collector.aws", "config_handle": "aws-core", "scan_interval": "24h", "schema_version": "eshu.component.instance.v1", "manifest_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "component_version": "1.0.0"}`,
-		scanInterval:   nullText(`"24h"`),
-		wantHosted:     true,
-		wantIntervalNS: nanos(24 * time.Hour),
-	},
+func sqlState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}
+
+type projectedInstance struct {
+	instanceID      string
+	kind            string
+	enabled         bool
+	deactivated     bool
+	extensionHosted bool
+	scanInterval    time.Duration
+}
+
+func readProjectedInstances(t *testing.T, ctx context.Context, conn *sql.Conn) []projectedInstance {
+	t.Helper()
+	rows, err := conn.QueryContext(ctx, `SELECT `+collectorInstanceProjectionReaderColumns+`
+FROM collector_instances ORDER BY collector_kind, instance_id`)
+	if err != nil {
+		t.Fatalf("projected read: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []projectedInstance
+	for rows.Next() {
+		var row projectedInstance
+		var deactivatedAt sql.NullTime
+		var hosted sql.NullBool
+		var intervalNS sql.NullInt64
+		var current bool
+		if err := rows.Scan(&row.instanceID, &row.kind, &row.enabled, &deactivatedAt, &hosted, &intervalNS, &current); err != nil {
+			t.Fatalf("scan projected row: %v", err)
+		}
+		if !current || !hosted.Valid {
+			t.Fatalf("row %s projection_current=%t extension_hosted=%+v, want every reconciled row current", row.instanceID, current, hosted)
+		}
+		row.deactivated, row.extensionHosted, row.scanInterval = deactivatedAt.Valid, hosted.Bool, time.Duration(intervalNS.Int64)
+		got = append(got, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("projected read: %v", err)
+	}
+	return got
+}
+
+func coreInstances(t *testing.T, ctx context.Context, database *sql.DB) []projectedInstance {
+	t.Helper()
+	instances, err := statusstore.ListCoordinatorCollectorInstances(ctx, SQLDB{DB: database})
+	if err != nil {
+		t.Fatalf("listCoordinatorCollectorInstances() error = %v", err)
+	}
+	got := make([]projectedInstance, 0, len(instances))
+	for _, instance := range instances {
+		got = append(got, projectedInstance{
+			instanceID: instance.InstanceID, kind: instance.CollectorKind, enabled: instance.Enabled,
+			deactivated: !instance.DeactivatedAt.IsZero(), extensionHosted: instance.ExtensionHosted,
+			scanInterval: instance.ScanInterval,
+		})
+	}
+	return got
+}
+
+type projectionState struct {
+	hosted     sql.NullBool
+	intervalNS sql.NullInt64
+	version    sql.NullInt64
+	current    bool
+}
+
+func projectionRow(t *testing.T, ctx context.Context, database *sql.DB, instanceID string) projectionState {
+	t.Helper()
+	var state projectionState
+	if err := database.QueryRowContext(ctx, `SELECT extension_hosted, scan_interval_ns, projection_version, projection_current
+FROM collector_instances WHERE instance_id = $1`, instanceID).Scan(&state.hosted, &state.intervalNS, &state.version, &state.current); err != nil {
+		t.Fatalf("read projection of %s: %v", instanceID, err)
+	}
+	return state
+}
+
+var projectedStoreGrants = []string{
+	`GRANT USAGE ON SCHEMA public TO {role}`,
+	`GRANT SELECT (instance_id, collector_kind, enabled, deactivated_at, extension_hosted, scan_interval_ns,
+    projection_current) ON collector_instances TO {role}`,
+	`GRANT SELECT (work_item_id, collector_kind, collector_instance_id, scope_id, status, updated_at,
+    last_failure_class, last_failure_operation) ON workflow_work_items TO {role}`,
+	`GRANT SELECT, INSERT (collector_kind, collector_instance_id, scope_id, failure_class, failure_at, work_item_id,
+    reason, actor_class, actor_id_hash, correlation_id, acknowledged_at) ON collector_terminal_failure_acknowledgements TO {role}`,
+	`GRANT UPDATE (failure_class, failure_at, work_item_id, reason, actor_class, actor_id_hash, correlation_id,
+    acknowledged_at) ON collector_terminal_failure_acknowledgements TO {role}`,
+}
+
+var projectedStoreRoleSeq atomic.Int64
+
+func (f *terminalFailureLiveFixture) projectedStorePool() *sql.DB {
+	f.t.Helper()
+	role := fmt.Sprintf("projected_store_%d_%d", time.Now().UnixNano(), projectedStoreRoleSeq.Add(1))
+	f.exec(`CREATE ROLE ` + role + ` NOLOGIN`)
+	f.t.Cleanup(func() {
+		_, _ = f.database.Exec(`DROP OWNED BY ` + role)
+		_, _ = f.database.Exec(`DROP ROLE IF EXISTS ` + role)
+	})
+	for _, grant := range projectedStoreGrants {
+		f.exec(strings.ReplaceAll(grant, "{role}", role))
+	}
+	var name string
+	if err := f.database.QueryRowContext(f.ctx, `SELECT current_database()`).Scan(&name); err != nil {
+		f.t.Fatalf("read database name: %v", err)
+	}
+	dsn, err := postgresproof.WithDatabase(disposableAdminDSN(f.t, os.Getenv("ESHU_POSTGRES_DSN")), name)
+	if err != nil {
+		f.t.Fatalf("derive DSN: %v", err)
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		f.t.Fatalf("parse DSN: %v", err)
+	}
+	cfg.RuntimeParams["role"] = role
+	cfg.RuntimeParams["search_path"] = "public"
+	pool := stdlib.OpenDB(*cfg)
+	f.t.Cleanup(func() { _ = pool.Close() })
+	if _, err := pool.ExecContext(f.ctx, `SELECT configuration FROM collector_instances`); sqlState(err) != "42501" {
+		f.t.Fatalf("configuration under the projected role: err = %v, want 42501", err)
+	}
+	return pool
 }
 
 const workflowControlIntegrationDSNEnv = "ESHU_POSTGRES_DSN"
@@ -137,10 +249,6 @@ func openWorkflowControlIntegrationStore(t *testing.T) (*sql.DB, *workflowcontro
 	}
 	return db, store
 }
-
-func nullText(value string) sql.NullString { return sql.NullString{String: value, Valid: true} }
-
-func nanos(d time.Duration) sql.NullInt64 { return sql.NullInt64{Int64: int64(d), Valid: true} }
 
 // reconcilePublicAdvisoriesQueryForTest mirrors the control store's
 // reconcile statement for the advisory live proofs that seed policy state
@@ -361,12 +469,12 @@ type publicAdvisoryProjection struct {
 	SourceSHA256    string `json:"source_sha256"`
 }
 
-func newPublicAdvisoryProjection(configuration canonicalCollectorConfiguration) publicAdvisoryProjection {
-	derived := deriveCollectorInstanceProjection(configuration.Text, configuration.ScanInterval)
+func newPublicAdvisoryProjection(configuration pgshared.CanonicalCollectorConfiguration) publicAdvisoryProjection {
+	derived := pgshared.DeriveCollectorInstanceProjection(configuration.Text, configuration.ScanInterval)
 	projection := publicAdvisoryProjection{
 		ExtensionHosted: derived.ExtensionHosted,
-		Version:         CollectorInstanceProjectionVersion,
-		SourceSHA256:    hex.EncodeToString(collectorInstanceConfigurationSHA256(configuration.Text)),
+		Version:         pgshared.CollectorInstanceProjectionVersion,
+		SourceSHA256:    hex.EncodeToString(pgshared.CollectorInstanceConfigurationSHA256(configuration.Text)),
 	}
 	if interval := derived.ScanIntervalNanoseconds(); interval.Valid {
 		projection.ScanIntervalNS = &interval.Int64

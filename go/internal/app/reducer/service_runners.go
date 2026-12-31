@@ -39,6 +39,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
@@ -244,7 +245,7 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 		Instruments:            in.instruments,
 		Logger:                 in.logger,
 	}
-	collectorEvidenceStore := postgres.NewCollectorEvidenceSummaryStore(in.database)
+	collectorEvidenceStore := collectorstore.NewCollectorEvidenceSummaryStore(in.database)
 	service.CollectorEvidenceSummaryMaintainer = &evidence.Maintainer{
 		Rebuilder: collectorEvidenceStore, Refresher: collectorEvidenceStore,
 		Freshness: collectorEvidenceStore, FullFreshness: collectorEvidenceStore,

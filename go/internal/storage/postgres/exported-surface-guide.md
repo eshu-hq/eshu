@@ -302,8 +302,8 @@ the concrete adapters stay here.
 - `RecoveryStore` / `NewRecoveryStore` — replays `dead_letter` and `failed`
   work items to `pending` and marks collector generation commit failures for
   source-level replay
-- `CollectorGenerationDeadLetterStore` /
-  `NewCollectorGenerationDeadLetterStore` — records commit failures before
+- `collector.CollectorGenerationDeadLetterStore` /
+  `collector.NewCollectorGenerationDeadLetterStore` — records commit failures before
   normal projector work items exist, reports unresolved status aggregates, and
   updates matching generations to `replay_requested` or `replayed`
 

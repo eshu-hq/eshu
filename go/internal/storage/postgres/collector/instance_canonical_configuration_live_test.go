@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #11722 disposable PostgreSQL 18 proof that workflow.CanonicalCollectorConfiguration equals what jsonb stores for every corpus document (duplicate and case-variant keys, nested and in-array duplicates, escaped-equal keys, key ordering by length then bytes): the stored text is identical whether the raw or the canonical document is written, its token stream equals the canonical one, the recorded corpus text matches the live server, and the status reader's ExtensionHosted flag equals activation.IsConfiguration on the canonical document; isolated bootstrapped schema per test
@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -33,7 +34,7 @@ type canonicalConfigurationRow struct {
 
 func loadCanonicalConfigurationCorpus(t *testing.T) []canonicalConfigurationRow {
 	t.Helper()
-	data, err := os.ReadFile("../../workflow/testdata/canonical_configuration_corpus.json")
+	data, err := os.ReadFile("../../../workflow/testdata/canonical_configuration_corpus.json")
 	if err != nil {
 		t.Fatalf("read corpus: %v", err)
 	}
@@ -122,7 +123,7 @@ func writeCanonicalConfigurationInstances(
 	// normalization this proof is about. The projection columns ($10-$13) are
 	// bound as ReconcileCollectorInstances binds them, which keeps the row
 	// shaped like a production write for readers of those columns
-	// (collector_terminal_failure_projected.go). No assertion here reads them:
+	// (terminal_failure_projected.go). No assertion here reads them:
 	// the status reader recomputes the projection from configuration, so this
 	// test would not fail if the bound values changed.
 	materialized := make([]workflow.CollectorInstance, 0, len(instances))
@@ -132,7 +133,7 @@ func writeCanonicalConfigurationInstances(
 		materialized = append(materialized, m)
 		documents = append(documents, m.Configuration)
 	}
-	canonical, err := canonicalizeCollectorConfigurations(f.ctx, SQLDB{DB: f.database}, documents)
+	canonical, err := canonicalizeCollectorConfigurations(f.ctx, pgshared.SQLDB{DB: f.database}, documents)
 	if err != nil {
 		t.Fatalf("canonicalizeCollectorConfigurations() error = %v", err)
 	}
@@ -147,7 +148,7 @@ func writeCanonicalConfigurationInstances(
 
 func TestCanonicalConfigurationMatchesPostgresJSONBLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "canonical_configuration")
-	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database})
+	store := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: f.database})
 	var serverVersion string
 	if err := f.database.QueryRowContext(f.ctx, "SHOW server_version").Scan(&serverVersion); err != nil {
 		t.Fatalf("read server_version: %v", err)
@@ -196,7 +197,7 @@ func TestCanonicalConfigurationMatchesPostgresJSONBLive(t *testing.T) {
 			}
 		}
 
-		summaries, err := statusstore.ListCoordinatorCollectorInstances(f.ctx, SQLDB{DB: f.database})
+		summaries, err := statusstore.ListCoordinatorCollectorInstances(f.ctx, pgshared.SQLDB{DB: f.database})
 		if err != nil {
 			t.Fatalf("%s: listCoordinatorCollectorInstances() error = %v", row.Name, err)
 		}

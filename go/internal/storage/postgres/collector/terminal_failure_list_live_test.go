@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #8830 disposable PostgreSQL 18 proof of the collector terminal-failure list that lets an operator discover the scope ids to acknowledge: per scope it lists the newest unresolved failure inside the instance window, acknowledged or not (an acknowledged scope lists acknowledged, an unacknowledged one does not, a scope that recovered or aged out does not list, an older unresolved row of the same scope collapses into its newest, a scope with both an older covered and a newer uncovered failure lists both), its two item sets equal what the status read considers (the status rows are the newest of each set), keyset pages are disjoint and their union equals the unpaged list, an unknown, kind-mismatched, disabled, or deactivated instance lists nothing, failure messages and reasons never appear, the plan seeks the failed_terminal instance index with the window cutoff and never sorts the history, and the documented path status failed, list, acknowledge, list acknowledged, status partial holds; isolated bootstrapped schema per test; wall time is logged, not gated
@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -272,7 +273,7 @@ func TestCollectorFailureDiscoveryAcknowledgeLoopLive(t *testing.T) {
 	store := f.ackStore()
 	readiness := func() collector.PromotionProof {
 		t.Helper()
-		snapshot, err := readCoordinatorSnapshot(f.ctx, SQLDB{DB: f.database}, f.asOf, workflow.SourceBackpressureConfig{})
+		snapshot, err := statusstore.ReadCoordinatorSnapshot(f.ctx, pgshared.SQLDB{DB: f.database}, f.asOf, workflow.SourceBackpressureConfig{})
 		if err != nil || snapshot == nil {
 			t.Fatalf("readCoordinatorSnapshot() = %v, %v", snapshot, err)
 		}

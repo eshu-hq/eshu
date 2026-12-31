@@ -175,7 +175,7 @@ observation and ingestion times. Failed generations do not satisfy the hint
 check, so the next snapshot retries a failed first projection;
 explicit recovery requeues projector work without a pending re-commit.
 
-`CollectorGenerationDeadLetterStore` covers the narrower failure point where a
+`collector.CollectorGenerationDeadLetterStore` covers the narrower failure point where a
 collector generation reaches `CommitScopeGeneration` but the durable commit
 returns before projector work rows exist. The store writes one idempotent row to
 `collector_generation_dead_letters` keyed by `generation_id`, with safe
@@ -185,7 +185,7 @@ the collector or operator after the commit failure is fixed. A later successful
 commit for the same scope marks unresolved rows `replayed`.
 
 Collector generation dead-letter storage is covered by
-`go test ./internal/storage/postgres -run 'TestCollectorGenerationDeadLetter|TestStatusStoreReadRawSnapshot|TestBootstrapDefinitionsAreOrderedAndComplete' -count=1`.
+`go test ./internal/storage/postgres/... -run 'TestCollectorGenerationDeadLetter|TestStatusStoreReadRawSnapshot|TestBootstrapDefinitionsAreOrderedAndComplete' -count=1`.
 The table is idempotent, keyed by generation id, indexed by status/scope/kind,
 and replay marking updates matching `dead_letter` rows to `replay_requested`
 while successful source commits update unresolved rows to `replayed`, without

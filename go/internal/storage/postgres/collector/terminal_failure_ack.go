@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 import (
 	"context"
@@ -131,7 +131,7 @@ type ackInstanceValues struct {
 // terminalFailureInstanceSource reads the instance values the store needs.
 // Core derives them from collector_instances.configuration; a reader without
 // that column reads the migration 367 projection instead
-// (collector_terminal_failure_projected.go). Both run on the queryer they are
+// (terminal_failure_projected.go). Both run on the queryer they are
 // given, so the acknowledgement transaction re-reads on its own connection.
 type terminalFailureInstanceSource interface {
 	// activeInstance returns the enabled, non-deactivated instance of the

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #8830 disposable PostgreSQL 18 proof of the collector terminal-failure acknowledgement write: it records the newest unresolved failure inside the instance's window (its updated_at, raw class, and work item id), refuses an unknown, kind-mismatched, disabled, or deactivated instance, a scope with no unresolved failure, a scope a completed item resolved, a failure outside the window, and a failure whose class differs from the one named; a second acknowledgement of a newer episode replaces the row; the status read then reports the failure as acknowledged and a later different-class failure again; 16 concurrent acknowledgements leave one row, and an acknowledgement racing failed_terminal writes on another connection never deadlocks and never suppresses a failure class it did not record; the admin list returns the reason; isolated bootstrapped schema per test; wall time is logged, not gated
@@ -14,10 +14,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 func (f *terminalFailureLiveFixture) ackStore() *TerminalFailureAckStore {
-	store := NewTerminalFailureAckStore(SQLDB{DB: f.database}, SQLDB{DB: f.database})
+	store := NewTerminalFailureAckStore(pgshared.SQLDB{DB: f.database}, pgshared.SQLDB{DB: f.database})
 	store.now = func() time.Time { return f.asOf }
 	return store
 }

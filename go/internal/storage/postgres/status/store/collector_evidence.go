@@ -36,7 +36,7 @@ import (
 // scope not yet materialized is at most one cadence behind. The emitted rows are
 // shape- and value-identical to the previous query at resweep freshness;
 // instance attribution lags at most one cadence like the aggregates, so collector
-// readiness evidence is preserved exactly (see collector_evidence_summary_read_live_test.go).
+// readiness evidence is preserved exactly (see collector/evidence_summary_read_live_test.go).
 const CollectorFactEvidenceQuery = `
 WITH ` + pgshared.ActiveCollectorScopesCTE + `,
 active_scope_keys AS MATERIALIZED (

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #12925 disposable PostgreSQL 18 differential proof that the incremental collector evidence refresh matches the full resweep over new scopes, a superseding active generation, reducer facts behind fact_work_items, collector instance changes behind workflow_work_items, clean_scan to source_facts, a deactivated scope, a generation activated_at bump with a tombstone, and quiet scopes whose rows keep their xmin; a fact change with no work-item or generation signal is missed by the incremental refresh and reconciled by the next full resweep, which advances both watermarks; isolated schema per test
