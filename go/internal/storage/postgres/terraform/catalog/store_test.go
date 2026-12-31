@@ -6,12 +6,15 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"io"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type recordingTx struct {
@@ -369,9 +372,14 @@ func TestReaderGrantPredicateAppliedAcrossAllReadQueries(t *testing.T) {
 
 // TestReaderModuleQueriesExcludeUnresolvedInterpolationSources verifies that
 // every module read query (ungrouped plain + selective CTE, grouped by source /
-// source_version / repo, excluded counts, and consumer counts) excludes rows
-// carrying raw `${` HCL interpolation tokens in normalized_source, source, or
-// raw_version (#13678).
+// source_version / repo, excluded counts, and consumer counts):
+//  1. Excludes rows whose normalized_source carries raw `${` or `{{` tokens,
+//     while NEVER filtering on raw d.source or d.raw_version so clean
+//     normalized_source rows with `?ref=${...}` remain visible (#13585, #13678).
+//  2. Projects sanitized source (stripping `?.*` when source contains `${` or
+//     `{{`) and sanitized raw_version (empty string when raw_version contains
+//     `${` or `{{`) in ungrouped reads (plain + selective CTE) and grouped
+//     source_version reads (SELECT, GROUP BY, ORDER BY, and cursor predicate).
 func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) {
 	t.Parallel()
 
@@ -387,6 +395,21 @@ func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) 
 	if _, err := reader.ListModules(ctx, ModuleFilter{GroupBy: GroupByNone, SourceKind: ModuleSourceKindGit, RepoID: "repo-infra-stack"}); err != nil {
 		t.Fatalf("ListModules(selective CTE): %v", err)
 	}
+	if _, err := reader.ListModules(ctx, ModuleFilter{
+		GroupBy: GroupBySourceVersion,
+		Cursor: &ModuleCursor{
+			GroupBy:          GroupBySourceVersion,
+			NormalizedSource: "github.com/acme/tf-modules//wrapper",
+			SourceKind:       ModuleSourceKindGit,
+			VersionMajor:     -1,
+			VersionMinor:     -1,
+			VersionPatch:     -1,
+			RawVersion:       "",
+			SpecKind:         SpecKindUnresolved,
+		},
+	}); err != nil {
+		t.Fatalf("ListModules(source_version cursor): %v", err)
+	}
 	if _, err := reader.CountExcludedModules(ctx, ModuleFilter{VersionBounds: []int{5}}); err != nil {
 		t.Fatalf("CountExcludedModules(): %v", err)
 	}
@@ -394,31 +417,66 @@ func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) 
 		t.Fatalf("ListModuleConsumerCounts(): %v", err)
 	}
 
-	if len(q.queries) != 7 {
-		t.Fatalf("query count = %d, want 7 module reads", len(q.queries))
+	if len(q.queries) != 8 {
+		t.Fatalf("query count = %d, want 8 module reads", len(q.queries))
 	}
+
+	const (
+		wantSourceProjection = "CASE WHEN d.source LIKE '%${%' OR d.source LIKE '%{{%' THEN SPLIT_PART(d.source, '?', 1) ELSE d.source END AS source"
+		wantRawVerExpr       = "CASE WHEN d.raw_version LIKE '%${%' OR d.raw_version LIKE '%{{%' THEN '' ELSE d.raw_version END"
+		wantRawVerProjection = wantRawVerExpr + " AS raw_version"
+	)
+
 	for _, rq := range q.queries {
-		for _, predicate := range []string{
-			"d.normalized_source NOT LIKE '%${%'",
-			"d.source NOT LIKE '%${%'",
-			"d.raw_version NOT LIKE '%${%'",
-		} {
-			if !strings.Contains(rq.query, predicate) {
-				t.Fatalf("query %s missing unresolved-interpolation predicate %q:\n%s", rq.summary, predicate, rq.query)
-			}
+		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%' AND d.normalized_source NOT LIKE '%{{%'") {
+			t.Fatalf("query %s missing normalized_source unresolved-interpolation exclusion:\n%s", rq.summary, rq.query)
+		}
+		if strings.Contains(rq.query, "d.source NOT LIKE") || strings.Contains(rq.query, "d.raw_version NOT LIKE") {
+			t.Fatalf("query %s must not drop valid ?ref=${...} rows by filtering on raw source/raw_version:\n%s", rq.summary, rq.query)
+		}
+	}
+
+	// Both ungrouped plain (index 0) and selective CTE (index 4) must project
+	// sanitized source and raw_version.
+	for _, idx := range []int{0, 4} {
+		rq := q.queries[idx]
+		if !strings.Contains(rq.query, wantSourceProjection) {
+			t.Fatalf("ungrouped query[%d] (%s) missing sanitized source projection:\n%s", idx, rq.summary, rq.query)
+		}
+		if !strings.Contains(rq.query, wantRawVerProjection) {
+			t.Fatalf("ungrouped query[%d] (%s) missing sanitized raw_version projection:\n%s", idx, rq.summary, rq.query)
+		}
+	}
+
+	// Grouped by source_version (index 2 without cursor, index 5 with cursor)
+	// must apply sanitized raw_version across SELECT, GROUP BY, ORDER BY, and
+	// cursor comparison.
+	for _, idx := range []int{2, 5} {
+		rq := q.queries[idx]
+		if !strings.Contains(rq.query, wantRawVerProjection) {
+			t.Fatalf("source_version query[%d] missing sanitized raw_version in SELECT:\n%s", idx, rq.query)
+		}
+		wantOccurrences := 3 // SELECT, GROUP BY, ORDER BY
+		if idx == 5 {
+			wantOccurrences = 4 // plus cursor WHERE tuple
+		}
+		if got := strings.Count(rq.query, wantRawVerExpr); got != wantOccurrences {
+			t.Fatalf("source_version query[%d] sanitized raw_version occurrences = %d, want %d:\n%s", idx, got, wantOccurrences, rq.query)
 		}
 	}
 }
 
 // TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations proves
-// that Writer.ReplaceScopeGeneration purges prior scope-generation rows and
-// never inserts module rows carrying unresolved `${...}` or `{{...}}` tokens
-// in source, normalized_source, or raw_version while preserving clean rows.
+// that Writer.ReplaceScopeGeneration purges prior scope-generation rows, drops
+// module rows carrying unresolved `${...}`, `{{...}}`, or bare `$IDENT` tokens
+// with a structured slog.Warn carrying dropped_count/scope_id/generation_id,
+// and preserves clean rows (including rows whose normalized_source is clean and
+// whose source/raw_version were already sanitized).
 func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *testing.T) {
-	t.Parallel()
-
-	t.Run("mixed batch persists only clean rows after slice delete", func(t *testing.T) {
-		t.Parallel()
+	t.Run("mixed batch persists only clean rows and logs structured warning", func(t *testing.T) {
+		logs := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+			return slog.NewTextHandler(w, nil)
+		})
 		tx := &recordingTx{}
 		writer := NewWriter(&recordingBeginner{tx: tx})
 		maj, minV, pat := 1, 2, 3
@@ -441,6 +499,17 @@ func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *te
 					VersionMajor:     &maj,
 					VersionMinor:     &minV,
 					VersionPatch:     &pat,
+				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       15,
+					ModuleName:       "sanitized_ref_row",
+					Source:           "git::git@github.com:acme/tf-modules.git//wrapper",
+					NormalizedSource: "github.com/acme/tf-modules//wrapper",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "",
+					SpecKind:         SpecKindUnresolved,
 				},
 				{
 					RepoID:           "repo-infra-stack",
@@ -486,6 +555,17 @@ func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *te
 					RawVersion:       "",
 					SpecKind:         SpecKindUnresolved,
 				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       60,
+					ModuleName:       "dirty_bare_dollar",
+					Source:           "$MODULE_SOURCE",
+					NormalizedSource: "$MODULE_SOURCE",
+					SourceKind:       ModuleSourceKindLocal,
+					RawVersion:       "",
+					SpecKind:         SpecKindUnresolved,
+				},
 			},
 		)
 		if err != nil {
@@ -498,16 +578,29 @@ func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *te
 			t.Fatalf("exec[2] = %q, want module slice delete", tx.execs[2])
 		}
 		insertArgs := tx.execArgs[3]
-		if len(insertArgs) != 14 {
-			t.Fatalf("module insert args len = %d, want 14 (exactly 1 clean row); args = %#v", len(insertArgs), insertArgs)
+		if len(insertArgs) != 28 {
+			t.Fatalf("module insert args len = %d, want 28 (2 clean rows); args = %#v", len(insertArgs), insertArgs)
 		}
-		if got := insertArgs[5]; got != "clean_vpc" {
-			t.Fatalf("inserted module_name = %#v, want clean_vpc", got)
+		if got1, got2 := insertArgs[5], insertArgs[19]; got1 != "clean_vpc" || got2 != "sanitized_ref_row" {
+			t.Fatalf("inserted module_names = (%#v, %#v), want (clean_vpc, sanitized_ref_row)", got1, got2)
+		}
+		logOut := logs.String()
+		for _, want := range []string{
+			"level=WARN",
+			"dropped_count=5",
+			"scope_id=git:repo-infra-stack",
+			"generation_id=gen-1",
+		} {
+			if !strings.Contains(logOut, want) {
+				t.Fatalf("warn log missing %q; got:\n%s", want, logOut)
+			}
 		}
 	})
 
-	t.Run("all-interpolated batch deletes stale slice and inserts nothing", func(t *testing.T) {
-		t.Parallel()
+	t.Run("all-interpolated batch deletes stale slice, inserts nothing, and logs warning", func(t *testing.T) {
+		logs := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+			return slog.NewTextHandler(w, nil)
+		})
 		tx := &recordingTx{}
 		writer := NewWriter(&recordingBeginner{tx: tx})
 		err := writer.ReplaceScopeGeneration(
@@ -534,6 +627,43 @@ func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *te
 		}
 		if len(tx.execs) != 3 {
 			t.Fatalf("exec count = %d, want 3 (lock + 2 deletes, 0 inserts)", len(tx.execs))
+		}
+		logOut := logs.String()
+		if !strings.Contains(logOut, "level=WARN") || !strings.Contains(logOut, "dropped_count=1") || !strings.Contains(logOut, "generation_id=gen-2") {
+			t.Fatalf("expected structured warn log for dropped row; got:\n%s", logOut)
+		}
+	})
+
+	t.Run("clean batch emits no warning", func(t *testing.T) {
+		logs := testlogging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+			return slog.NewTextHandler(w, nil)
+		})
+		tx := &recordingTx{}
+		writer := NewWriter(&recordingBeginner{tx: tx})
+		err := writer.ReplaceScopeGeneration(
+			context.Background(),
+			"git:repo-clean",
+			"gen-3",
+			nil,
+			[]ModuleDeclarationRow{
+				{
+					RepoID:           "repo-clean",
+					RelativePath:     "main.tf",
+					LineNumber:       10,
+					ModuleName:       "clean_vpc",
+					Source:           "terraform-aws-modules/vpc/aws",
+					NormalizedSource: "terraform-aws-modules/vpc/aws",
+					SourceKind:       ModuleSourceKindRegistry,
+					RawVersion:       "5.5.0",
+					SpecKind:         SpecKindExact,
+				},
+			},
+		)
+		if err != nil {
+			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("clean batch unexpectedly logged:\n%s", logs.String())
 		}
 	})
 }

@@ -643,6 +643,11 @@ func TestDiscoverTerraformDuplicateQualifiedAliasesFailClosed(t *testing.T) {
 		{RepoID: "repo-modules-a", Aliases: []string{"terraform-modules-aws"}},
 		{RepoID: "repo-modules-b", Aliases: []string{"terraform-modules-aws"}},
 	}
+	dupRegistrySingular := []CatalogEntry{
+		{RepoID: "repo-module-a", Aliases: []string{"terraform-module-aws"}},
+		{RepoID: "repo-module-b", Aliases: []string{"terraform-module-aws"}},
+		{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}},
+	}
 	cases := []struct {
 		name       string
 		sourceRepo string
@@ -654,8 +659,10 @@ func TestDiscoverTerraformDuplicateQualifiedAliasesFailClosed(t *testing.T) {
 		{name: "duplicate qualified git alias self-exclusion emits nothing", sourceRepo: "repo-shared-a", source: "git@github.com:org/shared-mod.git//vpc?ref=v1.0.0", catalog: dupGit},
 		{name: "duplicate private registry alias emits nothing", sourceRepo: "repo-caller", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry},
 		{name: "duplicate private registry alias self-exclusion emits nothing", sourceRepo: "repo-modules-a", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry},
+		{name: "duplicate singular provider monorepo alias self-exclusion with short decoy emits nothing", sourceRepo: "repo-module-a", source: "packages.example.test/terraform/s3/aws", catalog: dupRegistrySingular},
 		{name: "unique qualified git alias still resolves", sourceRepo: "repo-caller", source: "git@github.com:org/shared-mod.git//vpc?ref=v1.0.0", catalog: dupGit[:1], wantTarget: "repo-shared-a"},
 		{name: "unique private registry alias still resolves", sourceRepo: "repo-caller", source: "packages.example.test/terraform/lambda-function/aws", catalog: dupRegistry[:1], wantTarget: "repo-modules-a"},
+		{name: "unique singular provider monorepo alias resolves with short decoy present", sourceRepo: "repo-caller", source: "packages.example.test/terraform/s3/aws", catalog: []CatalogEntry{dupRegistrySingular[0], dupRegistrySingular[2]}, wantTarget: "repo-module-a"},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -1067,6 +1074,26 @@ func TestDiscoverTerraformShortNameAndRelativePathPrecisionHardening(t *testing.
 			source:       "app.terraform.io/acme/s3/aws",
 			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
 			wantTargets:  []string{"repo-s3"},
+		},
+		{
+			name:         "negative: public registry three-part source with non-generic middle segment emits no USES_MODULE",
+			relativePath: "main.tf",
+			source:       "terraform-aws-modules/payments-service/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}},
+		},
+		{
+			name:         "positive: host-qualified registry source matching middle segment is not blocked by local-path final-segment rule",
+			relativePath: "main.tf",
+			source:       "app.terraform.io/myorg/payments-service/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}},
+			wantTargets:  []string{"repo-payments"},
+		},
+		{
+			name:         "positive: registry.terraform.io four-part source matching middle segment is not blocked by local-path final-segment rule",
+			relativePath: "main.tf",
+			source:       "registry.terraform.io/myorg/payments-service/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}},
+			wantTargets:  []string{"repo-payments"},
 		},
 		{
 			name:         "positive: org-qualified git url to acme/s3 with interpolated ref still emits USES_MODULE",

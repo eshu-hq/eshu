@@ -245,7 +245,7 @@ func extractModules(
 		if normalizedSource == "" || sourceKind == "" {
 			continue
 		}
-		cleanSource := sanitizeModuleSource(rawSource, normalizedSource, sourceKind, gitRef)
+		cleanSource := sanitizeModuleSource(rawSource, normalizedSource, sourceKind)
 		if cleanSource == "" || placeholderPattern.MatchString(cleanSource) {
 			continue
 		}

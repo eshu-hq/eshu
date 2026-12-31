@@ -82,7 +82,8 @@ func (r *Reader) listModulesGroupedBySourceVersion(ctx context.Context, filter M
 	b.appendVersionBelowPredicate(filter.VersionBounds)
 	if c := filter.Cursor; c != nil {
 		b.addCond(fmt.Sprintf(
-			"(d.normalized_source, d.source_kind, COALESCE(d.version_major, -1), COALESCE(d.version_minor, -1), COALESCE(d.version_patch, -1), d.raw_version, d.spec_kind) > (%s, %s, %s, %s, %s, %s, %s)",
+			"(d.normalized_source, d.source_kind, COALESCE(d.version_major, -1), COALESCE(d.version_minor, -1), COALESCE(d.version_patch, -1), %s, d.spec_kind) > (%s, %s, %s, %s, %s, %s, %s)",
+			sanitizedModuleRawVersionExprSQL,
 			b.addArg(c.NormalizedSource),
 			b.addArg(c.SourceKind),
 			b.addArg(c.VersionMajor),
@@ -97,7 +98,7 @@ func (r *Reader) listModulesGroupedBySourceVersion(ctx context.Context, filter M
 	query := `SELECT
     d.normalized_source,
     d.source_kind,
-    d.raw_version,
+    ` + sanitizedModuleRawVersionExprSQL + ` AS raw_version,
     d.spec_kind,
     d.version_major,
     d.version_minor,
@@ -106,13 +107,13 @@ func (r *Reader) listModulesGroupedBySourceVersion(ctx context.Context, filter M
     COUNT(DISTINCT NULLIF(d.repo_id, '')) AS consumer_count,
     COALESCE((ARRAY_AGG(DISTINCT d.repo_id ORDER BY d.repo_id) FILTER (WHERE d.repo_id <> ''))[1:200], '{}'::text[]) AS consumer_repo_ids
 FROM terraform_module_declarations AS d` + activeGenerationJoinSQL + b.whereClause() + `
-GROUP BY d.normalized_source, d.source_kind, d.raw_version, d.spec_kind, d.version_major, d.version_minor, d.version_patch
+GROUP BY d.normalized_source, d.source_kind, ` + sanitizedModuleRawVersionExprSQL + `, d.spec_kind, d.version_major, d.version_minor, d.version_patch
 ORDER BY d.normalized_source ASC,
          d.source_kind ASC,
          COALESCE(d.version_major, -1) ASC,
          COALESCE(d.version_minor, -1) ASC,
          COALESCE(d.version_patch, -1) ASC,
-         d.raw_version ASC,
+         ` + sanitizedModuleRawVersionExprSQL + ` ASC,
          d.spec_kind ASC
 LIMIT ` + limitArg
 

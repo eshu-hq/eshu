@@ -621,6 +621,21 @@ func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *
 						"line_number": 30,
 					},
 					map[string]any{
+						"name":        "git_depth_and_interpolated_ref",
+						"source":      "git::https://github.com/org/repo.git?depth=1&ref=${var.ref}",
+						"line_number": 35,
+					},
+					map[string]any{
+						"name":        "git_interpolated_credentials",
+						"source":      "git::https://oauth2:${var.token}@gitlab.com/org/repo.git?ref=v1",
+						"line_number": 36,
+					},
+					map[string]any{
+						"name":        "git_literal_credentials",
+						"source":      "git::https://oauth2:literal-secret@gitlab.com/org/repo.git?ref=v1.2.0",
+						"line_number": 37,
+					},
+					map[string]any{
 						"name":        "registry_interpolated_version",
 						"source":      "tfr:///terraform-aws-modules/vpc/aws?version=${var.vpc_ver}",
 						"line_number": 40,
@@ -629,6 +644,31 @@ func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *
 						"name":        "local_repo_root_helper",
 						"source":      "${get_repo_root()}/modules/network",
 						"line_number": 50,
+					},
+					map[string]any{
+						"name":        "local_path_root_helper",
+						"source":      "${path.root}/modules/iam",
+						"line_number": 51,
+					},
+					map[string]any{
+						"name":        "local_path_module_helper",
+						"source":      "${path.module}/modules/local_helper",
+						"line_number": 52,
+					},
+					map[string]any{
+						"name":        "local_terragrunt_dir_helper",
+						"source":      "${get_terragrunt_dir()}/modules/tg_local",
+						"line_number": 53,
+					},
+					map[string]any{
+						"name":        "rejected_parent_terragrunt_dir",
+						"source":      "${get_parent_terragrunt_dir()}/modules/parent",
+						"line_number": 54,
+					},
+					map[string]any{
+						"name":        "rejected_path_relative_to_include",
+						"source":      "${path_relative_to_include()}/modules/rel",
+						"line_number": 55,
 					},
 					map[string]any{
 						"name":        "clean_source_interpolated_version_field",
@@ -642,8 +682,8 @@ func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *
 						"line_number": 70,
 					},
 					map[string]any{
-						"name":        "rejected_git_interpolated_userinfo",
-						"source":      "git::https://${var.token}@github.com/acme/tf-modules.git//vpc?ref=v1.0.0",
+						"name":        "rejected_git_interpolated_hostname",
+						"source":      "git::https://${var.host}/acme/tf-modules.git//vpc?ref=v1.0.0",
 						"line_number": 80,
 					},
 					map[string]any{
@@ -665,13 +705,16 @@ func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *
 	if err != nil {
 		t.Fatalf("ExtractFromEnvelopes() error = %v", err)
 	}
-	if len(modules) != 6 {
-		t.Fatalf("len(modules) = %d, want 6; got %+v", len(modules), modules)
+	if len(modules) != 12 {
+		t.Fatalf("len(modules) = %d, want 12; got %+v", len(modules), modules)
 	}
 	byName := make(map[string]terraformcatalog.ModuleDeclarationRow, len(modules))
 	for _, m := range modules {
 		if strings.Contains(m.Source, "${") || strings.Contains(m.NormalizedSource, "${") || strings.Contains(m.RawVersion, "${") {
 			t.Fatalf("module %q leaked raw interpolation: source=%q normalized=%q raw_version=%q", m.ModuleName, m.Source, m.NormalizedSource, m.RawVersion)
+		}
+		if strings.Contains(m.Source, "oauth2:") || strings.Contains(m.Source, "literal-secret") {
+			t.Fatalf("module %q leaked credentials in persisted source=%q", m.ModuleName, m.Source)
 		}
 		byName[m.ModuleName] = m
 	}
@@ -685,11 +728,29 @@ func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *
 	if got := byName["git_literal_ref_with_interpolated_param"]; got.Source != "git::https://github.com/acme/tf-modules.git//net?ref=v2.0.0" || got.RawVersion != "v2.0.0" || got.SpecKind != terraformcatalog.SpecKindExact {
 		t.Fatalf("git_literal_ref_with_interpolated_param = %+v", got)
 	}
+	if got := byName["git_depth_and_interpolated_ref"]; got.Source != "git::https://github.com/org/repo.git?depth=1" || got.NormalizedSource != "github.com/org/repo" || got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved {
+		t.Fatalf("git_depth_and_interpolated_ref = %+v", got)
+	}
+	if got := byName["git_interpolated_credentials"]; got.Source != "git::https://gitlab.com/org/repo.git?ref=v1" || got.NormalizedSource != "gitlab.com/org/repo" || got.RawVersion != "v1" || got.SpecKind != terraformcatalog.SpecKindPartial {
+		t.Fatalf("git_interpolated_credentials = %+v", got)
+	}
+	if got := byName["git_literal_credentials"]; got.Source != "git::https://gitlab.com/org/repo.git?ref=v1.2.0" || got.NormalizedSource != "gitlab.com/org/repo" || got.RawVersion != "v1.2.0" || got.SpecKind != terraformcatalog.SpecKindExact {
+		t.Fatalf("git_literal_credentials = %+v", got)
+	}
 	if got := byName["registry_interpolated_version"]; got.Source != "tfr:///terraform-aws-modules/vpc/aws" || got.NormalizedSource != "terraform-aws-modules/vpc/aws" || got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved {
 		t.Fatalf("registry_interpolated_version = %+v", got)
 	}
-	if got := byName["local_repo_root_helper"]; got.Source != "./modules/network" || got.NormalizedSource != "./modules/network" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
+	if got := byName["local_repo_root_helper"]; got.Source != "modules/network" || got.NormalizedSource != "modules/network" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
 		t.Fatalf("local_repo_root_helper = %+v", got)
+	}
+	if got := byName["local_path_root_helper"]; got.Source != "modules/iam" || got.NormalizedSource != "modules/iam" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
+		t.Fatalf("local_path_root_helper = %+v", got)
+	}
+	if got := byName["local_path_module_helper"]; got.Source != "./modules/local_helper" || got.NormalizedSource != "./modules/local_helper" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
+		t.Fatalf("local_path_module_helper = %+v", got)
+	}
+	if got := byName["local_terragrunt_dir_helper"]; got.Source != "./modules/tg_local" || got.NormalizedSource != "./modules/tg_local" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
+		t.Fatalf("local_terragrunt_dir_helper = %+v", got)
 	}
 	if got := byName["clean_source_interpolated_version_field"]; got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved {
 		t.Fatalf("clean_source_interpolated_version_field = %+v", got)

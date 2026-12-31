@@ -35,12 +35,20 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
   any store write so the reducer queue dead-letters the intent rather than
   silently dropping applied providers.
 - `extractModules` skips fixture directories (`examples/`, `example/`,
-  `testdata/`, `fixtures/`, `__fixtures__/`); `ClassifyModuleSource` rejects
-  unresolved template/interpolation expressions in module source paths, hosts,
-  userinfo, or subdirs, clears interpolated `?ref=` / `?version=` query pins
-  (and `version` fields) to unresolved empty strings, and normalizes static
-  local path helpers (`${get_repo_root()}`, `${path.module}`, etc.) so
-  persisted rows never retain raw `${...}` tokens.
+  `testdata/`, `fixtures/`, `__fixtures__/`); `ClassifyModuleSource` strips
+  URL userinfo (`user:token@`) from scheme-bearing git URLs before checking
+  placeholders (and `sanitizeModuleSource` strips userinfo from persisted
+  `source` so credentials are never stored), rejects unresolved
+  template/interpolation expressions in module source paths, hosts, or subdirs
+  as well as include-dependent Terragrunt helpers
+  (`${get_parent_terragrunt_dir()}`, `${path_relative_to_include()}`), clears
+  interpolated `?ref=` / `?version=` query pins (and `version` fields) to
+  unresolved empty strings while preserving clean query parameters (such as
+  `depth=1`), normalizes calling-file helpers (`${path.module}`,
+  `${get_terragrunt_dir()}`) to `./...` / `.`, and normalizes repo-root helpers
+  (`${get_repo_root()}`, `${path.root}`) to repo-root form (for example
+  `modules/vpc`) so persisted rows never retain raw `${...}` tokens or
+  fabricated calling-file paths.
 
 ## Verification
 
