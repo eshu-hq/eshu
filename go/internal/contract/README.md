@@ -78,6 +78,7 @@ leaf peers (`scope`, `graph/edgetype`).
 | `intent` | Shared-intent rows, reports, and refresh/retract contracts |
 | `model/advisory` | Advisory group DTOs and writers |
 | `model/doc` | Documentation graph DTOs and writers |
+| `model/fenced` | Generation-aware write `Fence` ordering, equality, and cell rendering |
 | `model/incident` | Incident finding DTOs and writers |
 | `model/kube` | Kubernetes topology DTOs |
 | `model/ownership` | Cloud ownership DTOs |
