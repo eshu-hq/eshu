@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -116,8 +117,8 @@ func TestPublicAdvisoryProjectionOwnedInstanceCurrentLive(t *testing.T) {
 	row := projectionRow(t, f.ctx, f.admin, "osv-owned")
 	if !row.current || !row.hosted.Valid || row.hosted.Bool ||
 		row.intervalNS != (sql.NullInt64{Int64: int64(45 * time.Minute), Valid: true}) ||
-		row.version.Int64 != CollectorInstanceProjectionVersion {
-		t.Fatalf("owned row projection = %+v, want current, not extension hosted, 45m, version %d", row, CollectorInstanceProjectionVersion)
+		row.version.Int64 != collectorstore.CollectorInstanceProjectionVersion {
+		t.Fatalf("owned row projection = %+v, want current, not extension hosted, 45m, version %d", row, collectorstore.CollectorInstanceProjectionVersion)
 	}
 
 	reader, _ := collectorInstanceProjectionReaderConn(t, f.ctx, f.admin)
@@ -221,8 +222,10 @@ func TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive(t *tes
 	tf := f.legacyAckFixture(t)
 	tf.item("w1", string(scope.CollectorVulnerabilityIntelligence), "osv-owned", "scope-1", "failed_terminal", "auth_denied", true, 10*time.Minute)
 	tf.ack(string(scope.CollectorVulnerabilityIntelligence), "osv-owned", "scope-1", "auth_denied", "w1", 10*time.Minute)
-	core, projected := tf.ackStore(), tf.projectedStore(tf.projectedStorePool())
-	filter := TerminalFailureListFilter{CollectorKind: string(scope.CollectorVulnerabilityIntelligence), InstanceID: "osv-owned"}
+	core := collectorstore.NewTerminalFailureAckStore(SQLDB{DB: tf.database}, SQLDB{DB: tf.database})
+	pool := tf.projectedStorePool()
+	projected := collectorstore.NewProjectedTerminalFailureAckStore(SQLDB{DB: pool}, SQLDB{DB: pool})
+	filter := collectorstore.TerminalFailureListFilter{CollectorKind: string(scope.CollectorVulnerabilityIntelligence), InstanceID: "osv-owned"}
 
 	// The contracted coordinator cannot project the row: suppressed, and being
 	// enabled and live it is refused backlog.
@@ -230,7 +233,7 @@ func TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive(t *tes
 	if want := (workflow.CollectorInstanceProjectionRepair{Suppressed: 1, NotCurrent: 1}); err != nil || got != want {
 		t.Fatalf("coordinator sweep = %+v, %v; want %+v", got, err, want)
 	}
-	if _, err := projected.ListTerminalFailures(f.ctx, filter); !errors.Is(err, ErrCollectorInstanceProjectionNotCurrent) {
+	if _, err := projected.ListTerminalFailures(f.ctx, filter); !errors.Is(err, collectorstore.ErrCollectorInstanceProjectionNotCurrent) {
 		t.Fatalf("projected list before the backfill: %v, want the not-current refusal", err)
 	}
 
@@ -240,8 +243,8 @@ func TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive(t *tes
 		t.Fatalf("owner backfill = %+v, %v; want at least one repaired row and nothing suppressed\nlogs: %s", repair, err, logs.String())
 	}
 	if row := projectionRow(t, f.ctx, f.admin, "osv-owned"); !row.current || !row.hosted.Valid || row.hosted.Bool ||
-		row.intervalNS.Int64 != int64(45*time.Minute) || row.version.Int64 != CollectorInstanceProjectionVersion {
-		t.Fatalf("owned row = %+v, want current, not extension hosted, 45m, version %d", row, CollectorInstanceProjectionVersion)
+		row.intervalNS.Int64 != int64(45*time.Minute) || row.version.Int64 != collectorstore.CollectorInstanceProjectionVersion {
+		t.Fatalf("owned row = %+v, want current, not extension hosted, 45m, version %d", row, collectorstore.CollectorInstanceProjectionVersion)
 	}
 
 	wantPage, err := core.ListTerminalFailures(f.ctx, filter)
@@ -252,11 +255,11 @@ func TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive(t *tes
 	if err != nil || !slices.Equal(gotPage.Items, wantPage.Items) || gotPage.Truncated != wantPage.Truncated {
 		t.Fatalf("projected list = %+v, %v; core %+v", gotPage, err, wantPage)
 	}
-	wantAcks, err := core.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{})
+	wantAcks, err := core.ListTerminalFailureAcks(f.ctx, collectorstore.TerminalFailureAckListFilter{})
 	if err != nil {
 		t.Fatalf("core acks: %v", err)
 	}
-	if gotAcks, err := projected.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{}); err != nil || !slices.Equal(gotAcks, wantAcks) {
+	if gotAcks, err := projected.ListTerminalFailureAcks(f.ctx, collectorstore.TerminalFailureAckListFilter{}); err != nil || !slices.Equal(gotAcks, wantAcks) {
 		t.Fatalf("projected acks = %+v, %v; core %+v", gotAcks, err, wantAcks)
 	}
 	if again, err := f.store.RepairCollectorInstanceProjections(f.ctx); err != nil || again != (workflow.CollectorInstanceProjectionRepair{}) {
@@ -290,15 +293,17 @@ func TestOwnerRoleBackfillProjectsAcknowledgedDisabledOwnedRowLive(t *testing.T)
 	// flag, so it is hosted-sensitive; auth_denied is a common class.
 	tf.ack(kind, "osv-owned", "scope-sensitive", "vendor_quota_exceeded", "w-s", 30*time.Minute)
 	tf.ack(kind, "osv-owned-2", "scope-insensitive", "auth_denied", "w-i", 30*time.Minute)
-	core, projected := tf.ackStore(), tf.projectedStore(tf.projectedStorePool())
-	wantAcks, err := core.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{})
+	core := collectorstore.NewTerminalFailureAckStore(SQLDB{DB: tf.database}, SQLDB{DB: tf.database})
+	pool := tf.projectedStorePool()
+	projected := collectorstore.NewProjectedTerminalFailureAckStore(SQLDB{DB: pool}, SQLDB{DB: pool})
+	wantAcks, err := core.ListTerminalFailureAcks(f.ctx, collectorstore.TerminalFailureAckListFilter{})
 	if err != nil || len(wantAcks) != 2 {
 		t.Fatalf("core acks = %+v, %v; want both acknowledgements", wantAcks, err)
 	}
 
 	// Before the backfill the acknowledgements read refuses forever, and the
 	// coordinator's sweep reports exactly the one hosted-sensitive instance.
-	if _, err := projected.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{}); !errors.Is(err, ErrCollectorInstanceProjectionNotCurrent) {
+	if _, err := projected.ListTerminalFailureAcks(f.ctx, collectorstore.TerminalFailureAckListFilter{}); !errors.Is(err, collectorstore.ErrCollectorInstanceProjectionNotCurrent) {
 		t.Fatalf("projected acks before the backfill: %v, want ErrCollectorInstanceProjectionNotCurrent", err)
 	}
 	got, err := f.store.RepairCollectorInstanceProjections(f.ctx)
@@ -316,7 +321,7 @@ func TestOwnerRoleBackfillProjectsAcknowledgedDisabledOwnedRowLive(t *testing.T)
 			t.Fatalf("%s = %+v, want current after the owner backfill", id, row)
 		}
 	}
-	if gotAcks, err := projected.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{}); err != nil || !slices.Equal(gotAcks, wantAcks) {
+	if gotAcks, err := projected.ListTerminalFailureAcks(f.ctx, collectorstore.TerminalFailureAckListFilter{}); err != nil || !slices.Equal(gotAcks, wantAcks) {
 		t.Fatalf("projected acks after the backfill = %+v, %v; core %+v", gotAcks, err, wantAcks)
 	}
 	if again, err := f.store.RepairCollectorInstanceProjections(f.ctx); err != nil || again != (workflow.CollectorInstanceProjectionRepair{}) {

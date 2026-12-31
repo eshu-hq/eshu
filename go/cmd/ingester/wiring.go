@@ -28,6 +28,7 @@ import (
 	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission"
 	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
@@ -252,7 +253,7 @@ func buildIngesterCollectorService(
 			Logger:                 logger,
 		},
 		Committer:    committer,
-		DeadLetters:  postgres.NewCollectorGenerationDeadLetterStore(database),
+		DeadLetters:  collectorstore.NewCollectorGenerationDeadLetterStore(database),
 		PollInterval: ingesterCollectorPollInterval,
 		// Option 2A (#11942 Stage 2B): decouple the monolithic ingester drain
 		// sweep from collector.Service.AfterBatchDrained. Incremental fan-in runs

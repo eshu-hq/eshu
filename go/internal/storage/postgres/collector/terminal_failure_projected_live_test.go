@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #11666 disposable PostgreSQL 18 proof of the projected terminal-failure store that reads the migration 367 projection instead of collector_instances.configuration: under a column-granted role that cannot read configuration, ResolveTarget, Acknowledge, ListTerminalFailures and ListTerminalFailureAcks equal core's configured store on seedListFixture plus an extension-hosted instance whose projection is current with extension_hosted TRUE (the hosted class bounds to the extension-defined token); an enabled live row whose projection is not current is a typed refusal on the resolve, the list and the in-transaction re-resolve with no acknowledgement written, a disabled or deactivated row is not found, and a hosted-sensitive acknowledgement whose instance is not current fails the acks read whatever its enabled state while a read of insensitive records is served; isolated bootstrapped database per test
@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/jackc/pgx/v5"
@@ -61,7 +62,7 @@ func (f *terminalFailureLiveFixture) projectedStorePool() *sql.DB {
 	if err := f.database.QueryRowContext(f.ctx, `SELECT current_database()`).Scan(&name); err != nil {
 		f.t.Fatalf("read database name: %v", err)
 	}
-	dsn, err := postgresproof.WithDatabase(disposableAdminDSN(f.t, os.Getenv("ESHU_POSTGRES_DSN")), name)
+	dsn, err := postgresproof.WithDatabase(postgresproof.DisposableAdminDSN(f.t, os.Getenv("ESHU_POSTGRES_DSN")), name)
 	if err != nil {
 		f.t.Fatalf("derive DSN: %v", err)
 	}
@@ -80,7 +81,7 @@ func (f *terminalFailureLiveFixture) projectedStorePool() *sql.DB {
 }
 
 func (f *terminalFailureLiveFixture) projectedStore(pool *sql.DB) *TerminalFailureAckStore {
-	store := NewProjectedTerminalFailureAckStore(SQLDB{DB: pool}, SQLDB{DB: pool})
+	store := NewProjectedTerminalFailureAckStore(pgshared.SQLDB{DB: pool}, pgshared.SQLDB{DB: pool})
 	store.now = func() time.Time { return f.asOf }
 	return store
 }
@@ -97,7 +98,7 @@ func seedProjectedFixture(f *terminalFailureLiveFixture) {
 	f.item("h1", sa, "hosted", "scope-h", "failed_terminal", "vendor_quota_exceeded", true, 30*time.Minute)
 	f.item("h2", sa, "hosted", "scope-k", "failed_terminal", "vendor_quota_exceeded", true, 7*time.Minute)
 	f.ack(sa, "hosted", "scope-h", "vendor_quota_exceeded", "h1", 30*time.Minute)
-	if _, err := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
+	if _, err := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
 		f.t.Fatalf("repair seeded projections: %v", err)
 	}
 	if row := projectionRow(f.t, f.ctx, f.database, "hosted"); !row.current || !row.hosted.Valid || !row.hosted.Bool {
@@ -257,7 +258,7 @@ func TestProjectedTerminalFailureStoreFailsClosedLive(t *testing.T) {
 	}
 	// After the repair sweep the disabled hosted row is current again and its
 	// flag (now FALSE, from the new configuration) bounds the record.
-	if _, err := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
+	if _, err := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
 		t.Fatalf("repair: %v", err)
 	}
 	want, err := core.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{})

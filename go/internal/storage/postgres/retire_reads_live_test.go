@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 )
 
 const retireUnclaimedLiveKind = scope.CollectorSBOMAttestation
@@ -146,9 +147,9 @@ INSERT INTO workflow_work_items (
 		t.Fatalf("terminal failures = %+v, want empty (deactivated instance skipped, active instance healthy)", failures)
 	}
 
-	ackStore := NewTerminalFailureAckStore(SQLDB{DB: database}, SQLDB{DB: database})
+	ackStore := collectorstore.NewTerminalFailureAckStore(SQLDB{DB: database}, SQLDB{DB: database})
 	for _, id := range []string{active, retired} {
-		page, err := ackStore.ListTerminalFailures(ctx, TerminalFailureListFilter{
+		page, err := ackStore.ListTerminalFailures(ctx, collectorstore.TerminalFailureListFilter{
 			CollectorKind: string(retireUnclaimedLiveKind),
 			InstanceID:    id,
 		})

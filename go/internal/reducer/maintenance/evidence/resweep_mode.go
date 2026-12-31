@@ -34,7 +34,7 @@ const (
 // ChangedRefresher reconciles only the active scopes whose summary may have
 // changed since a bound, plus every summary row whose scope generation is no
 // longer active. Implemented by
-// postgres.CollectorEvidenceSummaryStore.RefreshChangedCollectorEvidence.
+// collector.CollectorEvidenceSummaryStore.RefreshChangedCollectorEvidence.
 type ChangedRefresher interface {
 	RefreshChangedCollectorEvidence(ctx context.Context, materializedAt any, since time.Time) error
 }
@@ -42,7 +42,7 @@ type ChangedRefresher interface {
 // FullFreshnessLookup reports when the last full resweep committed, or
 // ok=false when none has committed since the full watermark was introduced.
 // Implemented by
-// postgres.CollectorEvidenceSummaryStore.LastFullCollectorEvidenceMaterializedAt.
+// collector.CollectorEvidenceSummaryStore.LastFullCollectorEvidenceMaterializedAt.
 type FullFreshnessLookup interface {
 	LastFullCollectorEvidenceMaterializedAt(ctx context.Context) (time.Time, bool, error)
 }

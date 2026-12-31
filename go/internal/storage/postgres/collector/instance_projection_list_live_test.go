@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #11715 disposable PostgreSQL 18 proof of the collector_instances projection's fail-closed freshness and repair: against a frozen copy of the pre-#11715 upsert, an old writer that changes configuration or inserts a row leaves projection_current false with stale values kept, an old rewrite of the same configuration or a deactivation by either binary keeps it true, a wrong projection_version or a direct INSERT without a projection is not current, and a direct write of projection_current is refused; the repair sweep makes every such row current and a second pass is a no-op; a configuration change that holds the row lock makes the sweep's compare-and-set wait, re-check, and match no row, and a retry with the new digest repairs it; and NewProjectedTerminalFailureAckStore listing under a column-granted reader role equals ListTerminalFailures on seedListFixture and fails closed on a row that is not current; isolated bootstrapped database per test; wall time is logged, not gated
@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 )
 
@@ -44,7 +45,7 @@ var terminalFailureReaderGrants = []string{
 func TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "collector_instance_projection_list")
 	seedListFixture(f)
-	controlStore := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database})
+	controlStore := workflowcontrol.NewWorkflowControlStore(pgshared.SQLDB{DB: f.database})
 	if _, err := controlStore.RepairCollectorInstanceProjections(f.ctx); err != nil {
 		t.Fatalf("repair seeded rows: %v", err)
 	}

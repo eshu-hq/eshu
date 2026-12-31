@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -31,7 +33,7 @@ func (f publicAdvisoryProjectionFixture) rawAdvisoryElement(t *testing.T, instan
 		"configuration": json.RawMessage(instance.Configuration),
 	}
 	if project {
-		canonical, err := canonicalizeCollectorConfigurations(f.ctx, SQLDB{DB: f.admin}, []string{instance.Configuration})
+		canonical, err := pgshared.CanonicalizeCollectorConfigurations(f.ctx, SQLDB{DB: f.admin}, []string{instance.Configuration})
 		if err != nil {
 			t.Fatalf("canonicalize: %v", err)
 		}
@@ -114,7 +116,7 @@ FROM jsonb_array_elements($1::jsonb) AS desired(value)`, string(encoded)).Scan(&
 func (f publicAdvisoryProjectionFixture) mustRequireCurrent(t *testing.T, label string, interval time.Duration) {
 	t.Helper()
 	row := projectionRow(t, f.ctx, f.admin, "osv-owned")
-	if !row.current || row.hosted.Bool || row.intervalNS.Int64 != int64(interval) || row.version.Int64 != CollectorInstanceProjectionVersion {
+	if !row.current || row.hosted.Bool || row.intervalNS.Int64 != int64(interval) || row.version.Int64 != collectorstore.CollectorInstanceProjectionVersion {
 		t.Fatalf("%s: owned projection = %+v, want current with interval %s", label, row, interval)
 	}
 }

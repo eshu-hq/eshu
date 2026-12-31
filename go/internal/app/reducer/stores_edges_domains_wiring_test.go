@@ -42,6 +42,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
@@ -1309,5 +1310,37 @@ func TestNewReducerProjectionStoresWiresRelationshipStore(t *testing.T) {
 	}
 	if _, ok := duc.ResolvedLoader.(*pgrel.RelationshipStore); !ok {
 		t.Fatalf("ResolvedLoader = %T, want *relationship.RelationshipStore", duc.ResolvedLoader)
+	}
+}
+
+func TestBuildReducerServiceWiresCollectorEvidenceSummaryStore(t *testing.T) {
+	t.Parallel()
+
+	database := &fakeReducerTransactionalDB{}
+	service, err := buildReducerService(
+		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("buildReducerService() error = %v, want nil", err)
+	}
+	maintainer := service.CollectorEvidenceSummaryMaintainer
+	if maintainer == nil {
+		t.Fatal("CollectorEvidenceSummaryMaintainer = nil, want non-nil")
+	}
+	for name, seam := range map[string]any{
+		"Rebuilder":     maintainer.Rebuilder,
+		"Refresher":     maintainer.Refresher,
+		"Freshness":     maintainer.Freshness,
+		"FullFreshness": maintainer.FullFreshness,
+	} {
+		store, ok := seam.(collectorstore.CollectorEvidenceSummaryStore)
+		if !ok {
+			t.Fatalf("CollectorEvidenceSummaryMaintainer.%s = %T, want collector.CollectorEvidenceSummaryStore", name, seam)
+		}
+		if store.DB != database {
+			t.Fatalf("CollectorEvidenceSummaryMaintainer.%s.DB = %v, want %v", name, store.DB, database)
+		}
 	}
 }

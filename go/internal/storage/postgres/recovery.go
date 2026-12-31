@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/collector"
@@ -319,7 +320,7 @@ func (s RecoveryStore) ReplayCollectorGenerations(
 		return recovery.CollectorGenerationReplayResult{}, fmt.Errorf("recovery store database is required")
 	}
 
-	result, err := NewCollectorGenerationDeadLetterStore(s.database).ReplayGenerationDeadLetters(ctx, collector.GenerationDeadLetterReplayFilter{
+	result, err := collectorstore.NewCollectorGenerationDeadLetterStore(s.database).ReplayGenerationDeadLetters(ctx, collector.GenerationDeadLetterReplayFilter{
 		ScopeIDs:      filter.ScopeIDs,
 		FailureClass:  filter.FailureClass,
 		CollectorKind: scope.CollectorKind(filter.CollectorKind),

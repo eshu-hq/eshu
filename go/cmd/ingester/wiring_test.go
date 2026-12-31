@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	collectorstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/collector"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
@@ -448,5 +449,26 @@ func TestIngesterRetiredRepositoryObserverEmptyReposNoOp(t *testing.T) {
 	}
 	if err := observer(context.Background(), nil); err != nil {
 		t.Fatalf("observer(empty) error = %v, want nil", err)
+	}
+}
+
+func TestBuildIngesterCollectorServiceWiresCollectorGenerationDeadLetterStore(t *testing.T) {
+	t.Parallel()
+
+	database := queryErrorDB{}
+	service, err := buildIngesterCollectorService(
+		database,
+		func(string) string { return "" },
+		func() (string, error) { return t.TempDir(), nil },
+		func() []string { return []string{"PATH=/usr/bin"} },
+		nil,
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
+	}
+	if _, ok := service.DeadLetters.(collectorstore.CollectorGenerationDeadLetterStore); !ok {
+		t.Fatalf("service.DeadLetters = %T, want collector.CollectorGenerationDeadLetterStore", service.DeadLetters)
 	}
 }

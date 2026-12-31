@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #10601 (reopened) differential proof that the leg1 summary read returns rows identical to the per-scope lateral instance lookup over blank-latest fallback, updated_at tiebreak, empty-instance, superseded-generation, tombstone, and blank-source-system branches; the summary rows are built by the shipped resweep from fact_records, so the proof covers the maintainer path too; one focused test passed in about 2s using an isolated schema
@@ -18,6 +18,8 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // summaryRead10601InstanceLegBody is the per-scope collector-instance leg the
@@ -137,14 +139,14 @@ func TestCollectorFactEvidenceSummaryReadMatchesLateralLive(t *testing.T) {
 		return out
 	}
 
-	if strings.Contains(collectorFactEvidenceQuery, "workflow_work_items") {
-		t.Fatalf("shipped collector evidence query still probes workflow_work_items:\n%s", collectorFactEvidenceQuery)
+	if strings.Contains(statusstore.CollectorFactEvidenceQuery, "workflow_work_items") {
+		t.Fatalf("shipped collector evidence query still probes workflow_work_items:\n%s", statusstore.CollectorFactEvidenceQuery)
 	}
-	oracle := lateral10601SummaryReadQuery(t, collectorFactEvidenceQuery)
+	oracle := lateral10601SummaryReadQuery(t, statusstore.CollectorFactEvidenceQuery)
 	if !strings.Contains(oracle, "workflow_work_items") {
 		t.Fatal("derived lateral oracle lost the workflow_work_items probe; the derivation is broken")
 	}
-	got := run(collectorFactEvidenceQuery)
+	got := run(statusstore.CollectorFactEvidenceQuery)
 	want := run(oracle)
 	if !slices.Equal(got, want) {
 		t.Fatalf("summary rows differ from the lateral lookup:\n got:  %v\n want: %v", got, want)
@@ -372,7 +374,7 @@ WHERE n.nspname = current_schema()
 				t.Fatalf("ANALYZE %s: %v", tbl, err)
 			}
 		}
-		planText := explainPlan(t, collectorFactEvidenceQuery)
+		planText := explainPlan(t, statusstore.CollectorFactEvidenceQuery)
 		if !strings.Contains(planText, "hashed SubPlan") {
 			t.Fatalf("collectorFactEvidenceQuery did not use a hashed SubPlan fence (vulnerable to rows=1 nested-loop regression):\n%s", planText)
 		}

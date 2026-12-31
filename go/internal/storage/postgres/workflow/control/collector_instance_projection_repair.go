@@ -65,7 +65,7 @@ WHERE instance_id = $1
 
 // countNotCurrentCollectorInstancesQuery counts the rows a pass left behind
 // that the satellite reader refuses: enabled and not deactivated (reader rule
-// 2 in terminal-failure-acknowledgement.md). A disabled or deactivated row
+// 2 in collector/terminal-failure-acknowledgement.md). A disabled or deactivated row
 // that is not current is still repaired by the sweep, but the reader never
 // refuses it, so it is not backlog.
 const countNotCurrentCollectorInstancesQuery = `
@@ -266,7 +266,7 @@ func (s *WorkflowControlStore) collectorInstanceProjectionSuppressed(ctx context
 // collector_instances row whose projection is not current. The join is the
 // acknowledgement's primary key columns (collector_kind, collector_instance_id)
 // against the instance's, so a row of another kind never matches, as in
-// satellite reader rule 4 of terminal-failure-acknowledgement.md. It carries no
+// satellite reader rule 4 of collector/terminal-failure-acknowledgement.md. It carries no
 // hosted-sensitivity rule: whether a class is hosted-sensitive is decided in Go
 // by collector.BoundedFailureClassForInstance, the same test the projected
 // store applies.

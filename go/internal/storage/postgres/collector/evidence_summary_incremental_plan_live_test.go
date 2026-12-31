@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #12925 disposable PostgreSQL 18 EXPLAIN (ANALYZE, BUFFERS) proof over 200 active scopes x 500 facts (100,000 fact_records) with 2 dirty scopes: the full resweep runs the per-scope fact_records aggregate 200 times and the incremental refresh 2 times; each statement runs in a rolled-back transaction so both start from the same converged state; plans and buffer counts are logged; isolated schema per test

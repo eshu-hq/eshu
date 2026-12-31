@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package collector
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
@@ -12,8 +12,6 @@ import (
 // the leaf so the workflow control store and the status readers share one
 // definition without importing each other.
 const CollectorInstanceProjectionVersion = pgshared.CollectorInstanceProjectionVersion
-
-type canonicalCollectorConfiguration = pgshared.CanonicalCollectorConfiguration
 
 var deriveCollectorInstanceProjection = pgshared.DeriveCollectorInstanceProjection
 

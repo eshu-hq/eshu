@@ -2,7 +2,7 @@
 
 The typed `collector_instances` projection the satellite collector-failure
 reader uses in place of `configuration`. Contract and reader grant:
-[`../terminal-failure-acknowledgement.md`](../terminal-failure-acknowledgement.md).
+[`../collector/terminal-failure-acknowledgement.md`](../collector/terminal-failure-acknowledgement.md).
 
 ## Migration 367: collector_instances projection
 
@@ -23,7 +23,7 @@ bump `CollectorInstanceProjectionVersion` and ship a migration that drops and
 re-adds `projection_current` with the new literal; the Go repair sweep then
 re-projects every row. Rollback needs no data change: an older binary names
 explicit columns, and its configuration writes only turn rows not current.
-Contract and reader grant: `../terminal-failure-acknowledgement.md`.
+Contract and reader grant: `../collector/terminal-failure-acknowledgement.md`.
 
 ## Migration 368: public advisory projection
 

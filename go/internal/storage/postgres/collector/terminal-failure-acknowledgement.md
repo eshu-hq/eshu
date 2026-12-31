@@ -1,6 +1,6 @@
 # Collector terminal failure acknowledgement
 
-`TerminalFailureAckStore` (`collector_terminal_failure_ack.go`) records an
+`TerminalFailureAckStore` (`terminal_failure_ack.go`) records an
 operator acknowledgement of a collector terminal failure in
 `collector_terminal_failure_acknowledgements` (migration 231), primary key
 `(collector_kind, collector_instance_id, scope_id)`, no foreign key. The status
@@ -41,7 +41,7 @@ touching it. There is no expiry and no sweeper.
 
 ## List
 
-`ListTerminalFailures` (`collector_terminal_failure_list.go`) is the discovery read
+`ListTerminalFailures` (`terminal_failure_list.go`) is the discovery read
 behind `POST /api/v0/admin/collector-failures/query`: for one instance it lists the
 newest unresolved failure per (scope, acknowledged) inside the instance's window,
 paged by scope id. It is the status read unrolled per scope and shares its window,
@@ -197,7 +197,7 @@ Read the result with these rules:
    `collector.BoundedFailureClassForInstance` with `extension_hosted`.
 
 `NewProjectedTerminalFailureAckStore`
-(`collector_terminal_failure_projected.go`) is the production form of these
+(`terminal_failure_projected.go`) is the production form of these
 rules: the same `TerminalFailureAckStore`, whose instance values come from the
 projection instead of configuration. Every other statement is core's own,
 including the acknowledgement transaction, so its role needs only the named
@@ -226,8 +226,8 @@ WHERE instance_id = ANY($1::text[])
    fails this read once a hosted-sensitive acknowledgement names it.
 
 The store's statements never name configuration
-(`collector_terminal_failure_projected_test.go`). Its live proof runs it as a
+(`terminal_failure_projected_test.go`). Its live proof runs it as a
 column-granted role and requires all four methods to equal the configured
-store (`collector_terminal_failure_projected_live_test.go`), and
+store (`terminal_failure_projected_live_test.go`), and
 `collector_instance_projection_matrix_live_test.go` runs its list on
 `seedListFixture` under the reader grant above.

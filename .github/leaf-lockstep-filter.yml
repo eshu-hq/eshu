@@ -31,7 +31,7 @@ lockstep:
   - 'go/internal/runtime/README.md'
   - 'go/internal/runtime/testdata/8894-component-extension-activations.md'
   - 'go/internal/storage/cypher/cloud/aws/image/README.md'
-  - 'go/internal/storage/postgres/terminal-failure-acknowledgement.md'
+  - 'go/internal/storage/postgres/collector/terminal-failure-acknowledgement.md'
   - 'go/internal/telemetry/README.md'
   - 'go/internal/workflow/cicd/README.md'
   - 'go/tools/cmd/ifa/README.md'

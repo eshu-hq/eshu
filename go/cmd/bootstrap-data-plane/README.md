@@ -284,7 +284,7 @@ rather than leaving an invisible backlog. Re-running is idempotent: with every
 row current it reads one page and writes nothing. It adds no migration,
 `SECURITY DEFINER` function, or operator command, and the coordinator still counts
 owned rows `suppressed`, never `raced`. See
-`go/internal/storage/postgres/terminal-failure-acknowledgement.md`.
+`go/internal/storage/postgres/collector/terminal-failure-acknowledgement.md`.
 
 ## Telemetry
 
