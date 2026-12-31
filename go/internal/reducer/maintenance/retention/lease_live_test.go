@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 type liveBlockingPruner struct {
@@ -44,27 +46,19 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 		t.Skip("ESHU_POSTGRES_DSN not set; skipping live Postgres retention lease proof")
 	}
 
-	db, err := sql.Open("pgx", dsn)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	db := postgresproof.OpenIsolatedSchema(t, dsn, "retention_lease", func(ctx context.Context, schemaDB *sql.DB) error {
+		if _, err := schemaDB.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
+			return fmt.Errorf("apply shared intent schema: %w", err)
+		}
+		return nil
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	require.NoError(t, db.PingContext(ctx))
 
-	_, err = db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL())
-	require.NoError(t, err)
-
-	cleanLease := func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cleanCancel()
-		_, _ = db.ExecContext(
-			cleanCtx,
-			`DELETE FROM shared_projection_partition_leases WHERE projection_domain = 'generation_retention'`,
-		)
-	}
-	cleanLease()
-	t.Cleanup(cleanLease)
+	var schemaName string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schemaName))
+	require.NotEqual(t, "public", schemaName, "retention lease proof must run in an isolated schema, not public")
 
 	leaseStore := intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: db})
 
@@ -138,7 +132,7 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 
 	// Verify the live Postgres lease row is held by runnerA.
 	var heldOwner sql.NullString
-	err = db.QueryRowContext(
+	err := db.QueryRowContext(
 		ctx,
 		`SELECT lease_owner FROM shared_projection_partition_leases
 		 WHERE projection_domain = 'generation_retention' AND partition_id = 0 AND partition_count = 1`,
