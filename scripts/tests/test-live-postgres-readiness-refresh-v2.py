@@ -234,11 +234,14 @@ class RefreshV2Cases(unittest.TestCase):
     def test_rejects_feature_or_partial_run(self) -> None:
         path = self.sources[0] / "run.json"
         run = json.loads(path.read_text())
-        for field, value in (("head_branch", "feature"), ("conclusion", "failure")):
+        for field, value in (("head_branch", "feature"), ("conclusion", "failure"), ("event", "pull_request")):
             changed = dict(run, **{field: value})
             path.write_text(json.dumps(changed))
             with self.assertRaisesRegex(ValueError, "main|success"):
                 self.fit()
+        for event in ("schedule", "workflow_dispatch"):
+            path.write_text(json.dumps(dict(run, event=event)))
+            self.assertEqual(self.fit()["schema_version"], 2)
         path.write_text(json.dumps(run))
 
     def test_rejects_missing_or_duplicate_inventory_tests(self) -> None:

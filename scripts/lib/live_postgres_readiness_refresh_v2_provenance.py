@@ -12,6 +12,7 @@ import subprocess
 import live_postgres_readiness_weights as weights
 
 WORKFLOW = ".github/workflows/postgres-and-concurrency.yml"
+ALLOWED_EVENTS = frozenset({"push", "schedule", "workflow_dispatch"})
 INVENTORY = "scripts/lib/live_postgres_readiness_inventory_generated.py"
 MODULE_DIR = "scripts/lib/"
 V1_SHARD_COUNT = 4
@@ -211,10 +212,11 @@ def read_source(directory: Path, root: Path) -> tuple[str, str, list[str], dict[
             raise ValueError("source repository identity differs from eshu-hq/eshu")
     if (type(run_id) is not int or run_id <= 0 or str(run_id) != directory.name
             or type(attempt) is not int
-            or attempt < 1 or run.get("head_branch") != "main" or run.get("event") != "push"
+            or attempt < 1 or run.get("head_branch") != "main"
+            or run.get("event") not in ALLOWED_EVENTS
             or run.get("status") != "completed" or run.get("conclusion") != "success"
             or run.get("path") != WORKFLOW or not isinstance(sha, str)):
-        raise ValueError("source must be a complete successful main push workflow")
+        raise ValueError("source must be a complete successful main workflow run")
     plan = source_inventory(root, sha)
     count = source_shard_count(root, sha)
     import live_postgres_readiness_v2 as v2

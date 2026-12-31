@@ -469,6 +469,17 @@ class CgoEnvAllowlistTest(unittest.TestCase):
         self.assertEqual(MODULE.without_cgo_env("name: x\n" + self.STANZA + "\njobs:\n"),
                          "name: x\njobs:\n")
 
+    def test_unscoped_workflow_dispatch_if_is_rejected(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        text = (root / MODULE.WORKFLOW).read_text(encoding="utf-8")
+        unscoped = (
+            "    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 2 * * *') "
+            "|| github.event_name == 'workflow_dispatch' }}"
+        )
+        self.assertIn(MODULE.EXPECTED_OWNER_IF, text)
+        with self.assertRaisesRegex(ValueError, "inactive or non-fail-closed contention owner job"):
+            MODULE.workflow_steps(text.replace(MODULE.EXPECTED_OWNER_IF, unscoped, 1))
+
 
 if __name__ == "__main__":
     unittest.main()
