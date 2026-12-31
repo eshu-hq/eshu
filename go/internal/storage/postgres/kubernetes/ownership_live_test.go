@@ -125,6 +125,68 @@ SELECT $1, 'live-' || g, 'scope-a', 'gen-2', 'repo-a', 'deploys_from'
 FROM generate_series(1, 100) AS g`, liveCluster)
 	mustExecK8sSQL(ctx, t, db, "analyze ownership", `ANALYZE kubernetes_live_object_ownership_current`)
 
+	// Live-object propagation round-trip: ownership propagates into
+	// kubernetes_live_objects_current, survives ReplaceClusterGeneration
+	// (including when ownership was written before the live object existed),
+	// and clears on complete loss and non-complete observed retract.
+	seedClusterScope(ctx, t, db, "scope-sync", "gen-s1", "gen-s1", now)
+	_ = mustReplace(ctx, t, store, liveWrite("scope-sync", "gen-s1", true,
+		liveObject("obj-1", 1, now), liveObject("obj-2", 1, now)))
+	_ = mustOwnership(ctx, t, store, pgkubernetes.OwnershipGenerationWrite{
+		ScopeID: "scope-sync", GenerationID: "gen-s1", ClusterID: liveCluster, Complete: true,
+		Rows: []pgkubernetes.OwnershipRow{
+			orow("obj-1", "repo-1", pgkubernetes.OwnershipSourceBindsLiveWorkload),
+			orow("obj-2", "repo-2", pgkubernetes.OwnershipSourceGitOpsDeploysFrom),
+			orow("obj-3", "repo-3", pgkubernetes.OwnershipSourceBindsLiveWorkload), // inserted later by ReplaceClusterGeneration
+		},
+	})
+	// Re-running ReplaceClusterGeneration with empty OwningRepoID preserves
+	// obj-1/obj-2 ownership and inherits obj-3 ownership from the side table.
+	_ = mustReplace(ctx, t, store, liveWrite("scope-sync", "gen-s1", true,
+		liveObject("obj-1", 2, now.Add(time.Second)),
+		liveObject("obj-2", 2, now.Add(time.Second)),
+		liveObject("obj-3", 2, now.Add(time.Second))))
+	readLiveOwners := func() map[string]string {
+		t.Helper()
+		qrows, qerr := db.QueryContext(ctx,
+			`SELECT object_id, owning_repo_id FROM kubernetes_live_objects_current WHERE scope_id = 'scope-sync' AND cluster_id = $1`, liveCluster)
+		if qerr != nil {
+			t.Fatalf("read live owners: %v", qerr)
+		}
+		defer func() { _ = qrows.Close() }()
+		out := map[string]string{}
+		for qrows.Next() {
+			var id, repo string
+			if serr := qrows.Scan(&id, &repo); serr != nil {
+				t.Fatalf("scan live owner: %v", serr)
+			}
+			out[id] = repo
+		}
+		return out
+	}
+	if gotOwners := readLiveOwners(); gotOwners["obj-1"] != "repo-1" || gotOwners["obj-2"] != "repo-2" || gotOwners["obj-3"] != "repo-3" {
+		t.Fatalf("propagated live owners = %v, want repo-1/repo-2/repo-3", gotOwners)
+	}
+	// Complete ownership write dropping obj-2 clears obj-2.owning_repo_id.
+	_ = mustOwnership(ctx, t, store, pgkubernetes.OwnershipGenerationWrite{
+		ScopeID: "scope-sync", GenerationID: "gen-s1", ClusterID: liveCluster, Complete: true,
+		Rows: []pgkubernetes.OwnershipRow{
+			orow("obj-1", "repo-1", pgkubernetes.OwnershipSourceBindsLiveWorkload),
+			orow("obj-3", "repo-3", pgkubernetes.OwnershipSourceBindsLiveWorkload),
+		},
+	})
+	if gotOwners := readLiveOwners(); gotOwners["obj-1"] != "repo-1" || gotOwners["obj-2"] != "" || gotOwners["obj-3"] != "repo-3" {
+		t.Fatalf("after complete loss live owners = %v, want obj-2 cleared", gotOwners)
+	}
+	// Non-complete observed retract clears only obj-1, leaving obj-3 intact.
+	_ = mustOwnership(ctx, t, store, pgkubernetes.OwnershipGenerationWrite{
+		ScopeID: "scope-sync", GenerationID: "gen-s1", ClusterID: liveCluster, Complete: false,
+		ObservedObjectIDs: []string{"obj-1"},
+	})
+	if gotOwners := readLiveOwners(); gotOwners["obj-1"] != "" || gotOwners["obj-3"] != "repo-3" {
+		t.Fatalf("after observed retract live owners = %v, want obj-1 cleared and obj-3 preserved", gotOwners)
+	}
+
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatalf("begin explain tx: %v", err)
@@ -147,5 +209,19 @@ FROM generate_series(1, 100) AS g`, liveCluster)
 				t.Errorf("%s Seq Scans kubernetes_live_object_ownership_current: %s", label, raw)
 			}
 		})
+	}
+	for label, tc := range map[string]struct {
+		query string
+		args  []any
+	}{
+		"sync live objects":           {pgkubernetes.SyncLiveObjectsOwnershipSQL, []any{liveCluster, array.StringArray{"obj-1"}, array.StringArray{"repo-1"}}},
+		"clear live objects complete": {pgkubernetes.ClearLiveObjectsOwnershipCompleteSQL, []any{"scope-sync", liveCluster, array.StringArray{"obj-3"}}},
+		"clear live objects observed": {pgkubernetes.ClearLiveObjectsOwnershipObservedSQL, []any{"scope-sync", liveCluster, array.StringArray{"obj-1", "obj-3"}, array.StringArray{"obj-3"}}},
+	} {
+		plan := explainK8sJSON(ctx, t, tx, label, tc.query, tc.args...)
+		assertUsesIndex(t, label, plan,
+			"kubernetes_live_objects_current_pkey",
+			"kubernetes_live_objects_current_scope_idx")
+		assertNoSeqScan(t, label, plan)
 	}
 }

@@ -8,9 +8,12 @@ package kubernetes
 var PruneAbsentObjectsSQL = pruneAbsentObjectsSQL
 
 const (
-	PruneAbsentObjectsByWatermarkSQL = pruneAbsentObjectsByWatermarkSQL
-	PruneOwnershipCompleteSQL        = pruneOwnershipCompleteSQL
-	PruneOwnershipObservedSQL        = pruneOwnershipObservedSQL
+	PruneAbsentObjectsByWatermarkSQL     = pruneAbsentObjectsByWatermarkSQL
+	PruneOwnershipCompleteSQL            = pruneOwnershipCompleteSQL
+	PruneOwnershipObservedSQL            = pruneOwnershipObservedSQL
+	SyncLiveObjectsOwnershipSQL          = syncLiveObjectsOwnershipSQL
+	ClearLiveObjectsOwnershipCompleteSQL = clearLiveObjectsOwnershipCompleteSQL
+	ClearLiveObjectsOwnershipObservedSQL = clearLiveObjectsOwnershipObservedSQL
 
 	ActiveAWSResourcesByTargetKeySQLForTest               = activeAWSResourcesByTargetKeySQL
 	ActiveAWSResourcesByARNSQLForTest                     = activeAWSResourcesByARNSQL

@@ -75,10 +75,13 @@ SELECT
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.image_refs_json::jsonb)), '{}'::text[]),
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.hostnames_json::jsonb)), '{}'::text[]),
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(i.lb_hostnames_json::jsonb)), '{}'::text[]),
-    i.argocd_app, i.owning_repo_id, i.workload_id, i.environment,
+    i.argocd_app, COALESCE(NULLIF(i.owning_repo_id, ''), own.owning_repo_id, ''), i.workload_id, i.environment,
     i.node_instance_type, i.observation_source, i.metadata_summary_json::jsonb,
     i.observed_at_raw::timestamptz, NOW()
 FROM input AS i
+LEFT JOIN kubernetes_live_object_ownership_current AS own
+    ON own.cluster_id = i.cluster_id
+   AND own.object_id = i.object_id
 ON CONFLICT (cluster_id, object_id) DO UPDATE SET
     scope_id = EXCLUDED.scope_id,
     generation_id = EXCLUDED.generation_id,
@@ -100,7 +103,7 @@ ON CONFLICT (cluster_id, object_id) DO UPDATE SET
     hostnames = EXCLUDED.hostnames,
     lb_hostnames = EXCLUDED.lb_hostnames,
     argocd_app = EXCLUDED.argocd_app,
-    owning_repo_id = EXCLUDED.owning_repo_id,
+    owning_repo_id = COALESCE(NULLIF(EXCLUDED.owning_repo_id, ''), kubernetes_live_objects_current.owning_repo_id),
     workload_id = EXCLUDED.workload_id,
     environment = EXCLUDED.environment,
     node_instance_type = EXCLUDED.node_instance_type,

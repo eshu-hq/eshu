@@ -79,6 +79,9 @@ func (s *Store) ReplaceClusterOwnership(ctx context.Context, write OwnershipGene
 		return OwnershipWriteResult{}, err
 	}
 	result.Pruned = pruned
+	if err := syncLiveObjectsOwnership(txCtx, tx, write, rows, observed, desired); err != nil {
+		return OwnershipWriteResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return OwnershipWriteResult{}, fmt.Errorf("commit kubernetes_live_object_ownership_current transaction: %w", err)
 	}
@@ -208,4 +211,47 @@ func execOwnershipPrune(ctx context.Context, exec db.Executor, write OwnershipGe
 		return 0, fmt.Errorf("read kubernetes_live_object_ownership_current prune row count: %w", err)
 	}
 	return pruned, nil
+}
+
+// syncLiveObjectsOwnership propagates the committed ownership set into
+// kubernetes_live_objects_current.owning_repo_id under lockClusterSQL. Lock
+// order is strictly lockOwnershipClusterSQL -> lockClusterSQL;
+// ReplaceClusterGeneration acquires only lockClusterSQL, so no lock cycle is
+// possible.
+func syncLiveObjectsOwnership(
+	ctx context.Context,
+	exec db.Executor,
+	write OwnershipGenerationWrite,
+	rows []OwnershipRow,
+	observed, desired array.StringArray,
+) error {
+	if len(rows) == 0 && !write.Complete && len(observed) == 0 {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, lockClusterSQL, write.ClusterID); err != nil {
+		return fmt.Errorf("lock kubernetes_live_objects_current cluster for ownership sync: %w", err)
+	}
+	for start := 0; start < len(rows); start += upsertBatchSize {
+		end := min(start+upsertBatchSize, len(rows))
+		batch := rows[start:end]
+		objects := make(array.StringArray, len(batch))
+		repos := make(array.StringArray, len(batch))
+		for i, r := range batch {
+			objects[i] = r.ObjectID
+			repos[i] = r.OwningRepoID
+		}
+		if _, err := exec.ExecContext(ctx, syncLiveObjectsOwnershipSQL, write.ClusterID, objects, repos); err != nil {
+			return fmt.Errorf("sync kubernetes_live_objects_current owning_repo_id batch (%d rows): %w", len(batch), err)
+		}
+	}
+	query, args := clearLiveObjectsOwnershipObservedSQL, []any{write.ScopeID, write.ClusterID, observed, desired}
+	if write.Complete {
+		query, args = clearLiveObjectsOwnershipCompleteSQL, []any{write.ScopeID, write.ClusterID, desired}
+	} else if len(observed) == 0 {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("clear stale kubernetes_live_objects_current owning_repo_id (complete=%v): %w", write.Complete, err)
+	}
+	return nil
 }

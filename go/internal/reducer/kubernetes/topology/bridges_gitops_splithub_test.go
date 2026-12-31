@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
 func TestBuildExcludesApplicationSetsAndUnrenderedTemplates(t *testing.T) {
@@ -487,6 +488,93 @@ func TestHandlerRetractsExcludedApplicationSetsAndStaleAppsEvenWithUnrelatedQuar
 		}
 		if !strings.Contains(res.EvidenceSummary, "reconciliation=by_source") {
 			t.Fatalf("EvidenceSummary = %q, want reconciliation=by_source", res.EvidenceSummary)
+		}
+	})
+}
+
+func TestBindsLiveWorkloadSpokeWithoutHubApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	instances := []WorkloadInstanceCandidate{
+		{RepoID: "repo-billing-api", InstanceID: "wi-billing-spoke-b-qa", Name: "billing-api", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-billing-api", InstanceID: "wi-billing-spoke-a-dev", Name: "billing-api", Environment: "spoke-a-dev", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-orders-api", InstanceID: "wi-orders-qa", Name: "orders-api", Environment: "qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-catalog-api", InstanceID: "wi-catalog-spoke-b-qa", Name: "catalog-api", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-payments-api", InstanceID: "wi-payments-spoke-b-qa", Name: "payments-api", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-team-a", InstanceID: "wi-worker-a-qa", Name: "worker", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-team-b", InstanceID: "wi-worker-b-qa", Name: "worker", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+		{RepoID: "repo-ext-only", InstanceID: "wi-ext-chart-qa", Name: "ext-service", Environment: "spoke-b-qa", Via: WorkloadInstanceViaEnvironmentName},
+	}
+
+	t.Run("tracked spoke workload binds and derives ownership when hub ArgoCD app is absent while negative and ambiguous fail closed", func(t *testing.T) {
+		spokeSnap := build(t,
+			// Positive: tracking annotation present, hub app absent, exact cluster WorkloadInstance exists.
+			trackedPodInCluster(t, "spoke-b-qa", "w-billing-qa", "billing-api",
+				map[string]any{"argocd.argoproj.io/tracking-id": "billing-api-spoke-b-qa:apps/Deployment:api/billing-api"}, nil),
+			// Positive: instance label only, exact cluster WorkloadInstance exists.
+			trackedPodInCluster(t, "spoke-b-qa", "w-catalog-inst", "catalog-api",
+				nil, map[string]any{"app.kubernetes.io/instance": "catalog-api"}),
+			// Negative: instance label only with only canonical-tier ("qa") instance (not exact cluster) must fail closed.
+			trackedPodInCluster(t, "spoke-b-qa", "w-orders-inst-tier-only", "orders-api",
+				nil, map[string]any{"app.kubernetes.io/instance": "orders-api"}),
+			// Negative: stale cross-env tracking ref (spoke-a-dev on spoke-b-qa) must never bind.
+			trackedPodInCluster(t, "spoke-b-qa", "w-stale-dev-ref", "payments-api",
+				map[string]any{"argocd.argoproj.io/tracking-id": "payments-spoke-a-dev:apps/Deployment:api/payments-api"}, nil),
+			// Negative: untracked workload (no tracking annotation or instance label) never binds.
+			trackedPodInCluster(t, "spoke-b-qa", "w-untracked", "billing-api", nil, nil),
+			// Ambiguous: two distinct WorkloadInstances in spoke-b-qa for "worker" fail closed.
+			trackedPodInCluster(t, "spoke-b-qa", "w-ambiguous-worker", "worker",
+				map[string]any{"argocd.argoproj.io/tracking-id": "worker-spoke-b-qa:apps/Deployment:jobs/worker"}, nil),
+		)
+		got := resolve(t, &fakeLookup{instances: instances}, spokeSnap)
+		assertBridges(t, got,
+			wantBridge{relBindsLiveWorkload, "w-billing-qa", "wi-billing-spoke-b-qa", resolutionWorkloadNameEnv},
+			wantBridge{relBindsLiveWorkload, "w-catalog-inst", "wi-catalog-spoke-b-qa", resolutionWorkloadNameEnv},
+		)
+		assertOwnership(t, got, []k8sstore.OwnershipRow{
+			ownershipRow("spoke-b-qa", "w-billing-qa", "repo-billing-api", OwnershipSourceBindsLiveWorkload, ""),
+			ownershipRow("spoke-b-qa", "w-catalog-inst", "repo-catalog-api", OwnershipSourceBindsLiveWorkload, ""),
+		})
+	})
+
+	t.Run("synced workload with un-ingested external chart repo binds via fallback and derives ownership", func(t *testing.T) {
+		hubApps := []facts.Envelope{
+			argoAppInCluster(t, "hub-prod", "app-ext-chart", "argocd", "ext-service-spoke-b-qa", argoApplicationsGVR,
+				"https://charts.external.example.com/helm", map[string]any{
+					"destination_server": "https://22222.gr7.us-east-1.eks.amazonaws.com",
+					"destination_name":   "spoke-b-qa",
+				}),
+		}
+		spokeSnap := build(t,
+			trackedPodInCluster(t, "spoke-b-qa", "w-ext-svc", "ext-service",
+				map[string]any{"argocd.argoproj.io/tracking-id": "ext-service-spoke-b-qa:apps/Deployment:api/ext-service"}, nil),
+		)
+		got := resolve(t, &fakeLookup{gitopsApps: hubApps, instances: instances}, spokeSnap)
+		assertBridges(t, got,
+			wantBridge{relBindsLiveWorkload, "w-ext-svc", "wi-ext-chart-qa", resolutionWorkloadNameEnv},
+			wantBridge{relSyncsResource, "app-ext-chart", "w-ext-svc", resolutionArgoTracking},
+		)
+		assertOwnership(t, got, []k8sstore.OwnershipRow{
+			ownershipRow("spoke-b-qa", "w-ext-svc", "repo-ext-only", OwnershipSourceBindsLiveWorkload, "app-ext-chart"),
+		})
+	})
+
+	t.Run("ambiguous ArgoCD sync never bypasses ambiguity via unsynced fallback", func(t *testing.T) {
+		hubApps := []facts.Envelope{
+			argoAppInCluster(t, "hub-1", "app-dup-1", "argocd", "billing-api-spoke-b-qa", argoApplicationsGVR, "", map[string]any{
+				"destination_cluster_id": "spoke-b-qa",
+			}),
+			argoAppInCluster(t, "hub-2", "app-dup-2", "argocd", "billing-api-spoke-b-qa", argoApplicationsGVR, "", map[string]any{
+				"destination_cluster_id": "spoke-b-qa",
+			}),
+		}
+		spokeSnap := build(t,
+			trackedPodInCluster(t, "spoke-b-qa", "w-billing-amb", "billing-api",
+				map[string]any{"argocd.argoproj.io/tracking-id": "billing-api-spoke-b-qa:apps/Deployment:api/billing-api"}, nil),
+		)
+		got := resolve(t, &fakeLookup{gitopsApps: hubApps, instances: instances}, spokeSnap)
+		if len(got.Rows) != 0 || len(got.Ownership) != 0 || got.Skipped[skipAmbiguous] != 1 {
+			t.Fatalf("rows=%v ownership=%v skipped=%v, want 0 rows, 0 ownership, 1 ambiguous", got.Rows, got.Ownership, got.Skipped)
 		}
 	})
 }

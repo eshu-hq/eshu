@@ -5,7 +5,6 @@ package topology
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
@@ -122,7 +121,10 @@ func filterWorkloadPoolByEnv(
 
 // probeEnvironmentsForWorkload returns the lowercased environment values to
 // query on the workload_instance_environment index for exact-name fallback.
-func probeEnvironmentsForWorkload(clusterID, nsEnv string, nsBound bool) []string {
+// When exactClusterOnly is true (used for unsynced instance-label workloads),
+// unbound namespaces probe only the exact cluster_id and never a loose
+// canonical environment tier.
+func probeEnvironmentsForWorkload(clusterID, nsEnv string, nsBound, exactClusterOnly bool) []string {
 	var out []string
 	trimmedCluster := strings.TrimSpace(clusterID)
 	if nsBound {
@@ -138,124 +140,168 @@ func probeEnvironmentsForWorkload(clusterID, nsEnv string, nsBound bool) []strin
 		return nil
 	}
 	out = append(out, strings.ToLower(trimmedCluster))
-	if clusterEnv, ok := extractClusterEnvironment(trimmedCluster); ok {
-		out = append(out, strings.ToLower(clusterEnv))
+	if !exactClusterOnly {
+		if clusterEnv, ok := extractClusterEnvironment(trimmedCluster); ok {
+			out = append(out, strings.ToLower(clusterEnv))
+		}
 	}
 	return sortedUnique(out)
 }
 
-// resolveBindsLiveWorkload follows the #12231, #13458, and #13586 contracts:
-// strictly gated on a resolved SYNCS_RESOURCE edge, candidates are first
-// gathered from all resolved repositories of the syncing application by
-// repo_id or DEPLOYMENT_SOURCE, combined and deduped on InstanceID with
-// repo_id taking precedence (and smallest RepoID tie-breaking equal paths).
-// Names match exactly. Environment disambiguation checks the bound namespace
-// label first, then falls back to workload.cluster_id (exact match, then
-// canonical environment token). ONLY when the syncing application's repository
-// pool has zero WorkloadInstance candidates for the workload's exact name
-// (len(rawPool) == 0) and a known environment or cluster_id is present, a
-// bounded lookup on the workload_instance_environment index checks for a
-// unique exact-name WorkloadInstance in the matching environment across active
-// repositories (covering first-party services defined via DEFINES without
-// DEPLOYMENT_SOURCE, while never jumping across repos when the syncing app's
-// own repo pool already owns that workload name in other environments). Zero
-// or more than one distinct InstanceID fails closed; a third-party chart whose
-// exact name happens to collide with exactly one unrelated repo's
-// WorkloadInstance in the same environment would still match under this rule.
+type fallbackBindTarget struct {
+	workload         WorkloadIdentity
+	countSkip        bool
+	exactClusterOnly bool
+}
+
+// resolveBindsLiveWorkload follows the #12231, #13458, #13586, and #13679
+// contracts:
+//   - Synced workloads whose syncing application resolved repositories first
+//     gather candidates from those repositories by repo_id or
+//     DEPLOYMENT_SOURCE, combined and deduped on InstanceID with repo_id
+//     taking precedence (and smallest RepoID tie-breaking equal paths).
+//   - Names match exactly. Environment disambiguation checks the bound
+//     namespace label first, then falls back to workload.cluster_id (exact
+//     match, then canonical environment token).
+//   - A bounded lookup on the workload_instance_environment index checks for a
+//     unique exact-name WorkloadInstance in the matching environment across
+//     active repositories when:
+//     1. A synced workload's syncing-app repo pool has zero candidates for the
+//     workload's exact name (len(rawPool) == 0, including synced apps with zero
+//     ingested source repos such as external Helm charts), OR
+//     2. A GitOps-tracked workload (ArgoName != "") had no ambiguous sync
+//     conflict, carries an Argo application reference compatible with its
+//     cluster, and has no live SYNCS_RESOURCE edge (for example when its
+//     managing split-hub Argo CD collector is unavailable). Bare instance-label
+//     workloads without a syncing application require an exact cluster_id or
+//     bound namespace environment match and never match a loose tier token.
+//   - Zero or more than one distinct InstanceID always fails closed; untracked
+//     workloads (ArgoName == "") never bind.
 func resolveBindsLiveWorkload(
 	ctx context.Context,
 	lookup CrossScopeLookup,
 	snapshot Snapshot,
-	workloadApp map[string]string,
+	syncs argoSyncResult,
 	appRepos map[string][]string,
 	appAmbiguous map[string]bool,
 	set *bridgeSet,
 ) error {
+	workloadApp := syncs.workloadApp
 	workloadRepos := map[string][]string{}
 	var allRepoIDs []string
-	for _, w := range snapshot.Bridge.Workloads {
-		appUID, ok := workloadApp[w.UID]
-		if !ok || w.Name == "" {
-			continue
-		}
-		repos := appRepos[appUID]
-		if len(repos) == 0 {
-			continue
-		}
-		workloadRepos[w.UID] = repos
-		allRepoIDs = append(allRepoIDs, repos...)
-	}
-	workloadBoundRepo := map[string]string{}
-	if len(workloadRepos) == 0 {
-		emitWorkloadOwnership(snapshot, workloadApp, appRepos, appAmbiguous, workloadBoundRepo, set)
-		return nil
-	}
-	candidates, err := lookup.LookupWorkloadInstances(ctx, sortedUnique(allRepoIDs), nil, nil)
-	if err != nil {
-		return lookupError("workload instances", err)
-	}
-	byRepoName := map[[2]string][]WorkloadInstanceCandidate{}
-	for _, c := range candidates {
-		key := [2]string{c.RepoID, c.Name}
-		byRepoName[key] = append(byRepoName[key], c)
-	}
-
-	var fallbackWorkloads []WorkloadIdentity
+	var fallbackWorkloads []fallbackBindTarget
 	var fallbackEnvs, fallbackNames []string
 
 	for _, w := range snapshot.Bridge.Workloads {
-		repos, ok := workloadRepos[w.UID]
-		if !ok {
+		if w.Name == "" {
+			continue
+		}
+		appUID, synced := workloadApp[w.UID]
+		if synced {
+			if repos := appRepos[appUID]; len(repos) > 0 {
+				workloadRepos[w.UID] = repos
+				allRepoIDs = append(allRepoIDs, repos...)
+				continue
+			}
+			// Synced app had zero ingested source repos (e.g. external chart):
+			// eligible for environment-indexed exact-name fallback without
+			// inflating skip counts when no WorkloadInstance exists.
+			env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
+			if probes := probeEnvironmentsForWorkload(w.ClusterID, env, bound, false); len(probes) > 0 {
+				fallbackWorkloads = append(fallbackWorkloads, fallbackBindTarget{workload: w, countSkip: false})
+				fallbackEnvs = append(fallbackEnvs, probes...)
+				fallbackNames = append(fallbackNames, w.Name)
+			}
+			continue
+		}
+		// Unsynced workload: only GitOps-tracked workloads whose Argo CD
+		// reference was not ambiguous and does not conflict with cluster_id
+		// may fall back to exact-name + environment binding.
+		if w.ArgoName == "" || syncs.syncAmbiguous[w.UID] {
+			continue
+		}
+		if !argoNameCompatibleWithCluster(w.ArgoName, w.ClusterID, syncs.knownClusters) {
 			continue
 		}
 		env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
-		rawPool := map[string]WorkloadInstanceCandidate{}
-		for _, repoID := range repos {
-			for _, c := range byRepoName[[2]string{repoID, w.Name}] {
-				if prior, exists := rawPool[c.InstanceID]; !exists || preferWorkloadCandidate(c, prior) {
-					rawPool[c.InstanceID] = c
-				}
-			}
+		exactClusterOnly := w.ArgoMethod == resolutionArgoInstance && !bound
+		if probes := probeEnvironmentsForWorkload(w.ClusterID, env, bound, exactClusterOnly); len(probes) > 0 {
+			fallbackWorkloads = append(fallbackWorkloads, fallbackBindTarget{
+				workload:         w,
+				countSkip:        false,
+				exactClusterOnly: exactClusterOnly,
+			})
+			fallbackEnvs = append(fallbackEnvs, probes...)
+			fallbackNames = append(fallbackNames, w.Name)
 		}
-		pool, mode := filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, true)
-		switch len(pool) {
-		case 0:
-			// Only fall back to the environment index when the syncing app's
-			// own repo pool has ZERO candidates for w.Name. If rawPool is
-			// non-empty, the syncing repo already owns w.Name in other
-			// environments and must not cross-bind an unrelated repo's instance.
-			if len(rawPool) == 0 {
-				probes := probeEnvironmentsForWorkload(w.ClusterID, env, bound)
-				if len(probes) > 0 {
-					fallbackWorkloads = append(fallbackWorkloads, w)
-					fallbackEnvs = append(fallbackEnvs, probes...)
-					fallbackNames = append(fallbackNames, w.Name)
-					continue
+	}
+
+	workloadBoundRepo := map[string]string{}
+	if len(workloadRepos) > 0 {
+		candidates, err := lookup.LookupWorkloadInstances(ctx, sortedUnique(allRepoIDs), nil, nil)
+		if err != nil {
+			return lookupError("workload instances", err)
+		}
+		byRepoName := map[[2]string][]WorkloadInstanceCandidate{}
+		for _, c := range candidates {
+			key := [2]string{c.RepoID, c.Name}
+			byRepoName[key] = append(byRepoName[key], c)
+		}
+
+		for _, w := range snapshot.Bridge.Workloads {
+			repos, ok := workloadRepos[w.UID]
+			if !ok {
+				continue
+			}
+			env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
+			rawPool := map[string]WorkloadInstanceCandidate{}
+			for _, repoID := range repos {
+				for _, c := range byRepoName[[2]string{repoID, w.Name}] {
+					if prior, exists := rawPool[c.InstanceID]; !exists || preferWorkloadCandidate(c, prior) {
+						rawPool[c.InstanceID] = c
+					}
 				}
 			}
-			set.skip(skipUnresolved)
-		case 1:
-			var winner WorkloadInstanceCandidate
-			for _, c := range pool {
-				winner = c
+			pool, mode := filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, true)
+			switch len(pool) {
+			case 0:
+				// Only fall back to the environment index when the syncing app's
+				// own repo pool has ZERO candidates for w.Name. If rawPool is
+				// non-empty, the syncing repo already owns w.Name in other
+				// environments and must not cross-bind an unrelated repo's instance.
+				if len(rawPool) == 0 {
+					probes := probeEnvironmentsForWorkload(w.ClusterID, env, bound, false)
+					if len(probes) > 0 {
+						fallbackWorkloads = append(fallbackWorkloads, fallbackBindTarget{workload: w, countSkip: true})
+						fallbackEnvs = append(fallbackEnvs, probes...)
+						fallbackNames = append(fallbackNames, w.Name)
+						continue
+					}
+				}
+				set.skip(skipUnresolved)
+			case 1:
+				var winner WorkloadInstanceCandidate
+				for _, c := range pool {
+					winner = c
+				}
+				method := resolutionRepoWorkloadName
+				if winner.Via == WorkloadInstanceViaDeploymentSource {
+					method = resolutionDeployRepoWorkload
+				}
+				switch mode {
+				case envMatchNamespace:
+					// Namespace label match uses the base resolution method without a suffix.
+				case envMatchCluster:
+					method += resolutionEnvClusterSuffix
+				case envMatchUnbound:
+					method += resolutionEnvUnboundSuffix
+				}
+				set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
+					method, winner.RepoID+"/"+w.Name, optionalString(w.ClusterID))
+				workloadBoundRepo[w.UID] = winner.RepoID
+			default:
+				set.skip(skipAmbiguous)
 			}
-			method := resolutionRepoWorkloadName
-			if winner.Via == WorkloadInstanceViaDeploymentSource {
-				method = resolutionDeployRepoWorkload
-			}
-			switch mode {
-			case envMatchNamespace:
-				// Namespace label match uses the base resolution method without a suffix.
-			case envMatchCluster:
-				method += resolutionEnvClusterSuffix
-			case envMatchUnbound:
-				method += resolutionEnvUnboundSuffix
-			}
-			set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
-				method, winner.RepoID+"/"+w.Name, optionalString(w.ClusterID))
-			workloadBoundRepo[w.UID] = winner.RepoID
-		default:
-			set.skip(skipAmbiguous)
 		}
 	}
 
@@ -268,7 +314,8 @@ func resolveBindsLiveWorkload(
 		for _, c := range envCandidates {
 			byName[c.Name] = append(byName[c.Name], c)
 		}
-		for _, w := range fallbackWorkloads {
+		for _, target := range fallbackWorkloads {
+			w := target.workload
 			env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
 			rawPool := map[string]WorkloadInstanceCandidate{}
 			for _, c := range byName[w.Name] {
@@ -276,10 +323,17 @@ func resolveBindsLiveWorkload(
 					rawPool[c.InstanceID] = c
 				}
 			}
-			pool, _ := filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, false)
+			var pool map[string]WorkloadInstanceCandidate
+			if target.exactClusterOnly {
+				pool = filterWorkloadPoolByExactCluster(rawPool, w.ClusterID)
+			} else {
+				pool, _ = filterWorkloadPoolByEnv(rawPool, w.ClusterID, env, bound, false)
+			}
 			switch len(pool) {
 			case 0:
-				set.skip(skipUnresolved)
+				if target.countSkip {
+					set.skip(skipUnresolved)
+				}
 			case 1:
 				var winner WorkloadInstanceCandidate
 				for _, c := range pool {
@@ -293,7 +347,9 @@ func resolveBindsLiveWorkload(
 					resolutionWorkloadNameEnv, matchKey, optionalString(w.ClusterID))
 				workloadBoundRepo[w.UID] = winner.RepoID
 			default:
-				set.skip(skipAmbiguous)
+				if target.countSkip {
+					set.skip(skipAmbiguous)
+				}
 			}
 		}
 	}
@@ -302,12 +358,30 @@ func resolveBindsLiveWorkload(
 	return nil
 }
 
-// emitWorkloadOwnership derives one ownership row per synced workload
-// (#13488). A unique BINDS_LIVE_WORKLOAD winner wins first, disambiguating
-// even a multi-source or ambiguous-key application; otherwise the syncing
-// application must resolve to exactly one repository with no ambiguous
-// key. Nothing propagates through OWNS_WORKLOAD: only workloads with a
-// direct SYNCS_RESOURCE (workloadApp) are considered.
+func filterWorkloadPoolByExactCluster(
+	pool map[string]WorkloadInstanceCandidate,
+	clusterID string,
+) map[string]WorkloadInstanceCandidate {
+	trimmedCluster := strings.TrimSpace(clusterID)
+	if len(pool) == 0 || trimmedCluster == "" {
+		return nil
+	}
+	exact := map[string]WorkloadInstanceCandidate{}
+	for id, c := range pool {
+		if strings.EqualFold(strings.TrimSpace(c.Environment), trimmedCluster) {
+			exact[id] = c
+		}
+	}
+	return exact
+}
+
+// emitWorkloadOwnership derives one ownership row per bound or synced workload
+// (#13488, #13679). A unique BINDS_LIVE_WORKLOAD winner wins first — whether
+// resolved from the syncing application's repository pool or via exact-name
+// environment binding — disambiguating multi-source/ambiguous-key applications
+// and covering split-hub spokes whose hub collector is unavailable. Otherwise
+// the syncing application must resolve to exactly one repository with no
+// ambiguous key. Nothing propagates through OWNS_WORKLOAD.
 func emitWorkloadOwnership(
 	snapshot Snapshot,
 	workloadApp map[string]string,
@@ -317,21 +391,16 @@ func emitWorkloadOwnership(
 	set *bridgeSet,
 ) {
 	for _, w := range snapshot.Bridge.Workloads {
-		appUID, ok := workloadApp[w.UID]
-		if !ok {
+		appUID, synced := workloadApp[w.UID]
+		if winnerRepo := workloadBoundRepo[w.UID]; winnerRepo != "" {
+			set.addOwnership(k8sstore.OwnershipRow{
+				ClusterID: w.ClusterID, ObjectID: w.UID, OwningRepoID: winnerRepo,
+				OwnershipSource: OwnershipSourceBindsLiveWorkload, GitOpsApplicationUID: appUID,
+			})
 			continue
 		}
-		if winnerRepo := workloadBoundRepo[w.UID]; winnerRepo != "" {
-			// The winner came from the syncing app's repo pool by
-			// construction; keep the graph-reproducibility invariant
-			// explicit before stamping it as the owner.
-			if slices.Contains(appRepos[appUID], winnerRepo) {
-				set.addOwnership(k8sstore.OwnershipRow{
-					ClusterID: w.ClusterID, ObjectID: w.UID, OwningRepoID: winnerRepo,
-					OwnershipSource: OwnershipSourceBindsLiveWorkload, GitOpsApplicationUID: appUID,
-				})
-				continue
-			}
+		if !synced {
+			continue
 		}
 		switch repos := appRepos[appUID]; {
 		case appAmbiguous[appUID]:

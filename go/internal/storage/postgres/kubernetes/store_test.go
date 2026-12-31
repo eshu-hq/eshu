@@ -320,3 +320,13 @@ func TestReplaceClusterGenerationSkipsSupersededGenerationUnderLock(t *testing.T
 		t.Fatalf("active generation write: result=%+v err=%v, want applied", result, err)
 	}
 }
+
+func TestUpsertObjectsSQLPreservesReducerOwnership(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(upsertObjectsSQL, "LEFT JOIN kubernetes_live_object_ownership_current") {
+		t.Fatalf("upsertObjectsSQL must left-join kubernetes_live_object_ownership_current so new rows inherit reducer ownership")
+	}
+	if !strings.Contains(upsertObjectsSQL, "COALESCE(NULLIF(EXCLUDED.owning_repo_id, ''), kubernetes_live_objects_current.owning_repo_id)") {
+		t.Fatalf("upsertObjectsSQL ON CONFLICT must preserve existing owning_repo_id when incoming owning_repo_id is empty")
+	}
+}

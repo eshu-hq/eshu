@@ -47,3 +47,40 @@ WHERE scope_id = $1
   AND cluster_id = $2
   AND object_id = ANY($3::text[])
   AND NOT (object_id = ANY($4::text[]))`
+
+// syncLiveObjectsOwnershipSQL propagates reducer-derived owning_repo_id values
+// into kubernetes_live_objects_current by primary key (cluster_id, object_id).
+// The IS DISTINCT FROM guard avoids dead-tuple churn on idempotent replays.
+const syncLiveObjectsOwnershipSQL = `
+UPDATE kubernetes_live_objects_current AS o
+SET owning_repo_id = u.owning_repo_id,
+    updated_at = NOW()
+FROM UNNEST($2::text[], $3::text[]) AS u(object_id, owning_repo_id)
+WHERE o.cluster_id = $1
+  AND o.object_id = u.object_id
+  AND o.owning_repo_id IS DISTINCT FROM u.owning_repo_id`
+
+// clearLiveObjectsOwnershipCompleteSQL clears owning_repo_id on live objects
+// belonging to this scope and cluster outside the desired ownership set. The
+// (scope_id, cluster_id, object_id) index serves the predicate.
+const clearLiveObjectsOwnershipCompleteSQL = `
+UPDATE kubernetes_live_objects_current
+SET owning_repo_id = '',
+    updated_at = NOW()
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND owning_repo_id <> ''
+  AND NOT (object_id = ANY($3::text[]))`
+
+// clearLiveObjectsOwnershipObservedSQL clears owning_repo_id, for a
+// non-complete snapshot, only on observed live objects that no longer resolve
+// an owner.
+const clearLiveObjectsOwnershipObservedSQL = `
+UPDATE kubernetes_live_objects_current
+SET owning_repo_id = '',
+    updated_at = NOW()
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND owning_repo_id <> ''
+  AND object_id = ANY($3::text[])
+  AND NOT (object_id = ANY($4::text[]))`

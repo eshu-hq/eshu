@@ -21,14 +21,19 @@
 // multi-source applications); Argo CD Application SYNCS_RESOURCE a
 // KubernetesWorkload (unified across single-cluster and hub-and-spoke
 // topologies via cross-scope active GitOps application lookup with
-// destination-name, server-to-cluster, label, and cluster-suffix affinity
-// checks); and synced KubernetesWorkload BINDS_LIVE_WORKLOAD a
-// WorkloadInstance across the syncing application's resolved repositories
-// (disambiguated by bound namespace environment, then workload cluster_id).
-// Only when the syncing application's resolved repository pool has zero
-// WorkloadInstance candidates for the workload's exact name does a bounded
-// environment-indexed exact-name fallback run, failing closed whenever 0 or >1
-// candidates match in the workload's environment.
+// region-suffixed destination-name, server-to-cluster, compound label, and
+// cluster-suffix affinity checks, allowing cross-cluster instance-label binds
+// only when the external application is affirmatively pinned to the workload
+// cluster); and KubernetesWorkload BINDS_LIVE_WORKLOAD a WorkloadInstance
+// across the syncing application's resolved repositories (disambiguated by
+// bound namespace environment, then workload cluster_id). A bounded
+// environment-indexed exact-name fallback runs when the syncing application's
+// resolved repository pool has zero WorkloadInstance candidates for the
+// workload's exact name (including synced apps with no ingested repos) or when
+// a GitOps-tracked workload has no ambiguous sync conflict and no live
+// SYNCS_RESOURCE edge (such as an unavailable split-hub collector), failing
+// closed whenever 0 or >1 candidates match and requiring exact cluster or
+// bound namespace match for unsynced instance-label workloads.
 // ApplicationSets and unrendered Go template specs ({{...}}) are excluded from
 // KubernetesGitOpsApplication graph node materialization. Each bridge fails
 // closed: zero candidates skip as unresolved and more than one as ambiguous. The Crossplane
@@ -59,17 +64,19 @@
 // [objects.StripURLCredentials], which drops any URL that may still hold a
 // credential.
 //
-// The same bridge resolution also derives Bridges.Ownership (#13488): the
-// owning repository of each local GitOps application (deploys_from) and
-// each synced workload (binds_live_workload when its WorkloadInstance
-// binding uniquely wins, else gitops_deploys_from from its syncing
-// application's single resolved repository). An application with an
-// ambiguous source key (two or more repositories for one canonical URL) or
-// more than one resolved repository fails closed with no row, unless the
-// workload binding uniquely disambiguates it; an unresolved external
-// source key is tolerated. Nothing propagates through OWNS_WORKLOAD. The
-// handler persists the rows through OwnershipWriter into
-// kubernetes_live_object_ownership_current after the bridge retracts.
+// The same bridge resolution also derives Bridges.Ownership (#13488, #13679):
+// the owning repository of each local GitOps application (deploys_from) and
+// each bound or synced workload (binds_live_workload whenever
+// BINDS_LIVE_WORKLOAD uniquely resolves a WorkloadInstance repository,
+// including environment-indexed fallback bindings and unsynced split-hub
+// spokes, else gitops_deploys_from from its syncing application's single
+// resolved repository). An application with an ambiguous source key (two or
+// more repositories for one canonical URL) or more than one resolved
+// repository fails closed with no row, unless the workload binding uniquely
+// disambiguates it; an unresolved external source key is tolerated. Nothing
+// propagates through OWNS_WORKLOAD. The handler persists the rows through
+// OwnershipWriter into kubernetes_live_object_ownership_current (and
+// kubernetes_live_objects_current.owning_repo_id) after the bridge retracts.
 //
 // [Handler] waits for the canonical-nodes-committed phase of the
 // KubernetesWorkload keyspace, so edges never resolve against uncommitted

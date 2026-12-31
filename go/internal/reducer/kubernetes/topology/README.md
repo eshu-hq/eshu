@@ -42,9 +42,9 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 | `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname. Several records under one (name, type), such as split-horizon private and public zones, each bind only when every one has exactly one comparable target and all agree |
 | `GatewayRoute EXPOSED_VIA` (`dns_alias_load_balancer_hostname`) | load balancer `CloudResource` | for a route with no LB hostname of its own (an IP-only Envoy Gateway): the one alias target every bound DNS record carries, matching exactly one ELB in the cluster's AWS scope |
 | `ExternalSecret READS_REMOTE_SECRET` | Secrets Manager or SSM `CloudResource` | remote key by ARN or name (ARN only when the provider is not declared aws) |
-| `GitOpsApplication SYNCS_RESOURCE` | `KubernetesWorkload` | Argo CD tracking annotation or `app.kubernetes.io/instance` matched across in-snapshot and active cross-scope concrete Argo CD Applications; explicit destination cluster/name or same-cluster legacy matches bind on either tracking method, foreign `destination_name` is hard-excluded when the workload carries a `cluster_id`, and external-server candidates bind cross-cluster only on the tracking annotation (`argocd_tracking_annotation_cross_cluster`) after passing server-to-cluster, cluster/env label, app-name cluster/env suffix, and server-hostname compatibility checks |
+| `GitOpsApplication SYNCS_RESOURCE` | `KubernetesWorkload` | Argo CD tracking annotation or `app.kubernetes.io/instance` matched across in-snapshot and active cross-scope concrete Argo CD Applications; explicit destination cluster/name (including cloud-region-suffixed names such as `<cluster>-us-east-1`) or same-cluster legacy matches bind on either tracking method, foreign `destination_name` is hard-excluded when the workload carries a `cluster_id`, and external-server candidates bind cross-cluster on the tracking annotation (`argocd_tracking_annotation_cross_cluster`) after passing server-to-cluster, compound cluster/env label, app-name cluster/env suffix, and server-hostname compatibility checks, or on `app.kubernetes.io/instance` (`argocd_instance_label_cross_cluster`) only when affirmatively pinned to the workload cluster by server map, cluster/environment label, or `-<cluster_id>` app-name suffix |
 | `GitOpsApplication DEPLOYS_FROM` | `Repository` | canonical repo URLs from `source_repo_urls` union `repo_url` (multi-source supported); templated URLs skip per URL silently; hub scope owns `DEPLOYS_FROM` |
-| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | strictly gated on resolved `SYNCS_RESOURCE` and resolved syncing-app repos; combined pool across all resolved repos of the syncing app plus exact workload name, disambiguated by bound namespace environment then `workload.cluster_id` (exact match, then canonical env token), deduped on `InstanceID` with `repo_id` precedence; ONLY when the syncing app's resolved repo pool has zero candidates for the workload's exact name (`len(rawPool) == 0`) and an environment or `cluster_id` is known, falls back to a bounded `workload_instance_environment` exact-name lookup across active repositories (`gitops_workload_name_env`), failing closed whenever 0 or >1 distinct `InstanceID`s match in the workload's environment (note: a single-repo generic name collision with a third-party chart in the same environment remains possible without an explicit chart-exclusion signal) |
+| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | synced workloads with resolved app repos first search the combined repo pool (`repo_id` or `DEPLOYMENT_SOURCE`) by exact workload name, disambiguated by bound namespace environment then `workload.cluster_id` (exact match, then canonical env token), deduped on `InstanceID` with `repo_id` precedence; a bounded `workload_instance_environment` exact-name fallback (`gitops_workload_name_env`) runs when the syncing app's repo pool has zero candidates for the workload's exact name (including synced apps with no ingested repos) OR when a GitOps-tracked workload (`ArgoName != ""`) has no ambiguous sync conflict, carries a cluster-compatible Argo app reference, and has no live `SYNCS_RESOURCE` edge (for example when its managing split-hub collector is unavailable), failing closed on 0 or >1 distinct `InstanceID`s and requiring exact cluster or bound namespace match for unsynced instance-label workloads; untracked workloads never bind |
 
 The cluster's AWS scope is the one (account, region) its matched EC2 nodes
 agree on. When it is known, PVC and load-balancer bridges consider only
@@ -117,20 +117,22 @@ per object, reproducible from the bridges written in the same generation.
 A local concrete GitOps application (ApplicationSets and unrendered templates
 are excluded) with exactly one resolved repository and no ambiguous source key
 gets a `deploys_from` row.
-A synced workload gets `binds_live_workload` when its `BINDS_LIVE_WORKLOAD`
-binding uniquely wins a repository from its syncing application's pool —
-that disambiguates even a multi-source or ambiguous-key application — and
-otherwise `gitops_deploys_from` when the syncing application (hub
-applications included) resolves to exactly one repository with no
-ambiguous key. An unresolved external source key (an un-ingested chart
-repository) is tolerated; ambiguous keys and multiple resolved
-repositories fail closed into `Bridges.OwnershipSkipped`
-(`ambiguous` / `multi_repo`). Nothing propagates through `OWNS_WORKLOAD`,
-so child objects without a direct `SYNCS_RESOURCE` get no row. After the
-bridge retracts, the handler persists the rows through `OwnershipWriter`
-into `kubernetes_live_object_ownership_current`; bridges off or a nil
-writer skips both the write and its retract. Logic version 3 reopens every
-recorded item once on deploy, so existing clusters backfill.
+A bound or synced workload gets `binds_live_workload` whenever
+`BINDS_LIVE_WORKLOAD` uniquely resolves a declaring repository — covering
+syncing-app pool matches, environment-indexed fallback bindings on multi-source
+or ambiguous-key applications, and tracked split-hub spoke workloads whose hub
+collector is unavailable — and otherwise `gitops_deploys_from` when the syncing
+application (hub applications included) resolves to exactly one repository with
+no ambiguous key. An unresolved external source key (an un-ingested chart
+repository) is tolerated; ambiguous keys and multiple resolved repositories
+fail closed into `Bridges.OwnershipSkipped` (`ambiguous` / `multi_repo`).
+Nothing propagates through `OWNS_WORKLOAD`, so child objects without a direct
+`SYNCS_RESOURCE` or `BINDS_LIVE_WORKLOAD` get no row. After the bridge
+retracts, the handler persists the rows through `OwnershipWriter` into
+`kubernetes_live_object_ownership_current` and propagates `owning_repo_id` to
+`kubernetes_live_objects_current`; bridges off or a nil writer skips both the
+write and its retract. Logic version 3 reopens every recorded item once on
+deploy, so existing clusters backfill.
 
 | Symbol | What it is |
 |---|---|
