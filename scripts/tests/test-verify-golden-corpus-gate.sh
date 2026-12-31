@@ -490,4 +490,7 @@ require "populated-then-drained guard" 'require-populated-domains="repo_dependen
 	fail "golden-corpus-lock-parse-cases.sh did not run to completion (gutted, or returned early)"
 [[ "${lock_race_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-lock-race-cases.sh did not run to completion (gutted, or returned early)"
+if rg --quiet -- '\|\s*grep\s+-q\b' "${repo_root}/scripts/lib/golden/corpus-suppression-sequencing-cases.sh"; then
+	fail "corpus-suppression-sequencing-cases.sh must not pipe into grep -q under pipefail (#13728)"
+fi
 printf 'test-verify-golden-corpus-gate: pass\n'
