@@ -37,6 +37,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	// Register the relationship evidence discoverer that IngestionStore.CommitScopeGeneration
+	// invokes when committing repository facts in live projection proofs.
+	_ "github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"

@@ -411,3 +411,14 @@ func TestVerifyPriorChainFactsPresentBoundariesAndErrorWrapping(t *testing.T) {
 		t.Fatalf("all prior links present = (%v, %v), want (true, nil)", present, err)
 	}
 }
+
+// TestDeltaunionTestBinaryRegistersRelationshipDiscoverer guards against the
+// extracted deltaunion test binary losing its blank import of internal/relationships,
+// which IngestionStore.CommitScopeGeneration requires for repository facts.
+func TestDeltaunionTestBinaryRegistersRelationshipDiscoverer(t *testing.T) {
+	t.Parallel()
+
+	if got := facts.MustRelationshipDiscoverer(); got == nil {
+		t.Fatal("facts.MustRelationshipDiscoverer() = nil, want registered discoverer")
+	}
+}
