@@ -44,10 +44,13 @@ Schema types (all in `schema.go`):
   `Validate()` requires non-blank `Name`, positive `MinCount`, and at least
   one selector.
 - `Rule` — `Name`, `Kind RuleKind`, `Priority`, `MaxMatches`. Engine sorts by
-  `(Priority ascending, Name ascending)`.
+  `(Priority ascending, Name ascending)`. `MaxMatches` is required
+  (`1..MaxRuleMatches`) on match rules and must be zero on every other kind.
 - `RulePack` — `Name`, `MinAdmissionConfidence`, `RequiredEvidence`, `Rules`.
-  `Validate()` requires `MinAdmissionConfidence` in `[0, 1]`, at least one
-  rule, non-blank names, valid kinds, non-negative `Priority` and `MaxMatches`.
+  `Validate()` requires `MinAdmissionConfidence` a finite number in `[0, 1]`,
+  between one and `MaxRulesPerPack` rules, non-blank and unique rule names,
+  unique requirement names, valid kinds, non-negative `Priority`, and the
+  `MaxMatches` rule above.
 
 First-party pack constructors (one per file):
 
@@ -98,17 +101,20 @@ None. Schema and constructors only.
 
 ## Gotchas / invariants
 
-- `RulePack.Validate` requires `MinAdmissionConfidence` in `[0, 1]`, at least
-  one `Rule`, non-blank rule names, valid `RuleKind`, non-negative `Priority`,
-  and non-negative `MaxMatches` (`schema.go:109`).
+- `RulePack.Validate` requires `MinAdmissionConfidence` a finite number in
+  `[0, 1]` (NaN and infinities are rejected), at least one and at most
+  `MaxRulesPerPack` rules, non-blank unique rule names, valid `RuleKind`,
+  non-negative `Priority`, and `MaxMatches` in `[1, MaxRuleMatches]` on match
+  rules only.
 - `EvidenceRequirement.MinCount` must be positive (strictly `> 0`) and
   `MatchAll` must contain at least one selector (`schema.go:90`). `Validate`
   rejects whitespace-only selector `Value` strings.
 - `MatchAll` semantics in `EvidenceRequirement`: ALL selectors must match a
   single evidence atom for it to count toward `MinCount`. One failing selector
   disqualifies the whole atom.
-- `MaxMatches = 0` is treated by the engine as unbounded: when `MaxMatches <= 0`
-  the engine uses the full evidence count. A value of 0 does not mean "disallow matches."
+- A match rule can no longer leave `MaxMatches` unset: `Validate` rejects zero,
+  so the engine's bound is always real. Non-match rules must keep it zero. The
+  successor contract for new packs is `correlation/pack`.
 - `ContainerRulePacks` and `FirstPartyRulePacks` return different sets. Do
   not assume callers use the same slice. `ContainerRulePacks` excludes
   `TerragruntRulePack`, `AnsibleRulePack`, and the three drift packs.

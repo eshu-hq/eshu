@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package evaluator
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+)
+
+// candidate pairs a decision with what emit needs to render its outputs.
+type candidate struct {
+	d     *Decision
+	rule  pack.Rule
+	match matchRecord
+	scope env
+}
+
+// decisionEnv is the reference scope downstream of a match: left, key, the
+// for_each element, and right when the match joined one.
+func decisionEnv(m matchRecord) env {
+	e := env{"left": factEnvValue(m.left.fact), "key": m.left.key}
+	if m.left.varName != "" {
+		e[m.left.varName] = m.left.elem
+	}
+	if m.right != nil {
+		e["right"] = factEnvValue(m.right)
+	}
+	return e
+}
+
+// admitAll turns every match record into one Decision per admit rule, then
+// resolves competing admitted candidates with the pack's tie policy. Output is
+// sorted by decision ID.
+func (r *run) admitAll() []*candidate {
+	var all []*candidate
+	groups := map[string][]*candidate{}
+	var groupOrder []string
+	for _, rule := range r.p.Rules {
+		if rule.Kind != pack.RuleKindAdmit {
+			continue
+		}
+		for _, m := range r.matches[rule.Match] {
+			c := r.judge(rule, m)
+			all = append(all, c)
+			if c.d.State == model.CandidateStateAdmitted {
+				if _, seen := groups[c.d.GroupKey]; !seen {
+					groupOrder = append(groupOrder, c.d.GroupKey)
+				}
+				groups[c.d.GroupKey] = append(groups[c.d.GroupKey], c)
+			}
+		}
+	}
+	for _, g := range groupOrder {
+		r.resolveTies(groups[g])
+	}
+	slices.SortFunc(all, func(a, b *candidate) int { return cmp.Compare(a.d.ID, b.d.ID) })
+	return all
+}
+
+// judge decides one candidate before tie resolution. The checks run from the
+// join outward and the first failing one names the state: join problems, stale
+// evidence, the predicate (false rejects, unknown fails closed), confidence.
+func (r *run) judge(rule pack.Rule, m matchRecord) *candidate {
+	match := r.rules[m.rule]
+	left := r.rules[match.Left]
+	d := &Decision{
+		Rule:          rule.Name,
+		Key:           m.left.key,
+		LeftFactID:    m.left.fact.ID,
+		Confidence:    rule.Confidence,
+		TruthLevel:    r.decisionTruth(m),
+		CompetingWith: m.competing,
+	}
+	if m.right != nil {
+		d.RightFactID = m.right.ID
+	}
+	d.ID = stableID("decision", []string{
+		r.p.Metadata.Name, rule.Name, m.left.rule, m.left.fact.ScopeID, m.left.fact.ID,
+		strconv.Itoa(m.left.ord), d.RightFactID,
+	})
+	d.MatchedRules = []string{left.Name}
+	if match.Index != "" {
+		d.MatchedRules = append(d.MatchedRules, r.indexes[match.Index].source)
+	}
+	d.MatchedRules = append(d.MatchedRules, match.Name, rule.Name)
+	c := &candidate{d: d, rule: rule, match: m, scope: decisionEnv(m)}
+
+	switch {
+	case !m.matched():
+		d.State, d.Reason = m.state, m.reason
+		d.Confidence = 0
+	case m.left.fact.Stale || (m.right != nil && m.right.Stale):
+		d.State, d.Reason = model.CandidateStateStale, ReasonStaleEvidence
+	default:
+		r.judgePredicate(c)
+	}
+	return c
+}
+
+func (r *run) judgePredicate(c *candidate) {
+	d, rule := c.d, c.rule
+	switch evalPredicate(*rule.When, c.scope, r.rc) {
+	case triTrue:
+		// Proven: fall through to the confidence gate below.
+	case triFalse:
+		d.State, d.Reason = model.CandidateStateRejected, ReasonPredicateFalse
+		return
+	case triUnknown:
+		d.State, d.Reason = model.CandidateStateMissingEvidence, ReasonPredicateUnknown
+		return
+	}
+	if rule.Confidence < rule.MinConfidence {
+		if pm := rule.ProvisionalMinConfidence; pm != nil && rule.Confidence >= *pm {
+			d.State, d.Reason = model.CandidateStateProvisional, ReasonBelowThreshold
+			return
+		}
+		d.State, d.Reason = model.CandidateStateRejected, ReasonLowConfidence
+		return
+	}
+	if rule.GroupBy != nil {
+		g, ok := evalExpr(*rule.GroupBy, c.scope, r.rc)
+		if !ok {
+			d.State, d.Reason = model.CandidateStateMissingEvidence, ReasonGroupUnresolved
+			return
+		}
+		d.GroupKey = g
+	} else {
+		// No group_by: the candidate competes with no one. One-to-many joins
+		// (a for_each over several roles) are legitimate and must not abstain.
+		d.GroupKey = d.ID
+	}
+	d.State, d.Reason = model.CandidateStateAdmitted, ReasonAdmitted
+}
+
+// decisionTruth is the strongest truth the decision may carry: never above the
+// core ceiling, the pack ceiling, or the weakest evidence tier among the facts
+// it used. A fact with no tier counts as the core ceiling.
+func (r *run) decisionTruth(m matchRecord) pack.TruthLevel {
+	level := pack.WeakerOf(pack.CoreTruthCeiling, r.p.TruthCeiling)
+	level = pack.WeakerOf(level, factTier(m.left.fact))
+	if m.right != nil {
+		level = pack.WeakerOf(level, factTier(m.right))
+	}
+	return level
+}
+
+func factTier(f *Fact) pack.TruthLevel {
+	if f.TruthLevel == "" {
+		return pack.CoreTruthCeiling
+	}
+	return f.TruthLevel
+}
+
+// resolveTies settles admitted candidates that compete for one subject. It never
+// breaks a tie by identifier or any other arbitrary order: equal top confidence
+// abstains.
+func (r *run) resolveTies(group []*candidate) {
+	if len(group) < 2 {
+		return
+	}
+	ids := make([]string, len(group))
+	for i, c := range group {
+		ids[i] = c.d.ID
+	}
+	slices.Sort(ids)
+	others := func(self string) []string {
+		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == self })
+	}
+
+	if r.p.TiePolicy == pack.TieAbstainOnConflict {
+		for _, c := range group {
+			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateConflict, ReasonCompetingAdmitted, others(c.d.ID)
+		}
+		return
+	}
+	top := 0.0
+	for _, c := range group {
+		top = max(top, c.d.Confidence)
+	}
+	var tied []string
+	for _, c := range group {
+		if c.d.Confidence == top {
+			tied = append(tied, c.d.ID)
+		}
+	}
+	slices.Sort(tied)
+	for _, c := range group {
+		switch {
+		case c.d.Confidence < top:
+			c.d.State, c.d.Reason, c.d.CompetingWith = model.CandidateStateSuperseded, ReasonOutranked, tied
+		case len(tied) > 1:
+			c.d.State, c.d.Reason = model.CandidateStateAmbiguous, ReasonTiedConfidence
+			c.d.CompetingWith = slices.DeleteFunc(slices.Clone(tied), func(id string) bool { return id == c.d.ID })
+		}
+	}
+}

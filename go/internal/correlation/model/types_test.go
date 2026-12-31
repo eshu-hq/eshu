@@ -3,7 +3,10 @@
 
 package model
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCandidateStateValidate(t *testing.T) {
 	t.Parallel()
@@ -55,5 +58,46 @@ func TestCandidateValidateRequiresCorrelationKey(t *testing.T) {
 
 	if err := candidate.Validate(); err == nil {
 		t.Fatal("Validate() error = nil, want non-nil")
+	}
+}
+
+func TestCandidateStateValidateAcceptsExtendedAdmissionStates(t *testing.T) {
+	t.Parallel()
+
+	for _, state := range []CandidateState{
+		CandidateStateAmbiguous,
+		CandidateStateMissingEvidence,
+		CandidateStateConflict,
+		CandidateStateStale,
+		CandidateStateSuperseded,
+	} {
+		if err := state.Validate(); err != nil {
+			t.Fatalf("Validate(%q) error = %v, want nil", state, err)
+		}
+	}
+}
+
+func TestCandidateAndEvidenceValidateRejectNonFiniteConfidence(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		value   float64
+		wantErr bool
+	}{
+		"nan":      {math.NaN(), true},
+		"pos-inf":  {math.Inf(1), true},
+		"neg-inf":  {math.Inf(-1), true},
+		"above-1":  {1.0000001, true},
+		"below-0":  {-0.0000001, true},
+		"in-range": {0.5, false},
+	} {
+		candidate := Candidate{ID: "c", Kind: "k", CorrelationKey: "key", State: CandidateStateAdmitted, Confidence: tc.value}
+		atom := EvidenceAtom{ID: "e", SourceSystem: "s", EvidenceType: "t", ScopeID: "scope", Key: "k", Confidence: tc.value}
+		if got := candidate.Validate() != nil; got != tc.wantErr {
+			t.Errorf("%s: Candidate.Validate error present = %v, want %v", name, got, tc.wantErr)
+		}
+		if got := atom.Validate() != nil; got != tc.wantErr {
+			t.Errorf("%s: EvidenceAtom.Validate error present = %v, want %v", name, got, tc.wantErr)
+		}
 	}
 }

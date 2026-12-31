@@ -34,8 +34,12 @@ it; it imports only the standard library.
 
 States:
 
-- `CandidateState` — `CandidateStateProvisional`, `CandidateStateAdmitted`,
-  `CandidateStateRejected`. `Validate()` rejects unknown values.
+- `CandidateState` — the eight admission states: `CandidateStateAdmitted`,
+  `CandidateStateRejected`, `CandidateStateProvisional`,
+  `CandidateStateAmbiguous`, `CandidateStateMissingEvidence`,
+  `CandidateStateConflict`, `CandidateStateStale`, `CandidateStateSuperseded`.
+  `Validate()` rejects unknown values. The legacy engine produces only
+  admitted, rejected, and provisional; the pack evaluator produces all eight.
 
 Rejection reasons:
 
@@ -47,17 +51,17 @@ Core types:
 - `EvidenceAtom` — one normalized evidence record: `ID`, `SourceSystem`,
   `EvidenceType`, `ScopeID`, `Key`, `Value`, `Confidence`. `Validate()`
   requires non-blank `ID`, `SourceSystem`, `EvidenceType`, `ScopeID`, `Key`,
-  and `Confidence` in `[0, 1]`. `Value` has no non-blank constraint.
+  and `Confidence` a finite number in `[0, 1]`. `Value` has no non-blank constraint.
 - `Candidate` — one correlation candidate: `ID`, `Kind`, `CorrelationKey`,
   `Confidence`, `State`, `Evidence`, `RejectionReasons`. `Validate()` requires
-  non-blank `ID`, `Kind`, `CorrelationKey`; `Confidence` in `[0, 1]`; valid
+  non-blank `ID`, `Kind`, `CorrelationKey`; `Confidence` a finite number in `[0, 1]`; valid
   `State`; all `Evidence` atoms valid.
 
 See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library only (`fmt`, `strings`).
+Standard library only (`fmt`, `math`, `strings`).
 
 ## Telemetry
 
@@ -65,9 +69,10 @@ None. Pure data types.
 
 ## Gotchas / invariants
 
-- `Confidence` on both `Candidate` and `EvidenceAtom` must be in `[0, 1]`.
-  `Validate()` enforces this at `types.go:78` (candidate) and `types.go:106`
-  (evidence atom). Out-of-range values return an error.
+- `Confidence` on both `Candidate` and `EvidenceAtom` must be a finite number in
+  `[0, 1]`. `ConfidenceInRange` is the single check: NaN fails every ordered
+  comparison, so a bare `< 0 || > 1` test would let it through. `rules` and
+  `admission` reuse it for thresholds.
 - `CandidateStateProvisional` is the initial state before evaluation. The
   engine must not return provisional candidates as final results. If a
   provisional candidate appears in an `engine.Evaluation`, it signals a

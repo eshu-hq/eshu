@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package evaluator
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+)
+
+// env holds the named roots an expression may reference. Values are the plain
+// maps, slices, and scalars decoded from fact attributes.
+type env map[string]any
+
+func (e env) with(name string, value any) env {
+	out := make(env, len(e)+1)
+	for k, v := range e {
+		out[k] = v
+	}
+	out[name] = value
+	return out
+}
+
+// regexCache compiles each pattern once per evaluation. Patterns were already
+// proven anchored RE2 by the pack validator.
+type regexCache map[string]*regexp.Regexp
+
+func (c regexCache) get(pattern string) (*regexp.Regexp, bool) {
+	if re, ok := c[pattern]; ok {
+		return re, true
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, false
+	}
+	c[pattern] = re
+	return re, true
+}
+
+// resolve walks a dotted reference through nested maps. ok is false when any
+// segment is missing, which callers treat as missing evidence.
+func resolve(e env, ref string) (any, bool) {
+	segments := strings.Split(ref, ".")
+	cur, ok := e[segments[0]]
+	if !ok {
+		return nil, false
+	}
+	for _, s := range segments[1:] {
+		m, isMap := cur.(map[string]any)
+		if !isMap {
+			return nil, false
+		}
+		if cur, ok = m[s]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// refStatus classifies a reference for exists: absent is a proven absence (the
+// parent object is readable and lacks the key); unreadable means the path runs
+// into something that is not an object, or ends in a non-scalar, so presence
+// cannot be judged either way.
+type refStatus int
+
+const (
+	refPresent refStatus = iota
+	refAbsent
+	refUnreadable
+)
+
+func refState(e env, ref string) refStatus {
+	segments := strings.Split(ref, ".")
+	cur, ok := e[segments[0]]
+	if !ok {
+		return refAbsent
+	}
+	for _, s := range segments[1:] {
+		m, isMap := cur.(map[string]any)
+		if !isMap {
+			return refUnreadable
+		}
+		if cur, ok = m[s]; !ok {
+			return refAbsent
+		}
+	}
+	text, isScalar := scalar(cur)
+	switch {
+	case !isScalar:
+		return refUnreadable
+	case text == "":
+		return refAbsent // an empty string is no evidence, same as evalExpr
+	}
+	return refPresent
+}
+
+// scalar converts a scalar attribute to its string form. Non-scalars, nil, NaN,
+// and infinities are not scalars for this purpose and report ok=false.
+func scalar(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case bool:
+		return strconv.FormatBool(x), true
+	case json.Number:
+		return x.String(), true
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return "", false
+		}
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	case float32:
+		return scalar(float64(x))
+	case int:
+		return strconv.FormatInt(int64(x), 10), true
+	case int8:
+		return strconv.FormatInt(int64(x), 10), true
+	case int16:
+		return strconv.FormatInt(int64(x), 10), true
+	case int32:
+		return strconv.FormatInt(int64(x), 10), true
+	case int64:
+		return strconv.FormatInt(x, 10), true
+	case uint:
+		return strconv.FormatUint(uint64(x), 10), true
+	case uint8:
+		return strconv.FormatUint(uint64(x), 10), true
+	case uint16:
+		return strconv.FormatUint(uint64(x), 10), true
+	case uint32:
+		return strconv.FormatUint(uint64(x), 10), true
+	case uint64:
+		return strconv.FormatUint(x, 10), true
+	}
+	return "", false
+}
+
+// asList returns the elements of a list-valued attribute.
+func asList(v any) ([]any, bool) {
+	switch x := v.(type) {
+	case []any:
+		return x, true
+	case []map[string]any:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = x[i]
+		}
+		return out, true
+	case []string:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = x[i]
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// evalExpr evaluates an expression to a non-empty string. An empty or missing
+// result is not ok: the evaluator never invents a value.
+func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
+	var (
+		value string
+		ok    bool
+	)
+	switch {
+	case x.Ref != "":
+		raw, found := resolve(e, x.Ref)
+		if !found {
+			return "", false
+		}
+		value, ok = scalar(raw)
+	case x.Literal != nil:
+		value, ok = *x.Literal, true
+	case len(x.Coalesce) > 0:
+		for _, branch := range x.Coalesce {
+			if value, ok = evalExpr(branch, e, rc); ok {
+				break
+			}
+		}
+	case x.StableID != nil:
+		parts := make([]string, 0, len(x.StableID.Parts))
+		for _, part := range x.StableID.Parts {
+			s, found := evalExpr(part, e, rc)
+			if !found {
+				return "", false
+			}
+			parts = append(parts, s)
+		}
+		value, ok = stableID(x.StableID.Namespace, parts), true
+	}
+	if !ok {
+		return "", false
+	}
+	for _, n := range x.Normalize {
+		if value, ok = applyNormalizer(n, value, rc); !ok {
+			return "", false
+		}
+	}
+	return value, value != ""
+}
+
+func applyNormalizer(n pack.Normalizer, value string, rc regexCache) (string, bool) {
+	switch n.Op {
+	case pack.NormTrim:
+		return strings.TrimSpace(value), true
+	case pack.NormLower:
+		return strings.ToLower(value), true
+	case pack.NormUpper:
+		return strings.ToUpper(value), true
+	case pack.NormStripPrefix:
+		return strings.TrimPrefix(value, n.Arg), true
+	case pack.NormARNTail:
+		return arnTail(value)
+	case pack.NormRegexExtract:
+		re, ok := rc.get(n.Pattern)
+		if !ok {
+			return "", false
+		}
+		m := re.FindStringSubmatch(value)
+		if m == nil || n.Group >= len(m) {
+			return "", false
+		}
+		return m[n.Group], true
+	}
+	return "", false
+}
+
+// arnTail returns the resource name of an ARN: the text after the last '/' when
+// the resource has a path, otherwise after the last ':'. A value that is not an
+// ARN is not ok rather than passed through.
+func arnTail(value string) (string, bool) {
+	if !strings.HasPrefix(value, "arn:") || strings.Count(value, ":") < 5 {
+		return "", false
+	}
+	if i := strings.LastIndex(value, "/"); i >= 0 {
+		return value[i+1:], true
+	}
+	return value[strings.LastIndex(value, ":")+1:], true
+}
+
+// stableID hashes the namespace and parts with an unambiguous separator.
+func stableID(namespace string, parts []string) string {
+	h := sha256.New()
+	h.Write([]byte(namespace))
+	for _, p := range parts {
+		// A length prefix keeps ("ab","c") and ("a","bc") distinct.
+		h.Write([]byte("\x1f" + strconv.Itoa(len(p)) + ":"))
+		h.Write([]byte(p))
+	}
+	return namespace + ":" + hex.EncodeToString(h.Sum(nil))[:32]
+}

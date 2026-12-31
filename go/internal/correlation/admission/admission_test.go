@@ -4,6 +4,7 @@
 package admission
 
 import (
+	"math"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
@@ -117,5 +118,16 @@ func TestEvaluateRejectsCandidateThatMissesRequiredEvidenceStructure(t *testing.
 	}
 	if outcome.MeetsStructure {
 		t.Fatalf("outcome.MeetsStructure = true, want false")
+	}
+}
+
+func TestEvaluateRejectsNonFiniteThreshold(t *testing.T) {
+	t.Parallel()
+
+	candidate := model.Candidate{ID: "c", Kind: "k", CorrelationKey: "key", State: model.CandidateStateProvisional, Confidence: 0.9}
+	for name, threshold := range map[string]float64{"nan": math.NaN(), "inf": math.Inf(1), "-inf": math.Inf(-1)} {
+		if _, _, err := Evaluate(candidate, threshold, nil); err == nil {
+			t.Errorf("%s: Evaluate() error = nil, want non-nil", name)
+		}
 	}
 }

@@ -5,6 +5,7 @@ package model
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -18,6 +19,20 @@ const (
 	CandidateStateProvisional CandidateState = "provisional"
 	// CandidateStateAdmitted means the evidence group met admission requirements.
 	CandidateStateAdmitted CandidateState = "admitted"
+	// CandidateStateAmbiguous means equally credible candidates competed for the
+	// same subject and the evaluator abstained instead of picking one.
+	CandidateStateAmbiguous CandidateState = "ambiguous"
+	// CandidateStateMissingEvidence means required evidence was absent or could
+	// not be parsed, so the evaluator failed closed.
+	CandidateStateMissingEvidence CandidateState = "missing_evidence"
+	// CandidateStateConflict means contradictory or over-bound evidence blocked
+	// a decision.
+	CandidateStateConflict CandidateState = "conflict"
+	// CandidateStateStale means the supporting evidence was marked stale.
+	CandidateStateStale CandidateState = "stale"
+	// CandidateStateSuperseded means a strictly more credible candidate won the
+	// same subject.
+	CandidateStateSuperseded CandidateState = "superseded"
 )
 
 // RejectionReason records why a candidate stayed queryable but was not admitted.
@@ -57,7 +72,9 @@ type Candidate struct {
 // Validate checks that the candidate state is known.
 func (s CandidateState) Validate() error {
 	switch s {
-	case CandidateStateRejected, CandidateStateProvisional, CandidateStateAdmitted:
+	case CandidateStateRejected, CandidateStateProvisional, CandidateStateAdmitted,
+		CandidateStateAmbiguous, CandidateStateMissingEvidence, CandidateStateConflict,
+		CandidateStateStale, CandidateStateSuperseded:
 		return nil
 	default:
 		return fmt.Errorf("unknown candidate state %q", s)
@@ -78,8 +95,8 @@ func (c Candidate) Validate() error {
 	if err := c.State.Validate(); err != nil {
 		return err
 	}
-	if c.Confidence < 0 || c.Confidence > 1 {
-		return fmt.Errorf("candidate confidence must be within [0,1]")
+	if !ConfidenceInRange(c.Confidence) {
+		return fmt.Errorf("candidate confidence must be a finite number within [0,1]")
 	}
 	for _, evidence := range c.Evidence {
 		if err := evidence.Validate(); err != nil {
@@ -106,8 +123,15 @@ func (e EvidenceAtom) Validate() error {
 	if strings.TrimSpace(e.Key) == "" {
 		return fmt.Errorf("evidence key must not be blank")
 	}
-	if e.Confidence < 0 || e.Confidence > 1 {
-		return fmt.Errorf("evidence confidence must be within [0,1]")
+	if !ConfidenceInRange(e.Confidence) {
+		return fmt.Errorf("evidence confidence must be a finite number within [0,1]")
 	}
 	return nil
+}
+
+// ConfidenceInRange reports whether value is a finite number within [0,1].
+// NaN fails every ordered comparison, so a bare range check would admit it;
+// this helper is the single place that rejects NaN and both infinities.
+func ConfidenceInRange(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= 1
 }

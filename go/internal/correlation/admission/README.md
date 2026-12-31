@@ -40,8 +40,8 @@ flowchart LR
 - `Outcome{MeetsConfidence bool, MeetsStructure bool}` — which gates passed.
 - `Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []rules.EvidenceRequirement) (model.Candidate, Outcome, error)` —
   applies the gate. Returns a copy of the candidate with state updated;
-  does not mutate the input. Returns an error if `threshold` is outside
-  `[0, 1]`, `candidate.Validate()` fails, or any requirement fails
+  does not mutate the input. Returns an error if `threshold` is not a finite
+  number in `[0, 1]` (NaN and infinities are rejected), `candidate.Validate()` fails, or any requirement fails
   `Validate()`.
 
 See `doc.go` for the godoc contract.

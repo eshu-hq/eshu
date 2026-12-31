@@ -66,3 +66,44 @@ func TestBuildSummaryCountsOutcomes(t *testing.T) {
 		t.Fatalf("LowConfidenceCount = %d, want 1", summary.LowConfidenceCount)
 	}
 }
+
+func TestBuildSummaryCountsProvisionalStructuralAndExtendedStates(t *testing.T) {
+	t.Parallel()
+
+	result := func(id string, state model.CandidateState, reasons ...model.RejectionReason) engine.Result {
+		return engine.Result{Candidate: model.Candidate{
+			ID: id, Kind: "k", CorrelationKey: id, State: state, Confidence: 0.5, RejectionReasons: reasons,
+		}}
+	}
+	summary := BuildSummary(engine.Evaluation{Results: []engine.Result{
+		result("a", model.CandidateStateAdmitted),
+		result("b", model.CandidateStateRejected, model.RejectionReasonStructuralMismatch),
+		result("c", model.CandidateStateRejected, model.RejectionReasonStructuralMismatch, model.RejectionReasonLowConfidence),
+		result("d", model.CandidateStateProvisional),
+		result("e", model.CandidateStateAmbiguous),
+		result("f", model.CandidateStateMissingEvidence),
+		result("g", model.CandidateStateConflict),
+		result("h", model.CandidateStateStale),
+		result("i", model.CandidateStateSuperseded),
+		result("j", model.CandidateStateSuperseded),
+	}})
+
+	want := Summary{
+		AdmittedCandidates:        1,
+		RejectedCandidates:        2,
+		ProvisionalCandidates:     1,
+		AmbiguousCandidates:       1,
+		MissingEvidenceCandidates: 1,
+		ConflictCandidates:        1,
+		StaleCandidates:           1,
+		SupersededCandidates:      2,
+		StructuralMismatchCount:   2,
+		LowConfidenceCount:        1,
+	}
+	if summary != want {
+		t.Fatalf("BuildSummary() = %+v, want %+v", summary, want)
+	}
+	if got, total := summary.TotalCandidates(), 10; got != total {
+		t.Fatalf("TotalCandidates() = %d, want %d (no candidate may be dropped)", got, total)
+	}
+}
