@@ -3,7 +3,7 @@
 An excused skip parses only when every shard agrees on the excuse and every
 name is an enrolled test; a 0/0 package row parses only when the excuse fully
 covers that package in its shard. Run from
-`scripts/test-live-postgres-readiness-refresh-v2.py`.
+`scripts/tests/test-live-postgres-readiness-refresh-v2.py`.
 """
 
 from __future__ import annotations

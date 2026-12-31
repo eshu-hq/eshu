@@ -7,7 +7,7 @@ samples, otherwise it is left to `default_test_seconds` and named with its
 sample count. Row residuals, cold and fixed come from every run, and the
 output inventory is the newest run's. The cache era is read from the shard
 jobs' "Restore Go build cache" step; a pool never mixes eras. The test script
-`scripts/test-live-postgres-readiness-refresh-v2.py` imports and runs these
+`scripts/tests/test-live-postgres-readiness-refresh-v2.py` imports and runs these
 cases.
 """
 

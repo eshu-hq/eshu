@@ -17,9 +17,9 @@ ROUTED_PATHS = (
     "scripts/lib/replay_tier_routes.py",
     "scripts/lib/replay_tier_routes_templates.py",
     "scripts/lib/replay_tier_inventory.json",
-    "scripts/test-replay-tier-enrollment.py",
-    "scripts/test-replay-tier-source-integrity.py",
-    "scripts/test-replay-tier-ledger-policy.py",
+    "scripts/tests/test-replay-tier-enrollment.py",
+    "scripts/tests/test-replay-tier-source-integrity.py",
+    "scripts/tests/test-replay-tier-ledger-policy.py",
     "scripts/lib/verify-live-tests-ledger.py",
     "specs/live-tests.v1.yaml",
     "specs/ci/live-tests.d/**",
@@ -34,7 +34,7 @@ INDEPENDENT_SUBJECTS = (
     "scripts/lib/replay_tier_enrollment.py",
     "scripts/lib/replay_tier_routes.py",
     "scripts/lib/replay_tier_inventory.json",
-    "scripts/test-replay-tier-source-integrity.py",
+    "scripts/tests/test-replay-tier-source-integrity.py",
 )
 
 
@@ -53,11 +53,11 @@ PREPR_SELECTOR = (
     r"|projector|graph|runtime)/"
     r"|go/tools/internal/replay/"
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
-    r"|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh"
+    r"|scripts/(verify-replay-tier|tests/test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"
     r"|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml"
     r"|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)"
-    r"|scripts/test-replay-tier-.*\.py"
+    r"|scripts/tests/test-replay-tier-.*\.py"
     r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
     r"|specs/ci/gates\.d/gates-(09|15)\.yaml)"
 )

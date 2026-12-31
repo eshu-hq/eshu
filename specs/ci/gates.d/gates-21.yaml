@@ -11,16 +11,16 @@ gates:
     blocking: true
     triggers:
       - "scripts/verify-go-mutation.sh"
-      - "scripts/test-verify-go-mutation.sh"
+      - "scripts/tests/test-verify-go-mutation.sh"
       - "scripts/lib/go-mutation-report.sh"
-      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
+      - "scripts/tests/test-verify-go-mutation-shard-cases.sh"
       - "specs/baselines/go-mutation-baseline.v1.txt"
       - "tools/go-mutate/**"
       - "scripts/lib/gate-fix-hint.sh"
       - ".github/workflows/go-quality.yml"
       - "specs/ci/pr-workflows.d/go-quality.yml"
     local:
-      command: "bash scripts/test-verify-go-mutation.sh"
+      command: "bash scripts/tests/test-verify-go-mutation.sh"
       test_command: ""
     ci:
       workflow: go-quality.yml
@@ -40,9 +40,9 @@ gates:
       - "go/**"
       - "tools/go-mutate/**"
       - "scripts/verify-go-mutation.sh"
-      - "scripts/test-verify-go-mutation.sh"
+      - "scripts/tests/test-verify-go-mutation.sh"
       - "scripts/lib/go-mutation-report.sh"
-      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
+      - "scripts/tests/test-verify-go-mutation-shard-cases.sh"
       - "specs/baselines/go-mutation-baseline.v1.txt"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/gate-fix-hint.sh"
@@ -74,7 +74,7 @@ gates:
       - "specs/live-tests.v1.yaml"
       - "specs/ci/live-tests.d/**"
       - "scripts/verify-non-dsn-proofs.sh"
-      - "scripts/test-non-dsn-proof-events.py"
+      - "scripts/tests/test-non-dsn-proof-events.py"
       - "scripts/lib/non_dsn_proof_events.py"
       - "scripts/lib/gate-fix-hint.sh"
       - "scripts/lib/live_tests_registry.py"
@@ -82,7 +82,7 @@ gates:
       - ".github/actions/ci-go-core/action.yml"
     local:
       command: "bash scripts/verify-non-dsn-proofs.sh"
-      test_command: "python3 scripts/test-non-dsn-proof-events.py"
+      test_command: "python3 scripts/tests/test-non-dsn-proof-events.py"
     ci:
       workflow: test.yml
       job: "go-core"

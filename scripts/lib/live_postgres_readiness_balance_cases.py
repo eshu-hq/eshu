@@ -1,6 +1,6 @@
 """V1 cut mechanics and refresher tests for the readiness shard planner (#8930).
 
-``scripts/test-live-postgres-readiness-shards.py`` imports ``BalanceContractTest``
+``scripts/tests/test-live-postgres-readiness-shards.py`` imports ``BalanceContractTest``
 so one command runs the fail-closed accounting tests and these time-balance
 tests together. The cases here pin the v1 four-shard planner, which stays the
 fallback when the v2 file is absent:

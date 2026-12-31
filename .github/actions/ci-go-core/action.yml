@@ -13,15 +13,15 @@ runs:
     - name: Verify CI apt/ripgrep installer test mirror
       if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
       shell: bash
-      run: bash scripts/test-ci-install-apt-packages.sh
+      run: bash scripts/tests/test-ci-install-apt-packages.sh
     - name: Verify go-mod-download-retry test mirror
       if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
       shell: bash
-      run: bash scripts/test-ci-go-mod-download-retry.sh
+      run: bash scripts/tests/test-ci-go-mod-download-retry.sh
     - name: Verify go-install-retry test mirror
       if: ${{ !cancelled() && (inputs.mode != 'smoke') }}
       shell: bash
-      run: bash scripts/test-ci-go-install-retry.sh
+      run: bash scripts/tests/test-ci-go-install-retry.sh
     - name: Pre-warm golangci-lint filelength plugin modules
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       shell: bash
@@ -133,7 +133,7 @@ runs:
     - name: Test eshu custom analyzers
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
       shell: bash
-      run: bash scripts/test-golangci-eshu-analyzers.sh --skip-tree
+      run: bash scripts/tests/test-golangci-eshu-analyzers.sh --skip-tree
     # #12129: the exported-doc-comment rule left the root AGENTS.md; revive's
     # exported rule plus the placeholder check, on lines this PR adds. The
     # test mirror runs the seeded RED/GREEN cases in a scratch module.
@@ -144,7 +144,7 @@ runs:
     - name: Test exported doc comment gate
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'exported-doc-comments')) }}
       shell: bash
-      run: bash scripts/test-exported-doc-comments.sh
+      run: bash scripts/tests/test-exported-doc-comments.sh
     - name: Verify gate fix hints
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
       shell: bash
@@ -152,7 +152,7 @@ runs:
     - name: Test gate fix hints gate
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'gate-fix-hints')) }}
       shell: bash
-      run: bash scripts/test-verify-gate-fix-hints.sh
+      run: bash scripts/tests/test-verify-gate-fix-hints.sh
     - name: Check gofumpt formatting
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt')) }}
       working-directory: go
@@ -179,7 +179,7 @@ runs:
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'non-dsn-proofs-runtime')) }}
       shell: bash
       run: |
-        python3 scripts/test-non-dsn-proof-events.py
+        python3 scripts/tests/test-non-dsn-proof-events.py
         bash scripts/verify-non-dsn-proofs.sh
     - name: Build all Go binaries
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-build')) }}

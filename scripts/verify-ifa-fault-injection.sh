@@ -30,7 +30,7 @@
 #
 # The numbered catalog of every cell this gate dispatches lives in
 # docs/internal/ifa-fault-cell-catalog.md. It moved out when this script hit its
-# 500-line cap; scripts/test-verify-ifa-fault-injection.sh asserts the entry
+# 500-line cap; scripts/tests/test-verify-ifa-fault-injection.sh asserts the entry
 # count there matches the ifa_fault_shard_run dispatch count below, so the two
 # cannot drift apart silently.
 #

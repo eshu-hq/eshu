@@ -19,10 +19,10 @@
 # verify-ifa-fault-injection.sh; codeowners_expected_edges is also declared in
 # verify-ifa-determinism.sh for the determinism-side digest comparison.
 #
-# scripts/lib/test-ifa-fault-injection-codeowners-cases.sh sources this file
+# scripts/tests/test-ifa-fault-injection-codeowners-cases.sh sources this file
 # and drives ifa_codeowners_start_fact_records_lock and
 # ifa_codeowners_release_fact_records_lock under stubs, and
-# scripts/test-verify-ifa-fault-injection.sh runs that module -- so editing
+# scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so editing
 # either function's fail-closed behavior or its bg_pids bookkeeping will fail
 # `make pre-pr`.
 #

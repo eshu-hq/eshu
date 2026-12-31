@@ -4,7 +4,7 @@
 # registry. To change a gate's documented shape, edit the registry (or, for
 # parsing and rendering, scripts/lib/ci-gates-doc-parse.awk), re-run this
 # script, and commit the regenerated output. The test mirror
-# scripts/test-generate-ci-gates-doc.sh asserts the committed file is
+# scripts/tests/test-generate-ci-gates-doc.sh asserts the committed file is
 # byte-identical to a fresh run (idempotency/drift) and carries the expected
 # headline gates and row count.
 #

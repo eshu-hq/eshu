@@ -51,7 +51,7 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 	}
 	for _, path := range []string{
 		// The #12608 shape: one shell script and no Go package.
-		"scripts/test-verify-go-deadcode.sh",
+		"scripts/tests/test-verify-go-deadcode.sh",
 		"scripts/lib/gate-fix-hint.sh",
 		"scripts/heredoc-budget-baseline.txt",
 		"go/tools/internal/devcmd/heredoc-budget/main.go",

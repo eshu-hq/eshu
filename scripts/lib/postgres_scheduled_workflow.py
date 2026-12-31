@@ -358,13 +358,13 @@ def verify_setup_steps(setup_steps: list[str]) -> None:
     expected_harness = [
         " Check exact enrollment and negative cases",
         "        run: |",
-        "          python3 scripts/test-postgres-scheduled-contract.py",
-        "          python3 scripts/test-postgres-scheduled-workflow.py",
-        "          python3 scripts/test-postgres-scheduled-runner.py",
-        "          python3 scripts/test-postgres-scheduled-rerun.py",
-        "          python3 scripts/test-postgres-scheduled-matrix.py",
-        "          python3 scripts/test-postgres-scheduled-fragments.py",
-        "          python3 scripts/test-postgres-scheduled-ledger-policy.py",
+        "          python3 scripts/tests/test-postgres-scheduled-contract.py",
+        "          python3 scripts/tests/test-postgres-scheduled-workflow.py",
+        "          python3 scripts/tests/test-postgres-scheduled-runner.py",
+        "          python3 scripts/tests/test-postgres-scheduled-rerun.py",
+        "          python3 scripts/tests/test-postgres-scheduled-matrix.py",
+        "          python3 scripts/tests/test-postgres-scheduled-fragments.py",
+        "          python3 scripts/tests/test-postgres-scheduled-ledger-policy.py",
         "          python3 scripts/lib/postgres_scheduled_runner.py",
     ]
     bootstrap_lines = [

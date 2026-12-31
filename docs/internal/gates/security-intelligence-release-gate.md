@@ -448,22 +448,22 @@ The harness intentionally records only public-safe data. In particular:
 
 ## Verification
 
-`scripts/test-security_intelligence_release_gate.sh` proves the offline phases
+`scripts/tests/test-security_intelligence_release_gate.sh` proves the offline phases
 against a synthesized repo: missing `Chart.yaml`, unknown phase names, private
 data in provider comparison, valid aggregate-only provider comparison, the
 captured state fields, and the markdown summary. Run it before changing the
-harness. `scripts/test-security_intelligence_release_gate_proof_matrix.sh`
+harness. `scripts/tests/test-security_intelligence_release_gate_proof_matrix.sh`
 proves valid matrix capture, required ecosystem coverage, private-data
 rejection, and follow-up issue enforcement.
 
 ```bash
-scripts/test-security_intelligence_release_gate.sh
-scripts/test-security_intelligence_release_gate_proof_matrix.sh
+scripts/tests/test-security_intelligence_release_gate.sh
+scripts/tests/test-security_intelligence_release_gate_proof_matrix.sh
 ```
 
-`scripts/test-security_intelligence_release_gate_runtime.sh` proves
+`scripts/tests/test-security_intelligence_release_gate_runtime.sh` proves
 clean/preserved runtime identity, pprof, CPU/memory, queue-terminal, and
-runtime-volume-proof handling. `scripts/test-security_intelligence_release_gate_k8s.sh`
+runtime-volume-proof handling. `scripts/tests/test-security_intelligence_release_gate_k8s.sh`
 proves the Kubernetes evidence contract with fake `kubectl`, `helm`, and
 `curl` tools. It verifies sanitized logs, required pprof reachability, queue
 retry/dead-letter readback, CPU and memory resource snapshots, ServiceMonitor,

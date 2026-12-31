@@ -56,10 +56,10 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"scripts/lib/live_postgres_readiness_results.py",
 		"scripts/generate-live-postgres-readiness.py",
 		"scripts/verify-live-postgres-readiness-drift.sh",
-		"scripts/test-verify-live-postgres-readiness-drift.sh",
+		"scripts/tests/test-verify-live-postgres-readiness-drift.sh",
 		".github/workflows/live-postgres.yml",
 		"scripts/lib/live_postgres_readiness_weights_delta_cases.py",
-		"scripts/test-live-postgres-readiness-shards.py",
+		"scripts/tests/test-live-postgres-readiness-shards.py",
 		"scripts/lib/live_postgres_readiness_weights_delta.py",
 	} {
 		jobSelected, gateSelected := selected(t, path)

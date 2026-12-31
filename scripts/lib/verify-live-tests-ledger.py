@@ -54,10 +54,10 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "83a1eecc2d9dfffc0a793861d36dbe029695f082f70e39c8a50b87227f87208c"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "a81a4acc0072bf4e1884c19a5e9eea7c158a96dd6ca3a44ed1a7bd3370c28cb6"
+        "b13bbccb79fdd1381f41528cb3c3b730aad0319aa8eb83fc16dc95f8089d0f42"
     ),
     "scripts/lib/replay_tier_routes_templates.py": (
-        "b602d2b5916449be315c97e895b0480d152a6e94f000fbf16bf299323bbfba2c"
+        "003868f1c6e615b8242dc3fd8d9abd07f20df4bd398e84a2baea3baab6b9297a"
     ),
 }
 replay_sources: dict[str, str] = {}

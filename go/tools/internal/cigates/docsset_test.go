@@ -350,7 +350,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/generated/live-postgres-readiness-weights.v2.json",
 		"specs/generated/live-postgres-readiness-weights.v1.json",
 		"specs/ci/images.v1.json", "specs/baselines/trivy-skip-dirs.txt",
-		"scripts/ci/test-tools-workflow.py", "tool.py",
+		"scripts/tests/test-tools-workflow.py", "tool.py",
 		"scripts/verify-tagged-builds.sh", "run.sh",
 		"specs/ci/gates.d/gates-01.yaml", "config.yaml",
 		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
@@ -421,13 +421,13 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	pr11377 := []string{"scripts/ci/test-tools-workflow.py"}
+	pr11377 := []string{"scripts/tests/test-tools-workflow.py"}
 	pr11385 := []string{
 		".github/actions/retry-upload-artifact/action.yml",
 		".github/workflows/golden-corpus-gate.yml",
 		"scripts/lib/golden-corpus-cleanup.sh",
 		"scripts/lib/golden-corpus-failure-diagnostics.sh",
-		"scripts/test-stage-failure-diagnostics.sh",
+		"scripts/tests/test-stage-failure-diagnostics.sh",
 		"specs/ci/pr-workflows.d/golden-corpus-gate.yml",
 	}
 	goPR := []string{"go/internal/query/toolcatalog/dispatch.go"}
@@ -530,7 +530,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		return dorny.DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
 			dorny.DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
 	}
-	for _, want := range []string{"go/cmd/eshu-admin/main.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
+	for _, want := range []string{"go/cmd/eshu-admin/main.go", "scripts/install.sh", "scripts/tests/test-install-sh.sh"} {
 		if !matchesBuildPush(want) {
 			t.Errorf("build.yml push filter unexpectedly skipped %q", want)
 		}

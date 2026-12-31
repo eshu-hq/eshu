@@ -22,7 +22,7 @@
 #   them; their unit tests still run in the go-core lanes.
 #
 # Checker: scripts/verify-coverage-floors.sh (self-test:
-# scripts/test-verify-coverage-floors.sh). Parser contract: `whole_module_floor:
+# scripts/tests/test-verify-coverage-floors.sh). Parser contract: `whole_module_floor:
 # N` on its own line; `env_gated:` followed by `  - <path>` lines; `packages:`
 # followed by `  <path>: <int>` lines sorted for stable diffs.
 schema_version: 1

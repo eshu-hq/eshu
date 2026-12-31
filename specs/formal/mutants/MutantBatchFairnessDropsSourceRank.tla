@@ -1,5 +1,5 @@
 ---- MODULE MutantBatchFairnessDropsSourceRank ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #11891).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #11891).
 \* Drops reducer_source_inflight_count and reducer_source_fair_rank from
 \* ORDER BY, letting a noisy source fill a domain's slots ahead of quiet sources.
 \* Expected TLC verdict: Invariant BatchFairnessOrder is violated

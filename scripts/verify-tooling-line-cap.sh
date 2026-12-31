@@ -2,7 +2,7 @@
 # 500-line file cap for tracked files under scripts/ (issue #8221) -- the
 # scripts/ sibling of scripts/verify-markdown-line-cap.sh. See
 # scripts/lib/tooling-line-cap-core.sh for the shared implementation and the
-# ledger's exact pass/fail rule; scripts/test-verify-tooling-line-cap.sh is its
+# ledger's exact pass/fail rule; scripts/tests/test-verify-tooling-line-cap.sh is its
 # test mirror and seeded RED/GREEN proof; specs/ci/gates.d/gates-01.yaml's
 # scripts-file-cap entry wires --all in as the local/CI command and --files in
 # as the pre-commit hook.
@@ -16,7 +16,7 @@
 # resolve a baseline" report from a NOTE into a failure. CI sets it.
 #
 # TOOLING_LINE_CAP_REPO_ROOT and TOOLING_LINE_CAP_TSV let
-# scripts/test-verify-tooling-line-cap.sh point this script at an isolated
+# scripts/tests/test-verify-tooling-line-cap.sh point this script at an isolated
 # scratch tree and ledger, so the seeded proof exercises this exact CLI entry
 # point without planting violations in the real scripts/ tree.
 set -euo pipefail

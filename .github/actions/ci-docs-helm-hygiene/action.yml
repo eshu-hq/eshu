@@ -14,32 +14,32 @@ runs:
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'no-ephemeral-docs') }}
       shell: bash
       run: |
-        scripts/test-verify-no-ephemeral-docs.sh
+        scripts/tests/test-verify-no-ephemeral-docs.sh
         scripts/verify-no-ephemeral-docs.sh
     - name: Verify docs-only CI carve-out wiring
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-docs-only-ci-skip.sh
-        scripts/test-verify-docs-only-ci-skip-docs-set.sh
+        scripts/tests/test-verify-docs-only-ci-skip.sh
+        scripts/tests/test-verify-docs-only-ci-skip-docs-set.sh
         scripts/verify-docs-only-ci-skip.sh
     - name: Verify docs catalog metadata
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-docs-catalog.sh
+        scripts/tests/test-verify-docs-catalog.sh
         scripts/verify-docs-catalog.sh
     - name: Verify context and story reference layout
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-context-stories-doc-split.sh
-        scripts/test-context-stories-markdown-visible.sh
+        scripts/tests/test-context-stories-doc-split.sh
+        scripts/tests/test-context-stories-markdown-visible.sh
     - name: Verify gate labelling annotations
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-issue-6184-gate-labelling.sh
+        scripts/tests/test-issue-6184-gate-labelling.sh
     # Helm chart lint and the bundled NornicDB storage-example check moved to
     # eshu-deploy under #8871 (dest charts lane lints the chart; the storage
     # verifier lives at $ESHU_DEPLOY_CHECKOUT/scripts/). This action keeps

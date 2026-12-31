@@ -28,10 +28,10 @@
 # ifa_security_group_rule_endpoint_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-security-group-rule-endpoint-cases.sh
+# scripts/tests/test-ifa-fault-injection-security-group-rule-endpoint-cases.sh
 # sources this file and drives
 # ifa_security_group_rule_endpoint_wait_for_hold_marker under stubs,
-# and scripts/test-verify-ifa-fault-injection.sh runs that module -- so
+# and scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so
 # editing the wait's fail-closed behavior will fail `make pre-pr`.
 #
 # security_group_rule_endpoint is SINGLE-STAGE and DIRECT. The handler

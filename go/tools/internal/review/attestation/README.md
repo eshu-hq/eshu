@@ -69,7 +69,11 @@ mint refuses under it.
 
 A push that does not verify against a receipt can still go through one of two
 doors, both described in their own packages: a receipt-less lane proven from git
-objects (`lanes/README.md`) or one spent owner order (`orders/README.md`). When
+objects (`lanes/README.md`) or one spent owner order (`orders/README.md`). Under
+`specs/review-lanes.v1.yaml`, all files under `scripts/tests/` (self-tests,
+`suites/`, and relocated JSON/YAML/text fixtures) are classified as append-only
+`test_class` on Tier S, while gate-named paths stay in `excluded_paths` via
+`gate_roots`. When
 both fail the hook refuses and prints each lane's first failing criterion, the
 `push it` phrase and the terminal command that mints an order.
 
@@ -96,7 +100,7 @@ refused with the build error; an unreadable process table is refused and logged.
 The shell walk and `classify.go` read the
 same list (`agent-executables.txt`, embedded here) and are checked against one
 fixture table (`testdata/ancestry-fixtures.tsv`) by a Go test and by
-`scripts/test-review-attest-fallback.sh`. Its log lines carry only `LogEntry`
+`scripts/tests/test-review-attest-fallback.sh`. Its log lines carry only `LogEntry`
 fields, with `signal` set to `shell-fallback:no-agent-ancestor`,
 `shell-fallback:ancestor:<name>`, `shell-fallback:forced-agent` or
 `shell-fallback:process-table-error`.

@@ -78,4 +78,4 @@ record.
 ## Cost and evidence
 
 The implementation is `scripts/dev/gate-timing.py` and
-`scripts/lib/gate-timing.sh`, tested by `scripts/test-gate-timing.py`.
+`scripts/lib/gate-timing.sh`, tested by `scripts/tests/test-gate-timing.py`.

@@ -162,7 +162,7 @@ func jobRuns(steps []readinessStep, command string) bool {
 
 const (
 	readinessSummaryScript = "scripts/ci/live-postgres-readiness-job-summary.sh"
-	readinessSummaryTest   = "bash scripts/ci/test-live-postgres-readiness-job-summary.sh"
+	readinessSummaryTest   = "bash scripts/tests/test-live-postgres-readiness-job-summary.sh"
 	// readinessStartRecord is the whole first step: it needs no checkout, so
 	// it must not name a repo file. NAME=value is the $GITHUB_ENV format.
 	readinessStartRecord = `echo "READINESS_JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"`

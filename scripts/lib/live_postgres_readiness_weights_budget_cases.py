@@ -1,6 +1,6 @@
 """Budget and drift contract tests on the model CI actually cuts (#9100).
 
-``scripts/test-live-postgres-readiness-shards.py`` imports
+``scripts/tests/test-live-postgres-readiness-shards.py`` imports
 ``ActiveBudgetContractTest`` next to the v1 mechanics in
 ``live_postgres_readiness_balance_cases``. Every case here loads the model
 the way the workflow's ``shards.py matrix`` step does: the committed default

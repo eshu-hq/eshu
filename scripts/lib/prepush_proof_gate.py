@@ -480,6 +480,11 @@ def grandfathered_live_tests(repo_dir, merge_base, gated_rels, is_live_fn, re_en
                           pr_workflow_spec, contention_inventory, live_tests_dir)
 
 
+def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git):
+    from prepush_proof_gate_scripts import filter_scripts_test_covered as _filter_scripts
+    return _filter_scripts(repo_dir, uncovered, test_files, run_git, batch_cat_file)
+
+
 from prepush_proof_gate_cte import (  # noqa: E402,F401 — re-exported for callers
     cte_applies_to_test,
     cte_grep_pathspecs,

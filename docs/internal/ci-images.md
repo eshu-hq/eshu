@@ -93,7 +93,7 @@ exit 1, and the wrapper exits 1 with them. A changed flag set, file, or pin
 fails the signature check. In CI (`GITHUB_ACTIONS=true`) the wrapper also
 refuses to run when `ESHU_CI_IMAGES` is not `1` (`ci-compose: CI image mode is
 off in CI`), so a step that clears the variable becomes a red job, never a
-Docker Hub pull. `scripts/test-ci-image-compose.sh` runs these refusals.
+Docker Hub pull. `scripts/tests/test-ci-image-compose.sh` runs these refusals.
 
 ### Migration rule
 

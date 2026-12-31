@@ -228,7 +228,7 @@
       # validates check_names as a subset of the concrete names, and a new
       # concrete name nothing lists leaves it green. What catches an added shard
       # is the CHECK_NAMES CARDINALITY PIN in
-      # scripts/lib/test-ifa-fault-injection-shard-cases.sh, which requires this
+      # scripts/tests/test-ifa-fault-injection-shard-cases.sh, which requires this
       # list to have exactly IFA_FAULT_SHARD_DEFAULT_N entries and every entry
       # to carry the /n denominator. Not the matrix-cardinality pin beside it --
       # that one compares strategy.matrix.shard against N and never reads these
@@ -247,7 +247,7 @@
   # that arms any live Ifa gate arms its mirror. The mirrors read production
   # sources (for example reducer_queue_replay.go) as text, so a production edit
   # must select the mirror, not only the live cells. The registry/workflow
-  # lockstep (scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh)
+  # lockstep (scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh)
   # pins both that this list stays a superset of the three rows' triggers and
   # that the workflow lists every entry.
   #

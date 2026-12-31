@@ -13,7 +13,7 @@
 # (go/tools/internal/review/attestation/agent-executables.txt). The two are held
 # together by one table of fake ps outputs
 # (go/tools/internal/review/attestation/testdata/ancestry-fixtures.tsv) that a Go test
-# and scripts/test-review-attest-fallback.sh both run.
+# and scripts/tests/test-review-attest-fallback.sh both run.
 #
 # No environment variable or flag selects the ps binary, the list file or the
 # class. The walk takes the ps command as an argument only so a test can pass a

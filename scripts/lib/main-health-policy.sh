@@ -9,7 +9,7 @@
 # registry's required-status workflow, registry gate blocking-ness, the
 # ruleset workflow) and the text sanitisers for log lines. Split out to keep
 # the watcher under the repo's 500-line file cap. It makes no GitHub call;
-# the watcher's mirror (scripts/lib/test-main-health-workflow.sh) fails if
+# the watcher's mirror (scripts/tests/test-main-health-workflow.sh) fails if
 # one appears here.
 #
 # Sourced by scripts/ci/main-health.sh; expects repo_root, watcher_yml and

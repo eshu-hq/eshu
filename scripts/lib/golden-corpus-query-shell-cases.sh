@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # golden-corpus-query-shell-cases.sh — query-truth shell cases for
-# scripts/test-verify-golden-corpus-gate.sh.
+# scripts/tests/test-verify-golden-corpus-gate.sh.
 #
 # Sourced by that mirror and by nothing else; it calls the mirror's fail()
 # and shares its require_in/require/require_in_region/require_invocation

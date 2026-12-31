@@ -38,10 +38,10 @@
 # ifa_uses_vault_policy_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-uses-vault-policy-cases.sh
+# scripts/tests/test-ifa-fault-injection-uses-vault-policy-cases.sh
 # sources this file and the split trust-chain wait lib, and drives
 # ifa_uses_vault_policy_wait_for_read_models and the succeeded wait
-# under stubs, and scripts/test-verify-ifa-fault-injection.sh runs that
+# under stubs, and scripts/tests/test-verify-ifa-fault-injection.sh runs that
 # module -- so editing any fail-closed behavior will fail `make pre-pr`.
 #
 # uses_vault_policy is SINGLE-STAGE-DIRECT at the graph: the projection

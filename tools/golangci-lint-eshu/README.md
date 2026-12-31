@@ -55,7 +55,7 @@ make test    # analysistest RED/GREEN fixtures under testdata/src
 make clean
 ```
 
-`scripts/test-golangci-eshu-analyzers.sh` proves the seeded RED/GREEN
+`scripts/tests/test-golangci-eshu-analyzers.sh` proves the seeded RED/GREEN
 behavior through the real golangci-lint binary with this plugin
 loaded, and `scripts/dev/precommit-go.sh` builds and caches the
 `.so` so local lint runs the same analyzers as CI.

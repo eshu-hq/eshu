@@ -1,5 +1,5 @@
 ---- MODULE MutantProjectorNoAttemptFence ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* The holder fence without attempt_count: a superseded claim's Ack
 \* matches the row a newer claim holds and activates its generation.
 \* Expected TLC verdict: Invariant NoOrphanActivation is violated; with the

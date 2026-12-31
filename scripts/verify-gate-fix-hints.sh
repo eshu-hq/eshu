@@ -19,7 +19,7 @@
 #   ESHU_GATE_FIX_HINTS_BASELINE   baseline file (default: specs baseline)
 #
 # Exit 0 when clean; 1 listing each offending script; 2 on tool/config error.
-# Self-test: bash scripts/test-verify-gate-fix-hints.sh
+# Self-test: bash scripts/tests/test-verify-gate-fix-hints.sh
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

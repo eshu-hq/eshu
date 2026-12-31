@@ -41,7 +41,7 @@ DRAIN_TIMEOUT="${ESHU_DR_DRAIN_TIMEOUT:-1800}"
 INTERRUPT_TIMEOUT="${ESHU_DR_INTERRUPT_TIMEOUT:-120}"
 
 # Everything below this line is the procedure itself, including the tool and
-# Docker checks. scripts/test-verify-graph-rebuild-from-facts.sh sources this
+# Docker checks. scripts/tests/test-verify-graph-rebuild-from-facts.sh sources this
 # file with ESHU_DR_SOURCE_ONLY=true to exercise the safety check above without
 # a Compose stack.
 if [[ "${ESHU_DR_SOURCE_ONLY:-false}" == "true" ]]; then

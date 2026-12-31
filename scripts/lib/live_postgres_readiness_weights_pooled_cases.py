@@ -4,7 +4,7 @@ A pool of four or more equal-inventory runs prices per-test, first-use and
 repeat samples at the linear inclusive p75; a pool of three keeps the mean,
 and a pair is refused before pricing, so two fast draws cannot set the prices
 (#9470). The end-to-end pool fixture lives in
-`scripts/test-live-postgres-readiness-refresh-v2.py`, which imports and runs
+`scripts/tests/test-live-postgres-readiness-refresh-v2.py`, which imports and runs
 these cases too.
 """
 

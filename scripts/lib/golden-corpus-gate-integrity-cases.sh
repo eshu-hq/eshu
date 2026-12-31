@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Functional + structural cases for #6401: the staged-fixture pin proof and
 # the required-tool preflight (scripts/lib/golden-corpus-gate-integrity.sh).
-# Sourced by scripts/test-verify-golden-corpus-gate.sh after its
+# Sourced by scripts/tests/test-verify-golden-corpus-gate.sh after its
 # require()/require_in helpers, repo_root, fail(), and script are already in
 # scope, and after golden-corpus-gate-integrity.sh has been syntax-checked and
 # sourced.

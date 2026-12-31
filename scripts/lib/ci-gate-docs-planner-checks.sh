@@ -34,7 +34,7 @@ EOF
 
 	# Both required Go status jobs must invoke the real assertion script with
 	# the lane, plan, changes and head inputs. Static wiring is complemented by
-	# scripts/ci/test-assert-go-complete.sh, which exercises the script behavior.
+	# scripts/tests/test-assert-go-complete.sh, which exercises the script behavior.
 	for lane in go-race go-core; do
 		printf -v lane_result 'LANE_RESULT: ${{ needs.%s.result }}' "${lane}"
 		printf -v selected_job "SELECTED: \${{ contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], '%s') }}" "${lane}"

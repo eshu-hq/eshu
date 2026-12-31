@@ -57,7 +57,7 @@ is self-tested independently of any running stack:
 
 ```bash
 # Self-test the verifier (no stack required):
-scripts/test-verify-remote-e2e-component-extension.sh
+scripts/tests/test-verify-remote-e2e-component-extension.sh
 
 # Verify a recorded proof run (artifacts captured from a stack):
 scripts/verify-remote-e2e-component-extension.sh --artifacts <run-dir>
@@ -162,7 +162,7 @@ commits `dev.eshu.examples.scorecard.*` facts through `collector.ClaimedService`
 
 ```bash
 # Self-test the OCI verifier (no stack required):
-scripts/test-verify-remote-e2e-component-extension-oci.sh
+scripts/tests/test-verify-remote-e2e-component-extension-oci.sh
 
 # Full live run: registry + build/push + digest + Compose up + capture + verify:
 scripts/run-remote-e2e-component-extension-oci.sh --artifacts <run-dir>

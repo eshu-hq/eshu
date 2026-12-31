@@ -14,16 +14,16 @@ runs:
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-codeql-setup.sh
+        scripts/tests/test-verify-codeql-setup.sh
         scripts/verify-codeql-setup.sh
     - name: Verify security-scan tee-status helper
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
-      run: scripts/test-security-scan-tee-status.sh
+      run: scripts/tests/test-security-scan-tee-status.sh
     - name: Verify retry-upload-artifact mirror
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
-      run: scripts/test-retry-upload-artifact.sh
+      run: scripts/tests/test-retry-upload-artifact.sh
     - name: Verify hot-path evidence
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'perf-evidence') }}
       env:
@@ -31,55 +31,55 @@ runs:
         ESHU_PERFORMANCE_EVIDENCE_PR_BODY: ${{ github.event.pull_request.body }}
       shell: bash
       run: |
-        scripts/test-verify-performance-evidence.sh
+        scripts/tests/test-verify-performance-evidence.sh
         scripts/verify-performance-evidence.sh
     - name: Verify scale corpus suite
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-scale-corpus-suite.sh
+        scripts/tests/test-verify-scale-corpus-suite.sh
         scripts/verify-scale-corpus-suite.sh
     - name: Verify scale benchmark artifact
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-scale-benchmark-artifact.sh
+        scripts/tests/test-verify-scale-benchmark-artifact.sh
         scripts/verify-scale-benchmark-artifact.sh
     - name: Verify capability budget proof
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-capability-budget-proof.sh
+        scripts/tests/test-verify-capability-budget-proof.sh
         scripts/verify-capability-budget-proof.sh
     - name: Verify package docs
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-package-docs.sh
+        scripts/tests/test-verify-package-docs.sh
         scripts/verify-package-docs.sh
     - name: Verify shipped migration immutability
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'migration-immutability') }}
       shell: bash
       run: |
-        scripts/test-verify-migration-immutability.sh
+        scripts/tests/test-verify-migration-immutability.sh
         scripts/verify-migration-immutability.sh
     - name: Verify Go license headers
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'license-header') }}
       shell: bash
       run: |
-        scripts/test-verify-license-header.sh
+        scripts/tests/test-verify-license-header.sh
         scripts/verify-license-header.sh
     - name: Verify generated collector entrypoints
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
-        scripts/test-verify-collector-entrypoints-generated.sh
+        scripts/tests/test-verify-collector-entrypoints-generated.sh
         scripts/verify-collector-entrypoints-generated.sh
     - name: Verify rules of the removed AGENTS.md files
       if: ${{ inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'agents-invariants') }}
       shell: bash
       run: |
-        python3 scripts/test-audit-agents-invariants.py
+        python3 scripts/tests/test-audit-agents-invariants.py
         (cd go && go test -count=1 ./internal/invariants/)
     # Pull requests that touch the audit files only: on a push or a full run an
     # unrelated Go change would find the ledger's derived columns stale.

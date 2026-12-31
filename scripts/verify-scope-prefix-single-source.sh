@@ -74,7 +74,7 @@ exclusions=(
   ':(exclude)*_test.go'
   ':(exclude)go/internal/scope/scope.go'
   ':(exclude)scripts/verify-scope-prefix-single-source.sh'
-  ':(exclude)scripts/test-verify-scope-prefix-single-source.sh'
+  ':(exclude)scripts/tests/test-verify-scope-prefix-single-source.sh'
 )
 
 grep_args=(grep -n -E "$pattern" -- ':(glob)**/*.go')

@@ -1,5 +1,5 @@
 ---- MODULE MutantBatchFairnessDropsDomainRank ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #3385).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #3385).
 \* Drops reducer_domain_fair_rank from the batch ordering keys, letting an
 \* older high-volume domain monopolize slots and starve newer domains.
 \* Expected TLC verdict: Invariant BatchFairnessOrder is violated

@@ -1,5 +1,5 @@
 ---- MODULE MutantFailBatchUnrepresentableCoarseFallback ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #11297).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #11297).
 \* Falls back to the coarse {scope_id, generation_id} key on Unrepresentable,
 \* which reopens the waiter in a tight spin loop while the fence stays closed.
 \* Expected TLC verdict: Invariant UnrepresentableClean is violated

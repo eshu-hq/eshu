@@ -13,14 +13,14 @@ gates:
       # file once the text is gone, and the registry refuses such a glob.
       - "**"
       - "scripts/verify-agent-text-regrowth.sh"
-      - "scripts/test-verify-agent-text-regrowth.sh"
+      - "scripts/tests/test-verify-agent-text-regrowth.sh"
     self_test_triggers:
       - "scripts/verify-agent-text-regrowth.sh"
-      - "scripts/test-verify-agent-text-regrowth.sh"
+      - "scripts/tests/test-verify-agent-text-regrowth.sh"
     local:
       command: "bash scripts/verify-agent-text-regrowth.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-agent-text-regrowth.sh"
+      test_command: "bash scripts/tests/test-verify-agent-text-regrowth.sh"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"
@@ -40,15 +40,15 @@ gates:
       - "specs/agents-invariant-audit/**"
       - "scripts/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"
-      - "scripts/test-audit-agents-invariants.py"
+      - "scripts/tests/test-audit-agents-invariants.py"
     self_test_triggers:
       - "scripts/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"
-      - "scripts/test-audit-agents-invariants.py"
+      - "scripts/tests/test-audit-agents-invariants.py"
     local:
       command: "cd go && go test -count=1 ./internal/invariants/"
       pre_push: floor
-      test_command: "python3 scripts/test-audit-agents-invariants.py"
+      test_command: "python3 scripts/tests/test-audit-agents-invariants.py"
     ci:
       workflow: test.yml
       job: "verify-contracts"

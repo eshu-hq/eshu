@@ -9,8 +9,8 @@ workflows:
   - scripts/verify-formal-specs.sh
   - scripts/lib/gate-fix-hint.sh
   - scripts/lib/tla_trace_convert.py
-  - scripts/test-tla-trace-convert.sh
-  - scripts/test-verify-formal-specs.sh
+  - scripts/tests/test-tla-trace-convert.sh
+  - scripts/tests/test-verify-formal-specs.sh
   - scripts/ci/install-tla-toolchain.sh
   - go/internal/storage/postgres/queue/reducer/leases.go
   - go/internal/storage/postgres/queue/reducer/ack.go

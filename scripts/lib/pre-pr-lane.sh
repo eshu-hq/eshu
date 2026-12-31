@@ -14,7 +14,7 @@
 # HEAD~1 fallback base read as the branch diff. Wiring that decides which gates
 # get skipped belongs somewhere it can be read, and tested, on its own.
 #
-# scripts/lib/test-pre-pr-lane.sh is that test. `make pre-pr` runs it on every
+# scripts/tests/test-pre-pr-lane.sh is that test. `make pre-pr` runs it on every
 # run via pre_pr_run_classifier_selfcheck.
 
 # Per-run state, declared at source time so a caller that never calls
@@ -200,7 +200,7 @@ pre_pr_run_classifier_selfcheck() {
 	local repo_root="$1" rc=0 suite
 	printf '\n\033[1m==> docs fast-path classifier self-check\033[0m\n'
 	for suite in test-pre-pr-docs-fastpath test-pre-pr-lane; do
-		bash "${repo_root}/scripts/lib/${suite}.sh" || rc=1
+		bash "${repo_root}/scripts/tests/${suite}.sh" || rc=1
 	done
 	return ${rc}
 }
@@ -334,7 +334,7 @@ pre_pr_decide_lane() {
 # classifies FAST and needs that guard to run, so step_test now runs
 # unconditionally in scripts/dev/pre-pr.sh -- its own scope already narrows to
 # nothing on a genuinely docs-only diff, so this costs nothing there.
-# scripts/lib/test-pre-pr-lane.sh asserts `go test (changed packages)` is never
+# scripts/tests/test-pre-pr-lane.sh asserts `go test (changed packages)` is never
 # a member of this list, so a regression that re-adds it fails closed.
 pre_pr_fast_lane_skip_steps() {
 	printf '%s\n' \

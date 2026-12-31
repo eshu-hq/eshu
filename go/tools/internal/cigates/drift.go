@@ -116,7 +116,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //     static mirror check 8 walks. Some gates' local.command runs a static
 //     mirror of a separate "live driver" script that CI invokes directly (for
 //     example ifa-determinism's local.command runs
-//     scripts/test-verify-ifa-determinism.sh while its CI job runs
+//     scripts/tests/test-verify-ifa-determinism.sh while its CI job runs
 //     scripts/verify-ifa-determinism.sh) — check 8's walk never reaches that
 //     live driver or anything it sources, at any depth. Every scripts/ token
 //     in a gate's resolved CI job's `run:` steps — and every scripts/ file

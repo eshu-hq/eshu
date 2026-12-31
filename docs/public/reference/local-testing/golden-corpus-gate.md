@@ -121,7 +121,7 @@ Static and unit checks (no Docker):
 
 ```bash
 cd go/tools && go test ./cmd/golden-corpus-gate -count=1
-bash scripts/test-verify-golden-corpus-gate.sh
+bash scripts/tests/test-verify-golden-corpus-gate.sh
 ```
 
 Full live run (needs Docker):
@@ -167,7 +167,7 @@ Run the local unit and static checks (no Docker):
 
 ```bash
 cd go/tools && go test ./cmd/golden-corpus-gate -count=1
-bash scripts/test-verify-golden-corpus-gate.sh
+bash scripts/tests/test-verify-golden-corpus-gate.sh
 ```
 
 ### The cross-run lock

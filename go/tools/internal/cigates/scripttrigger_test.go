@@ -140,7 +140,7 @@ func TestDriftCheck_SourcedCaseFileNotCoveredByOwnTriggers(t *testing.T) {
 
 // A file reached only by sourcing a sourced file (level 2) is the
 // golden-corpus-lock-cases.sh shape in the real registry:
-// scripts/test-verify-golden-corpus-gate.sh sources it directly, and it in
+// scripts/tests/test-verify-golden-corpus-gate.sh sources it directly, and it in
 // turn sources golden-corpus-lock-parse-cases.sh and
 // golden-corpus-lock-race-cases.sh. Before the walk below followed sourcing
 // transitively, a level-2 file was invisible to check 8 even though editing
@@ -339,7 +339,7 @@ func writeWorkflowWithRun(t *testing.T, root, name, jobKey string, commands []st
 // The script CI actually executes for a gate is routinely a DIFFERENT file
 // than local.command: ifa-determinism's CI job runs the live driver
 // scripts/verify-ifa-determinism.sh while local.command runs the static
-// mirror scripts/test-verify-ifa-determinism.sh. Check 8 only ever walked
+// mirror scripts/tests/test-verify-ifa-determinism.sh. Check 8 only ever walked
 // local.command/local.test_command, so a scripts/ token that appears ONLY in
 // the CI job's own run: command was invisible to it -- a PR editing only
 // that script would pass locally and fail first in CI, the exact gap check 8
@@ -385,7 +385,7 @@ func TestDriftCheck_CIJobScriptCoveredByOwnTriggers(t *testing.T) {
 // The shape #6149 hit for real: a gate's CI job runs a "live driver" script
 // that SOURCES per-family case libraries, while local.command runs a static
 // mirror that never sources them at all (scripts/verify-ifa-determinism.sh
-// vs. scripts/test-verify-ifa-determinism.sh). Three cap-driven split files
+// vs. scripts/tests/test-verify-ifa-determinism.sh). Three cap-driven split files
 // shipped with no trigger row on that branch and had to be caught by hand,
 // because nothing walked the CI job's own sourcing graph. This fixture pins
 // that the CI-job walk follows sourcing exactly like the local.command walk

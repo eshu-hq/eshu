@@ -22,7 +22,7 @@ import (
 // as it failed the old gate cell.
 func TestIfaReplayDriveMirrorContract(t *testing.T) {
 	root := repoRootDir(t)
-	script := filepath.Join(root, "scripts", "test-verify-ifa-replay-drive.sh")
+	script := filepath.Join(root, "scripts", "tests", "test-verify-ifa-replay-drive.sh")
 
 	// Fail closed on a hang: the suite normally finishes in under a second.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

@@ -1,5 +1,5 @@
 ---- MODULE MutantBatchSourceHeadsUnfiltered ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #11891).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #11891).
 \* Pre-#11891 bug: source_heads picks over reps_ranked before filtering to
 \* admitted representatives, so a shadowed/blocked row steals rank 0.
 \* Expected TLC verdict: Invariant RankOnceEquivalence is violated

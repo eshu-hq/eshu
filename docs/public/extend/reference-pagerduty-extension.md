@@ -59,7 +59,7 @@ been installed, enabled, trusted, and processed by
 The verifier is self-tested without a running stack:
 
 ```bash
-scripts/test-verify-remote-e2e-pagerduty-component-extension.sh
+scripts/tests/test-verify-remote-e2e-pagerduty-component-extension.sh
 ```
 
 To inspect or verify a captured run:

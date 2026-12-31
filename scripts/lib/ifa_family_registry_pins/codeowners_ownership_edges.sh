@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # codeowners_ownership_edges hand-derived pin (#6147 PR-0 family registry).
-# Sourced by scripts/lib/test-ifa-family-registry-derived-pins-cases.sh,
+# Sourced by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh,
 # which owns the hand-authored-literal rule, the totality diff, and the
 # comparison against scripts/lib/ifa_family_registry.sh -- read that file's
 # header before touching this one. Every value below is HAND-TYPED literal
@@ -45,7 +45,7 @@
 # resolves the vacuous-lock defect the earlier version of this section
 # reported (shared_intent_lock copied from code_calls/sql_relationships/
 # rationale_edges onto a handler with no IntentWriter) -- confirmed by
-# scripts/lib/test-ifa-fault-injection-codeowners-cases.sh, which now stubs
+# scripts/tests/test-ifa-fault-injection-codeowners-cases.sh, which now stubs
 # and drives ifa_codeowners_start_fact_records_lock /
 # ifa_codeowners_release_fact_records_lock, not the removed intent-lock pair.
 #

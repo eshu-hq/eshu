@@ -92,7 +92,7 @@ repos:
         name: shared agent canon and skill contract
         entry: scripts/verify-agent-canon.sh
         language: script
-        files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|test-verify-agent-hygiene\.sh))$'
+        files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|tests/test-verify-agent-hygiene\.sh))$'
         pass_filenames: false
 
       # Opt-in (manual stage): a maintainer/agent check that AGENTS.md and
@@ -139,7 +139,7 @@ repos:
         name: no non-root AGENTS.md, AGENTS-*.md, or agent-process pages regrow
         entry: scripts/verify-agent-text-regrowth.sh
         language: script
-        files: '(^|/)AGENTS(\.md|-[^/]*\.md)$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify|test-verify)-agent-text-regrowth\.sh$'
+        files: '(^|/)AGENTS(\.md|-[^/]*\.md)$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify-agent-text-regrowth|tests/test-verify-agent-text-regrowth)\.sh$'
         pass_filenames: false
 
       # Model-judged glued-compound directory names (naming.md rule 3), the
@@ -240,14 +240,14 @@ repos:
         name: block new ephemeral docs, stray go/ proofs, and PR-log H2 dumps
         entry: scripts/verify-no-ephemeral-docs.sh --files
         language: script
-        files: '^(docs/internal/(evidence|arbiter)/|docs/(superpowers|plans)/|docs/.*\.(md|sql)|go/.*\.md|scripts/(test-)?verify-no-ephemeral-docs\.sh$)'
+        files: '^(docs/internal/(evidence|arbiter)/|docs/(superpowers|plans)/|docs/.*\.(md|sql)|go/.*\.md|scripts/(verify-no-ephemeral-docs|tests/test-verify-no-ephemeral-docs)\.sh$)'
         pass_filenames: true
 
       - id: markdown-file-cap
         name: 500-line Markdown file cap (go/ and docs/)
         entry: scripts/verify-markdown-line-cap.sh --files
         language: script
-        files: '^((go|docs)/.*\.md|scripts/(test-)?verify-markdown-line-cap\.sh|scripts/lib/(test-verify-)?markdown-line-cap-.*)$'
+        files: '^((go|docs)/.*\.md|scripts/(verify-markdown-line-cap|tests/test-verify-markdown-line-cap)\.sh|scripts/(lib/markdown-line-cap-|tests/test-verify-markdown-line-cap-).*)$'
         pass_filenames: true
 
       # Same shape as markdown-file-cap: `files:` rather than `types:` so an edit
@@ -363,7 +363,7 @@ repos:
         name: docs build (staged files)
         entry: scripts/verify-docs-build-changed.sh --staged
         language: script
-        files: '^(docs/|README\.md|AGENTS\.md|CLAUDE\.md|scripts/verify-docs-build-changed\.sh|scripts/test-verify-docs-build-changed\.sh)'
+        files: '^(docs/|README\.md|AGENTS\.md|CLAUDE\.md|scripts/verify-docs-build-changed\.sh|scripts/tests/test-verify-docs-build-changed\.sh|scripts/tests/test-verify-docs-build-timeout-cases\.sh)'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -372,9 +372,9 @@ repos:
       # when either the hook config or verifier scripts change.
       - id: docs-build-verifier-tests
         name: docs build verifier tests
-        entry: scripts/test-verify-docs-build-changed.sh
+        entry: scripts/tests/test-verify-docs-build-changed.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/(verify-docs-build-changed|test-verify-docs-build-changed)\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/(verify-docs-build-changed|tests/test-verify-docs-build-changed|tests/test-verify-docs-build-timeout-cases)\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -382,9 +382,9 @@ repos:
       # scripts or hook wiring change.
       - id: proof-gate-verifier-tests
         name: pre-push proof gate verifier tests
-        entry: scripts/test-prepush-proof-gate.sh
+        entry: scripts/tests/test-prepush-proof-gate.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_grandfather\.py|_js\.py|\.py)|scripts/lib/test-prepush-proof-gate-equiv\.sh|scripts/lib/test-prepush-proof-gate-equiv-go-move\.sh|scripts/lib/test-prepush-proof-gate-readiness\.sh|scripts/lib/test-prepush-proof-gate-cte\.sh|scripts/test-prepush-proof-gate\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_grandfather\.py|_js\.py|_scripts\.py|\.py)|scripts/tests/test-prepush-proof-gate-equiv\.sh|scripts/tests/test-prepush-proof-gate-equiv-go-move\.sh|scripts/tests/test-prepush-proof-gate-readiness\.sh|scripts/tests/test-prepush-proof-gate-cte\.sh|scripts/tests/test-prepush-proof-gate\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -393,9 +393,9 @@ repos:
       # script or hook wiring changes.
       - id: go-test-changed-verifier-tests
         name: pre-push changed-package go test verifier tests
-        entry: scripts/test-prepush-go-test.sh
+        entry: scripts/tests/test-prepush-go-test.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-go-test\.sh|scripts/test-prepush-go-test\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-go-test\.sh|scripts/tests/test-prepush-go-test\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]

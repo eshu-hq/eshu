@@ -1,5 +1,5 @@
 ---- MODULE MutantEnqueueClobbersOnConflict ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* Replaces DO NOTHING with DO UPDATE SET status='pending', attempt_count=0.
 \* Expected TLC verdict: Action property ExistingRowPreserved is violated
 EXTENDS ProjectorDuplicateEnqueue

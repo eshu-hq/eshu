@@ -3,7 +3,7 @@
 # golden-corpus-collector-settle.sh — polls for cassette-collector fact commit
 # after collectors are launched (scripts/verify-golden-corpus-gate.sh). Extracted
 # into a lib chunk so the orchestrator stays under the 500-line cap, and so the
-# poll logic can be exercised directly by scripts/test-verify-golden-corpus-gate.sh
+# poll logic can be exercised directly by scripts/tests/test-verify-golden-corpus-gate.sh
 # and by a targeted local repro without a live Docker stack.
 #
 # Requires (set by the caller before wait_for_collector_settle is invoked):

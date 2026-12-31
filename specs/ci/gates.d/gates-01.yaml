@@ -55,23 +55,23 @@ gates:
       - "scripts/lib/precommit-go-gosec.sh"
       - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
-      - "scripts/test-precommit-go-cgo-cflags.sh"
-      - "scripts/test-precommit-go-nested-module.sh"
-      - "scripts/test-golangci-eshu-analyzers.sh"
+      - "scripts/tests/test-precommit-go-cgo-cflags.sh"
+      - "scripts/tests/test-precommit-go-nested-module.sh"
+      - "scripts/tests/test-golangci-eshu-analyzers.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - "tools/golangci-lint-eshu/**"
       - "tools/golangci-lint-filelength/**"
       - "go/.golangci.yml"
     self_test_triggers:
       - "go/.golangci.yml"
-      - "scripts/test-golangci-eshu-analyzers.sh"
+      - "scripts/tests/test-golangci-eshu-analyzers.sh"
       - "tools/golangci-lint-eshu/**"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/go-toolchain.sh"
-      - "scripts/test-precommit-go-cgo-cflags.sh"
-      - "scripts/test-precommit-go-nested-module.sh"
+      - "scripts/tests/test-precommit-go-cgo-cflags.sh"
+      - "scripts/tests/test-precommit-go-nested-module.sh"
     local:
       command: "bash scripts/dev/precommit-go.sh lint-all"
       pre_push: deferred
@@ -81,7 +81,7 @@ gates:
       # typecheck errors while go test stayed green on a warm cache.
       # #12384: seeded RED/GREEN proof for the eshu custom analyzers
       # plus the plugin analysistest suites.
-      test_command: "bash scripts/test-precommit-go-cgo-cflags.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 ."
+      test_command: "bash scripts/tests/test-precommit-go-cgo-cflags.sh && bash scripts/tests/test-precommit-go-nested-module.sh && bash scripts/tests/test-golangci-eshu-analyzers.sh --skip-tree && cd tools/golangci-lint-eshu && env -u GOROOT go test -count=1 ."
     ci:
       workflow: test.yml
       job: "go-core"
@@ -107,14 +107,14 @@ gates:
       - "go/.golangci-exported.yml"
       - "go/tools/internal/devcmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
-      - "scripts/test-exported-doc-comments.sh"
+      - "scripts/tests/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/.golangci-exported.yml"
       - "go/tools/internal/devcmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
-      - "scripts/test-exported-doc-comments.sh"
+      - "scripts/tests/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
       - "scripts/lib/gate-fix-hint.sh"
     local:
@@ -125,7 +125,7 @@ gates:
       # per-linter new-only switch (see go/.golangci-exported.yml).
       command: "bash scripts/verify-exported-doc-comments.sh"
       pre_push: floor
-      test_command: "bash scripts/test-exported-doc-comments.sh"
+      test_command: "bash scripts/tests/test-exported-doc-comments.sh"
     ci:
       workflow: test.yml
       job: "go-core"
@@ -145,19 +145,19 @@ gates:
       # ratchet, or a hint-less gate would land without ever selecting it.
       - "scripts/verify-*.sh"
       - "scripts/verify-gate-fix-hints.sh"
-      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/tests/test-verify-gate-fix-hints.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - "specs/baselines/gate-fix-hint-baseline.txt"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
     self_test_triggers:
       - "scripts/verify-gate-fix-hints.sh"
-      - "scripts/test-verify-gate-fix-hints.sh"
+      - "scripts/tests/test-verify-gate-fix-hints.sh"
       - "scripts/lib/gate-fix-hint.sh"
     local:
       command: "bash scripts/verify-gate-fix-hints.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-gate-fix-hints.sh"
+      test_command: "bash scripts/tests/test-verify-gate-fix-hints.sh"
     ci:
       workflow: test.yml
       job: "go-core"
@@ -222,8 +222,8 @@ gates:
       - "scripts/lib/precommit-go-gosec.sh"
       - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
-      - "scripts/test-precommit-go-filecap.sh"
-      - "scripts/lib/test-precommit-go-filecap-cases.sh"
+      - "scripts/tests/test-precommit-go-filecap.sh"
+      - "scripts/tests/test-precommit-go-filecap-cases.sh"
       # The Go plugin is the AUTHORITY the two bash variants mirror, and
       # tools/golangci-lint-filelength/skip_parity_test.go is what actually
       # compares them: it runs the plugin's skip() and the bash side (via
@@ -244,8 +244,8 @@ gates:
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
-      - "scripts/test-precommit-go-filecap.sh"
-      - "scripts/lib/test-precommit-go-filecap-cases.sh"
+      - "scripts/tests/test-precommit-go-filecap.sh"
+      - "scripts/tests/test-precommit-go-filecap-cases.sh"
       - "tools/golangci-lint-filelength/**"
     local:
       command: "bash scripts/dev/precommit-go.sh filecap-all"
@@ -268,7 +268,7 @@ gates:
       # search the basename or the full path. CI still enforces the cap itself
       # through the golangci-lint plugin. What CI does not check is whether the
       # two bash variants still mirror that plugin.
-      test_command: "bash scripts/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 ."
+      test_command: "bash scripts/tests/test-precommit-go-filecap.sh && cd tools/golangci-lint-filelength && env -u GOROOT go test -count=1 ."
     ci:
       workflow: test.yml
       job: "go-core"
@@ -337,7 +337,7 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "scripts/verify-markdown-line-cap.sh"
-      - "scripts/test-verify-markdown-line-cap.sh"
+      - "scripts/tests/test-verify-markdown-line-cap.sh"
       # Glob, for the reason go-dir-gate globs its own lib files: the core
       # implementation, the pinned ledger, and the two case files the test
       # mirror sources all live under scripts/lib/ and all belong to this
@@ -345,18 +345,18 @@ gates:
       # out of their own gate's trigger list twice (#6054 review finding); a
       # glob cannot drift as files are added.
       - "scripts/lib/*markdown-line-cap*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/tests/test-merge-ref-fixture.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - ".github/workflows/test.yml"
       - "scripts/verify-markdown-line-cap.sh"
-      - "scripts/test-verify-markdown-line-cap.sh"
+      - "scripts/tests/test-verify-markdown-line-cap.sh"
       - "scripts/lib/*markdown-line-cap*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/tests/test-merge-ref-fixture.sh"
     local:
       command: "bash scripts/verify-markdown-line-cap.sh --all"
       pre_push: floor
-      test_command: "bash scripts/test-verify-markdown-line-cap.sh"
+      test_command: "bash scripts/tests/test-verify-markdown-line-cap.sh"
     ci:
       workflow: test.yml
       job: "markdown-file-cap"
@@ -384,21 +384,21 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
       - "scripts/verify-tooling-line-cap.sh"
-      - "scripts/test-verify-tooling-line-cap.sh"
+      - "scripts/tests/test-verify-tooling-line-cap.sh"
       - "scripts/lib/tooling-line-cap-*"
-      - "scripts/lib/test-verify-tooling-line-cap-*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/tests/test-verify-tooling-line-cap-*"
+      - "scripts/tests/test-merge-ref-fixture.sh"
     self_test_triggers:
       - ".github/workflows/test.yml"
       - "scripts/verify-tooling-line-cap.sh"
-      - "scripts/test-verify-tooling-line-cap.sh"
+      - "scripts/tests/test-verify-tooling-line-cap.sh"
       - "scripts/lib/tooling-line-cap-*"
-      - "scripts/lib/test-verify-tooling-line-cap-*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
+      - "scripts/tests/test-verify-tooling-line-cap-*"
+      - "scripts/tests/test-merge-ref-fixture.sh"
     local:
       command: "bash scripts/verify-tooling-line-cap.sh --all"
       pre_push: floor
-      test_command: "bash scripts/test-verify-tooling-line-cap.sh"
+      test_command: "bash scripts/tests/test-verify-tooling-line-cap.sh"
     ci:
       workflow: test.yml
       job: "scripts-file-cap"
@@ -416,16 +416,16 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "scripts/test-verify-package-docs.sh"
+      - "scripts/tests/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
-      - "scripts/test-verify-package-docs.sh"
+      - "scripts/tests/test-verify-package-docs.sh"
       - "scripts/verify-package-docs.sh"
     local:
       command: "bash scripts/verify-package-docs.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-package-docs.sh"
+      test_command: "bash scripts/tests/test-verify-package-docs.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -444,20 +444,20 @@ gates:
     triggers:
       - "go/internal/storage/postgres/migrations/*.sql"
       - "scripts/lib/migration_lock_shape.py"
-      - "scripts/test-migration-lock-shape.py"
-      - "scripts/test-verify-migration-immutability.sh"
-      - "scripts/test-verify-migration-immutability-merge-group.sh"
+      - "scripts/tests/test-migration-lock-shape.py"
+      - "scripts/tests/test-verify-migration-immutability.sh"
+      - "scripts/tests/test-verify-migration-immutability-merge-group.sh"
       - "scripts/verify-migration-immutability.sh"
     self_test_triggers:
       - "scripts/lib/migration_lock_shape.py"
-      - "scripts/test-migration-lock-shape.py"
-      - "scripts/test-verify-migration-immutability.sh"
-      - "scripts/test-verify-migration-immutability-merge-group.sh"
+      - "scripts/tests/test-migration-lock-shape.py"
+      - "scripts/tests/test-verify-migration-immutability.sh"
+      - "scripts/tests/test-verify-migration-immutability-merge-group.sh"
       - "scripts/verify-migration-immutability.sh"
     local:
       command: "bash scripts/verify-migration-immutability.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-migration-immutability.sh"
+      test_command: "bash scripts/tests/test-verify-migration-immutability.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -475,15 +475,15 @@ gates:
     triggers:
       - ".gitignore"
       - "**/.gitignore"
-      - "scripts/test-verify-gitignore-rg-parity.sh"
+      - "scripts/tests/test-verify-gitignore-rg-parity.sh"
       - "scripts/verify-gitignore-rg-parity.sh"
     self_test_triggers:
-      - "scripts/test-verify-gitignore-rg-parity.sh"
+      - "scripts/tests/test-verify-gitignore-rg-parity.sh"
       - "scripts/verify-gitignore-rg-parity.sh"
     local:
       command: "bash scripts/verify-gitignore-rg-parity.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-gitignore-rg-parity.sh"
+      test_command: "bash scripts/tests/test-verify-gitignore-rg-parity.sh"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"

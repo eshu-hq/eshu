@@ -68,3 +68,21 @@ func TestChangedPRPlanDefinitionRefusesDirectReuse(t *testing.T) {
 		t.Fatal("ordinary code path blocked reuse")
 	}
 }
+
+func TestTransferPRPathsSafeRefusesRelocatedGateFragments(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{
+		"specs/ci-gates.v1.yaml",
+		"specs/ci/gates.d/gates-01.yaml",
+		"specs/ci/pr-workflows.d/contracts.yml",
+		".github/workflows/test.yml",
+		"scripts/verify-ci-gates-registry.sh",
+	} {
+		if transferPRPathsSafe([]string{path}, false) {
+			t.Fatalf("transferPRPathsSafe(%q) = true, want false", path)
+		}
+	}
+	if !transferPRPathsSafe([]string{"go/a.go"}, false) {
+		t.Fatal("transferPRPathsSafe(go/a.go) = false, want true")
+	}
+}

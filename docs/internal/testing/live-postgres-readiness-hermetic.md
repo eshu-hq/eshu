@@ -7,7 +7,7 @@ from the [readiness shards](live-postgres-readiness-shards.md).
 ## What takes the time
 
 The step `Check runner fail-closed behavior`
-(`scripts/test-run-live-postgres-readiness-tests.sh`) is about 80% of the job.
+(`scripts/tests/suites/test-run-live-postgres-readiness-tests.sh`) is about 80% of the job.
 It runs the full runner once per package for each of three seeds (skip, fail,
 missing) and once more per package with a nonzero `go` exit. Each of those runs
 calls the fake `go` and the results verifier once per package, so the step
@@ -20,7 +20,7 @@ slow end then reached the cap (1816 s, cancelled, in run 40979148939).
 ## The case pool
 
 The per-package runner cases now run in a bounded pool
-(`scripts/lib/test-run-live-postgres-readiness-pool.sh`). The width is
+(`scripts/tests/test-run-live-postgres-readiness-pool.sh`). The width is
 `min(nproc, 4)`. Set `LIVE_READINESS_SELFTEST_JOBS` to force a width;
 `LIVE_READINESS_SELFTEST_JOBS=1` runs the cases one at a time.
 
@@ -41,7 +41,7 @@ The pool keeps the step fail closed and deterministic:
   was checked and passed, so the first failure it reports does not depend on
   which case finished first. A clean run still checks every case.
 
-`bash scripts/test-live-postgres-readiness-pool.sh` proves these properties
+`bash scripts/tests/test-live-postgres-readiness-pool.sh` proves these properties
 with stand-in cases. It runs a planted pass among cases that are still
 running, a killed case, and a hung case. It also checks seeded copies of the
 pool that drop a status, skip the wait, ignore the width, share one output
@@ -51,7 +51,7 @@ left after the drain. The seeds step runs it once per job, beside the seeds.
 ## The seeded violations
 
 The step `Check self-test seeded violations`
-(`scripts/test-run-live-postgres-readiness-selftest-seeds.sh`) breaks one
+(`scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh`) breaks one
 fail-closed property per seed and requires the runner self-test to fail with
 that property's first failure line.
 
@@ -64,7 +64,7 @@ again. The early stop above and the single pool self-test run remove both
 costs (#9629).
 
 The seeds also run in the case pool
-(`scripts/lib/test-run-live-postgres-readiness-seed-pool.sh`):
+(`scripts/tests/test-run-live-postgres-readiness-seed-pool.sh`):
 
 - Each seed gets a private copy of the pristine `scripts/` and `specs/` tree,
   so no seed sees another seed's mutation. The runner self-test in a seed tree
@@ -75,7 +75,7 @@ The seeds also run in the case pool
 - `LIVE_READINESS_SEED_JOBS` sets the width. It defaults to the case pool's
   width, and `LIVE_READINESS_SEED_JOBS=1` runs the seeds one at a time.
 
-`bash scripts/test-live-postgres-readiness-seed-pool.sh` proves the order and
+`bash scripts/tests/test-live-postgres-readiness-seed-pool.sh` proves the order and
 first-failure rules with stub seeds at width 1 and width 4. The step prints
 each seed's seconds and writes them to the job summary.
 
@@ -129,7 +129,7 @@ ledger (`specs/live-tests.v1.yaml`, `specs/ci/live-tests.d/**`), the generator,
 its `scripts/lib` modules, the generated files or the drift script selects it.
 
 The same job runs the hermetic checkout wiring tests with
-`python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest`,
+`python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest`,
 so a wrong `fetch-depth` fails on the pull request.
 
 To fix a failure, run `python3 scripts/generate-live-postgres-readiness.py`

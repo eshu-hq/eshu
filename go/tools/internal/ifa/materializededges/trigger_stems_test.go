@@ -283,7 +283,7 @@ func triggerMatchesFamilyStem(trigger, stem string, allStems map[string]struct{}
 
 // TestEveryCoveredFamilyTriggersBothLiveGates closes the third side of the
 // triangle. Two checks already exist: the registry-derived loop in
-// scripts/test-verify-ifa-determinism.sh proves registry ⊆ workflow, and the
+// scripts/tests/test-verify-ifa-determinism.sh proves registry ⊆ workflow, and the
 // selector table proves the concrete paths select both gates. Neither notices
 // a family that declares NO triggers at all -- both iterate what the registry
 // already names, so an unwired family is not merely unchecked, it is

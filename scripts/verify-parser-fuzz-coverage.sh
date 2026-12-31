@@ -18,7 +18,7 @@
 #   scripts/verify-parser-fuzz-coverage.sh
 #   scripts/verify-parser-fuzz-coverage.sh --regenerate-baseline <path>
 #
-# Environment overrides (used by scripts/test-verify-parser-fuzz-coverage.sh
+# Environment overrides (used by scripts/tests/test-verify-parser-fuzz-coverage.sh
 # for hermetic fixtures):
 #   ESHU_PARSER_FUZZ_REPO_ROOT -- repo root (default: script's parent's parent)
 #   ESHU_PARSER_FUZZ_BASELINE  -- baseline path (default: <root>/scripts/parser-fuzz-baseline.txt)
@@ -45,7 +45,7 @@ command -v rg >/dev/null 2>&1 || {
 # aliases and dot imports, then accept only a top-level func whose name
 # continuation is empty or starts with [A-Z0-9_] and whose single parameter
 # is *<testing-alias>.F with no return values. Keep the two copies in sync;
-# scripts/test-verify-parser-fuzz-coverage.sh locks the semantics with
+# scripts/tests/test-verify-parser-fuzz-coverage.sh locks the semantics with
 # wrong-signature, lowercase-continuation, and method fixtures.
 fuzz_targets_in_file() {
 	awk '

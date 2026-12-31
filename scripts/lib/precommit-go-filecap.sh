@@ -57,7 +57,7 @@
 # `_test.go` rule above exempts them first, and there is no repo-root
 # `generated/` or `vendor/` at all. No file exercises this today. It is here so
 # the local arm cannot disagree with the plugin the day one appears, and
-# scripts/test-precommit-go-filecap.sh proves each of the three alternatives
+# scripts/tests/test-precommit-go-filecap.sh proves each of the three alternatives
 # separately. The `*/<seg>/*` form is otherwise exactly equivalent to the
 # plugin's substring test: `*` in a case pattern matches `/`, and the literal
 # separators anchor the segment so `generated_foo/` and `vendored/` stay capped.

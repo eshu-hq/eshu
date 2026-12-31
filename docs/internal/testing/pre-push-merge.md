@@ -116,7 +116,10 @@ go -C go/tools run ./internal/devcmd/ci-gates review-attest verify
   After a rebase onto a moved main, the receipt-less lanes can carry the push
   without a new review when the hook can replay each reviewed commit onto
   `origin/main` and prove the result (identical, or a small conflict fix inside
-  `specs/review-lanes.v1.yaml`'s caps). An owner order covers one push when it
+  `specs/review-lanes.v1.yaml`'s caps). Under `specs/review-lanes.v1.yaml`,
+  everything under `scripts/tests/` (self-tests, `suites/`, and relocated
+  JSON/YAML/text fixtures) is append-only `test_class` on Tier S, while any
+  file named literally in `gate_roots` remains in `excluded_paths`. An owner order covers one push when it
   cannot. An agent may push a release tag when its commit is already on `origin/main`; it never moves or deletes a tag. See [pre-commit hooks](pre-commit-hooks.md#review-receipt-on-agent-pushes).
 
 The merge the floor vetted is recorded in the pre-push summary line,

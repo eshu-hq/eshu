@@ -91,7 +91,7 @@
 # docs/internal/testing/cgo-cflags.md).
 #
 # Usage: scripts/verify-cgo-cflags-guard.sh [--root DIR] | --list-entrypoints
-# Mirror test: scripts/test-verify-cgo-cflags-guard.sh
+# Mirror test: scripts/tests/test-verify-cgo-cflags-guard.sh
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

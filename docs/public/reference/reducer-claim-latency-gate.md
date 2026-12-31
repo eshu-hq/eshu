@@ -171,7 +171,7 @@ credential-free, takes the median `ns/op` across samples (the same statistic the
 budgets were derived from), and reports any handler whose median exceeds its
 ceiling. The CI job `reducer-perf-gate` in `.github/workflows/bench.yml` runs it
 on every pull request and on push to `main`. The contract mirror
-`scripts/test-verify-reducer-perf-gate.sh` exercises the median parser and breach
+`scripts/tests/test-verify-reducer-perf-gate.sh` exercises the median parser and breach
 logic against synthetic results without running any benchmark.
 
 The committed baseline was captured on darwin/arm64, not the CI `ubuntu-24.04`

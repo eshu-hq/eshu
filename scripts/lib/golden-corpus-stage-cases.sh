@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Functional cases for the deterministic Git fixture staged by the B-7 gate.
-# This file is sourced by scripts/test-verify-golden-corpus-gate.sh after its
+# This file is sourced by scripts/tests/test-verify-golden-corpus-gate.sh after its
 # matcher helpers and shared paths are initialized.
 #
 # The staged-pin comparison itself (#6401) lives in one place,

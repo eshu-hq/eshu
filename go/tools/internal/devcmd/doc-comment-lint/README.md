@@ -28,4 +28,4 @@ placeholder), `diff.go` (added-line parsing), `generated.go`, and `main.go`. `pa
 holds the unusual-path and `diff.*` config cases.
 Run it through `scripts/verify-exported-doc-comments.sh`, which resolves the
 base the same way the other diff-scoped gates do. The seeded RED/GREEN proof is
-`scripts/test-exported-doc-comments.sh`.
+`scripts/tests/test-exported-doc-comments.sh`.

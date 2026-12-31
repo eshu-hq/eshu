@@ -14,7 +14,7 @@
 # heading and its page. A heading inside a fenced code block or an HTML
 # comment does not count.
 #
-# Environment (used by scripts/test-verify-required-doc-sections.sh):
+# Environment (used by scripts/tests/test-verify-required-doc-sections.sh):
 #   ESHU_REQUIRED_DOC_SECTIONS_ROOT  repository root the page paths resolve
 #                                    against (default: this checkout).
 #   ESHU_REQUIRED_DOC_SECTIONS_LIST  path of the entry list (default:

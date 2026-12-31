@@ -9,7 +9,7 @@
 #
 #	:  'trap ifa_det_cleanup EXIT'
 #
-# `scripts/test-verify-ifa-determinism.sh` exited 0 with the exit trap never
+# `scripts/tests/test-verify-ifa-determinism.sh` exited 0 with the exit trap never
 # installed. Same false green as the here-doc case #6173 closed.
 #
 # WHAT THIS IS NOT. It is NOT "a quoted string is not code", and that is the

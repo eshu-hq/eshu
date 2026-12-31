@@ -1,5 +1,5 @@
 ---- MODULE MutantBatchPartialRollback ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* Instead of rolling back the whole batch on a 23505 unique-index conflict,
 \* commits non-conflicting rows from epqOK partially.
 \* Expected TLC verdict: Action property BatchAtomicity is violated

@@ -3,7 +3,7 @@
 # Negative controls for the real Ifá live-gate registry matcher. Split out of
 # scripts/lib/ifa_live_gate_selector_cases.sh once that file reached 488 of the
 # blocking 500-line cap, and sourced back into it so the consuming loops in
-# scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh see both arrays
+# scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh see both arrays
 # declared here.
 #
 # This split is the thing #6200 is about, done deliberately instead of by
@@ -77,13 +77,13 @@
 #                                          surface and is not: it is generic
 #                                          serialisation with no Ifá content.
 #                                          Nearest miss to 'ifa_*_live*.sh'.
-#   scripts/lib/test-verify-ci-gates-registry-ifa-filter-cases.sh
+#   scripts/tests/test-verify-ci-gates-registry-ifa-filter-cases.sh
 #                                          'scripts/lib/*ifa*' or
 #                                          'scripts/lib/test-*ifa*'. It has
 #                                          "ifa" in its name and belongs to the
 #                                          registry mirror, not to either live
 #                                          gate.
-#   scripts/lib/test-precommit-go-filecap-cases.sh
+#   scripts/tests/test-precommit-go-filecap-cases.sh
 #                                          'scripts/lib/test-*-cases.sh' -- the
 #                                          shape 'test-ifa-*-cases.sh' collapses
 #                                          to if the family segment is dropped.
@@ -103,15 +103,15 @@ ifa_live_gate_negative_seams=(
 	'go/tools/internal/ifa/saturation/saturation.go'
 	'go/tools/internal/ifa/throughput/throughput.go'
 	'scripts/lib/live-gate-lock.sh'
-	'scripts/lib/test-verify-ci-gates-registry-ifa-filter-cases.sh'
-	'scripts/lib/test-precommit-go-filecap-cases.sh'
+	'scripts/tests/test-verify-ci-gates-registry-ifa-filter-cases.sh'
+	'scripts/tests/test-precommit-go-filecap-cases.sh'
 	'scripts/lib/golden-corpus-fixtures.sh'
 )
 
 # The array above asks "selects NEITHER live gate", which is the only question
 # worth asking about a path no Ifá gate should touch. It cannot ask anything
 # about ifa-dead-letter-matrix, the fourth Ifá gate, and every loop in
-# scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh names only
+# scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh names only
 # ifa-determinism and ifa-fault-injection -- so a trigger widened on the
 # dead-letter gate fails no assertion anywhere in this repository.
 #

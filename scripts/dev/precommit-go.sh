@@ -158,7 +158,7 @@ ensure_nested_roots() {
 # run_lint_packages runs one golangci-lint `run` over main_dirs from go/ and
 # each nested_runs entry from its own root. Both lint entrypoints share it, so
 # the runner flags stay in one place (count pinned by
-# scripts/test-pre-pr-whole-module-gates.sh). Non-zero when any run fails.
+# scripts/tests/test-pre-pr-whole-module-gates.sh). Non-zero when any run fails.
 run_lint_packages() {
 	local spec status=0
 	if [[ ${#main_dirs[@]} -gt 0 ]]; then
@@ -239,7 +239,7 @@ partition_dirs() {
 # (capability-inventory) need no such treatment: they see the directive,
 # switch to 1.26.6, and their driver and GOROOT agree.
 #
-# scripts/test-precommit-go-toolchain-isolation.sh is the regression guard;
+# scripts/tests/test-precommit-go-toolchain-isolation.sh is the regression guard;
 # removing `env -u GOROOT` from any call site turns it red.
 go_install_tool() {
 	GOBIN="${tool_cache_dir}" GOFLAGS=-mod=mod env -u GOROOT go install "$@"
@@ -364,7 +364,7 @@ case "${cmd}" in
 		# NOT the same set of files: this arm sees every .go path the hook
 		# stages, including paths outside go/ that filecap-all and the CI
 		# plugin never look at. The header block above has the direction and
-		# the margin. Self-tested by scripts/test-precommit-go-filecap.sh.
+		# the margin. Self-tested by scripts/tests/test-precommit-go-filecap.sh.
 		status=0
 		for f in "$@"; do
 			filecap_check_file "${f}" || status=1

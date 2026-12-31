@@ -35,7 +35,7 @@ directly, for example `relationship DEPLOYS_FROM missing evidence kind(s)
 ## `ifa-determinism`
 
 ```bash
-bash scripts/test-verify-ifa-determinism.sh
+bash scripts/tests/test-verify-ifa-determinism.sh
 ```
 
 This is the hermetic structural mirror — it checks the real gate script's
@@ -57,7 +57,7 @@ would hide it instead of fixing it.
 ## `ifa-dead-letter-matrix`
 
 ```bash
-bash scripts/test-verify-ifa-dead-letter-matrix.sh
+bash scripts/tests/test-verify-ifa-dead-letter-matrix.sh
 ```
 
 Same hermetic-mirror-versus-live-gate split as `ifa-determinism`. The live
@@ -70,7 +70,7 @@ dead-letter set is identical across every run. If it fails, compare the
 ## `ifa-fault-injection`
 
 ```bash
-bash scripts/test-verify-ifa-fault-injection.sh
+bash scripts/tests/test-verify-ifa-fault-injection.sh
 ```
 
 The hermetic mirror. The live gate
@@ -161,7 +161,7 @@ double-counted work.
 ## `ifa-replay-drive`
 
 ```bash
-bash scripts/test-verify-ifa-replay-drive.sh
+bash scripts/tests/test-verify-ifa-replay-drive.sh
 ```
 
 This is the hermetic structural mirror for the Docker-backed

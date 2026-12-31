@@ -60,7 +60,7 @@ jobs:
               - '.github/actions/retry-upload-artifact/**'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/install.sh'
-              - 'scripts/test-install-sh.sh'
+              - 'scripts/tests/test-install-sh.sh'
       - name: Filter non-test files
         id: non_test
         uses: dorny/paths-filter@v4
@@ -150,7 +150,7 @@ jobs:
           file "../dist/${{ matrix.artifact_name }}"
 
       - name: Test release installer (offline)
-        run: bash scripts/test-install-sh.sh
+        run: bash scripts/tests/test-install-sh.sh
 
       # D2: retry wrapper hardens the upload against the transient
       # artifact-service HTML-response flake; see retry-upload-artifact.

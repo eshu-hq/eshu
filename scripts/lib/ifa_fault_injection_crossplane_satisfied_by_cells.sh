@@ -34,11 +34,11 @@
 # ifa_crossplane_satisfied_by_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh
+# scripts/tests/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh
 # sources this file and drives
 # ifa_crossplane_satisfied_by_start_fact_records_lock and
 # ifa_crossplane_satisfied_by_release_fact_records_lock under stubs, and
-# scripts/test-verify-ifa-fault-injection.sh runs that module -- so editing
+# scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so editing
 # either function's fail-closed behavior or its bg_pids bookkeeping will
 # fail `make pre-pr`.
 #

@@ -8,7 +8,7 @@
 # (scripts/lib/operator-dashboard-metrics.sh) or a template body
 # (scripts/lib/operator-dashboard-{head,panels-1,panels-2,panels-3,tail}.json.tmpl),
 # re-run this script, and commit the regenerated output. The test
-# mirror scripts/test-generate-operator-dashboard.sh asserts that the
+# mirror scripts/tests/test-generate-operator-dashboard.sh asserts that the
 # committed artifact is well-formed, matches what this script
 # produces (idempotency), and contains the headline panels.
 #

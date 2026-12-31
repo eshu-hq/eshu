@@ -182,9 +182,9 @@ fi
 # and all active code, scripts, and docs.
 exclusions=(
   ':(exclude)scripts/verify-moved-file-refs.sh'
-  ':(exclude)scripts/test-verify-moved-file-refs.sh'
-  ':(exclude)scripts/test-verify-moved-file-refs-md.sh'
-  ':(exclude)scripts/lib/test-verify-moved-file-refs-harness.sh'
+  ':(exclude)scripts/tests/test-verify-moved-file-refs.sh'
+  ':(exclude)scripts/tests/test-verify-moved-file-refs-md.sh'
+  ':(exclude)scripts/tests/test-verify-moved-file-refs-harness.sh'
   ':(exclude)scripts/moved-file-refs-allowlist.txt'
   ':(glob,exclude)**/CHANGELOG.md'
   ':(glob,exclude)testdata/**'

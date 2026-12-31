@@ -25,10 +25,10 @@ matrix when your changed paths select it and Docker is present:
 
 - **Contract-layer tests** — `go test ./internal/ifa/... ./cmd/ifa -count=1`.
 - **Hermetic determinism structural mirror** —
-  `bash scripts/test-verify-ifa-determinism.sh`, a fast in-process proxy for
+  `bash scripts/tests/test-verify-ifa-determinism.sh`, a fast in-process proxy for
   the real Docker-backed determinism matrix.
 - **Hermetic dead-letter-matrix structural mirror** —
-  `bash scripts/test-verify-ifa-dead-letter-matrix.sh`, the same proxy for the
+  `bash scripts/tests/test-verify-ifa-dead-letter-matrix.sh`, the same proxy for the
   failure-path determinism matrix.
 - **Coverage reconcile** — `ifa coverage`, in its default advisory mode. An
   uncovered surface is a backfill item, not a failure; the blocking coverage

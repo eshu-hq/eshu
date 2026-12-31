@@ -69,7 +69,7 @@
 #
 # Every gh call goes through gh_get / gh_list / gh_log (reads) or write (the
 # one mutator, which returns before calling gh in dry-run mode);
-# scripts/test-main-health.sh fails if a gh call appears anywhere else.
+# scripts/tests/test-main-health.sh fails if a gh call appears anywhere else.
 #
 # API cost per evaluation is bounded and independent of history length: one
 # commit read, two ruleset probes (one 10-run page per allowlisted event), one filtered run listing per

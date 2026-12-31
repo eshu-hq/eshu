@@ -35,7 +35,7 @@ func mirrorRepoRoot(t *testing.T) string {
 // fixture, or ledger fails here exactly as it failed the old gate cell.
 func TestGoldenCorpusMirrorContract(t *testing.T) {
 	root := mirrorRepoRoot(t)
-	script := filepath.Join(root, "scripts", "test-verify-golden-corpus-gate.sh")
+	script := filepath.Join(root, "scripts", "tests", "test-verify-golden-corpus-gate.sh")
 
 	// Fail closed on a hang: the suite normally finishes in about ninety
 	// seconds, well inside the static-mirror cell's timeout.

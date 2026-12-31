@@ -185,7 +185,7 @@ count comparison, so a failure names the exact nodes and edges that are missing
 or extra rather than reporting a delta of three. Before comparing, it refuses any
 snapshot whose keys cannot tell things apart — empty, null, or nothing but the
 separators the identity concatenation added — because such a file diffs clean
-against any other such file. `scripts/test-verify-graph-rebuild-from-facts.sh`
+against any other such file. `scripts/tests/test-verify-graph-rebuild-from-facts.sh`
 exercises that refusal without Docker.
 
 **This gate does not pass today**, and that is a known state rather than a broken
@@ -231,7 +231,7 @@ backends:
 
 ```bash
 bash scripts/run-live-backend-tests.sh --backend neo4j
-bash scripts/test-run-live-backend-tests.sh
+bash scripts/tests/suites/test-run-live-backend-tests.sh
 ```
 
 The runner starts Neo4j on the Docker host's native platform, read from
@@ -283,7 +283,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 | --- | --- | --- |
 | PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
-| Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
+| Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/tests/test-exported-doc-comments.sh` |
 
 `exported-doc-comments` has two parts, both scoped to lines the branch added or
 changed. revive's `exported` rule (`go/.golangci-exported.yml`) runs through
@@ -317,8 +317,8 @@ and the `go/`-stripped suffix):
 ```bash
 bash scripts/verify-moved-file-refs.sh              # attribute against origin/main
 bash scripts/verify-moved-file-refs.sh --base <ref> # attribute against <ref>
-bash scripts/test-verify-moved-file-refs.sh         # Go-path mirror cases
-bash scripts/test-verify-moved-file-refs-md.sh      # Markdown-path mirror cases
+bash scripts/tests/test-verify-moved-file-refs.sh         # Go-path mirror cases
+bash scripts/tests/test-verify-moved-file-refs-md.sh      # Markdown-path mirror cases
 ```
 
 This is the residue the #6061 reducer subpackage split kept shipping, because

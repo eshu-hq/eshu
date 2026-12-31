@@ -125,7 +125,7 @@ git_common="$(git rev-parse --path-format=absolute --git-common-dir)"
 degraded_decision() {
 	local result="$1" cause="$2" class signal lane outcome reason line ref sha
 	# review_attest_decide owns the mapping from the walk's result to the outcome,
-	# class, signal and lane (scripts/test-review-attest-fallback.sh tests it).
+	# class, signal and lane (scripts/tests/test-review-attest-fallback.sh tests it).
 	IFS=$'\t' read -r outcome class signal lane <<<"$(review_attest_decide "${result}")"
 	case "${class}" in
 	human)

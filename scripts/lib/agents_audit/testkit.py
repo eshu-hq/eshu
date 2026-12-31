@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
-"""Fixture helpers for scripts/test-audit-agents-invariants.py.
+"""Fixture helpers for scripts/tests/test-audit-agents-invariants.py.
 
 A fixture is a throwaway git repository holding a small AGENTS.md corpus, a
 hand-written package graph, and annotation files. No Go build, database, or

@@ -37,10 +37,10 @@
 # ifa_derived_from_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-derived-from-cases.sh
+# scripts/tests/test-ifa-fault-injection-derived-from-cases.sh
 # sources this file and drives
 # ifa_derived_from_wait_for_hold_marker under stubs,
-# and scripts/test-verify-ifa-fault-injection.sh runs that module -- so editing
+# and scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so editing
 # the wait's fail-closed behavior will fail `make pre-pr`.
 #
 # derived_from is SINGLE-STAGE and DIRECT. The handler

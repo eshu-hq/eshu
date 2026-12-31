@@ -10,7 +10,7 @@
 # ${PIPESTATUS[0]} (the scanner's own status, 0) and exited 0, reporting the
 # scan green with no output file ever written. Fixed once by 41e77ee33
 # directly in the workflow YAML; this script is the delegated, independently
-# testable home for that logic (scripts/test-security-scan-tee-status.sh runs
+# testable home for that logic (scripts/tests/test-security-scan-tee-status.sh runs
 # it end-to-end with stub scanners), following the same shape as
 # scripts/dev/nancy-local.sh / scripts/test-nancy-local.sh: a source-text-only
 # assertion over the YAML "could not tell a working pipeline from a broken

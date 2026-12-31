@@ -179,7 +179,7 @@ a red `main` is never judged against an empty set.
 ## Prove it locally
 
 ```bash
-bash scripts/test-main-health.sh
+bash scripts/tests/test-main-health.sh
 ```
 
 The mirror runs the script against a fake `gh` that applies the Actions API

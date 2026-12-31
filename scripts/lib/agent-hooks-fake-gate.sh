@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Fake running gate for scripts/test-agent-hooks.sh and
+# Fake running gate for scripts/tests/test-agent-hooks.sh and
 # scripts/test-cursor-hooks.sh. guard-live-gate.sh blocks on
 # `pgrep -x ci-gates`, so the fake must be a process with exactly that name.
 #
@@ -17,7 +17,7 @@
 # start_fake_gate returns 1 with a named HOST-GAP line and the caller skips the
 # case instead of reporting a bare FAIL. ESHU_FAKE_GATE_GO names the go binary
 # (default go) and ESHU_FAKE_GATE_OS the host name (default uname -s);
-# scripts/test-agent-hooks-fake-gate.sh points them at a missing path and at
+# scripts/tests/test-agent-hooks-fake-gate.sh points them at a missing path and at
 # Linux to exercise the no-Go and shell-fallback branches on any host.
 #
 # After a successful start, fake_gate_kind is "go" (the compiled fake) or

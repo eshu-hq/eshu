@@ -11,18 +11,18 @@ gates:
     blocking: true
     triggers:
       - "scripts/ci/run-go-fuzz.sh"
-      - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/tests/test-run-go-fuzz.sh"
       - "scripts/verify-parser-fuzz-coverage.sh"
-      - "scripts/test-verify-parser-fuzz-coverage.sh"
+      - "scripts/tests/test-verify-parser-fuzz-coverage.sh"
       - "scripts/parser-fuzz-baseline.txt"
-      - "scripts/testdata/run-go-fuzz-ast-census.go"
+      - "scripts/tests/testdata/run-go-fuzz-ast-census.go"
       - ".github/workflows/go-quality.yml"
       - "specs/ci/pr-workflows.d/go-quality.yml"
       # A new Fuzz target lands in a test file; the self-test's census must
       # prove discovery finds it on the pull request that adds it.
       - "go/**/*_test.go"
     local:
-      command: "bash scripts/ci/test-run-go-fuzz.sh"
+      command: "bash scripts/tests/test-run-go-fuzz.sh"
       test_command: ""
     ci:
       workflow: go-quality.yml
@@ -182,13 +182,13 @@ gates:
       - "scripts/verify-formal-specs.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - "scripts/lib/tla_trace_convert.py"
-      - "scripts/test-tla-trace-convert.sh"
-      - "scripts/test-verify-formal-specs.sh"
+      - "scripts/tests/test-tla-trace-convert.sh"
+      - "scripts/tests/test-verify-formal-specs.sh"
       - "scripts/ci/install-tla-toolchain.sh"
       - ".github/workflows/formal-tlc.yml"
       - "specs/ci/pr-workflows.d/formal-tlc.yml"
     local:
-      command: "bash scripts/test-verify-formal-specs.sh"
+      command: "bash scripts/tests/test-verify-formal-specs.sh"
       test_command: ""
     ci:
       workflow: formal-tlc.yml

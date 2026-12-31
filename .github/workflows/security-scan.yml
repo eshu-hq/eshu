@@ -93,15 +93,15 @@ jobs:
               - 'scripts/lib/precommit-go-gosec.sh'
               - 'scripts/lib/precommit-go-govulncheck.sh'
               - 'scripts/lib/gosec-json-to-sarif.py'
-              - 'scripts/test-gosec-json-to-sarif.py'
+              - 'scripts/tests/test-gosec-json-to-sarif.py'
               - 'scripts/lib/ci-gates-resolved-fixtures.sh'
-              - 'scripts/test-precommit-go-gosec.sh'
-              - 'scripts/test-precommit-go-toolchain-isolation.sh'
+              - 'scripts/tests/test-precommit-go-gosec.sh'
+              - 'scripts/tests/test-precommit-go-toolchain-isolation.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/ci/go-install-retry.sh'
               - 'scripts/ci/govulncheck-replace-recheck.sh'
               - 'scripts/ci/run-scan-with-tee.sh'
-              - 'scripts/test-govulncheck-replace-recheck.sh'
+              - 'scripts/tests/test-govulncheck-replace-recheck.sh'
 
       # gosec (without -tests) excludes go/**/*_test.go by design (#8341).
       # govulncheck stays on go_security because govulncheck-replace-recheck.sh

@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # inheritance_edges hand-derived pin (#5996). Sourced by
-# scripts/lib/test-ifa-family-registry-derived-pins-cases.sh, which owns the
+# scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns the
 # hand-authored-literal rule, the totality diff, and the comparison against
 # scripts/lib/ifa_family_registry.sh -- read that file's header before touching
 # this one. Every value below is HAND-TYPED literal text, derived by reading the

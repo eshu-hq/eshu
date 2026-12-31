@@ -14,56 +14,56 @@ gates:
       # those trees are not tracked here. This repo tracks no harness wiring
       # files: the .codex/.claude/.muse/.cursor/.opencode wiring was removed
       # and the kit supplies the hook scripts and registrations.
-      - "scripts/test-muse-hooks.sh"
+      - "scripts/tests/test-muse-hooks.sh"
       - "AGENTS.md"
       - "scripts/verify-agent-canon.sh"
-      - "scripts/test-verify-agent-hygiene.sh"
+      - "scripts/tests/test-verify-agent-hygiene.sh"
       # The skill-census cases are a sourced companion, so it is a trigger
       # path in its own right -- otherwise deleting a case from it would
       # not select the gate that runs it.
-      - "scripts/lib/test-agent-skill-census-cases.sh"
-      - "scripts/test-agent-hooks.sh"
-      - "scripts/test-goal-*cases*.sh"
+      - "scripts/tests/test-agent-skill-census-cases.sh"
+      - "scripts/tests/test-agent-hooks.sh"
+      - "scripts/tests/test-goal-*cases*.sh"
       - "scripts/lib/agent-hooks-fake-gate.sh"
       - "scripts/lib/agent-hooks-fake-gate.go"
-      - "scripts/lib/test-agent-hooks-gate-process-cases.sh"
-      - "scripts/lib/test-agent-hooks-gate-contention-cases.sh"
-      - "scripts/test-agent-hooks-fake-gate.sh"
-      - "scripts/test-goal-continue-hook.sh"
+      - "scripts/tests/test-agent-hooks-gate-process-cases.sh"
+      - "scripts/tests/test-agent-hooks-gate-contention-cases.sh"
+      - "scripts/tests/test-agent-hooks-fake-gate.sh"
+      - "scripts/tests/test-goal-continue-hook.sh"
       # The Stop-hook mirror's later suites live in a sourced companion file,
       # so it is a trigger path in its own right -- otherwise deleting a case
       # from it would not select the gate that runs it.
-      - "scripts/test-goal-continue-hook-cases.sh"
+      - "scripts/tests/test-goal-continue-hook-cases.sh"
       # The Stop mirror's budget suite, split out when its sibling crossed the
       # 500-line cap. Trigger path for the same reason as every companion.
-      - "scripts/test-goal-continue-hook-budget-cases.sh"
-      - "scripts/test-goal-refresh-hook.sh"
+      - "scripts/tests/test-goal-continue-hook-budget-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook.sh"
       # Same reason as the Stop mirror's companion above: the refresh mirror's
       # later suites are sourced from their own file, which must select this
       # gate on its own.
-      - "scripts/test-goal-refresh-hook-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-cases.sh"
       # The refresh mirror needed a second companion when the first crossed the
       # 500-line cap; it is a trigger path for the same reason as its sibling.
-      - "scripts/test-goal-refresh-hook-guard-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-guard-cases.sh"
       # The cross-hook parity matrix: both hooks parse the same goal-file
       # format, and two PR reviewers found them disagreeing on check ORDER
       # after eleven rounds of per-hook review. It is a trigger path so
       # editing it alone selects the gate that runs it.
-      - "scripts/test-goal-refresh-hook-parity-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-parity-cases.sh"
       # The hermeticity guard: the refresh mirror re-runs itself under seeded
       # ambient goal state, so editing it alone must select the gate that
       # runs it, for the same reason as every sibling companion.
-      - "scripts/test-goal-refresh-hook-hermetic-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-hermetic-cases.sh"
       # The goal issue ledger: capture hook, its suite and sourced companion, the
       # fake gh the suite puts on PATH, and the payloads recorded live from
       # Claude and Muse. Each is a trigger path in its own right so editing one
       # alone selects the gate that runs it. The hooks and lib/ are already
       # covered by the kit pin.
-      - "scripts/test-issue-capture-hook.sh"
-      - "scripts/test-issue-capture-hook-cases.sh"
-      - "scripts/test-issue-capture-hook-gate-cases.sh"
-      - "scripts/lib/test-issue-capture-fake-gh.sh"
-      - "scripts/testdata/issue-capture/**"
+      - "scripts/tests/test-issue-capture-hook.sh"
+      - "scripts/tests/test-issue-capture-hook-cases.sh"
+      - "scripts/tests/test-issue-capture-hook-gate-cases.sh"
+      - "scripts/tests/test-issue-capture-fake-gh.sh"
+      - "scripts/tests/testdata/issue-capture/**"
       # The workflow itself, so removing a test STEP selects the gate
       # that asserts the step is there. Without this a workflow-only
       # edit re-opens the local/CI parity gap silently.
@@ -76,7 +76,7 @@ gates:
       # printf-piped-to-quiet-rg assertion idiom (#8278) reappears in any
       # canon script. A trigger path so editing it alone selects the gate
       # that runs it, for the same reason as every sibling companion.
-      - "scripts/test-verify-agent-canon-pipes.sh"
+      - "scripts/tests/test-verify-agent-canon-pipes.sh"
       # The kit version pin the workflow's VERSION-vs-pin assertion reads,
       # the install script carrying the ESHU_AGENT_KIT_REF checkout pin CI
       # installs the hooks from, and the alias fixture/marker case lib the
@@ -84,51 +84,51 @@ gates:
       # selects the gate that uses it.
       - ".agent-kit-version"
       - "scripts/ci/install-eshu-agent-kit.sh"
-      - "scripts/lib/test-agent-alias-cases.sh"
-      - "scripts/lib/test-agent-canon-symlinks.sh"
+      - "scripts/tests/test-agent-alias-cases.sh"
+      - "scripts/tests/test-agent-canon-symlinks.sh"
       # The doc generator too: this gate's table is its committed output, so
       # a generator-only edit must select the gate whose rows it rewrites.
       - "scripts/generate-ci-gates-doc.sh"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
     self_test_triggers:
-      - "scripts/test-muse-hooks.sh"
+      - "scripts/tests/test-muse-hooks.sh"
       - "AGENTS.md"
       - "scripts/verify-agent-canon.sh"
-      - "scripts/test-verify-agent-hygiene.sh"
+      - "scripts/tests/test-verify-agent-hygiene.sh"
       # The CI kit-checkout pin: a REF-only bump changes the hook content the
       # self-test runs against, so it must select the self-test too.
       - "scripts/ci/install-eshu-agent-kit.sh"
       # The skill-census cases are a sourced companion, so it is a trigger
       # path in its own right -- otherwise deleting a case from it would
       # not select the gate that runs it.
-      - "scripts/lib/test-agent-skill-census-cases.sh"
-      - "scripts/test-agent-hooks.sh"
-      - "scripts/test-goal-*cases*.sh"
+      - "scripts/tests/test-agent-skill-census-cases.sh"
+      - "scripts/tests/test-agent-hooks.sh"
+      - "scripts/tests/test-goal-*cases*.sh"
       - "scripts/lib/agent-hooks-fake-gate.sh"
       - "scripts/lib/agent-hooks-fake-gate.go"
-      - "scripts/lib/test-agent-hooks-gate-process-cases.sh"
-      - "scripts/lib/test-agent-hooks-gate-contention-cases.sh"
-      - "scripts/test-agent-hooks-fake-gate.sh"
-      - "scripts/test-goal-continue-hook.sh"
-      - "scripts/test-goal-continue-hook-cases.sh"
-      - "scripts/test-goal-continue-hook-budget-cases.sh"
-      - "scripts/test-goal-refresh-hook.sh"
-      - "scripts/test-goal-refresh-hook-cases.sh"
-      - "scripts/test-goal-refresh-hook-guard-cases.sh"
-      - "scripts/test-goal-refresh-hook-parity-cases.sh"
-      - "scripts/test-goal-refresh-hook-hermetic-cases.sh"
-      - "scripts/test-issue-capture-hook.sh"
-      - "scripts/test-issue-capture-hook-cases.sh"
-      - "scripts/test-issue-capture-hook-gate-cases.sh"
-      - "scripts/lib/test-issue-capture-fake-gh.sh"
-      - "scripts/testdata/issue-capture/**"
+      - "scripts/tests/test-agent-hooks-gate-process-cases.sh"
+      - "scripts/tests/test-agent-hooks-gate-contention-cases.sh"
+      - "scripts/tests/test-agent-hooks-fake-gate.sh"
+      - "scripts/tests/test-goal-continue-hook.sh"
+      - "scripts/tests/test-goal-continue-hook-cases.sh"
+      - "scripts/tests/test-goal-continue-hook-budget-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook.sh"
+      - "scripts/tests/test-goal-refresh-hook-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-guard-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-parity-cases.sh"
+      - "scripts/tests/test-goal-refresh-hook-hermetic-cases.sh"
+      - "scripts/tests/test-issue-capture-hook.sh"
+      - "scripts/tests/test-issue-capture-hook-cases.sh"
+      - "scripts/tests/test-issue-capture-hook-gate-cases.sh"
+      - "scripts/tests/test-issue-capture-fake-gh.sh"
+      - "scripts/tests/testdata/issue-capture/**"
       - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "scripts/verify-no-ai-attribution.sh"
-      - "scripts/test-verify-agent-canon-pipes.sh"
-      - "scripts/lib/test-agent-alias-cases.sh"
-      - "scripts/lib/test-agent-canon-symlinks.sh"
+      - "scripts/tests/test-verify-agent-canon-pipes.sh"
+      - "scripts/tests/test-agent-alias-cases.sh"
+      - "scripts/tests/test-agent-canon-symlinks.sh"
       - "specs/ci-gates.v1.yaml"
     local:
       command: "bash scripts/verify-agent-canon.sh"
@@ -137,7 +137,7 @@ gates:
       # change selects it -- but running only the canon mirror would skip the
       # behavioural hook suite, and an exit-code or routing regression would
       # first appear in Actions despite being credential-free.
-      test_command: "bash scripts/test-verify-agent-hygiene.sh && bash scripts/test-agent-hooks.sh && bash scripts/test-agent-hooks-fake-gate.sh && bash scripts/test-goal-continue-hook.sh && bash scripts/test-goal-refresh-hook.sh && bash scripts/test-issue-capture-hook.sh && bash scripts/test-muse-hooks.sh && bash scripts/test-verify-agent-canon-pipes.sh"
+      test_command: "bash scripts/tests/test-verify-agent-hygiene.sh && bash scripts/tests/test-agent-hooks.sh && bash scripts/tests/test-agent-hooks-fake-gate.sh && bash scripts/tests/test-goal-continue-hook.sh && bash scripts/tests/test-goal-refresh-hook.sh && bash scripts/tests/test-issue-capture-hook.sh && bash scripts/tests/test-muse-hooks.sh && bash scripts/tests/test-verify-agent-canon-pipes.sh"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"
@@ -160,14 +160,14 @@ gates:
       # path-scoped trigger would miss exactly the case it exists for (#5612).
       - "**"
       - "scripts/verify-no-diff-fragments.sh"
-      - "scripts/test-verify-no-diff-fragments.sh"
+      - "scripts/tests/test-verify-no-diff-fragments.sh"
     self_test_triggers:
       - "scripts/verify-no-diff-fragments.sh"
-      - "scripts/test-verify-no-diff-fragments.sh"
+      - "scripts/tests/test-verify-no-diff-fragments.sh"
     local:
       command: "bash scripts/verify-no-diff-fragments.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-no-diff-fragments.sh"
+      test_command: "bash scripts/tests/test-verify-no-diff-fragments.sh"
     ci:
       # Runs in contracts.yml's gate job alongside agent-canon and
       # the AI-attribution check; same workflow, same job, one more step.
@@ -191,14 +191,14 @@ gates:
       # path-scoped trigger would miss exactly the case it exists for (#8023).
       - "**"
       - "scripts/verify-scope-prefix-single-source.sh"
-      - "scripts/test-verify-scope-prefix-single-source.sh"
+      - "scripts/tests/test-verify-scope-prefix-single-source.sh"
     self_test_triggers:
       - "scripts/verify-scope-prefix-single-source.sh"
-      - "scripts/test-verify-scope-prefix-single-source.sh"
+      - "scripts/tests/test-verify-scope-prefix-single-source.sh"
     local:
       command: "bash scripts/verify-scope-prefix-single-source.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-scope-prefix-single-source.sh"
+      test_command: "bash scripts/tests/test-verify-scope-prefix-single-source.sh"
     ci:
       # Runs in contracts.yml's gate job alongside agent-canon and
       # the diff-fragment check; same workflow, same job, one more step.
@@ -225,19 +225,19 @@ gates:
       # ones, so the wide trigger cannot block unrelated work.
       - "**"
       - "scripts/verify-filename-stutter.sh"
-      - "scripts/test-verify-filename-stutter.sh"
-      - "scripts/lib/test-verify-filename-stutter-dir-cases.sh"
+      - "scripts/tests/test-verify-filename-stutter.sh"
+      - "scripts/tests/test-verify-filename-stutter-dir-cases.sh"
     self_test_triggers:
       - "scripts/verify-filename-stutter.sh"
-      - "scripts/test-verify-filename-stutter.sh"
-      - "scripts/lib/test-verify-filename-stutter-dir-cases.sh"
+      - "scripts/tests/test-verify-filename-stutter.sh"
+      - "scripts/tests/test-verify-filename-stutter-dir-cases.sh"
     local:
       # Default mode: merge-base range plus staged files. --staged alone
       # false-greens here because promotion runs on committed trees with a
       # clean index; --staged stays on the pre-commit hook only.
       command: "bash scripts/verify-filename-stutter.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-filename-stutter.sh"
+      test_command: "bash scripts/tests/test-verify-filename-stutter.sh"
     ci:
       # Runs in contracts.yml's gate job alongside agent-canon and
       # the AI-attribution check; same workflow, same job, one more step.
@@ -291,9 +291,9 @@ gates:
       # test mirror that exercises it.
       - "scripts/verify-no-private-identifiers.sh"
       - "scripts/lib/private-identifier-pattern.sh"
-      - "scripts/lib/test-private-identifier-cases.sh"
-      - "scripts/lib/test-private-identifier-path-cases.sh"
-      - "scripts/test-verify-agent-hygiene.sh"
+      - "scripts/tests/test-private-identifier-cases.sh"
+      - "scripts/tests/test-private-identifier-path-cases.sh"
+      - "scripts/tests/test-verify-agent-hygiene.sh"
       - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "specs/ci-gates.v1.yaml"
@@ -301,9 +301,9 @@ gates:
     self_test_triggers:
       - "scripts/verify-no-private-identifiers.sh"
       - "scripts/lib/private-identifier-pattern.sh"
-      - "scripts/lib/test-private-identifier-cases.sh"
-      - "scripts/lib/test-private-identifier-path-cases.sh"
-      - "scripts/test-verify-agent-hygiene.sh"
+      - "scripts/tests/test-private-identifier-cases.sh"
+      - "scripts/tests/test-private-identifier-path-cases.sh"
+      - "scripts/tests/test-verify-agent-hygiene.sh"
       - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "specs/ci-gates.v1.yaml"
@@ -313,7 +313,7 @@ gates:
       pre_push: floor
       # The seeded RED/GREEN cases sit in the agent-hygiene test mirror beside
       # the attribution cases; CI runs the same mirror in the test-verify job.
-      test_command: "bash scripts/test-verify-agent-hygiene.sh"
+      test_command: "bash scripts/tests/test-verify-agent-hygiene.sh"
     ci:
       # Runs as a "No environment or organization identifiers" step in the
       # same Agent hygiene gate job as no-ai-attribution. The private denylist
@@ -343,18 +343,18 @@ gates:
       # it is added; this also stops a non-Go change under go/ (a README, a
       # fixture) from selecting a gate that would not inspect it.
       - "**/*.go"
-      - "scripts/test-verify-license-header.sh"
+      - "scripts/tests/test-verify-license-header.sh"
       - "scripts/verify-license-header.sh"
       - "scripts/add-license-header.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
-      - "scripts/test-verify-license-header.sh"
+      - "scripts/tests/test-verify-license-header.sh"
       - "scripts/verify-license-header.sh"
       - "scripts/add-license-header.sh"
     local:
       command: "bash scripts/verify-license-header.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-license-header.sh"
+      test_command: "bash scripts/tests/test-verify-license-header.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -371,13 +371,13 @@ gates:
     blocking: true
     triggers:
       - "scripts/ci/install-apt-packages.sh"
-      - "scripts/test-ci-install-apt-packages.sh"
+      - "scripts/tests/test-ci-install-apt-packages.sh"
       # The fixtures/assertion-helper lib is a trigger for the same reason as
       # the mirror itself: the mirror sources it, so a change confined to
       # this file changes what the gate actually exercises even though the
       # mirror's own file did not change. A gate must trigger on the files it
       # reads (#6174 review).
-      - "scripts/lib/test-ci-install-apt-packages-fixtures.sh"
+      - "scripts/tests/test-ci-install-apt-packages-fixtures.sh"
       # The mirror verifies test.yml's go-core job invokes its composite and
       # that the composite runs this mirror. Both owner files must trigger
       # the gate because shared-job registry attribution cannot prove the
@@ -405,7 +405,7 @@ gates:
       # test_command) rather than the usual real-command/test-command split
       # every other gate uses, because there is no non-mutating "real"
       # command to pair it with.
-      command: "bash scripts/test-ci-install-apt-packages.sh"
+      command: "bash scripts/tests/test-ci-install-apt-packages.sh"
       test_command: ""
     ci:
       workflow: test.yml
@@ -422,7 +422,7 @@ gates:
     blocking: true
     triggers:
       - "scripts/ci/go-mod-download-retry.sh"
-      - "scripts/test-ci-go-mod-download-retry.sh"
+      - "scripts/tests/test-ci-go-mod-download-retry.sh"
       # The workflow is a trigger for the same reason as
       # ci-install-apt-packages above: this mirror asserts its own CI wiring,
       # and a workflow-only edit that dropped the step must still select this
@@ -440,7 +440,7 @@ gates:
       # whose local.command IS the test script, no separate test_command)
       # for the same reason: there is no non-mutating "real" command to pair
       # it with that would not itself hit proxy.golang.org.
-      command: "bash scripts/test-ci-go-mod-download-retry.sh"
+      command: "bash scripts/tests/test-ci-go-mod-download-retry.sh"
       test_command: ""
     ci:
       workflow: test.yml
@@ -457,8 +457,8 @@ gates:
     blocking: true
     triggers:
       - "scripts/ci/go-install-retry.sh"
-      - "scripts/test-ci-go-install-retry.sh"
-      - "scripts/lib/test-ci-go-install-retry-fake-go.sh"
+      - "scripts/tests/test-ci-go-install-retry.sh"
+      - "scripts/tests/test-ci-go-install-retry-fake-go.sh"
       # Every workflow is a trigger: the mirror rejects a bare `go install`
       # in any of them, so a workflow-only edit that adds one must still
       # select this gate.
@@ -471,7 +471,7 @@ gates:
       # with no non-mutating "real" command (any real run would hit
       # proxy.golang.org), so the hermetic mirror, via a fake `go` on PATH,
       # IS this gate's verification.
-      command: "bash scripts/test-ci-go-install-retry.sh"
+      command: "bash scripts/tests/test-ci-go-install-retry.sh"
       test_command: ""
     ci:
       workflow: test.yml
@@ -489,8 +489,8 @@ gates:
     triggers:
       - "scripts/ci/main-health.sh"
       - "scripts/lib/main-health-policy.sh"
-      - "scripts/test-main-health.sh"
-      - "scripts/lib/test-main-health-*"
+      - "scripts/tests/test-main-health.sh"
+      - "scripts/tests/test-main-health-*"
       # The mirror asserts the watcher workflow's trigger list equals the
       # workflows the script judges (its own wake list), its
       # least-privilege permissions and action pinning, so an edit to either
@@ -519,7 +519,7 @@ gates:
       # calls, and the workflow's allow-list guard and concurrency group. The
       # live check is the workflow's dry-run dispatch (docs/public/reference/
       # local-testing/main-health-watcher.md).
-      command: "bash scripts/test-main-health.sh"
+      command: "bash scripts/tests/test-main-health.sh"
       test_command: ""
     ci:
       workflow: contracts.yml
@@ -536,9 +536,9 @@ gates:
     blocking: true
     triggers:
       - "scripts/ci/dirgate-main-alarm.sh"
-      - "scripts/test-dirgate-main-alarm.sh"
+      - "scripts/tests/test-dirgate-main-alarm.sh"
       # The mirror executes the fake helper; a fake-only change must select it.
-      - "scripts/gh-fake-dirgate-alarm.sh"
+      - "scripts/tests/gh-fake-dirgate-alarm.sh"
       # The alarm sources the policy lib for clean(); a lib-only change must select it.
       - "scripts/lib/main-health-policy.sh"
       # The mirror asserts the alarm workflow's trigger, permissions and
@@ -558,7 +558,7 @@ gates:
       # comment/skip decisions, zero writes on every silent path, and the
       # workflow's trigger, permissions and concurrency group. The live check
       # is the workflow's dry-run dispatch.
-      command: "bash scripts/test-dirgate-main-alarm.sh"
+      command: "bash scripts/tests/test-dirgate-main-alarm.sh"
       test_command: ""
     ci:
       workflow: contracts.yml

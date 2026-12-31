@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # documentation_edges hand-derived pin (#6147 PR-0 family registry). Sourced
-# by scripts/lib/test-ifa-family-registry-derived-pins-cases.sh, which owns
+# by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns
 # the hand-authored-literal rule, the totality diff, and the comparison
 # against scripts/lib/ifa_family_registry.sh -- read that file's header
 # before touching this one. Every value below is HAND-TYPED literal text,
@@ -17,14 +17,14 @@
 # Handle() calls only h.EdgeWriter.RetractEdges/WriteEdges (lines 78, 90); it
 # never touches shared_projection_intents. A shared_intent_lock on that table
 # would therefore never engage for this family -- confirmed by this suite's
-# own history: scripts/lib/test-ifa-fault-injection-documentation-cases.sh:312-317
+# own history: scripts/tests/test-ifa-fault-injection-documentation-cases.sh:312-317
 # asserts ifa_documentation_start_intent_lock/ifa_documentation_release_intent_lock/
 # "LOCK TABLE shared_projection_intents" must NOT survive in
 # ifa_fault_injection_documentation_cells.sh, because that lock was vacuous
 # for this family. The family's real blocker, landed under #5998, is a
 # BEFORE UPDATE trigger on public.fact_work_items
 # (scripts/lib/ifa_fault_injection_documentation_ack_setup.sh, asserted at
-# scripts/lib/test-ifa-fault-injection-documentation-cases.sh:55 as
+# scripts/tests/test-ifa-fault-injection-documentation-cases.sh:55 as
 # "BEFORE UPDATE ON public.fact_work_items", and at :61-65 for the
 # domain/status/stage predicates) that blocks the row's own claimed->succeeded
 # ACK transition
@@ -44,7 +44,7 @@ IFA_FAMILY_PIN_WAIT_KEY="documentation_materialization"
 # #12263 DOCUMENTS_REPO templates MERGE `[rel:DOCUMENTS_REPO]`, which this
 # substring does not match. The value matches
 # scripts/verify-ifa-fault-injection.sh's documentation_edge_operation_match
-# and scripts/lib/test-ifa-fault-injection-documentation-cases.sh's own pin.
+# and scripts/tests/test-ifa-fault-injection-documentation-cases.sh's own pin.
 # shared_cell: scripts/lib/ifa_fault_injection_driver.sh:99-100 drives it
 # unconditionally in drive_all_cassettes, and the registry-driven
 # determinism loop runs its drive/assert every N. cell_kind:

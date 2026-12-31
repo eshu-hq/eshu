@@ -418,6 +418,7 @@ func TestProbeSmokeChecksHeadAndTestedMergeDeltas(t *testing.T) {
 		{name: "disjoint base", mergeTree: reuseOtherTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md"}, wantSmoke: true},
 		{name: "truncated PR paths", mergeTree: reuseOtherTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md"}, truncated: true},
 		{name: "merge-only protected workflow", mergeTree: protectedMergeTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md", ".github/workflows/test.yml"}},
+		{name: "merge-only protected gate fragment", mergeTree: protectedMergeTree, mergePaths: []string{"go/subject.go", "docs/disjoint.md", "specs/ci/gates.d/gates-01.yaml"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			routes := boundFullSourceRoutes(boundFullStatus())

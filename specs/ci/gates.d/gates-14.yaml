@@ -40,7 +40,7 @@ gates:
       - "specs/ci/images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
       - "scripts/generate-parser-admission-doc.sh"
-      - "scripts/test-generate-parser-admission-doc.sh"
+      - "scripts/tests/test-generate-parser-admission-doc.sh"
     ci:
       workflow: e2e-tests.yml
       job: "test"
@@ -129,7 +129,7 @@ gates:
       - ".dockerignore"
       - ".github/workflows/docker-publish.yml"
       - "scripts/ci/promote-moving-tags.sh"
-      - "scripts/test-promote-moving-tags.sh"
+      - "scripts/tests/test-promote-moving-tags.sh"
     ci:
       workflow: docker-publish.yml
       job: "promote-moving-tags"
@@ -195,9 +195,9 @@ gates:
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/verify-scanner-digest-pins.sh"
-      - "scripts/test-verify-scanner-digest-pins.sh"
+      - "scripts/tests/test-verify-scanner-digest-pins.sh"
       - "scripts/check-scanner-freshness.sh"
-      - "scripts/test-check-scanner-freshness.sh"
+      - "scripts/tests/test-check-scanner-freshness.sh"
       - "specs/ci/images.v1.json"
       - "go/go.mod"
       - "go/go.sum"
@@ -205,7 +205,7 @@ gates:
       - "go/internal/collector/scannercomponent/manifest_test.go"
       - "go/internal/collector/scannercomponent/**"
     local:
-      command: "bash scripts/test-verify-scanner-digest-pins.sh && bash scripts/test-check-scanner-freshness.sh"
+      command: "bash scripts/tests/test-verify-scanner-digest-pins.sh && bash scripts/tests/test-check-scanner-freshness.sh"
       pre_push: floor
     ci:
       workflow: docker-publish-pr.yml

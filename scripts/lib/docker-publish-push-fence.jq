@@ -2,7 +2,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Push-fence check for .github/workflows/docker-publish.yml, used by
-# scripts/test-verify-docker-publish-pr-platforms.sh. Input: the workflow's
+# scripts/tests/test-verify-docker-publish-pr-platforms.sh. Input: the workflow's
 # exploded .jobs object (jq -s, so the program reads .[]). Output: one line
 # per step that could push or sign an image on a pull_request event; no
 # output means every such step carries the exact no-PR fence. Kept in its

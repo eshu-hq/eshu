@@ -1,5 +1,5 @@
 ---- MODULE MutantProjectorRetentionDropsPending ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12049).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12049).
 \* Pre-#12049 retention live_work: protects claimed/running/retrying only, so
 \* retention deletes a failed, never-activated generation whose dead-letter
 \* projector row was just replayed to pending.

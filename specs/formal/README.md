@@ -36,7 +36,7 @@ change one only with the trace that motivated it in the PR.
 bash scripts/verify-formal-specs.sh            # every specs/formal/*.cfg
 bash scripts/verify-formal-specs.sh --list     # the models it would run
 bash scripts/verify-formal-specs.sh specs/formal/ReducerLease.cfg  # one model
-bash scripts/test-verify-formal-specs.sh       # seeded RED/GREEN mirror
+bash scripts/tests/test-verify-formal-specs.sh       # seeded RED/GREEN mirror
 bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease trace.ndjson
 ```
 

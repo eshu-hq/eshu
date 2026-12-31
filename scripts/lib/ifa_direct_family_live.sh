@@ -53,7 +53,7 @@ _ifa_direct_family_drive() {
 # than taking the domain as a parameter. That is deliberate: the domain is the
 # one thing a shared helper must not abstract away, because it is what makes
 # these three families' assertions distinguishable from each other, and
-# scripts/lib/test-ifa-determinism-family-cases.sh greps each family's own flag
+# scripts/tests/test-ifa-determinism-family-cases.sh greps each family's own flag
 # out of this file to prove the wiring exists. A parameterized call would let
 # one family's coverage stand in for another's and satisfy that check with a
 # single needle.

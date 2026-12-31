@@ -26,5 +26,5 @@
 //
 // Exit codes: 0 clean, 1 at least one placeholder, 2 usage or git error.
 // scripts/verify-exported-doc-comments.sh runs it beside revive, and
-// scripts/test-exported-doc-comments.sh holds the seeded RED/GREEN proof.
+// scripts/tests/test-exported-doc-comments.sh holds the seeded RED/GREEN proof.
 package main

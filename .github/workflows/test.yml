@@ -77,7 +77,7 @@ jobs:
           # Strict superset of all test.yml go-core registry gate triggers.
           filters: .github/leaf-go-core-filter.yml
       - name: Verify Go core filter superset contract
-        run: python3 scripts/ci/test-go-core-filter-superset.py
+        run: python3 scripts/tests/test-go-core-filter-superset.py
       - name: Filter Go race inputs
         id: go_race
         uses: dorny/paths-filter@v4
@@ -85,13 +85,13 @@ jobs:
           predicate-quantifier: 'some'
           filters: .github/leaf-go-race-filter.yml
       - name: Verify Go race scope contract
-        run: bash scripts/ci/test-resolve-go-race-scope.sh
+        run: bash scripts/tests/test-resolve-go-race-scope.sh
       - name: Verify Go race cache warmer contract
-        run: bash scripts/ci/test-warm-go-race-cache.sh
+        run: bash scripts/tests/test-warm-go-race-cache.sh
       - name: Verify GHA cache pruner contracts
         run: |
-          bash scripts/ci/test-prune-gha-codeql-caches.sh
-          bash scripts/ci/test-prune-gha-go-caches.sh
+          bash scripts/tests/test-prune-gha-codeql-caches.sh
+          bash scripts/tests/test-prune-gha-go-caches.sh
       - name: Resolve Go race scope
         id: go_race_scope
         run: bash scripts/ci/resolve-go-race-scope.sh >> "$GITHUB_OUTPUT"
@@ -174,7 +174,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Verify Markdown file cap (go/ and docs/)
         run: |
-          scripts/test-verify-markdown-line-cap.sh
+          scripts/tests/test-verify-markdown-line-cap.sh
           MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify-markdown-line-cap.sh --all
   scripts-file-cap:
     if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'scripts-file-cap')) }}
@@ -188,7 +188,7 @@ jobs:
           fetch-depth: 2
       - name: Verify scripts/ file cap
         run: |
-          scripts/test-verify-tooling-line-cap.sh
+          scripts/tests/test-verify-tooling-line-cap.sh
           TOOLING_LINE_CAP_REQUIRE_BASE=1 scripts/verify-tooling-line-cap.sh --all
   dirgate:
     if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'dirgate')) }}
@@ -467,7 +467,7 @@ jobs:
           gates: ${{ needs.pr-plan.outputs.gates }}
       - name: Verify required hand-written doc sections
         run: |
-          scripts/test-verify-required-doc-sections.sh
+          scripts/tests/test-verify-required-doc-sections.sh
           scripts/verify-required-doc-sections.sh
   call-bench: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'bench.yml') }}", uses: ./.github/workflows/bench.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['bench.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-build: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'build.yml') }}", uses: ./.github/workflows/build.yml, permissions: {contents: write}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['build.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}

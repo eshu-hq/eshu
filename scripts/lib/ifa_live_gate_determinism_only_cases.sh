@@ -3,7 +3,7 @@
 # Determinism-only case data for the real Ifá live-gate registry matcher: paths
 # that must retrigger ifa-determinism and must NEVER retrigger
 # ifa-fault-injection. Consumed by the loop in
-# scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh, and sourced from
+# scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh, and sourced from
 # scripts/lib/ifa_live_gate_selector_cases.sh so that loop sees the array
 # declared.
 #
@@ -28,15 +28,15 @@
 # itself stop CI starting the fault shards; ifa-proofs.yml has one
 # workflow-level on.paths and no per-job filter.
 ifa_live_gate_determinism_only_seams=(
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-family-cases.sh'
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-family-cases.sh'
 	# Split out of the file immediately above once it crossed the 500-line
-	# cap; sourced only by scripts/test-verify-ifa-determinism.sh.
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-maintenance-family-cases.sh'
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-pin-behaviour-cases.sh'
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh'
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-require-helpers.sh'
-	'scripts/lib/test-ifa-determinism-*.sh|scripts/lib/test-ifa-determinism-teeth-cases.sh'
-	'scripts/lib/test-ifa-family-registry-*.sh|scripts/lib/test-ifa-family-registry-derived-pins-cases.sh'
+	# cap; sourced only by scripts/tests/test-verify-ifa-determinism.sh.
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-maintenance-family-cases.sh'
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-pin-behaviour-cases.sh'
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-registry-lockstep-cases.sh'
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-require-helpers.sh'
+	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-teeth-cases.sh'
+	'scripts/tests/test-ifa-family-registry-*.sh|scripts/tests/test-ifa-family-registry-derived-pins-cases.sh'
 	'scripts/lib/ifa_family_registry_pins/**|scripts/lib/ifa_family_registry_pins/code_calls.sh'
 	# kubernetes_namespace_environment / iam_instance_profile_role (#6228)
 	# carried six determinism-only seams here until #6309 landed the fault

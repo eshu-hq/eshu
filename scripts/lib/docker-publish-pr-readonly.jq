@@ -2,8 +2,8 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Read-only build-step check for .github/workflows/docker-publish-pr.yml,
-# used by scripts/test-verify-docker-publish-pr-platforms.sh and
-# scripts/dev/test-docker-publish-ci-mirror-mode.sh. Input: the
+# used by scripts/tests/test-verify-docker-publish-pr-platforms.sh and
+# scripts/tests/test-docker-publish-ci-mirror-mode.sh. Input: the
 # workflow's exploded .jobs object (jq -s, so the program reads .[]).
 # Output: one line per violation; empty output means every PR job stays
 # build-only, read-only, and pinned to canonical mirror/builder images.

@@ -15,7 +15,7 @@ IFA_FAMILY_WAIT_STAGE[documentation_edges]="handler"
 # first-stage fact_work_items domain the same way every other family does.
 IFA_FAMILY_WAIT_KEY[documentation_edges]="documentation_materialization"
 IFA_FAMILY_SHARED_CELL[documentation_edges]=1
-# scripts/lib/test-ifa-fault-injection-documentation-cases.sh:25
+# scripts/tests/test-ifa-fault-injection-documentation-cases.sh:25
 IFA_FAMILY_ANCHOR[documentation_edges]="MERGE (section)-[rel:DOCUMENTS]->(target)"
 IFA_FAMILY_CELL_KIND[documentation_edges]="custom"
 

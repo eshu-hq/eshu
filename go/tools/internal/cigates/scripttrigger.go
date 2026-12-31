@@ -95,8 +95,8 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     directly, NOT the case libs that file transitively sources — 11 such
 //     lines named a lib this way when measured, reached by 7 gates (including
 //     parser-relationship-kit, operator-dashboard, telemetry-coverage, and
-//     shared test harnesses such as scripts/test-verify-golden-corpus-gate.sh
-//     and scripts/test-verify-ifa-fault-injection.sh).
+//     shared test harnesses such as scripts/tests/test-verify-golden-corpus-gate.sh
+//     and scripts/tests/test-verify-ifa-fault-injection.sh).
 //     All 16 pairs resolve to
 //     a file that is independently an explicit trigger on that gate (verified
 //     against specs/ci-gates.v1.yaml), so no gate is false-green from this
@@ -154,7 +154,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 // set so a sourcing cycle cannot hang the walk — no script in this repo
 // sources one that sources it back today, but the walk must stay safe if that
 // changes. golden-corpus-lock-cases.sh is the real transitivity case:
-// scripts/test-verify-golden-corpus-gate.sh sources it directly, and it in
+// scripts/tests/test-verify-golden-corpus-gate.sh sources it directly, and it in
 // turn sources golden-corpus-lock-parse-cases.sh and
 // golden-corpus-lock-race-cases.sh, neither of which the gate's local.command
 // names directly. Both are resolved (their source lines carry the literal

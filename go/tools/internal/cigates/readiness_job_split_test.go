@@ -71,8 +71,8 @@ const (
 	readinessShardName     = "live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})"
 	readinessShardTimeout  = 30
 	readinessShardRunner   = `bash scripts/run-live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json`
-	readinessShardContract = "python3 scripts/test-live-postgres-readiness-shards.py"
-	readinessSelfTestSeeds = "bash scripts/test-run-live-postgres-readiness-selftest-seeds.sh"
+	readinessShardContract = "python3 scripts/tests/test-live-postgres-readiness-shards.py"
+	readinessSelfTestSeeds = "bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh"
 	readinessFixtureStart  = "bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'"
 	readinessFixtureStop   = "bash scripts/ci/live-postgres-standby-fixture.sh stop '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'"
 	readinessAggregateJob  = "live-postgres-readiness"
@@ -187,7 +187,7 @@ func checkReadinessSplit(workflow []byte) string {
 	for _, job := range map[string]readinessJob{"hermetic": hermetic, "shards": shards} {
 		for _, step := range job.Steps {
 			for _, script := range []string{
-				"scripts/test-run-live-postgres-readiness-tests.sh",
+				"scripts/tests/suites/test-run-live-postgres-readiness-tests.sh",
 				readinessSelfTestSeeds[len("bash "):],
 				readinessShardContract,
 				readinessShardRunner,
@@ -205,12 +205,12 @@ func checkReadinessSplit(workflow []byte) string {
 			}
 		}
 	}
-	if counts["scripts/test-run-live-postgres-readiness-tests.sh"] != 1 ||
+	if counts["scripts/tests/suites/test-run-live-postgres-readiness-tests.sh"] != 1 ||
 		counts[readinessSelfTestSeeds[len("bash "):]] != 1 ||
 		counts[readinessShardContract] != 1 || counts[readinessShardRunner] != 1 {
 		return "hermetic and shard proof runners must each execute exactly once"
 	}
-	if !jobRuns(hermetic.Steps, "scripts/test-run-live-postgres-readiness-tests.sh") ||
+	if !jobRuns(hermetic.Steps, "scripts/tests/suites/test-run-live-postgres-readiness-tests.sh") ||
 		!jobRuns(hermetic.Steps, readinessSelfTestSeeds[len("bash "):]) ||
 		!jobRuns(shards.Steps, readinessShardRunner[len("bash "):]) {
 		return "proof runners must be in their designated jobs"

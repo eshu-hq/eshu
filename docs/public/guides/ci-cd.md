@@ -41,7 +41,7 @@ so the advanced workflow decision must include explicit build-scope evidence.
 The CI guard is:
 
 ```bash
-scripts/test-verify-codeql-setup.sh
+scripts/tests/test-verify-codeql-setup.sh
 scripts/verify-codeql-setup.sh
 ```
 
