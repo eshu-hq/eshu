@@ -140,7 +140,7 @@ parser output byte-identical, verified by a one-time old-vs-new `0/0`
 symmetric-diff over the fixture corpus via the opt-in `CS_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the C# parser package tests and the
-B-12 golden snapshot. Contributors adding a new fact
+golden snapshot. Contributors adding a new fact
 collector should
 extend the shared pass rather than add another full-tree walk when the
 collector has no dependency on another collector's completed output.

@@ -54,7 +54,7 @@ key-sorted JSON and hashed per file per `Options` variant (`Options{}` and
 pre-change and post-change dumps. This is a one-time manual differential
 (`eshu-parser:ruby/equivalence_dump_test.go`, opt-in via
 `RUBY_PARSE_DUMP`), not a standing CI gate; standing protection is the ruby
-parser package tests plus the B-12 golden snapshot.
+parser package tests plus the golden snapshot.
 
 ## Framework And Library Support
 

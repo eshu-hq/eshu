@@ -72,7 +72,7 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
   `eshu-parser:swift/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-  `scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it
+  `scripts/verify/golden-corpus-gate.sh` and has no golden-snapshot attribution, so it
   does not clear the `supported` bar (see
   [Parser Support Matrix](support-maturity.md#grade-definitions)).
 
@@ -121,7 +121,7 @@ output byte-identical, verified by a one-time old-vs-new `0/0` symmetric-diff
 over the fixture corpus via the opt-in `SWIFT_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the Swift parser package tests and
-the B-12 golden snapshot. Contributors adding new
+the golden snapshot. Contributors adding new
 same-file semantic evidence should extend `collectSwiftFileFacts` rather than
 add another full-tree walk when the evidence has no dependency on another
 collector's completed output.

@@ -87,6 +87,14 @@ flowchart LR
 
 ## 5. Related Security Documents
 
+- [RBAC and Permission Model](rbac-and-permissions.md) — built-in roles, data
+  classes, token tiers, and SSO/MFA boundaries
+- [Audit Log Schema and SIEM Export](audit-log-schema.md) — PostgreSQL
+  `governance_audit_events` schema, structured JSON logs, and SIEM ingestion
+- [Outbound Endpoints and Egress Allowlist](egress-allowlist.md) — per-collector
+  host/port allowlist, NetworkPolicy classes, and air-gap guidance
+- [Threat Model (CNCF TAG Security Self-Assessment)](threat-model.md) — trust
+  zones, attacker capabilities, mitigations, and explicit residual risks
 - [Hosted Governance Posture](hosted-governance.md) — full operator governance
   checklist and semantic-provider egress controls
 - [MCP Client Authentication](mcp-client-auth.md) — scoped token and OIDC setup

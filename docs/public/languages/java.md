@@ -100,7 +100,7 @@ against the checked-in snapshot at
 `eshu-parser:java/testdata/dogfood_real_repo_snapshot.txt`. The script
 requires no network access or Docker. End-to-end indexing stays
 `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-`scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it does
+`scripts/verify/golden-corpus-gate.sh` and has no golden-snapshot attribution, so it does
 not clear the `supported` bar (see
 [Parser Support Matrix](support-maturity.md#grade-definitions)).
 
@@ -208,7 +208,7 @@ the EmitDataflow add-on from 4 to 2) while keeping parser output byte-identical,
 verified by a one-time old-vs-new `0/0` symmetric-diff over the fixture corpus
 via the opt-in `JAVA_PARSE_DUMP` harness (`equivalence_dump_test.go`, a manual
 differential — not a standing CI gate); standing regression protection comes
-from the Java parser package tests and the B-12 golden snapshot.
+from the Java parser package tests and the golden snapshot.
 Contributors adding a new index builder should extend the relevant shared pass
 rather than add another full-tree walk when the builder has no dependency on
 another builder's completed output.

@@ -4,7 +4,7 @@ This repository keeps durable documentation in three clear homes:
 
 | Home | Purpose |
 | --- | --- |
-| `docs/public/` | Public MkDocs site. Every `.md` file here must appear in `docs/mkdocs.yml` (`scripts/verify/docs-catalog.sh` blocks orphaned pages). |
+| `docs/public/` | Public MkDocs site. Every `.md` file here must appear in `docs/mkdocs.yml` `nav:` or under `not_in_nav:` with at least one inbound link from a `nav:` page (`scripts/verify/docs-catalog.sh` blocks orphaned and unlinked pages). |
 | `docs/internal/` | Maintainer handbooks, code-level correlation tables, and the living ADR / active-issue design core. Never commit PR proof logs, shims, probes, or arbiter rulings (`scripts/verify/no-ephemeral-docs.sh`). |
 | `go/<pkg>/{doc.go,README.md}` | Package-local contracts, architecture, telemetry, and contributor rules. |
 
@@ -49,10 +49,12 @@ Supporting directories:
 
 - **Deployment manifests & Helm charts** live in the companion
   [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) repository.
-- **Diagrams** follow the **one picture, one home** rule: user- and
-  operator-facing diagrams live inline in
-  [Eshu Flow Atlas](public/concepts/flows/index.md); package-internal function
-  diagrams stay in their owning package `README.md`.
+- **Diagrams** keep their canonical, detailed system and pipeline flows in the
+  [Eshu Flow Atlas](public/concepts/flows/index.md), while package-internal
+  function diagrams stay in their owning package `README.md`. Standalone
+  overview, architecture, and security/threat-model pages may include a compact
+  inline summary diagram when it helps first-time readers understand the
+  boundary at a glance (linking to the Flow Atlas for full pipeline detail).
 
 ## Required Documentation Skills
 

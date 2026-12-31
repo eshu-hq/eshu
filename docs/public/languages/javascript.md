@@ -179,8 +179,7 @@ proves the package acyclic.
   TypeScript `import x = require("m")` and `export import X = require("m")`
   produce `require` import rows. Declaration
   exports (`export class`, `export const`, `export default`, ...) never produce
-  one, whatever text their bodies, comments, or strings contain
-  .
+  one, whatever text their bodies, comments, or strings contain.
 - A string-literal module export name (`export { a as 'from' } from "m"`,
   `import { 'b c' as d } from "m"`) is recorded as the literal's value with
   ECMAScript escapes decoded, so `'x'` and `"x"` name the same symbol and a quoted
@@ -212,7 +211,7 @@ keeping parser output byte-identical, verified by a one-time old-vs-new `0/0`
 symmetric-diff over the fixture corpus via the opt-in `JSTS_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the JS/TS parser package tests and
-the B-12 golden snapshot. This is distinct from the shipped
+the golden snapshot. This is distinct from the shipped
 TypeScript public-surface reexport BFS cache, which it does not touch.
 Contributors adding a new index builder should extend the shared dispatch walk
 rather than add another full-tree walk when the builder has no dependency on
@@ -227,7 +226,7 @@ both call chains, removing two redundant traversals per file that imports
 Fastify.
 
 Output is byte-identical on the fixture corpus (JSTS_PARSE_DUMP manual
-differential 0/0), the B-12 golden snapshot is unchanged, and the JS/TS parser
+differential 0/0), the golden snapshot is unchanged, and the JS/TS parser
 package tests stay green.
 
 The per-framework route-entry resolution (Express, Koa, Fastify, NestJS) that
@@ -246,7 +245,7 @@ on the standard 10K-LOC regression fixtures (no framework imports) show no
 regression (±1–3 % within noise).
 
 Output is byte-identical on the fixture corpus (JSTS_PARSE_DUMP manual
-differential `0/0` at merge-base 8085fd1b8 vs branch), the B-12 golden snapshot
+differential `0/0` at merge-base 8085fd1b8 vs branch), the golden snapshot
 is unchanged, and the JS/TS parser package tests stay green. The Framework
 registration-base construction no longer duplicates the Express and Koa base
 walks inside `javaScriptFrameworkRegisteredDeadCodeRootKinds`; they are

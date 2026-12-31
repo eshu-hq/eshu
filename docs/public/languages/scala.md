@@ -215,7 +215,7 @@ Known limits of the sbt reading:
   `eshu-parser:scala/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
-  `scripts/verify/golden-corpus-gate.sh` and has no B-12 attribution, so it
+  `scripts/verify/golden-corpus-gate.sh` and has no golden-snapshot attribution, so it
   does not clear the `supported` bar (see
   [Parser Support Matrix](support-maturity.md#grade-definitions)). The
   evidence cells above cite the checked-in fixtures and tests.
@@ -267,7 +267,7 @@ byte-identical, verified by a one-time old-vs-new `0/0` symmetric-diff over
 the fixture corpus via the opt-in `SCALA_PARSE_DUMP` harness
 (`equivalence_dump_test.go`, a manual differential — not a standing CI gate);
 standing regression protection comes from the Scala parser package tests and
-the B-12 golden snapshot. Contributors adding a new
+the golden snapshot. Contributors adding a new
 framework-route detector should extend the shared pass rather than add
 another full-tree walk when the detector has no dependency on another
 detector's completed output.

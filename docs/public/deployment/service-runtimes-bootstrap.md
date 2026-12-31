@@ -332,8 +332,7 @@ indexes: a bulk-load regime with a finalizer, gated by a state row.
   (the ingester, say), whose writes then skip derivation while the state is
   `ready`: findings are silently missing. `eshu-bootstrap-index` must therefore
   not run through a transaction-mode pooler. Eshu's deployment has no pooler;
-  the same leak class is recorded for `eshu.infra_inventory_writer` in
-.
+  the same session-setting caveat applies to `eshu.infra_inventory_writer`.
 - Right after the schema applies and before any content write, bootstrap-index
   moves `content_file_secret_lines_state` to `not_built` and increments its
   `epoch`. From then until the finalizer publishes `ready`, the hardcoded-secret

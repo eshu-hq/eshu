@@ -75,15 +75,14 @@ Canonical implementation:
   string literal wrapped in parentheses, casts, or a ternary's branches one
   level below the array element's direct child, exactly as the old
   `shared.WalkNamed` call did, so a 500-route microbenchmark shows about a 2x
-  time and 25% allocation reduction with no change in which node matches
-.
+  time and 25% allocation reduction with no change in which node matches.
 - Output is byte-identical, verified by a one-time old-vs-new `0/0`
   symmetric-diff over the fixture corpus via the opt-in `PHP_PARSE_DUMP`
   harness (`equivalence_dump_test.go`, a manual differential — not a standing
   CI gate); standing regression protection comes from the PHP parser package
   tests (including `TestPHPClassMethodArrayHandlesWrappedClassConstant`,
   which locks in the wrapped-expression equivalence the existing fixture
-  corpus does not exercise) and the B-12 golden snapshot.
+  corpus does not exercise) and the golden snapshot.
 
 ## Framework And Library Support
 

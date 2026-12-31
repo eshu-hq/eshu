@@ -360,6 +360,3 @@ acknowledgement requests (`acknowledged`, `duplicate`, `refused`). Every runtime
 scrapes status exports the same value, so read it with
 `max by (collector_kind, failure_class)`, never summed. See
 [Metrics](../telemetry/metrics.md).
-
-The query plan and the behavior proof for the read are in
-.

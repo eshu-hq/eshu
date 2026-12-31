@@ -61,8 +61,7 @@ Not claimed today:
   holds in the statement splitter that runs before the grammar, not only in
   `DROP`-target recovery: in a file using classic-Mac line endings the first
   `--` comment previously ran to end of file, so the whole migration arrived as
-  one unterminated statement and every table after that comment was missing
-.
+  one unterminated statement and every table after that comment was missing.
 
 - Line numbers count a bare `\r` as a line break, and count a `\r\n` pair once.
   A recovered entity in a classic-Mac file is stamped with its own source line

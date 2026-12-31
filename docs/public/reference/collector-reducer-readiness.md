@@ -353,8 +353,7 @@ the `eshu-collector-vulnerability-intelligence` lane (see the recorded run
 below). This is the lane-specific procedure used to drive and record that proof;
 it specializes the generic steps for the four sources (CISA KEV, FIRST EPSS, OSV,
 NVD) and the owned-package impact join. Re-run it to refresh the evidence in a
-new environment. Tracking issue:
-.
+new environment.
 
 1. Bring up the stack with the collector enabled and its targets configured.
    KEV, EPSS, and OSV collect against their public endpoints (or a configured

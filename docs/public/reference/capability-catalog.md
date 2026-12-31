@@ -20,8 +20,8 @@ preflight and the docs freshness guard.
 
 The matrix and Go contract (`go/internal/runtime/apicontract`, served by `eshu-api`) remain the source
 of truth for runtime behavior. The catalog adds the editorial and reconciliation
-layer; it never changes runtime truth. See
-Capability Conformance Spec.
+layer; it never changes runtime truth (see the
+[Truth Label Protocol](truth-label-protocol.md) for wire-level authority rules).
 
 ## Generated artifact
 
@@ -216,7 +216,7 @@ finding:
   every one of its triggering events (pull requests, pushes, the weekly
   schedule, and manual dispatch), with a bounded 30-second timeout.
 
-Previously, the product-claim-ledger workflow ran `-mode docs` twice per
+Previously, the product-claims verification workflow ran `-mode docs` twice per
 invocation (once without live checks, once with), duplicating its own
 capability-state/collector-state scan on top of the identical scan
 contracts.yml already ran. The narrower mode removes both repeats
@@ -315,7 +315,6 @@ visibility by default.
 
 ## Related
 
-- Capability Conformance Spec
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)
 - [Hosted Governance Posture](../operate/hosted-governance.md)
 - [First-Run Setup and SSO](../operate/first-run-setup-and-sso.md)
