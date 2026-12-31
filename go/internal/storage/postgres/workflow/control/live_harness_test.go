@@ -76,8 +76,13 @@ func openIsolatedLiveDB(t *testing.T, prefix, skipMessage string) (*sql.DB, cont
 	return database, ctx
 }
 
+// applyLiveProofSchema installs the full shipped schema, public-only
+// definitions included, into a disposable database. The proofs run in the
+// database's public schema, where the workflow claim statements read
+// scanner_image_scan_results and the scale proof reads
+// eshu_security.role_policy_state, both created by the public-only baseline.
 func applyLiveProofSchema(ctx context.Context, database *sql.DB) error {
-	return execBaselineForTest(ctx, database)
+	return execBaselineDefinitionsForTest(ctx, database, true)
 }
 
 // rowsAffectedResult is the staged Exec result the replay-ack proofs use.
@@ -420,7 +425,20 @@ func openDisposablePublicBootstrapCloneDB(
 	return ctx, db
 }
 
+// execBaselineForTest installs the baseline into the connection's current
+// schema, which may be an isolated non-public schema, so it leaves out the
+// public-only definitions: they create database-global authority objects that
+// only a public-schema bootstrap may install. A proof that needs those objects
+// runs in a disposable database and uses applyLiveProofSchema.
 func execBaselineForTest(ctx context.Context, exec db.Executor) error {
+	return execBaselineDefinitionsForTest(ctx, exec, false)
+}
+
+// execBaselineDefinitionsForTest replays every shipped bootstrap definition
+// one at a time, so a sole CREATE INDEX CONCURRENTLY definition does not run
+// inside a multi-statement transaction block. It includes the public-only
+// definitions only when includePublicOnly is set.
+func execBaselineDefinitionsForTest(ctx context.Context, exec db.Executor, includePublicOnly bool) error {
 	if _, err := exec.ExecContext(ctx, `DO $$ BEGIN IF current_schema() IS NOT NULL AND current_schema() <> 'public' THEN EXECUTE 'SET search_path TO ' || quote_ident(current_schema()) || ', public'; END IF; END $$;`); err != nil {
 		return fmt.Errorf("widen search_path: %w", err)
 	}
@@ -428,7 +446,7 @@ func execBaselineForTest(ctx context.Context, exec db.Executor) error {
 		return fmt.Errorf("install pg_trgm: %w", err)
 	}
 	for _, def := range migrations.BootstrapDefinitions() {
-		if def.PublicOnly {
+		if def.PublicOnly && !includePublicOnly {
 			continue
 		}
 		if _, err := exec.ExecContext(ctx, def.SQL); err != nil {
@@ -455,9 +473,80 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 	return execBaselineForTest(ctx, database)
 }
 
+// seedReducerQueue10862Replay plants the #10862 waiting mix on a disposable
+// Postgres behind the benchmark schema. createdAt spread reproduces the
+// measured queue age (oldest ~30d) deterministically: row i of n lands at
+// oldest + i*span/n, so the replay carries both the old tail and fresh rows.
 func seedReducerQueue10862Replay(t *testing.T, ctx context.Context, database db.Executor, schema string, now time.Time) int {
 	t.Helper()
-	return 0
+	rows := replay10862Mix()
+	const scopeCount = 600
+	oldest := time.Date(2026, time.October, 19, 5, 21, 48, 0, time.UTC)
+	if _, err := database.ExecContext(ctx, "SET search_path TO "+schema+", public"); err != nil {
+		t.Fatalf("set replay search_path: %v", err)
+	}
+	scopeValue := make([]string, 0, scopeCount)
+	for i := 1; i <= scopeCount; i++ {
+		scopeValue = append(scopeValue, fmt.Sprintf(
+			"('scope-replay-%d','repository','git','replay-repo-%d',NULL,'git','replay-repo-%d','active','generation-replay-%d','{}'::jsonb,'%s','%s')",
+			i, i, i, i,
+			oldest.Format(time.RFC3339), oldest.Format(time.RFC3339)))
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO ingestion_scopes (
+scope_id, scope_kind, source_system, source_key, parent_scope_id,
+collector_kind, partition_key, status, active_generation_id, payload,
+observed_at, ingested_at) VALUES `+strings.Join(scopeValue, ",")); err != nil {
+		t.Fatalf("insert replay scopes: %v", err)
+	}
+	genValue := make([]string, 0, scopeCount)
+	for i := 1; i <= scopeCount; i++ {
+		genValue = append(genValue, fmt.Sprintf(
+			"('generation-replay-%d','scope-replay-%d','snapshot','replay','%s','%s','active','%s',NULL,'{}'::jsonb)",
+			i, i,
+			oldest.Format(time.RFC3339), oldest.Format(time.RFC3339), oldest.Format(time.RFC3339)))
+	}
+	if _, err := database.ExecContext(ctx, `INSERT INTO scope_generations (
+generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
+ingested_at, status, activated_at, superseded_at, payload) VALUES `+strings.Join(genValue, ",")); err != nil {
+		t.Fatalf("insert replay generations: %v", err)
+	}
+	span := now.Sub(oldest)
+	n := len(rows)
+	for start := 0; start < n; start += 500 {
+		end := start + 500
+		if end > n {
+			end = n
+		}
+		values := make([]string, 0, end-start)
+		for i := start; i < end; i++ {
+			row := rows[i]
+			created := oldest.Add(time.Duration(float64(i) / float64(n) * float64(span)))
+			scopeOrdinal := (i % scopeCount) + 1
+			visible := "NULL"
+			nextAttempt := "NULL"
+			failureClass := "NULL"
+			if row.status == "retrying" {
+				visible = "'" + created.Format(time.RFC3339) + "'"
+				nextAttempt = "'" + created.Format(time.RFC3339) + "'"
+				failureClass = "'reducer_retryable'"
+			}
+			ts := created.Format(time.RFC3339)
+			values = append(values, fmt.Sprintf(
+				"('replay-work-%d','scope-replay-%d','generation-replay-%d','reducer','%s','scope',NULL,'%s',%d,NULL,NULL,%s,NULL,%s,%s,NULL,NULL,"+
+					"jsonb_build_object('entity_key','replay-entity','reason','10862-replay','fact_id','replay-fact-%d','source_system','replay'),'%s','%s')",
+				i, scopeOrdinal, scopeOrdinal, string(row.domain), row.status, row.attempts,
+				visible, nextAttempt, failureClass, i, ts, ts))
+
+		}
+		if _, err := database.ExecContext(ctx, `INSERT INTO fact_work_items (
+work_item_id, scope_id, generation_id, stage, domain, conflict_domain,
+conflict_key, status, attempt_count, lease_owner, claim_until, visible_at,
+last_attempt_at, next_attempt_at, failure_class, failure_message,
+failure_details, payload, created_at, updated_at) VALUES `+strings.Join(values, ",")); err != nil {
+			t.Fatalf("insert replay work items [%d:%d]: %v", start, end, err)
+		}
+	}
+	return n
 }
 
 var sourceClaimableSignalQuery = pgshared.SourceClaimableSignalQuery

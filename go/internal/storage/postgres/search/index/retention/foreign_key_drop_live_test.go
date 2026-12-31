@@ -10,20 +10,51 @@ package indexretention_test
 import (
 	"database/sql"
 	"errors"
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
-// termsForeignKeyDrop is the bootstrap definition that drops the terms
-// generation foreign key (#7427 PR3). The file number lives only in the
-// migration's filename.
+// termsForeignKeyDropSQL is the frozen pre-squash migration 191 drop block
+// (#7427 PR3), byte-for-byte as it shipped. The squash folded 191 into a
+// baseline whose final catalog carries no such key, so the shipped files no
+// longer hold this statement; the proofs below keep exercising its lock
+// choreography (wait on scope_generations, then NOWAIT on the terms parent and
+// leaves) from the frozen text, the same way the root package's tracked
+// migrator proof does. It holds no CREATE INDEX CONCURRENTLY, so it runs
+// inside the implicit transaction of a single Exec.
+const termsForeignKeyDropSQL = `DO $$
+DECLARE
+    foreign_key record;
+BEGIN
+    FOR foreign_key IN
+        SELECT constraint_row.conrelid::regclass::text AS table_name, constraint_row.conname
+        FROM pg_constraint AS constraint_row
+        JOIN pg_attribute AS column_row
+          ON column_row.attrelid = constraint_row.conrelid
+         AND column_row.attnum = ANY (constraint_row.conkey)
+        WHERE constraint_row.contype = 'f'
+          AND constraint_row.conparentid = 0
+          AND constraint_row.confrelid = to_regclass('scope_generations')
+          AND column_row.attname = 'generation_id'
+          AND (constraint_row.conrelid = to_regclass('eshu_search_index_terms')
+               OR constraint_row.conrelid IN (
+                   SELECT inheritance.inhrelid
+                   FROM pg_inherits AS inheritance
+                   WHERE inheritance.inhparent = to_regclass('eshu_search_index_terms')))
+        -- Leaf keys first, the parent's last. Only a key a leaf carries on its
+        -- own qualifies (conparentid = 0); an inherited leaf key listed first
+        -- would fail with "cannot drop inherited constraint".
+        ORDER BY constraint_row.conrelid = to_regclass('eshu_search_index_terms'), constraint_row.conname
+    LOOP
+        LOCK TABLE scope_generations IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE eshu_search_index_terms IN ACCESS EXCLUSIVE MODE NOWAIT;
+        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', foreign_key.table_name, foreign_key.conname);
+    END LOOP;
+END $$;`
 
 // termsForeignKeyNames are the two names the terms generation foreign key has
 // in the field: a fresh install creates it with the partitioned table
@@ -222,7 +253,7 @@ VALUES ($1, 'gen-missing-7427', 'doc-0', 'tk-0', 'term-0', 1)`, f.scope)
 // with the key gone takes no table lock.
 func TestTermsForeignKeyDropLiveHandlesBothConstraintNames(t *testing.T) {
 	f := openLiveFixture(t)
-	migration := baselineSQLForTest()
+	migration := termsForeignKeyDropSQL
 	conn, _ := f.migrationConn(t)
 	for _, name := range termsForeignKeyNames {
 		f.restoreTermsForeignKey(t, name)
@@ -263,7 +294,7 @@ func TestTermsForeignKeyDropLiveIsDeadlockFree(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.active, 20, 3)
 	f.seedIndex(t, f.old, 20, 3)
-	migration := baselineSQLForTest()
+	migration := termsForeignKeyDropSQL
 	conn, pid := f.migrationConn(t)
 
 	// Prune order: scope_generations first, then terms.
@@ -362,19 +393,3 @@ VALUES ($1, $2, $3, 'tk-w', 'term-w', 1)`
 		t.Fatalf("terms foreign keys after the retried drop = %v, want none", got)
 	}
 }
-
-// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
-// Wave 2A squash: tests that asserted on a single pre-squash migration
-// file now assert on the final baseline shape instead.
-func baselineSQLForTest() string {
-	var sb strings.Builder
-	for _, def := range migrations.BootstrapDefinitions() {
-		sb.WriteString(def.SQL)
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
-// baselineStatementsForTest returns the non-PublicOnly baseline
-// statements for exec fixtures that used to stitch minimal schemas from
-// individual pre-squash migration files.

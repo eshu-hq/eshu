@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -58,10 +59,18 @@ ORDER BY 1, 2`)
 	return out
 }
 
-// fenceMigrationSQL returns the embedded migration 186.
-func fenceMigrationSQL(t *testing.T) string {
+// reapplyShippedSchema replays every shipped bootstrap definition one at a
+// time, the way production bootstrap does, and fails the test on the first
+// error. The layout holds a sole CREATE INDEX CONCURRENTLY file (005), which
+// PostgreSQL rejects inside a transaction block (SQLSTATE 25001); one joined
+// multi-statement Exec opens that block implicitly. The definitions are
+// idempotent, so the replay restores a dropped fence trigger and leaves the
+// rest of the schema as it is.
+func reapplyShippedSchema(ctx context.Context, t *testing.T, db *sql.DB) {
 	t.Helper()
-	return baselineSQLForTest()
+	if err := testfixtures.ApplyShippedMigrations(ctx, db); err != nil {
+		t.Fatalf("re-apply shipped schema: %v", err)
+	}
 }
 
 // wantMissing asserts CheckFence refuses with exactly want missing.
@@ -96,11 +105,10 @@ func TestCheckFenceFindsTheMigratedTriggersLive(t *testing.T) {
 // migration 186 restores it.
 func TestCheckFenceNamesEachDroppedTriggerLive(t *testing.T) {
 	ctx, db := openDatabase(t)
-	migration := fenceMigrationSQL(t)
 	for _, trigger := range installedFenceTriggers(ctx, t, db) {
 		mustExec(ctx, t, db, "DROP TRIGGER "+trigger.Name+" ON "+trigger.Table)
 		wantMissing(ctx, t, db, "drop "+trigger.Name, []artifacts.MissingFenceTrigger{{FenceTrigger: trigger}})
-		mustExec(ctx, t, db, migration)
+		reapplyShippedSchema(ctx, t, db)
 		wantSupported(ctx, t, db, "re-applied migration 186 after dropping "+trigger.Name)
 	}
 }

@@ -30,6 +30,15 @@ import (
 // budget proves the page skipped the rows instead.
 const heldWaitBudget = 450 * time.Millisecond
 
+// The purge-first subtests seed purgeFirstDocuments documents of
+// purgeFirstTermsPerDocument terms each, so a drain that deletes every terms
+// page it can lock deletes purgeFirstTerms rows.
+const (
+	purgeFirstDocuments        = 300
+	purgeFirstTermsPerDocument = 5
+	purgeFirstTerms            = purgeFirstDocuments * purgeFirstTermsPerDocument
+)
+
 // holdSearchRows parks a transaction holding every row the locking select
 // returns FOR UPDATE — the lock state a purge cascade or a writer in flight
 // leaves behind — and returns its release (rollback), also cleanup.
@@ -368,9 +377,10 @@ func (f *liveFixture) requirePurgeGenerationGone(t *testing.T, p drainPurgeScope
 // is never counted drained.
 //
 // Purge first: a holder owns the generation's documents rows, so the purge
-// parks inside its scope cascade (it holds the generation row and waits for
-// the first documents row). The drain starts after the delay; it must end
-// rows_held with nothing deleted, inside the lock_timeout, because its
+// parks inside its scope cascade (in the upgraded cascade order it already
+// holds the generation row when it waits for the first documents row). The
+// drain starts after the delay; in that order it must end rows_held with
+// nothing deleted, inside the lock_timeout, because its
 // generation-row key-share lock skips the row the purge is deleting — a
 // drain that deleted terms first and then waited for that row would end
 // lock_yield only after the timeout. Releasing the holder lets the purge
@@ -383,14 +393,37 @@ func (f *liveFixture) requirePurgeGenerationGone(t *testing.T, p drainPurgeScope
 // its invalidation runs while the purge is queued. A batch that had not
 // taken the generation lock before deleting would wait for it there and
 // close the cycle, leaving the first-queued side as the deadlock victim.
+//
+// The whole race runs under both foreign key cascade orders (see
+// cascadeOrder), because the order decides whether the purge already holds the
+// generation row when it parks on the documents rows. With scope_generations
+// first (an upgraded install) it does, and the drain must end rows_held with
+// nothing deleted. With the search index tables first (a fresh install) the
+// purge has not reached the generation row, so the drain legitimately deletes
+// the terms pages it can lock before it meets the held documents rows and
+// ends rows_held; it still deletes no documents or stats row, waits for
+// nothing, never ends as a deadlock victim, and the purge still completes
+// and removes the generation once the holder releases.
 func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
-	f := openLiveFixture(t)
+	for _, order := range []cascadeOrder{cascadeUpgradedOrder, cascadeFreshOrder} {
+		t.Run(order.name, func(t *testing.T) {
+			f := openLiveFixture(t)
+			f.useCascadeOrder(t, order)
+			runPurgeAndDrainArrivalOrders(t, f, order)
+		})
+	}
+}
+
+// runPurgeAndDrainArrivalOrders runs every arrival order and delay of the
+// purge-versus-drain race on f, whose cascade order is order.
+func runPurgeAndDrainArrivalOrders(t *testing.T, f *liveFixture, order cascadeOrder) {
+	t.Helper()
 	delays := []time.Duration{0, 500 * time.Millisecond, 700 * time.Millisecond, 800 * time.Millisecond}
 
 	for _, delay := range delays {
 		t.Run(fmt.Sprintf("purge first, drain arrives %s later", delay), func(t *testing.T) {
 			p := f.seedDrainPurgeScope(t, fmt.Sprintf("pf%d", delay.Milliseconds()))
-			f.seedDrainPurgeIndex(t, p, 300, 5)
+			f.seedDrainPurgeIndex(t, p, purgeFirstDocuments, purgeFirstTermsPerDocument)
 
 			release := f.holdDocuments(t, p.scopeID, p.generationID)
 			purge := f.startDrainPurge(p)
@@ -406,8 +439,13 @@ func TestPurgeAndDrainInBothArrivalOrdersLive(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Drain() error = %v", err)
 			}
-			if report.Outcome != indexretention.OutcomeRowsHeld || report.Drained() || report.Rows() != 0 {
-				t.Fatalf("report = %+v, want rows_held with nothing deleted while the purge holds the generation row", report)
+			if order.generationsFirst {
+				if report.Outcome != indexretention.OutcomeRowsHeld || report.Drained() || report.Rows() != 0 {
+					t.Fatalf("report = %+v, want rows_held with nothing deleted while the purge holds the generation row", report)
+				}
+			} else if report.Outcome != indexretention.OutcomeRowsHeld || report.Drained() ||
+				report.DocumentsDeleted != 0 || report.StatsDeleted != 0 || report.TermsDeleted != purgeFirstTerms {
+				t.Fatalf("report = %+v, want rows_held, not drained, with only the %d terms rows deleted: the purge has not reached the generation row, so the drain deletes the terms it can lock and meets the held documents rows", report, purgeFirstTerms)
 			}
 			if elapsed > heldWaitBudget {
 				t.Fatalf("drain took %s, want under %s: it waited for the generation row or a search row", elapsed, heldWaitBudget)

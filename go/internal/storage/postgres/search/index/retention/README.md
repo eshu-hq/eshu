@@ -174,6 +174,16 @@ sequenceDiagram
   `TestDrainSkipsRowsHeldByAnotherSessionLive`,
   `TestSweepSupersededSkipsAHeldStatsRowLive`, and
   `TestPurgeAndDrainInBothArrivalOrdersLive` in `purge_arrival_live_test.go`.
+  PostgreSQL fires the `ingestion_scopes` cascade triggers by name, which is
+  foreign key creation order, and the baseline squash changed that order: an
+  upgraded install (ledger adoption, no DDL replay) cascades the generations
+  rows first, so a purge holds the generation row before it reaches the search
+  rows; a fresh install cascades the search index tables first. The batch's
+  generation-row lock is deadlock-free under both. The live test runs both
+  orders (`cascade_order_fixture_test.go` rebuilds the foreign keys and asserts the
+  order). Under the fresh order a purge that arrives first deletes the terms
+  rows a batch has not yet reached, so that arrival ends `rows_held` with the
+  documents and stats rows still in place.
 - Never run a batch inside the retention prune transaction or under its scope
   locks.
 - Accepted residual (review): the batch eligibility re-check covers

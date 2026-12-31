@@ -169,7 +169,7 @@ func TestWriterSkipsAMissingTableLive(t *testing.T) {
 			t.Fatalf("pass %d without the table = %+v, want skipped_missing_table", i, pass)
 		}
 	}
-	mustExec(ctx, t, database, summaryMigrationSQL(t))
+	reinstallShippedSchema(ctx, t, database)
 	if pass := writer.RunOnce(ctx); pass.Outcome != statussummary.OutcomeOK {
 		t.Fatalf("pass after the migration = %+v, want ok", pass)
 	}

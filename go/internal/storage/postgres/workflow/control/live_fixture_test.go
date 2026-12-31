@@ -130,7 +130,7 @@ WHERE work_item_id = $1
 // reconciliation proofs.
 func upsertScopeGeneration(ctx context.Context, database postgres.SQLDB, generation scope.ScopeGeneration) error {
 	_, err := database.ExecContext(ctx, `
-INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, trigger_run_id, observed_at, ingested_at, status, payload)
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
 VALUES ($1, $2, $3, $4, $5, $6, '{}'::jsonb)
 ON CONFLICT (generation_id) DO NOTHING`,
 		generation.GenerationID, generation.ScopeID, string(generation.TriggerKind),
