@@ -389,9 +389,17 @@ func planFiltersInflightLeasesSubPlan(plan map[string]any, wantHashed bool) bool
 	roots, _ := blockagePlanRoots(plan)
 	var found func(node map[string]any) bool
 	found = func(node map[string]any) bool {
-		if filter, _ := node["Filter"].(string); node["CTE Name"] == "eligible" && strings.Contains(filter, "SubPlan") && strings.Contains(filter, "hashed SubPlan") == wantHashed {
+		if filter, _ := node["Filter"].(string); node["CTE Name"] == "eligible" {
 			for _, child := range planChildren(node) {
-				if child["Parent Relationship"] == "SubPlan" && child["CTE Name"] == "inflight_leases" {
+				if child["Parent Relationship"] != "SubPlan" || child["CTE Name"] != "inflight_leases" {
+					continue
+				}
+				subplanName, _ := child["Subplan Name"].(string)
+				if subplanName == "" {
+					continue
+				}
+				referenced, hashed := filterReferencesSubPlan(filter, subplanName)
+				if referenced && hashed == wantHashed {
 					return true
 				}
 			}
@@ -399,6 +407,29 @@ func planFiltersInflightLeasesSubPlan(plan map[string]any, wantHashed bool) bool
 		return slices.ContainsFunc(planChildren(node), found)
 	}
 	return roots["CTE all_blocked"] != nil && found(roots["CTE all_blocked"])
+}
+
+// filterReferencesSubPlan reports whether filter references subplanName (with
+// exact numeric token boundaries so "SubPlan 1" cannot match "SubPlan 10") and
+// whether any matching reference is prefixed with "hashed ".
+func filterReferencesSubPlan(filter, subplanName string) (referenced, hashed bool) {
+	for offset := 0; offset < len(filter); {
+		rel := strings.Index(filter[offset:], subplanName)
+		if rel < 0 {
+			break
+		}
+		idx := offset + rel
+		end := idx + len(subplanName)
+		offset = end
+		if end < len(filter) && filter[end] >= '0' && filter[end] <= '9' {
+			continue
+		}
+		referenced = true
+		if idx >= len("hashed ") && filter[idx-len("hashed "):idx] == "hashed " {
+			return true, true
+		}
+	}
+	return referenced, false
 }
 
 // maxBlockagePathLoops returns the largest Actual Loops of any node inside the
