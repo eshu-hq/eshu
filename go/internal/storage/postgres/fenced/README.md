@@ -8,7 +8,7 @@ tombstone SQL, the scope advisory-lock transaction, and cell formatters.
 
 | Piece | Behavior |
 |---|---|
-| `Fence` / `Fence.After` | Same generation: `(fencing_token, observed_at)`. Different generation: `(observed_at, fencing_token, generation_id COLLATE "C")`. `OrGeneration` fills an empty generation with the write's own. |
+| `Fence` / `Fence.After` | Aliased from `internal/contract/model/fenced`. Same generation: `(fencing_token, observed_at)`. Different generation: `(observed_at, fencing_token, generation_id COLLATE "C")`. `OrGeneration` fills an empty generation with the write's own. |
 | `WinsSQL` | The same rule as a SQL predicate. `orEqual` admits an equal fence within one generation so an identical replay converges. |
 | `Table.UpsertSQL` | One batched `INSERT ... SELECT FROM UNNEST(...) ON CONFLICT (keys) DO UPDATE ... WHERE <WinsSQL>`; stamps `RowUpdatedColumn` with `NOW()`. |
 | `Table.DeleteSQL` | Fenced tombstone delete: `$1` scope, then the non-scope keys and three fence cells as parallel `text[]`. |

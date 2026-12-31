@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	pgfenced "github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
 // columnType names how one text-encoded UNNEST input converts to its column.
@@ -63,26 +65,10 @@ func (c column) selectExpr() string {
 	}
 }
 
-// fenceWinsSQL renders the generation-aware fencing rule (see [Fence]) as a
-// predicate that is true when the incoming fence (gen, tok, obs) outranks
-// the stored fence (sGen, sTok, sObs). orEqual admits an equal fence, so an
-// identical replay converges; without it the incoming fence must be strictly
-// newer. Same generation: token, then observed_at. Different generation:
-// observed_at, then token, then the bytewise greater generation_id, so of two
-// generations with the same (observed_at, token) exactly one wins in either
-// arrival order and the row never flaps; orEqual does not apply there,
-// because two generations are never an equal fence. COLLATE "C" compares
-// generation_id by bytes whatever the database locale, matching the Go
-// string comparison in [Fence.After].
+// fenceWinsSQL renders the generation-aware fencing rule (see [Fence]) via
+// pgfenced.WinsSQL.
 func fenceWinsSQL(sGen, sTok, sObs, gen, tok, obs string, orEqual bool) string {
-	cmp := " > "
-	if orEqual {
-		cmp = " >= "
-	}
-	storedGen := "coalesce(" + sGen + ", '')"
-	return "((" + storedGen + " = " + gen + "\n        AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + obs + cmp + sObs + ")))" +
-		"\n    OR (" + storedGen + " <> " + gen + "\n        AND (" + obs + " > " + sObs + " OR (" + obs + " = " + sObs +
-		" AND (" + tok + " > " + sTok + " OR (" + tok + " = " + sTok + " AND " + gen + ` COLLATE "C" > ` + storedGen + ` COLLATE "C"))))))`
+	return pgfenced.WinsSQL(sGen, sTok, sObs, gen, tok, obs, orEqual)
 }
 
 // upsertSQL renders the spec's single-statement batched upsert. The ON
@@ -168,7 +154,7 @@ func formatToken(token int64) string { return strconv.FormatInt(token, 10) }
 // generation_id, fencing_token, and observed_at text inputs deleteSQL and
 // pruneSBOMDocumentsSQL bind. An empty fence generation is the write's own.
 func fenceCells(f Fence, writeGenerationID string) []string {
-	return []string{f.orGeneration(writeGenerationID).GenerationID, formatToken(f.Token), formatTime(f.ObservedAt)}
+	return f.Cells(writeGenerationID)
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }

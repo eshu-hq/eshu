@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1499,4 +1500,67 @@ func lastLogLine(t *testing.T, output string) string {
 		t.Fatalf("no log output captured: %q", output)
 	}
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+type ctxCheckingGraphReader struct {
+	stubCypherReader
+	mu    sync.Mutex
+	calls int
+}
+
+func (r *ctxCheckingGraphReader) Run(ctx context.Context, _ string, _ map[string]any) ([]map[string]any, error) {
+	r.mu.Lock()
+	r.calls++
+	r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (r *ctxCheckingGraphReader) callCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.calls
+}
+
+func TestBuildReducerServiceCancelsSeedProjectedSourceLedgersOnCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	database := &fakeReducerTransactionalDB{}
+	reader := &ctxCheckingGraphReader{}
+	_, err := buildReducerService(
+		ctx,
+		database,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentsstore.NewSharedIntentStore(database),
+		stubCypherReader{},
+		reader,
+		func(name string) string {
+			if name == "ESHU_GRAPH_BACKEND" {
+				return string(runtimecfg.GraphBackendNeo4j)
+			}
+			if name == activationObligationConsumerEnabledEnv || name == producerActivationConsumerEnabledEnv || name == repositoryRetirementRunnerEnabledEnv {
+				return "false"
+			}
+			return ""
+		},
+		nil,
+		nil,
+		slog.Default(),
+		nil,
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("buildReducerService(canceled ctx) error = %v, want context.Canceled", err)
+	}
+	if !strings.Contains(err.Error(), "code interproc projected edge backfill") {
+		t.Fatalf("buildReducerService(canceled ctx) error = %q, want substring %q", err.Error(), "code interproc projected edge backfill")
+	}
+	if calls := reader.callCount(); calls == 0 {
+		t.Fatalf("graphReader.Run calls = %d, want > 0", calls)
+	}
 }

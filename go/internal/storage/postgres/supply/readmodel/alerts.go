@@ -313,9 +313,9 @@ func supersededAliasRows(alerts []ScanningAlert, generationID string) [][]string
 			AlertKind: strings.TrimSpace(a.AlertKind), Provider: strings.TrimSpace(a.Provider),
 			RepositoryID: repo, AlertKey: strings.TrimSpace(a.AlertKey),
 		}
-		f := a.orGeneration(generationID)
+		f := a.OrGeneration(generationID)
 		k := alertKeyString(key)
-		if existing, ok := byKey[k]; ok && !f.newerOrEqual(existing.fence) {
+		if existing, ok := byKey[k]; ok && !fenceNewerOrEqual(f, existing.fence) {
 			continue
 		}
 		byKey[k] = alias{key: key, fence: f}
@@ -337,7 +337,7 @@ func supersededAliasRows(alerts []ScanningAlert, generationID string) [][]string
 func scanningAlertRow(write ScanningAlertWrite, a ScanningAlert) []string {
 	return []string{
 		write.ScopeID, a.AlertKind, a.Provider,
-		a.RepositoryID, a.AlertKey, a.orGeneration(write.GenerationID).GenerationID,
+		a.RepositoryID, a.AlertKey, a.OrGeneration(write.GenerationID).GenerationID,
 		formatToken(a.Token), a.FactID, a.ProviderRepositoryID,
 		a.RepositoryName, a.ProviderAlertID, formatOptionalInt(a.ProviderAlertNumber),
 		a.State, a.Severity, a.RuleID,
@@ -386,8 +386,8 @@ func normalizeScanningAlerts(in []ScanningAlert, generationID string) ([]Scannin
 		if err := requireFence(TableSecurityScanningAlerts, k, a.Fence); err != nil {
 			return nil, err
 		}
-		a.Fence = a.orGeneration(generationID)
-		if existing, ok := byKey[k]; ok && !a.newerOrEqual(existing.Fence) {
+		a.Fence = a.OrGeneration(generationID)
+		if existing, ok := byKey[k]; ok && !fenceNewerOrEqual(a.Fence, existing.Fence) {
 			continue
 		}
 		byKey[k] = a

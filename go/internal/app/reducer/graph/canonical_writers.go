@@ -274,7 +274,7 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 // idempotent startup backfills that seed the projected-edge/-node ledgers from
 // existing graph state, so each ledger is a superset of the graph at deploy
 // time.
-func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.GraphQuery) (valueflow.ProjectedSourceEdgeStore, error) {
+func SeedProjectedSourceLedgers(ctx context.Context, database db.ExecQueryer, graphReader readport.GraphQuery) (valueflow.ProjectedSourceEdgeStore, error) {
 	backfillStateMarker := valueflow.NewCodeValueFlowBackfillStateStore(database)
 	backfiller := taint.InterprocProjectedEdgeBackfiller{
 		Reader:      taint.InterprocProjectedEdgeBackfillReader{Graph: graphReader},
@@ -285,7 +285,7 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 			taint.InterprocFixpointEvidenceSource(),
 		},
 	}
-	if err := backfiller.Run(context.Background()); err != nil {
+	if err := backfiller.Run(ctx); err != nil {
 		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("code interproc projected edge backfill: %w", err)
 	}
 	taintNodeBackfiller := taint.ProjectedNodeBackfiller{
@@ -296,7 +296,7 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 			taint.EvidenceSource(),
 		},
 	}
-	if err := taintNodeBackfiller.Run(context.Background()); err != nil {
+	if err := taintNodeBackfiller.Run(ctx); err != nil {
 		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("code taint evidence projected node backfill: %w", err)
 	}
 	projectedSourceEdgeStore := valueflow.NewProjectedSourceEdgeStore(database)
@@ -312,7 +312,7 @@ func SeedProjectedSourceLedgers(database db.ExecQueryer, graphReader readport.Gr
 			secgroup.SecurityGroupReachabilityEvidenceSource(),
 		},
 	}
-	if err := projectedSourceEdgeBackfiller.Run(context.Background()); err != nil {
+	if err := projectedSourceEdgeBackfiller.Run(ctx); err != nil {
 		return valueflow.ProjectedSourceEdgeStore{}, fmt.Errorf("projected source edge backfill: %w", err)
 	}
 	return projectedSourceEdgeStore, nil

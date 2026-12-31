@@ -140,7 +140,7 @@ func (s *Store) UpsertCICD(ctx context.Context, write CICDWrite) (WriteResult, e
 func cicdRunRow(write CICDWrite, r CICDRun) []string {
 	return []string{
 		write.ScopeID, r.Provider, r.RunID,
-		r.RunAttempt, r.orGeneration(write.GenerationID).GenerationID, formatToken(r.Token),
+		r.RunAttempt, r.OrGeneration(write.GenerationID).GenerationID, formatToken(r.Token),
 		r.FactID, r.RunNumber, r.RepositoryID,
 		r.ProviderRepositoryID, r.WorkflowName, r.WorkflowID,
 		r.WorkflowPath, r.Event, r.Status,
@@ -154,7 +154,7 @@ func cicdRunRow(write CICDWrite, r CICDRun) []string {
 func cicdDeploymentRow(write CICDWrite, d CICDDeployment) []string {
 	return []string{
 		write.ScopeID, d.Provider, d.DeploymentID,
-		d.orGeneration(write.GenerationID).GenerationID, formatToken(d.Token), d.FactID,
+		d.OrGeneration(write.GenerationID).GenerationID, formatToken(d.Token), d.FactID,
 		d.RepositoryID, d.Environment, d.OriginalEnvironment,
 		d.CommitSHA, d.Branch, d.Task,
 		d.Status, d.StatusID, formatOptionalBool(d.ProductionEnvironment),
@@ -181,8 +181,8 @@ func normalizeCICDRuns(in []CICDRun, generationID string) ([]CICDRun, error) {
 		if err := requireFence(TableCICDRuns, key, r.Fence); err != nil {
 			return nil, err
 		}
-		r.Fence = r.orGeneration(generationID)
-		if existing, ok := byKey[key]; ok && !r.newerOrEqual(existing.Fence) {
+		r.Fence = r.OrGeneration(generationID)
+		if existing, ok := byKey[key]; ok && !fenceNewerOrEqual(r.Fence, existing.Fence) {
 			continue
 		}
 		byKey[key] = r
@@ -212,8 +212,8 @@ func normalizeCICDDeployments(in []CICDDeployment, generationID string) ([]CICDD
 		if err := requireFence(TableCICDDeployments, key, d.Fence); err != nil {
 			return nil, err
 		}
-		d.Fence = d.orGeneration(generationID)
-		if existing, ok := byKey[key]; ok && !d.newerOrEqual(existing.Fence) {
+		d.Fence = d.OrGeneration(generationID)
+		if existing, ok := byKey[key]; ok && !fenceNewerOrEqual(d.Fence, existing.Fence) {
 			continue
 		}
 		byKey[key] = d

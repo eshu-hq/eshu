@@ -17,13 +17,13 @@ func TestFenceAfterGenerationAware(t *testing.T) {
 		a, b Fence
 		want bool
 	}{
-		{"same gen higher token wins despite earlier clock", Fence{"g1", 5, t0}, Fence{"g1", 4, t0.Add(time.Hour)}, true},
-		{"same gen same token later obs wins", Fence{"g1", 4, t0.Add(time.Second)}, Fence{"g1", 4, t0}, true},
-		{"same gen equal is not after", Fence{"g1", 4, t0}, Fence{"g1", 4, t0}, false},
-		{"newer gen on first lease beats older retried gen", Fence{"g2", 1, t0.Add(time.Minute)}, Fence{"g1", 9, t0}, true},
-		{"late retry of older gen never regresses newer", Fence{"g1", 9, t0}, Fence{"g2", 1, t0.Add(time.Minute)}, false},
-		{"cross gen tie broken by generation id", Fence{"g2", 1, t0}, Fence{"g1", 1, t0}, true},
-		{"cross gen tie antisymmetric", Fence{"g1", 1, t0}, Fence{"g2", 1, t0}, false},
+		{"same gen higher token wins despite earlier clock", Fence{GenerationID: "g1", Token: 5, ObservedAt: t0}, Fence{GenerationID: "g1", Token: 4, ObservedAt: t0.Add(time.Hour)}, true},
+		{"same gen same token later obs wins", Fence{GenerationID: "g1", Token: 4, ObservedAt: t0.Add(time.Second)}, Fence{GenerationID: "g1", Token: 4, ObservedAt: t0}, true},
+		{"same gen equal is not after", Fence{GenerationID: "g1", Token: 4, ObservedAt: t0}, Fence{GenerationID: "g1", Token: 4, ObservedAt: t0}, false},
+		{"newer gen on first lease beats older retried gen", Fence{GenerationID: "g2", Token: 1, ObservedAt: t0.Add(time.Minute)}, Fence{GenerationID: "g1", Token: 9, ObservedAt: t0}, true},
+		{"late retry of older gen never regresses newer", Fence{GenerationID: "g1", Token: 9, ObservedAt: t0}, Fence{GenerationID: "g2", Token: 1, ObservedAt: t0.Add(time.Minute)}, false},
+		{"cross gen tie broken by generation id", Fence{GenerationID: "g2", Token: 1, ObservedAt: t0}, Fence{GenerationID: "g1", Token: 1, ObservedAt: t0}, true},
+		{"cross gen tie antisymmetric", Fence{GenerationID: "g1", Token: 1, ObservedAt: t0}, Fence{GenerationID: "g2", Token: 1, ObservedAt: t0}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

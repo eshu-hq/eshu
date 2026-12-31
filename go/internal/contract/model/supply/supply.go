@@ -5,7 +5,8 @@ package supply
 
 import (
 	"context"
-	"time"
+
+	contractfenced "github.com/eshu-hq/eshu/go/internal/contract/model/fenced"
 )
 
 // Node labels this package owns (#12258). Every node is MERGEd on id alone,
@@ -48,53 +49,12 @@ const (
 	FamilySecurityAlert   = "security_alert_graph"
 )
 
-// Fence orders writes for one node id (#12769). Token is the fact's lease
-// fencing token, monotonic only within one generation's work item (it
-// restarts at 1 every generation), so the order depends on the generation:
-//
-//   - Same GenerationID: the higher Token wins, then the later ObservedAt, so
-//     a generation's own lease retry outranks its stale lease even under
-//     clock skew.
-//   - Different GenerationID: the later ObservedAt wins, then the higher
-//     Token, then the bytewise greater GenerationID, so a newer generation
-//     on its first lease outranks an older generation that retried, a late
-//     retry of the older generation never regresses the newer one, and of
-//     two generations with the same (ObservedAt, Token) exactly one wins in
-//     either order.
-//
-// It is the same rule the #12257 read models use. The writer treats an empty
-// GenerationID as the write's own generation.
-type Fence struct {
-	GenerationID string
-	Token        int64
-	ObservedAt   time.Time
-}
-
-// After reports whether f is strictly newer than other.
-func (f Fence) After(other Fence) bool {
-	if f.GenerationID == other.GenerationID {
-		if f.Token != other.Token {
-			return f.Token > other.Token
-		}
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if !f.ObservedAt.Equal(other.ObservedAt) {
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if f.Token != other.Token {
-		return f.Token > other.Token
-	}
-	return f.GenerationID > other.GenerationID
-}
-
-// Equal reports whether f and other are the same fence: the same
-// GenerationID, the same Token, and the same ObservedAt instant. It compares instants with time.Time.Equal, so
-// one instant in two locations (time.UTC and a zero-offset zone, or a
-// monotonic and a stripped reading) is one fence. Never compare Fence values
-// with ==, which also compares the location and monotonic reading.
-func (f Fence) Equal(other Fence) bool {
-	return f.GenerationID == other.GenerationID && f.Token == other.Token && f.ObservedAt.Equal(other.ObservedAt)
-}
+// Fence orders writes for one node id (#12769); see
+// github.com/eshu-hq/eshu/go/internal/contract/model/fenced.Fence for the
+// generation-aware ordering and equality rules shared with the #12257 read
+// models. The writer treats an empty GenerationID as the write's own
+// generation.
+type Fence = contractfenced.Fence
 
 // Edge is one desired edge a node owns. TargetLabel and TargetKey name the
 // anchor by its exact identity property (digest, id, uid, or name; see the
