@@ -100,6 +100,13 @@ func TestCloudResourceEdgeWriterSplitsSameEndpointByRelationshipType(t *testing.
 			"target_type":       "aws_nat_gateway",
 			"resolution_mode":   "bare_id",
 		},
+		{
+			"source_uid":        "shared-source",
+			"target_uid":        "shared-target",
+			"relationship_type": "lambda_function_uses_execution_role",
+			"target_type":       "aws_iam_role",
+			"resolution_mode":   "arn",
+		},
 	}
 
 	if err := writer.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships"); err != nil {
@@ -109,13 +116,14 @@ func TestCloudResourceEdgeWriterSplitsSameEndpointByRelationshipType(t *testing.
 		t.Fatalf("len(groupCalls) = %d, want 1 atomic group", len(executor.groupCalls))
 	}
 	stmts := executor.groupCalls[0]
-	if len(stmts) != 2 {
+	if len(stmts) != 3 {
 		t.Fatalf("group statement count = %d, want one statement per AWS relationship type", len(stmts))
 	}
-	gotCypher := stmts[0].Cypher + "\n" + stmts[1].Cypher
+	gotCypher := stmts[0].Cypher + "\n" + stmts[1].Cypher + "\n" + stmts[2].Cypher
 	for _, want := range []string{
 		"MERGE (source)-[rel:AWS_ec2_subnet_in_vpc]->(target)",
 		"MERGE (source)-[rel:AWS_ec2_subnet_routes_to_nat_gateway]->(target)",
+		"MERGE (source)-[rel:AWS_lambda_function_uses_execution_role]->(target)",
 	} {
 		if !strings.Contains(gotCypher, want) {
 			t.Fatalf("missing relationship-type-specific MERGE %q in:\n%s", want, gotCypher)
@@ -216,17 +224,40 @@ func TestCloudResourceEdgeWriterProjectsCanonicalRunsOnForECSTaskToEC2(t *testin
 func TestCloudResourceEdgeWriterRejectsUnsafeRelationshipType(t *testing.T) {
 	t.Parallel()
 
-	executor := &recordingExecutor{}
-	writer := NewCloudResourceEdgeWriter(executor, 0)
-	rows := cloudResourceEdgeRows(1)
-	rows[0]["relationship_type"] = "bad type`) DELETE n //"
-
-	err := writer.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships")
-	if err == nil {
-		t.Fatal("WriteCloudResourceEdges returned nil, want unsafe relationship_type error")
+	cases := []struct {
+		name  string
+		value any
+	}{
+		{name: "cypher injection", value: "bad type`) DELETE n //"},
+		{name: "spaces", value: "uses kms key"},
+		{name: "leading whitespace", value: " USES_KMS_KEY"},
+		{name: "trailing whitespace", value: "USES_KMS_KEY "},
+		{name: "single quote", value: "uses'kms"},
+		{name: "double quote", value: `uses"kms`},
+		{name: "backtick", value: "uses`kms"},
+		{name: "hyphen", value: "uses-kms-key"},
+		{name: "empty string", value: ""},
+		{name: "whitespace only", value: "   "},
+		{name: "non-string", value: 42},
 	}
-	if len(executor.calls) != 0 {
-		t.Fatalf("len(calls) = %d, want 0 when relationship_type is unsafe", len(executor.calls))
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			executor := &recordingExecutor{}
+			writer := NewCloudResourceEdgeWriter(executor, 0)
+			rows := cloudResourceEdgeRows(1)
+			rows[0]["relationship_type"] = tc.value
+
+			err := writer.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships")
+			if err == nil {
+				t.Fatalf("WriteCloudResourceEdges(%q) returned nil, want unsafe relationship_type error", tc.name)
+			}
+			if len(executor.calls) != 0 {
+				t.Fatalf("len(calls) = %d, want 0 when relationship_type is unsafe (%q)", len(executor.calls), tc.name)
+			}
+		})
 	}
 }
 
