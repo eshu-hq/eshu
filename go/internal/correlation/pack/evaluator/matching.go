@@ -4,8 +4,6 @@
 package evaluator
 
 import (
-	"slices"
-
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
@@ -128,7 +126,10 @@ func (r *run) buildIndex(ix pack.Index) *indexData {
 			b = &bucket{}
 			data.buckets[k] = b
 		}
-		if !slices.Contains(b.facts, rec.fact) {
+		// prepareFacts rejects duplicate facts and extract emits each fact's
+		// for_each records contiguously, so a repeated *Fact can only match the
+		// tail entry. Checking only the tail keeps bucket construction O(k).
+		if len(b.facts) == 0 || b.facts[len(b.facts)-1] != rec.fact {
 			b.facts = append(b.facts, rec.fact)
 		}
 	}

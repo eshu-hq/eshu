@@ -39,6 +39,7 @@ flowchart TB
 | Ties | Only candidates that share a `group_by` value compete. With no `group_by` a candidate competes with no one, so one-to-many joins stay intact. `abstain_ambiguous`: a strictly higher confidence wins and the rest are `superseded`; an equal top is `ambiguous`. `abstain_on_conflict`: all are `conflict`. |
 | Truth | Decision truth is the weakest of the core ceiling, the pack ceiling, and the facts' evidence tiers. A fact with no tier counts as the core ceiling. |
 | Outputs | Resolved only for admitted decisions. Any unresolved output or retraction key downgrades the decision to `missing_evidence` with no intents. |
+| Core admission mapping | Every decision emits an `admission_decision` intent whose `State` is a `model.CandidateState`. Five states match `decision.AdmissionState` (`admission_decisions_state_check`) 1:1 (`admitted`, `rejected`, `ambiguous`, `stale`, `missing_evidence`). The three pack-only states (`provisional`, `conflict`, `superseded`) are NOT valid raw values for `admission_decisions.state`: the reducer wiring layer must map them explicitly before persisting (`conflict` → `ambiguous`, `superseded` → `stale`, `provisional` → `rejected`, preserving the exact pack state and reason in decision metadata, unless a future migration widens `admission_decisions_state_check`). |
 
 ## Exported surface
 

@@ -680,3 +680,95 @@ func TestEvaluateUngroupedCandidateNeverJoinsAGroupByTie(t *testing.T) {
 		t.Fatalf("shared group_by no longer competes: ByState = %+v", same.Stats.ByState)
 	}
 }
+
+// TestEvaluateBuildIndexIsLinearUnderSharedKey pins two invariants of
+// buildIndex: repeated for_each keys from one fact still collapse to a single
+// bucket claimant, and 50,000 distinct facts sharing one index key complete in
+// linear time instead of O(k^2).
+func TestEvaluateBuildIndexIsLinearUnderSharedKey(t *testing.T) {
+	t.Parallel()
+
+	t.Run("duplicate for_each elements on one right fact collapse to one claimant", func(t *testing.T) {
+		t.Parallel()
+
+		p := pack.Pack{
+			APIVersion:   "correlation-pack/v1",
+			Metadata:     pack.Metadata{Name: "for-each-right-dedupe", Version: "1.0.0", Domain: "test"},
+			TiePolicy:    pack.TieAbstainAmbiguous,
+			TruthCeiling: pack.TruthLevelDerived,
+			Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: 100, MaxForEach: 8, MaxMatches: 4, MaxIntents: 100},
+			Inputs: []pack.Input{
+				{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
+				{Name: "right", FactKind: "right_fact", Scope: pack.ScopeCross},
+			},
+			Indexes: []pack.Index{
+				{Name: "by_tag", Rule: "right_key", ConflictPolicy: pack.ConflictMarkAmbiguous},
+			},
+			Rules: []pack.Rule{
+				{Name: "left_key", Kind: pack.RuleKindExtractKey, Input: "left", Key: &pack.Expr{Ref: "fact.attributes.tag"}},
+				{
+					Name:    "right_key",
+					Kind:    pack.RuleKindExtractKey,
+					Input:   "right",
+					ForEach: &pack.ForEach{Path: "fact.attributes.tags", As: "tag", Max: 4},
+					Key:     &pack.Expr{Ref: "tag"},
+				},
+				{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", Index: "by_tag", MaxMatches: ptr(2)},
+				{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
+			},
+			Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+		}
+		res := mustEvaluate(t, p, []evaluator.Fact{
+			fact("left_fact", "s1", "l1", map[string]any{"tag": "shared"}),
+			fact("right_fact", "s1", "r1", map[string]any{"tags": []any{"shared", "shared", "shared"}}),
+		})
+		d := decisionByLeft(t, res, "l1")
+		if d.State != model.CandidateStateAdmitted || d.RightFactID != "r1" {
+			t.Fatalf("decision = %+v, want admitted against r1 (same fact's repeated for_each keys must dedupe)", d)
+		}
+	})
+
+	t.Run("50k facts under one shared key complete without quadratic scan", func(t *testing.T) {
+		t.Parallel()
+
+		const rightCount = 50_000
+		p := pack.Pack{
+			APIVersion:   "correlation-pack/v1",
+			Metadata:     pack.Metadata{Name: "shared-key-linear", Version: "1.0.0", Domain: "test"},
+			TiePolicy:    pack.TieAbstainAmbiguous,
+			TruthCeiling: pack.TruthLevelDerived,
+			Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: rightCount + 10, MaxForEach: 4, MaxMatches: 4, MaxIntents: 100},
+			Inputs: []pack.Input{
+				{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
+				{Name: "right", FactKind: "right_fact", Scope: pack.ScopeCross},
+			},
+			Indexes: []pack.Index{
+				{Name: "by_shared", Rule: "right_key", ConflictPolicy: pack.ConflictMarkAmbiguous},
+			},
+			Rules: []pack.Rule{
+				{Name: "left_key", Kind: pack.RuleKindExtractKey, Input: "left", Key: &pack.Expr{Literal: ptr("shared")}},
+				{Name: "right_key", Kind: pack.RuleKindExtractKey, Input: "right", Key: &pack.Expr{Literal: ptr("shared")}},
+				{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", Index: "by_shared", MaxMatches: ptr(3)},
+				{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
+			},
+			Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+		}
+		facts := make([]evaluator.Fact, 0, rightCount+1)
+		facts = append(facts, fact("left_fact", "s1", "l1", nil))
+		for i := 0; i < rightCount; i++ {
+			facts = append(facts, fact("right_fact", "s1", fmt.Sprintf("r-%05d", i), nil))
+		}
+
+		res := mustEvaluate(t, p, facts)
+		d := decisionByLeft(t, res, "l1")
+		if d.State != model.CandidateStateConflict || d.Reason != evaluator.ReasonMaxMatches {
+			t.Fatalf("decision = %s/%s, want conflict/max_matches", d.State, d.Reason)
+		}
+		if len(d.CompetingWith) != 3 {
+			t.Fatalf("CompetingWith = %v (len %d), want bounded len 3", d.CompetingWith, len(d.CompetingWith))
+		}
+		if n := len(intentsOfKind(res, evaluator.IntentAdmissionDecision)); n != 1 {
+			t.Fatalf("admission_decision intents = %d, want 1", n)
+		}
+	})
+}
