@@ -178,7 +178,7 @@ gates:
     ci_only_reason: ""
 
   - id: replay-coverage-gate
-    name: C-1/C-8/C-9/C-10/C-13 Replay Coverage Gate
+    name: Replay coverage gate
     category: exactness
     layer: contract
     purpose: "Checks that every surface Eshu claims to support has a recorded, non-stale replay scenario in the coverage manifest."

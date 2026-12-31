@@ -337,4 +337,59 @@ run_case "col0 qualified ref rejected in --files mode" 1 "${col0_dir}" --files d
 run_case "6-digit ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/six-digit.md
 run_case "short satellite ref rejected in --files mode" 1 "${col0_dir}" --files docs/public/operate/sat-short.md
 
+# 17. Public-hygiene enforcement wired via verify-public-hygiene.sh:
+#     newly added internal codes (B-7, C-14, PR-A1, R-15, Ifa P3, Odù) and raw
+#     #8875 tracker refs fail on public docs, dashboards, workflow name: lines,
+#     and CI gate name: lines in both diff and --files modes.
+hyg_pub_dir="$(init_repo public-hygiene-codes)"
+mkdir -p \
+  "${hyg_pub_dir}/docs/public/guides" \
+  "${hyg_pub_dir}/docs/dashboards" \
+  "${hyg_pub_dir}/.github/workflows" \
+  "${hyg_pub_dir}/specs/ci/gates.d"
+printf '# Guide\n\nCovers B-7, C-14, PR-A1, R-15, Ifa P3, Odù, and #8875.\n' >"${hyg_pub_dir}/docs/public/guides/codes.md"
+printf '{"title": "Panel (C-14, #8875)"}\n' >"${hyg_pub_dir}/docs/dashboards/overview.json"
+printf 'name: Ifa P3 Workflow\non: [push]\n' >"${hyg_pub_dir}/.github/workflows/ci.yml"
+printf 'version: v1\ngates:\n  - id: demo\n    name: B-7 Odù Gate (#8875)\n' >"${hyg_pub_dir}/specs/ci/gates.d/gates-01.yaml"
+git -C "${hyg_pub_dir}" add . && git -C "${hyg_pub_dir}" commit -q -m "add cryptic codes across public surfaces"
+run_case "public-hygiene leaks rejected in git-diff mode" 1 "${hyg_pub_dir}"
+assert_err_contains "public doc leak named" "docs/public/guides/codes.md"
+assert_err_contains "dashboard leak named" "docs/dashboards/overview.json"
+assert_err_contains "workflow name leak named" ".github/workflows/ci.yml"
+assert_err_contains "gate name leak named" "specs/ci/gates.d/gates-01.yaml"
+run_case "public doc cryptic codes rejected in --files mode" 1 "${hyg_pub_dir}" --files docs/public/guides/codes.md
+run_case "dashboard cryptic codes rejected in --files mode" 1 "${hyg_pub_dir}" --files docs/dashboards/overview.json
+run_case "workflow name cryptic codes rejected in --files mode" 1 "${hyg_pub_dir}" --files .github/workflows/ci.yml
+run_case "gate name cryptic codes rejected in --files mode" 1 "${hyg_pub_dir}" --files specs/ci/gates.d/gates-01.yaml
+
+# 18. Public-hygiene allowed exceptions pass (GREEN):
+#     CSS hex colors, releases/, decisions/, and a single 1-sentence Odù
+#     historical origin note on docs/public/concepts/conformance-and-testing.md.
+hyg_ok_dir="$(init_repo public-hygiene-allowed)"
+mkdir -p \
+  "${hyg_ok_dir}/docs/public/concepts" \
+  "${hyg_ok_dir}/docs/public/guides" \
+  "${hyg_ok_dir}/docs/public/releases" \
+  "${hyg_ok_dir}/docs/public/decisions" \
+  "${hyg_ok_dir}/docs/dashboards" \
+  "${hyg_ok_dir}/.github/workflows" \
+  "${hyg_ok_dir}/specs/ci/gates.d"
+printf '# Style\n\nPalette: `color: #123456;`, `#fff`, `color: #333;`.\n' >"${hyg_ok_dir}/docs/public/guides/style.md"
+printf '# Conformance and Testing\n\nHistorically, scenarios were called Odù.\n' >"${hyg_ok_dir}/docs/public/concepts/conformance-and-testing.md"
+printf '# Release v1.0\n\nMentions B-7, C-14, Odù, #8875.\n' >"${hyg_ok_dir}/docs/public/releases/v1.0.md"
+printf '# ADR 002\n\nMentions PR-A1, R-15, Ifa P3, #8875.\n' >"${hyg_ok_dir}/docs/public/decisions/002-adr.md"
+printf '{"color": "#123456", "title": "Overview"}\n' >"${hyg_ok_dir}/docs/dashboards/overview.json"
+printf 'name: Clean CI\non: [push]\n' >"${hyg_ok_dir}/.github/workflows/ci.yml"
+printf 'version: v1\ngates:\n  - id: demo\n    name: Clean verification gate\n' >"${hyg_ok_dir}/specs/ci/gates.d/gates-01.yaml"
+git -C "${hyg_ok_dir}" add . && git -C "${hyg_ok_dir}" commit -q -m "add clean surfaces and allowed exceptions"
+run_case "public-hygiene clean surfaces and exceptions pass in diff mode" 0 "${hyg_ok_dir}"
+run_case "public-hygiene clean surfaces and exceptions pass in --files mode" 0 "${hyg_ok_dir}" --files \
+  docs/public/guides/style.md \
+  docs/public/concepts/conformance-and-testing.md \
+  docs/public/releases/v1.0.md \
+  docs/public/decisions/002-adr.md \
+  docs/dashboards/overview.json \
+  .github/workflows/ci.yml \
+  specs/ci/gates.d/gates-01.yaml
+
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

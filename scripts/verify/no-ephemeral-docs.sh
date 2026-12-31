@@ -26,6 +26,10 @@
 #      docs/public/**/*.md (including env-registry/, excluding releases/ and
 #      decisions/), root *.md (excluding CHANGELOG.md), and go/**/*.md
 #      (excluding testdata/, vendor/, generated/).
+#   6. No newly added cryptic internal codes (`B-N`, `C-N`, `PR-XN`, `R-N`,
+#      `Ifa PN` / `Ifá PN`, `Odù` / `Odu`) or raw `#[0-9]{3,5}` tracker
+#      references in public docs, Grafana dashboards, workflow `name:` lines,
+#      or CI gate `name:` lines (delegated to scripts/verify/public-hygiene.sh).
 #
 # Proof belongs in the GitHub PR description or CI workflow artifacts. Arbiter
 # rulings and extraction checklists belong in GitHub issue comments.
@@ -88,6 +92,17 @@ fail_msg() {
 
 to_lower() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+strip_css_hex_colors() {
+  awk '
+    {
+      line = $0
+      gsub(/([Cc][Oo][Ll][Oo][Rr]|[Bb][Aa][Cc][Kk][Gg][Rr][Oo][Uu][Nn][Dd](-[Cc][Oo][Ll][Oo][Rr])?|[Bb][Oo][Rr][Dd][Ee][Rr](-[Cc][Oo][Ll][Oo][Rr])?|[Ff][Ii][Ll][Ll]|[Ss][Tt][Rr][Oo][Kk][Ee])["\047]?[[:space:]]*[:=][[:space:]]*["\047]?#[0-9a-fA-F]+["\047]?/, "", line)
+      gsub(/#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]([0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])?;/, ";", line)
+      print line
+    }
+  ' "$1" >"$2"
 }
 
 is_go_markdown() {
@@ -220,8 +235,10 @@ scan_added_lines_for_file() {
   fi
 
   if [ "$check_tracker" -eq 1 ]; then
+    local tracker_scan="${tmp_dir}/tracker-scan.txt"
+    strip_css_hex_colors "$scan_file" "$tracker_scan"
     rg_rc=0
-    rg --no-config -iq -e "$issue_ref_re" "$scan_file" || rg_rc=$?
+    rg --no-config -iq -e "$issue_ref_re" "$tracker_scan" || rg_rc=$?
     if [ "$rg_rc" -eq 0 ]; then
       fail_msg "${rel}: ${issue_ref_msg}"
     elif [ "$rg_rc" -gt 1 ]; then
@@ -269,6 +286,15 @@ if [ "$mode" = "files" ]; then
       fi
       scan_added_lines_for_file "$rel"
     done
+    hygiene_rc=0
+    ESHU_PUBLIC_HYGIENE_REPO_ROOT="$repo_root" \
+      ESHU_PUBLIC_HYGIENE_BASE="$base" \
+      bash "${script_dir}/public-hygiene.sh" --files "${explicit_files[@]}" >/dev/null || hygiene_rc=$?
+    if [ "$hygiene_rc" -eq 1 ]; then
+      failures=$((failures + 1))
+    elif [ "$hygiene_rc" -gt 1 ]; then
+      exit "$hygiene_rc"
+    fi
   fi
 else
   if [ -n "$base" ]; then
@@ -361,9 +387,11 @@ else
       # non-identifier boundary inside the added line, so column-0 refs like
       # `#12345` or `eshu-hq/eshu#12345` cannot bypass git-diff mode.
       ref_hits="${tmp_dir}/issue-ref-hits.txt"
+      ref_scan="${tmp_dir}/added-md-tracker.txt"
+      strip_css_hex_colors "$added_md" "$ref_scan"
       ref_tab_re="^[^${tab}]+${tab}((.*[^[:alnum:]_&/-])?${issue_ref_core}|.*${issue_ref_other})"
       rg_rc=0
-      rg --no-config -i --no-filename --no-line-number -e "$ref_tab_re" "$added_md" >"$ref_hits" || rg_rc=$?
+      rg --no-config -i --no-filename --no-line-number -e "$ref_tab_re" "$ref_scan" >"$ref_hits" || rg_rc=$?
       if [ "$rg_rc" -gt 1 ]; then
         printf 'verify-no-ephemeral-docs: rg failed scanning added tracker references (exit %s)\n' "$rg_rc" >&2
         exit 2
@@ -398,6 +426,15 @@ else
           fi
         done <"$jargon_names"
       fi
+    fi
+    hygiene_rc=0
+    ESHU_PUBLIC_HYGIENE_REPO_ROOT="$repo_root" \
+      ESHU_PUBLIC_HYGIENE_BASE="$base" \
+      bash "${script_dir}/public-hygiene.sh" --diff >/dev/null || hygiene_rc=$?
+    if [ "$hygiene_rc" -eq 1 ]; then
+      failures=$((failures + 1))
+    elif [ "$hygiene_rc" -gt 1 ]; then
+      exit "$hygiene_rc"
     fi
   fi
 fi

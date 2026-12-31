@@ -1,10 +1,10 @@
 version: v1
 gates:
   - id: ifa-static-mirror
-    name: Ifa static mirrors (determinism, dead-letter, fault-injection, Neo4j wiring)
+    name: Conformance static mirrors (determinism, dead-letter, fault-injection, Neo4j wiring)
     category: exactness
     layer: replay
-    purpose: "Runs the three Ifa static mirrors and the Neo4j wiring guard so a stale hand-kept copy or a NornicDB rewire fails closed."
+    purpose: "Runs the three conformance static mirrors and the Neo4j wiring guard so a stale hand-kept copy or a NornicDB rewire fails closed."
     tier: pre-pr
     blocking: true
     triggers:

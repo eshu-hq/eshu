@@ -2,10 +2,10 @@ version: v1
 gates:
   - id: ifa-fault-injection
   # See specs/ci/gates.d/ifa-fault-injection.comments.md for the original gate commentary.
-    name: Ifa P6 deterministic fault-injection matrix (in-binary decorator, real recovery)
+    name: Deterministic fault-injection matrix
     category: exactness
     layer: replay
-    purpose: "Verifies Ifá's fault-injection matrix recovers deterministically from injected failures across graph-write families. Live cells need Docker and a toolchain."
+    purpose: "Verifies the fault-injection matrix recovers deterministically from injected failures across graph-write families. Live cells need Docker and a toolchain."
     tier: pre-pr
     blocking: true
     triggers:

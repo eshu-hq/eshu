@@ -70,7 +70,7 @@ gate_count="$(awk '/^gates:/{inside=1;next} inside && /^  - id: /{n++} inside &&
 	# Rewrite the relative link for docs/internal/gates/ without editing
 	# go/tools/internal/cigates/layer_index.go.
 	(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates layers --registry "${registry}") \
-		| sed 's|(../concepts/ifa-conformance-platform\.md)|(../../public/concepts/ifa-conformance-platform.md)|g'
+		| sed 's|(../concepts/conformance-and-testing\.md)|(../../public/concepts/conformance-and-testing.md)|g'
 	printf '\n## All gates\n\n'
 	printf '| Gate id | Name | Category | Tier | Blocking | Local execution | CI workflow / job | Triggers |\n'
 	printf '| --- | --- | --- | --- | --- | --- | --- | --- |\n'

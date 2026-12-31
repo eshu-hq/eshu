@@ -32,7 +32,7 @@ gates:
     name: Rules of the removed AGENTS.md files stay enforced
     category: hygiene
     layer: hygiene
-    purpose: "Fails when code breaks an import or structural rule recorded from the scoped AGENTS.md files removed for #12036."
+    purpose: "Fails when code breaks an import or structural rule recorded from the removed scoped AGENTS.md files."
     tier: pre-pr
     blocking: true
     triggers:
@@ -60,7 +60,7 @@ gates:
     name: Removed AGENTS.md audit ledger matches its inputs
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence (#12036)."
+    purpose: "Fails when a change to the audit files leaves the ledger stale, hand-edited, or holding an exception without evidence."
     tier: pre-pr
     blocking: true
     # Deliberately not go/**: the ledger's derived columns are a record as of

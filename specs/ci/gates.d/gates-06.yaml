@@ -53,7 +53,7 @@ gates:
     hook_id: docs-build-changed
 
   - id: docs-only-ci-skip
-    name: Docs-only CI skip wiring (#5818 regression guard)
+    name: Docs-only CI skip wiring
     category: hygiene
     layer: hygiene
     purpose: "Guards that CI workflows correctly skip on docs-only changes, preventing a prior skip-logic regression from recurring."

@@ -1,10 +1,10 @@
 version: v1
 gates:
   - id: ifa-contract-layer
-    name: Ifa contract-layer Odù skeleton
+    name: Conformance contract-layer suite
     category: exactness
     layer: contract
-    purpose: "Runs the Ifá contract-layer test suite, verifying the Odù catalog, coverage manifest, and reducer code stay in lockstep."
+    purpose: "Runs the conformance contract-layer test suite, verifying the scenario catalog, coverage manifest, and reducer code stay in lockstep."
     tier: pre-pr
     blocking: true
     # CI runs these packages inside test.yml's go-core job; this row selects
@@ -32,7 +32,7 @@ gates:
     ci_only_reason: ""
 
   - id: ifa-load-saturation
-    name: Ifa P5 load/saturation Odù (corpus amplifier + throughput + #3560 saturation regression)
+    name: Conformance load and saturation suite
     category: exactness
     layer: performance
     purpose: "Checks the real backpressure gate holds under saturation load so overflow work waits and drains instead of dead-lettering."
@@ -61,7 +61,7 @@ gates:
     ci_only_reason: ""
 
   - id: delta-union-scheduled
-    name: Delta union scheduled proof enrollment (#8785)
+    name: Delta union scheduled proof enrollment
     category: exactness
     layer: contract
     purpose: "Runs the two exact delta union projector proofs on isolated PostgreSQL 18.6 and Neo4j, with JSON event accounting."
@@ -98,10 +98,10 @@ gates:
   # Scoped PR and scheduled proof. It remains nonblocking while hosted acceptance
   # is established on the reviewed split branch and is not a universal PR check.
   - id: ifa-scheduled-proofs
-    name: Ifá scheduled proof enrollment (#7533)
+    name: Conformance scheduled proof enrollment
     category: exactness
     layer: contract
-    purpose: "Runs nine exact tagged Ifá tests against fresh Neo4j and PostgreSQL, then validates their Go events and backend identities."
+    purpose: "Runs nine exact tagged conformance tests against fresh Neo4j and PostgreSQL, then validates their Go events and backend identities."
     tier: ci-heavy
     blocking: false
     triggers:
@@ -157,7 +157,7 @@ gates:
   # reads (named in its comment) plus its own package, which it compiles.
 
   - id: index-key-guard-sweep
-    name: Production indexed-write Cypher literals are guarded (#7058)
+    name: Production indexed-write Cypher literals are guarded
     category: exactness
     layer: contract
     purpose: "Scans production Cypher literals across storage, reducer, projector, collector, and cmd code to keep indexed writes schema-guarded."
@@ -191,7 +191,7 @@ gates:
     ci_only_reason: ""
 
   - id: fips-md5-sql-sweep
-    name: Production SQL has no md5() calls (FIPS, #6753)
+    name: Production SQL has no md5() calls (FIPS)
     category: exactness
     layer: contract
     purpose: "Scans production Go SQL literals, migrations, and shipped schema SQL for md5() calls, which fail on FIPS-enabled PostgreSQL."
