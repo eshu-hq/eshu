@@ -224,7 +224,13 @@ func TestResolveDeltaBasesMatchesPerScopeRuleLive(t *testing.T) {
 	}
 	assertParity("retention readable", false)
 
-	if _, err := database.ExecContext(ctx, `ALTER TABLE generation_retention_events RENAME TO generation_retention_events_offline`); err != nil {
+	// Shadow public.generation_retention_events inside the isolated schema so
+	// search_path = "<isolated>, public" cannot fall through to a public table
+	// bootstrapped by an earlier test in the same shard.
+	if _, err := database.ExecContext(ctx, `
+		ALTER TABLE generation_retention_events RENAME TO generation_retention_events_offline;
+		CREATE TABLE generation_retention_events (offline BOOLEAN NOT NULL);
+	`); err != nil {
 		t.Fatalf("take the retention table offline: %v", err)
 	}
 	assertParity("retention probe outage", true)
