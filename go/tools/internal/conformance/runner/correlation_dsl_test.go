@@ -483,6 +483,65 @@ func TestRetractionLifecycleRejectsUnregisteredEdgeTypes(t *testing.T) {
 	})
 }
 
+func TestRetractionLifecycleRejectsUnregisteredNodeLabel(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(filepath.Join(root, "packs", "all_outputs.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	packYAML := strings.Replace(string(src), "label: CloudResource", "label: UnregisteredConformanceNode", 1)
+	if !strings.Contains(packYAML, "label: UnregisteredConformanceNode") {
+		t.Fatal("could not emit unregistered node label")
+	}
+	dir := t.TempDir()
+	packPath := filepath.Join(dir, "all_outputs.yaml")
+	fixPath := filepath.Join(dir, "all_outputs.fixtures.yaml")
+	fixturesYAML := strings.ReplaceAll(
+		externalEC2Fixtures(packPath),
+		"ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270",
+		"all_outputs:ef43038575d423de9ae0d2963c087db0",
+	)
+	if err := os.WriteFile(fixPath, []byte(fixturesYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Positive control: the unmutated all_outputs pack passes all 6 cells with the same fixtures.
+	if err := os.WriteFile(packPath, src, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+		PackPath:     packPath,
+		FixturesPath: fixPath,
+	}); err != nil {
+		t.Fatalf("unmutated all_outputs control failed: %v (%+v)", err, report)
+	}
+
+	// Negative check: mutating the node label to an unregistered label fails retraction-lifecycle on ValidateLabel.
+	if err := os.WriteFile(packPath, []byte(packYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+		PackPath:     packPath,
+		FixturesPath: fixPath,
+	})
+	if err == nil {
+		t.Fatalf("unregistered node label pack passed: %+v", report)
+	}
+	assertNamedCellFailed(t, report, CellRetractionLifecycle)
+	foundLabelErr := false
+	for _, c := range report.Checks {
+		if c.Name == CellRetractionLifecycle && strings.Contains(c.Error, "UnregisteredConformanceNode") {
+			foundLabelErr = true
+			break
+		}
+	}
+	if !foundLabelErr {
+		t.Fatalf("retraction-lifecycle failed without naming unregistered label UnregisteredConformanceNode: %+v", report.Checks)
+	}
+}
+
 func TestFixturesWithoutPackFailsClosed(t *testing.T) {
 	root, err := bundledCorrelationDSLDir("")
 	if err != nil {
@@ -800,6 +859,10 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\nDELETE rel",
 		},
 		{
+			name:   "edge_or_evidence_fence",
+			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  OR rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+		},
+		{
 			name:   "node_complete",
 			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
 			wantOK: true,
@@ -807,6 +870,10 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 		{
 			name:   "node_missing_evidence_fence",
 			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+		},
+		{
+			name:   "node_or_scope_fence",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  OR n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
 		},
 		{
 			name:   "property_complete",
@@ -818,6 +885,11 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 			name:   "property_missing_rule_pack_fence",
 			prefix: "kms_",
 			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\nREMOVE n.kms_state",
+		},
+		{
+			name:   "property_or_rule_pack_fence",
+			prefix: "kms_",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  OR n.kms_rule_pack = $rule_pack\nREMOVE n.kms_state",
 		},
 	}
 	for _, tc := range cases {

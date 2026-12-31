@@ -427,26 +427,55 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 	if !found {
 		return fmt.Errorf("retract scope_ids = %v, want %s", scopeIDs, correlationDSLWriterScope)
 	}
-	var scopeClause, evidenceClause, packClause string
+	var scopeClause, evidenceClause, packClause, actionClause string
 	switch {
 	case strings.Contains(stmt.Cypher, "DELETE rel"):
+		actionClause = "\nDELETE rel"
 		scopeClause = "rel.scope_id IN $scope_ids"
 		evidenceClause = "rel.evidence_source = $evidence_source"
 		packClause = "rel.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "DETACH DELETE"):
+		actionClause = "\nDETACH DELETE"
 		scopeClause = "n.scope_id IN $scope_ids"
 		evidenceClause = "n.evidence_source = $evidence_source"
 		packClause = "n.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "REMOVE "):
+		actionClause = "\nREMOVE "
 		scopeClause = fmt.Sprintf("n.%sscope_id IN $scope_ids", propPrefix)
 		evidenceClause = fmt.Sprintf("n.%sevidence_source = $evidence_source", propPrefix)
 		packClause = fmt.Sprintf("n.%srule_pack = $rule_pack", propPrefix)
 	default:
 		return fmt.Errorf("unrecognized retract statement shape for Cypher fence verification:\n%s", stmt.Cypher)
 	}
+	whereStart := strings.Index(stmt.Cypher, "\nWHERE ")
+	if whereStart < 0 {
+		return fmt.Errorf("retract cypher missing WHERE clause:\n%s", stmt.Cypher)
+	}
+	rest := stmt.Cypher[whereStart+len("\nWHERE "):]
+	actionIdx := strings.Index(rest, actionClause)
+	if actionIdx < 0 {
+		return fmt.Errorf("retract cypher missing action %q after WHERE:\n%s", strings.TrimSpace(actionClause), stmt.Cypher)
+	}
+	whereBlock := rest[:actionIdx]
+	for _, token := range strings.Fields(whereBlock) {
+		if strings.EqualFold(token, "OR") {
+			return fmt.Errorf("retract cypher WHERE clause contains disjunctive OR:\n%s", stmt.Cypher)
+		}
+	}
+	conjuncts := map[string]struct{}{}
+	for _, line := range strings.Split(whereBlock, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "AND ") {
+			trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "AND "))
+		}
+		conjuncts[trimmed] = struct{}{}
+	}
 	for _, clause := range []string{scopeClause, evidenceClause, packClause} {
-		if !strings.Contains(stmt.Cypher, clause) {
-			return fmt.Errorf("retract cypher missing required fence %q:\n%s", clause, stmt.Cypher)
+		if _, ok := conjuncts[clause]; !ok {
+			return fmt.Errorf("retract cypher WHERE clause missing conjunctive fence %q:\n%s", clause, stmt.Cypher)
 		}
 	}
 	return nil

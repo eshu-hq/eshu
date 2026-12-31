@@ -286,71 +286,63 @@ retraction:
     sibling_left_id: inst-2
     expected_retracted_keys:
       - ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270
-  - id: sibling-grant-retract
-    pack: packs/aws/s3_external_principal_grant.yaml
+  - id: sibling-all-outputs-retract
+    pack: packs/all_outputs.yaml
     initial_facts:
-      - id: pol-1
-        kind: aws_s3_bucket_policy
+      - id: inst-1
+        kind: aws_ec2_instance
         scope_id: acct
         attributes:
-          bucket_arn: arn:aws:s3:::data
-          account_id: "1"
-          statements:
-            - effect: Allow
-              principal_account_id: "2"
-      - id: pol-2
-        kind: aws_s3_bucket_policy
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
         scope_id: acct
         attributes:
-          bucket_arn: arn:aws:s3:::logs
-          account_id: "1"
-          statements:
-            - effect: Allow
-              principal_account_id: "3"
-      - id: b-1
-        kind: aws_s3_bucket
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
         scope_id: acct
         attributes:
-          arn: arn:aws:s3:::data
-      - id: b-2
-        kind: aws_s3_bucket
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
         scope_id: acct
         attributes:
-          arn: arn:aws:s3:::logs
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
     remaining_facts:
-      - id: pol-1
-        kind: aws_s3_bucket_policy
+      - id: inst-1
+        kind: aws_ec2_instance
         scope_id: acct
         tombstone: true
         attributes:
-          bucket_arn: arn:aws:s3:::data
-          account_id: "1"
-          statements:
-            - effect: Allow
-              principal_account_id: "2"
-      - id: pol-2
-        kind: aws_s3_bucket_policy
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-1
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web
+      - id: inst-2
+        kind: aws_ec2_instance
         scope_id: acct
         attributes:
-          bucket_arn: arn:aws:s3:::logs
-          account_id: "1"
-          statements:
-            - effect: Allow
-              principal_account_id: "3"
-      - id: b-1
-        kind: aws_s3_bucket
+          arn: arn:aws:ec2:us-east-1:111122223333:instance/i-2
+          iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/api
+      - id: prof-1
+        kind: aws_iam_instance_profile
         scope_id: acct
         attributes:
-          arn: arn:aws:s3:::data
-      - id: b-2
-        kind: aws_s3_bucket
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles: []
+      - id: prof-2
+        kind: aws_iam_instance_profile
         scope_id: acct
         attributes:
-          arn: arn:aws:s3:::logs
-    retract_left_id: pol-1
-    sibling_left_id: pol-2
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles: []
+    retract_left_id: inst-1
+    sibling_left_id: inst-2
     expected_retracted_keys:
-      - s3_external_principal_grant:7a0d1ce9d8d35eb60fff755ccbb5051a
+      - all_outputs:ef43038575d423de9ae0d2963c087db0
   - id: sibling-kms-retract
     pack: packs/aws/ec2_block_device_kms_posture.yaml
     initial_facts:

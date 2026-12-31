@@ -56,31 +56,12 @@ rules:
   - name: derive-external-grant
     kind: derive
     from: admit-external-grant
-    emit: [external-principal, grants-access-edge, external-grant-finding]
+    emit: [external-grant-finding]
   - name: explain-external-grant
     kind: explain
     for: admit-external-grant
     message: an Allow statement names a principal outside the bucket account
 outputs:
-  - name: external-principal
-    kind: node
-    label: ExternalPrincipal
-    id:
-      stable_id:
-        namespace: s3_external_principal
-        parts: [{ref: right.attributes.arn}]
-    properties:
-      bucket_arn: {ref: right.attributes.arn}
-    truth_level: derived
-  - name: grants-access-edge
-    kind: edge
-    label: GRANTS_ACCESS_TO
-    from: {ref: right.attributes.arn}
-    to:
-      stable_id:
-        namespace: s3_external_principal
-        parts: [{ref: right.attributes.arn}]
-    truth_level: derived
   - name: external-grant-finding
     kind: finding
     label: s3_external_principal_grant
