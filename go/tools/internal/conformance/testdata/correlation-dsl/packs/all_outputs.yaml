@@ -61,14 +61,14 @@ rules:
 outputs:
   - name: profile-node
     kind: node
-    label: InstanceProfile
+    label: CloudResource
     id: {ref: right.attributes.arn}
     properties:
       name: {ref: right.attributes.arn, normalize: [{op: arn_tail}]}
     truth_level: derived
   - name: uses-profile-edge
     kind: edge
-    label: USES_INSTANCE_PROFILE
+    label: USES_PROFILE
     from: {ref: left.attributes.arn}
     to: {ref: right.attributes.arn}
     properties:

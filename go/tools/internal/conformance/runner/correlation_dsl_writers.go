@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
-	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -87,20 +86,6 @@ func writerProvenance(packName, packVersion string) generic.Provenance {
 	}
 }
 
-func writerEdgeType(label string) string {
-	if edgetype.IsRegistered(label) {
-		return label
-	}
-	switch label {
-	case "USES_INSTANCE_PROFILE":
-		return string(edgetype.UsesProfile)
-	case "INSTANCE_PROFILE_ASSUMES_ROLE":
-		return string(edgetype.HasRole)
-	default:
-		return label
-	}
-}
-
 func endpointLabel(res evaluator.Result, id string) string {
 	for _, in := range res.Intents {
 		if in.Kind == evaluator.IntentNode && in.ID == id && in.Label != "" {
@@ -153,7 +138,7 @@ func (g *writerGraph) applyResult(ctx context.Context, res evaluator.Result) err
 		case evaluator.IntentEdge:
 			srcLabel := endpointLabel(res, in.From)
 			tgtLabel := endpointLabel(res, in.To)
-			edgeType := writerEdgeType(in.Label)
+			edgeType := in.Label
 			key := srcLabel + "\x00" + tgtLabel + "\x00" + edgeType
 			edgeMeta[key] = [3]string{srcLabel, tgtLabel, edgeType}
 			row := map[string]any{
@@ -226,7 +211,7 @@ func (g *writerGraph) applyResult(ctx context.Context, res evaluator.Result) err
 	return nil
 }
 
-func (g *writerGraph) retractResult(ctx context.Context, initial, remaining evaluator.Result) error {
+func (g *writerGraph) retractResult(ctx context.Context, initial, remaining evaluator.Result, retractedIDs, siblingIDs []string) error {
 	live := liveRetractionKeys(remaining)
 	var retractNodes []evaluator.Intent
 	var retractEdges []evaluator.Intent
@@ -280,7 +265,7 @@ func (g *writerGraph) retractResult(ctx context.Context, initial, remaining eval
 		spec := generic.EdgeRetractSpec{
 			SourceLabel:       srcLabel,
 			TargetLabel:       tgtLabel,
-			EdgeTypes:         []string{writerEdgeType(in.Label)},
+			EdgeTypes:         []string{in.Label},
 			SourceIdentityKey: correlationDSLIdentityKey,
 			ScopeIDs:          []string{correlationDSLWriterScope},
 			EvidenceSource:    correlationDSLWriterEvidence,
@@ -313,7 +298,7 @@ func (g *writerGraph) retractResult(ctx context.Context, initial, remaining eval
 			delete(g.store, nodeStoreKey(label, fmt.Sprint(identity[correlationDSLIdentityKey])))
 		}
 	}
-	return g.assertRetractsRecorded(beforeRetract, len(retractNodes)+len(retractEdges)+len(retractProps))
+	return g.assertRetractsRecorded(beforeRetract, len(retractNodes)+len(retractEdges)+len(retractProps), initial.PackName, retractedIDs, siblingIDs)
 }
 
 func (g *writerGraph) applyPropertyRows(label string, rows []map[string]any) {
@@ -373,14 +358,18 @@ func (g *writerGraph) assertPrimaryProvenance(label, uid string, retracted bool)
 	return nil
 }
 
-func (g *writerGraph) assertRetractsRecorded(before, wantWrites int) error {
+func (g *writerGraph) assertRetractsRecorded(before, wantWrites int, packName string, retractedIDs, siblingIDs []string) error {
+	got := g.exec.execute[before:]
 	if wantWrites == 0 {
+		if len(got) != 0 {
+			return fmt.Errorf("generic retract dispatched %d Execute statements, want 0", len(got))
+		}
 		return nil
 	}
-	got := g.exec.execute[before:]
 	if len(got) == 0 {
 		return fmt.Errorf("generic retract dispatched zero Execute statements")
 	}
+	seen := map[string]struct{}{}
 	for _, stmt := range got {
 		if stmt.Operation != sourcecypher.OperationCanonicalRetract {
 			return fmt.Errorf("retract operation = %q, want %q", stmt.Operation, sourcecypher.OperationCanonicalRetract)
@@ -397,8 +386,85 @@ func (g *writerGraph) assertRetractsRecorded(before, wantWrites int) error {
 				return fmt.Errorf("property REMOVE missing ProvenancePrefix %q:\n%s", g.prefix, cypher)
 			}
 		}
+		if err := assertRetractFences(stmt, packName); err != nil {
+			return err
+		}
+		for _, id := range statementTargetIDs(stmt) {
+			seen[id] = struct{}{}
+			for _, siblingID := range siblingIDs {
+				if id == siblingID {
+					return fmt.Errorf("retract statement targeted sibling id %s", siblingID)
+				}
+			}
+		}
+	}
+	for _, id := range retractedIDs {
+		if _, ok := seen[id]; !ok {
+			return fmt.Errorf("retract statements missing target id %s", id)
+		}
 	}
 	return nil
+}
+
+func assertRetractFences(stmt sourcecypher.Statement, packName string) error {
+	if got, _ := stmt.Parameters["rule_pack"].(string); got != packName {
+		return fmt.Errorf("retract rule_pack = %v, want %s", stmt.Parameters["rule_pack"], packName)
+	}
+	if got, _ := stmt.Parameters["evidence_source"].(string); got != correlationDSLWriterEvidence {
+		return fmt.Errorf("retract evidence_source = %v, want %s", stmt.Parameters["evidence_source"], correlationDSLWriterEvidence)
+	}
+	scopeIDs := paramStrings(stmt.Parameters["scope_ids"])
+	if len(scopeIDs) == 0 {
+		return fmt.Errorf("retract scope_ids missing")
+	}
+	found := false
+	for _, scopeID := range scopeIDs {
+		if scopeID == correlationDSLWriterScope {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("retract scope_ids = %v, want %s", scopeIDs, correlationDSLWriterScope)
+	}
+	return nil
+}
+
+func statementTargetIDs(stmt sourcecypher.Statement) []string {
+	var ids []string
+	ids = append(ids, paramStrings(stmt.Parameters["source_ids"])...)
+	ids = append(ids, paramStrings(stmt.Parameters["node_ids"])...)
+	switch rows := stmt.Parameters["rows"].(type) {
+	case []map[string]any:
+		for _, row := range rows {
+			if uid, ok := row[correlationDSLIdentityKey]; ok {
+				ids = append(ids, fmt.Sprint(uid))
+			}
+		}
+	case []any:
+		for _, item := range rows {
+			row, _ := item.(map[string]any)
+			if uid, ok := row[correlationDSLIdentityKey]; ok {
+				ids = append(ids, fmt.Sprint(uid))
+			}
+		}
+	}
+	return ids
+}
+
+func paramStrings(v any) []string {
+	switch typed := v.(type) {
+	case []string:
+		return typed
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			out = append(out, fmt.Sprint(item))
+		}
+		return out
+	default:
+		return nil
+	}
 }
 
 func propertyNamesFromRows(rows []map[string]any, skip ...string) []string {
@@ -416,68 +482,6 @@ func propertyNamesFromRows(rows []map[string]any, skip ...string) []string {
 		}
 	}
 	return names
-}
-
-type echoExistingNodes struct{}
-
-func (echoExistingNodes) Run(_ context.Context, _ string, params map[string]any) ([]map[string]any, error) {
-	candidates, _ := params["candidate_ids"].([]any)
-	rows := make([]map[string]any, 0, len(candidates))
-	for _, candidate := range candidates {
-		rows = append(rows, map[string]any{"existing_id": candidate})
-	}
-	return rows, nil
-}
-
-// exerciseGenericWriterSurface keeps the remaining generic writer entrypoints
-// reachable from this tools-module suite: dialect constructors, scope-wide
-// retracts, existence-gated property writes, and row-token validation.
-func exerciseGenericWriterSurface(ctx context.Context) error {
-	exec := &recordingCypherExecutor{}
-	nodes := generic.NewGenericNodeWriter(exec, 50)
-	_ = generic.NewGenericNodeWriterWithDialect(exec, 50, search.Off)
-	edges := generic.NewGenericEdgeWriter(exec, 50)
-	props := generic.NewGenericNodePropertyWriter(exec, 50)
-	_ = generic.NewGenericNodePropertyWriterWithDialect(exec, 50, search.Off)
-	gated := generic.NewGenericNodePropertyWriterWithExistenceReader(exec, echoExistingNodes{}, 50, search.Off)
-	if _, err := generic.ValidateRowToken(map[string]any{"token": "uid"}, "token", map[string]struct{}{"uid": {}}, "correlation-dsl"); err != nil {
-		return fmt.Errorf("ValidateRowToken: %w", err)
-	}
-	prov := writerProvenance("correlation_dsl", "1.0.0")
-	if err := gated.WriteNodeProperties(ctx, generic.NodePropertyWriteSpec{
-		Label:            correlationDSLDefaultLabel,
-		IdentityKeys:     []string{correlationDSLIdentityKey},
-		Properties:       []string{"ec2_block_device_kms_state"},
-		ProvenancePrefix: "ec2_block_device_kms_",
-	}, []map[string]any{{correlationDSLIdentityKey: "surface-node", "ec2_block_device_kms_state": "kms_encrypted"}}, prov); err != nil {
-		return fmt.Errorf("existence-gated property write: %w", err)
-	}
-	if err := nodes.RetractNodesByScope(ctx, generic.NodeRetractSpec{
-		Label:          correlationDSLDefaultLabel,
-		ScopeIDs:       []string{correlationDSLWriterScope},
-		EvidenceSource: correlationDSLWriterEvidence,
-	}); err != nil {
-		return fmt.Errorf("scope node retract: %w", err)
-	}
-	if err := edges.RetractEdges(ctx, generic.EdgeRetractSpec{
-		SourceLabel:    correlationDSLDefaultLabel,
-		TargetLabel:    correlationDSLDefaultLabel,
-		EdgeTypes:      []string{string(edgetype.UsesProfile)},
-		ScopeIDs:       []string{correlationDSLWriterScope},
-		EvidenceSource: correlationDSLWriterEvidence,
-	}); err != nil {
-		return fmt.Errorf("scope edge retract: %w", err)
-	}
-	if err := props.RetractNodeProperties(ctx, generic.NodePropertyRetractSpec{
-		Label:            correlationDSLDefaultLabel,
-		Properties:       []string{"ec2_block_device_kms_state"},
-		ProvenancePrefix: "ec2_block_device_kms_",
-		ScopeIDs:         []string{correlationDSLWriterScope},
-		EvidenceSource:   correlationDSLWriterEvidence,
-	}); err != nil {
-		return fmt.Errorf("scope property retract: %w", err)
-	}
-	return nil
 }
 
 func appendUnique(in []string, value string) []string {

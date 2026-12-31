@@ -162,6 +162,9 @@ func (r *correlationDSLRun) filterCorpusToTargetPack() error {
 			return matchErr
 		}
 		if ok {
+			if r.targetPack != "" {
+				tc.Pack = r.targetPack
+			}
 			filtered = append(filtered, tc)
 		}
 	}
@@ -177,6 +180,9 @@ func (r *correlationDSLRun) filterCases(cases []correlationDSLCase) ([]correlati
 			return nil, err
 		}
 		if ok {
+			if r.targetPack != "" {
+				tc.Pack = r.targetPack
+			}
 			out = append(out, tc)
 		}
 	}

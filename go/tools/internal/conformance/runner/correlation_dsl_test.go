@@ -385,6 +385,102 @@ func TestPackModeRejectsFixturesForOtherPacks(t *testing.T) {
 	}
 }
 
+func TestPackModeEvaluatesCLIPackNotNameMatchedFixturePack(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile(filepath.Join(root, "packs", "aws", "ec2_uses_profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := strings.Replace(string(src), "confidence: 0.95", "confidence: 0.10", 1)
+	if mutated == string(src) {
+		t.Fatal("could not mutate confidence: 0.95")
+	}
+	if !strings.Contains(mutated, "name: ec2_uses_profile") {
+		t.Fatal("mutated pack lost metadata.name ec2_uses_profile")
+	}
+	dir := t.TempDir()
+	mutatedPath := filepath.Join(dir, "ec2_uses_profile.yaml")
+	if err := os.WriteFile(mutatedPath, []byte(mutated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+		PackPath:     mutatedPath,
+		FixturesPath: root,
+	})
+	if err == nil {
+		t.Fatalf("low-confidence -pack passed against name-matched bundled fixtures: %+v", report)
+	}
+	assertNamedCellFailed(t, report, CellPositiveAdmission)
+	assertNamedCellFailed(t, report, CellRetractionLifecycle)
+}
+
+func TestRetractionLifecycleRejectsUnregisteredEdgeTypes(t *testing.T) {
+	root, err := bundledCorrelationDSLDir("")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("USES_INSTANCE_PROFILE", func(t *testing.T) {
+		src, err := os.ReadFile(filepath.Join(root, "packs", "aws", "ec2_uses_profile.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		packYAML := strings.Replace(string(src), "label: USES_PROFILE", "label: USES_INSTANCE_PROFILE", 1)
+		if !strings.Contains(packYAML, "label: USES_INSTANCE_PROFILE") {
+			t.Fatal("could not emit unregistered USES_INSTANCE_PROFILE edge")
+		}
+		dir := t.TempDir()
+		packPath := filepath.Join(dir, "ec2_uses_profile.yaml")
+		fixPath := filepath.Join(dir, "ec2_uses_profile.fixtures.yaml")
+		if err := os.WriteFile(packPath, []byte(packYAML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixPath, []byte(externalEC2Fixtures(packPath)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+			PackPath:     packPath,
+			FixturesPath: fixPath,
+		})
+		if err == nil {
+			t.Fatalf("unregistered USES_INSTANCE_PROFILE pack passed: %+v", report)
+		}
+		assertNamedCellFailed(t, report, CellRetractionLifecycle)
+	})
+
+	t.Run("INSTANCE_PROFILE_ASSUMES_ROLE", func(t *testing.T) {
+		src, err := os.ReadFile(filepath.Join(root, "packs", "aws", "iam_instance_profile_role.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		packYAML := strings.Replace(string(src), "label: HAS_ROLE", "label: INSTANCE_PROFILE_ASSUMES_ROLE", 1)
+		if !strings.Contains(packYAML, "label: INSTANCE_PROFILE_ASSUMES_ROLE") {
+			t.Fatal("could not emit unregistered INSTANCE_PROFILE_ASSUMES_ROLE edge")
+		}
+		dir := t.TempDir()
+		packPath := filepath.Join(dir, "iam_instance_profile_role.yaml")
+		fixPath := filepath.Join(dir, "iam_instance_profile_role.fixtures.yaml")
+		if err := os.WriteFile(packPath, []byte(packYAML), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixPath, []byte(externalIAMProfileRoleFixtures(packPath)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+			PackPath:     packPath,
+			FixturesPath: fixPath,
+		})
+		if err == nil {
+			t.Fatalf("unregistered INSTANCE_PROFILE_ASSUMES_ROLE pack passed: %+v", report)
+		}
+		assertNamedCellFailed(t, report, CellRetractionLifecycle)
+	})
+}
+
 func TestFixturesWithoutPackFailsClosed(t *testing.T) {
 	root, err := bundledCorrelationDSLDir("")
 	if err != nil {
@@ -555,5 +651,119 @@ retraction:
     sibling_left_id: inst-2
     expected_retracted_keys:
       - ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270
+`
+}
+
+func externalIAMProfileRoleFixtures(packPath string) string {
+	return `schema_version: 1
+positive:
+  - id: iam-profile-role
+    pack: ` + packPath + `
+    facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+      - id: role-1
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+    expect_intent_kinds: [edge, admission_decision]
+negative:
+  - id: missing-role
+    pack: ` + packPath + `
+    facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+    expect_state: missing_evidence
+ambiguous:
+  - id: colliding-roles
+    pack: ` + packPath + `
+    facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+      - id: role-a
+        kind: aws_iam_role
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+      - id: role-b
+        kind: aws_iam_role
+        scope_id: g
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+    expect_reason: index_ambiguous
+retraction:
+  - id: sibling-profile-retract
+    pack: ` + packPath + `
+    initial_facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles:
+            - arn: arn:aws:iam::111122223333:role/api
+      - id: role-1
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+      - id: role-2
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/api
+    remaining_facts:
+      - id: prof-1
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        tombstone: true
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/web
+          roles:
+            - arn: arn:aws:iam::111122223333:role/web
+      - id: prof-2
+        kind: aws_iam_instance_profile
+        scope_id: us-east-1
+        attributes:
+          arn: arn:aws:iam::111122223333:instance-profile/api
+          roles:
+            - arn: arn:aws:iam::111122223333:role/api
+      - id: role-1
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/web
+      - id: role-2
+        kind: aws_iam_role
+        scope_id: global
+        attributes:
+          arn: arn:aws:iam::111122223333:role/api
+    retract_left_id: prof-1
+    sibling_left_id: prof-2
+    expected_retracted_keys:
+      - iam_instance_profile_role:a91a9eb553876b452bb09036d7af61ae
 `
 }

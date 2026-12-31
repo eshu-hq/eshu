@@ -13,6 +13,7 @@
 //     against generic Cypher writers and an in-memory recording graph.
 //     External -pack runs resolve the pack and fixtures from the given paths
 //     and do not require a repository checkout. -fixtures requires -pack.
+//     Name-matched fixture cases evaluate the supplied -pack file.
 //   - Determinism (RunDeterminism): Multi-worker-count (N in {1, 2, 4}) replay
 //     and projection against isolated Postgres and Neo4j stacks, asserting
 //     byte-identical canonical graph digests, optional overlapping-scope
