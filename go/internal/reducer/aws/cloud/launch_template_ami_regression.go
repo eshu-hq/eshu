@@ -22,16 +22,15 @@ func evaluateAWSCloudRuntimeDriftRulePack(
 ) (engine.Evaluation, int, launchTemplateAMIRegressionEvalSummary, error) {
 	candidates := cloudruntime.BuildCandidates(rows, scopeID)
 	ltCandidates, ltSummary := evaluateLaunchTemplateAMIRegressions(rows, scopeID)
-	var combined engine.Evaluation
-	for _, batch := range [][]model.Candidate{candidates, ltCandidates} {
-		eval, err := engine.Evaluate(pack, batch)
-		if err != nil {
-			return engine.Evaluation{}, 0, launchTemplateAMIRegressionEvalSummary{}, err
-		}
-		combined.OrderedRuleNames = eval.OrderedRuleNames
-		combined.Results = append(combined.Results, eval.Results...)
+	var allCandidates []model.Candidate
+	allCandidates = append(allCandidates, candidates...)
+	allCandidates = append(allCandidates, ltCandidates...)
+
+	eval, err := engine.Evaluate(pack, allCandidates)
+	if err != nil {
+		return engine.Evaluation{}, 0, launchTemplateAMIRegressionEvalSummary{}, err
 	}
-	return combined, len(candidates) + len(ltCandidates), ltSummary, nil
+	return eval, len(allCandidates), ltSummary, nil
 }
 
 type launchTemplateAMIRegressionEvalSummary struct {

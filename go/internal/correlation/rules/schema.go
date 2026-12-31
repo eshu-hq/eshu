@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
 
 const (
@@ -62,12 +63,15 @@ type Rule struct {
 	MaxMatches int
 }
 
-// RulePack is a bounded group of correlation rules.
+// RulePack is a bounded group of correlation rules. When loaded from an
+// embedded correlation-pack/v1 YAML document, Declarative holds the strictly
+// decoded pack executed by the correlation evaluator.
 type RulePack struct {
 	Name                   string
 	MinAdmissionConfidence float64
 	RequiredEvidence       []EvidenceRequirement
 	Rules                  []Rule
+	Declarative            *pack.Pack
 }
 
 func (k RuleKind) Validate() error {
@@ -163,6 +167,11 @@ func (p RulePack) Validate() error {
 		}
 		if rule.Kind != RuleKindMatch && rule.MaxMatches != 0 {
 			return fmt.Errorf("rule %q: max matches applies only to match rules", rule.Name)
+		}
+	}
+	if p.Declarative != nil {
+		if err := p.Declarative.Validate(); err != nil {
+			return fmt.Errorf("declarative correlation pack %q: %w", p.Name, err)
 		}
 	}
 	return nil

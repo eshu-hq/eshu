@@ -1,0 +1,67 @@
+api_version: correlation-pack/v1
+metadata:
+  name: terraform_config_state_drift
+  version: 1.0.0
+  domain: config_state_drift
+  description: Evaluates Terraform config-vs-state drift candidates by canonical resource address.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: terraform_drift_address
+rules:
+  - name: extract-resource-address-key
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.resource_address, normalize: [{op: trim}]}
+  - name: match-config-against-state
+    kind: match
+    left: extract-resource-address-key
+    max_matches: 1
+  - name: admit-drift-evidence
+    kind: admit
+    match: match-config-against-state
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: terraform_drift_address}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+    confidence: 1.0
+    min_confidence: 0.8
+    group_by: {ref: key}
+  - name: derive-drift-classification
+    kind: derive
+    from: admit-drift-evidence
+    emit: [terraform-config-state-drift-finding]
+  - name: explain-drift-classification
+    kind: explain
+    for: admit-drift-evidence
+    message: terraform config-vs-state drift candidate admitted for resource address
+    fields:
+      resource_address: {ref: key}
+      drift_kind: {ref: left.attributes.drift_kind}
+outputs:
+  - name: terraform-config-state-drift-finding
+    kind: finding
+    label: terraform_config_state_drift
+    id:
+      stable_id:
+        namespace: terraform_config_state_drift
+        parts: [{ref: left.id}, {ref: key}]
+    properties:
+      resource_address: {ref: key}
+      rule_pack: {literal: terraform_config_state_drift}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: terraform_config_state_drift
+      parts: [{ref: left.id}, {ref: key}]

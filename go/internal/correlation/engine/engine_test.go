@@ -231,6 +231,116 @@ func TestEvaluateAccumulatesAllFailedAdmissionReasonsInStableOrder(t *testing.T)
 	}
 }
 
+func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *testing.T) {
+	t.Parallel()
+
+	pack := rules.DockerfileRulePack()
+	admittedOnly, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-1",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(single) error = %v", err)
+	}
+	if len(admittedOnly.Results) != 1 {
+		t.Fatalf("len(Results) = %d, want 1", len(admittedOnly.Results))
+	}
+	got := admittedOnly.Results[0]
+	if got.Candidate.State != model.CandidateStateAdmitted {
+		t.Fatalf("State = %q, want admitted", got.Candidate.State)
+	}
+	if got.RulePack != "dockerfile" {
+		t.Fatalf("RulePack = %q, want dockerfile", got.RulePack)
+	}
+	if got.Explanation["message"] == "" {
+		t.Fatalf("Explanation = %#v, want non-empty explain message", got.Explanation)
+	}
+	if len(got.Intents) < 2 {
+		t.Fatalf("len(Intents) = %d, want edge + admission_decision intents", len(got.Intents))
+	}
+
+	// Equal-confidence competing candidates on the same CorrelationKey must abstain as ambiguous.
+	tied, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-a",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-a", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df-a", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+		{
+			ID:             "cand-b",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-b", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df-b", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(tied) error = %v", err)
+	}
+	for _, r := range tied.Results {
+		if r.Candidate.State != model.CandidateStateAmbiguous {
+			t.Fatalf("tied candidate %q state = %q, want ambiguous", r.Candidate.ID, r.Candidate.State)
+		}
+		if len(r.CompetingWith) == 0 {
+			t.Fatalf("tied candidate %q CompetingWith = empty, want competing peer", r.Candidate.ID)
+		}
+	}
+
+	// Strictly higher confidence wins and supersedes the lower-confidence peer.
+	ranked, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-low",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.91,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-l", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.91},
+				{ID: "ev-df-l", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.91},
+			},
+		},
+		{
+			ID:             "cand-high",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.98,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-h", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.98},
+				{ID: "ev-df-h", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.98},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(ranked) error = %v", err)
+	}
+	if ranked.Results[0].Candidate.ID != "cand-high" || ranked.Results[0].Candidate.State != model.CandidateStateAdmitted {
+		t.Fatalf("ranked winner = (%q, %q), want (cand-high, admitted)", ranked.Results[0].Candidate.ID, ranked.Results[0].Candidate.State)
+	}
+	if ranked.Results[1].Candidate.ID != "cand-low" || ranked.Results[1].Candidate.State != model.CandidateStateSuperseded {
+		t.Fatalf("ranked loser = (%q, %q), want (cand-low, superseded)", ranked.Results[1].Candidate.ID, ranked.Results[1].Candidate.State)
+	}
+}
+
 func newCandidate(id string, key string, confidence float64, evidence []model.EvidenceAtom) model.Candidate {
 	return model.Candidate{
 		ID:             id,

@@ -1,0 +1,67 @@
+api_version: correlation-pack/v1
+metadata:
+  name: multi_cloud_runtime_drift
+  version: 1.0.0
+  domain: multi_cloud_runtime_drift
+  description: Evaluates provider-neutral multi-cloud runtime drift candidates by canonical cloud_resource_uid.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: cloud_resource_uid
+rules:
+  - name: extract-cloud-resource-uid-key
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.cloud_resource_uid, normalize: [{op: trim}]}
+  - name: match-cloud-state-config-by-uid
+    kind: match
+    left: extract-cloud-resource-uid-key
+    max_matches: 1
+  - name: admit-cloud-runtime-finding
+    kind: admit
+    match: match-cloud-state-config-by-uid
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: cloud_resource_uid}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+    confidence: 1.0
+    min_confidence: 0.85
+    group_by: {ref: key}
+  - name: derive-cloud-runtime-finding
+    kind: derive
+    from: admit-cloud-runtime-finding
+    emit: [multi-cloud-runtime-drift-finding]
+  - name: explain-cloud-runtime-finding
+    kind: explain
+    for: admit-cloud-runtime-finding
+    message: multi-cloud runtime drift candidate admitted for canonical resource uid
+    fields:
+      cloud_resource_uid: {ref: key}
+      finding_kind: {ref: left.attributes.finding_kind}
+outputs:
+  - name: multi-cloud-runtime-drift-finding
+    kind: finding
+    label: multi_cloud_runtime_drift
+    id:
+      stable_id:
+        namespace: multi_cloud_runtime_drift
+        parts: [{ref: left.id}, {ref: key}]
+    properties:
+      cloud_resource_uid: {ref: key}
+      rule_pack: {literal: multi_cloud_runtime_drift}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: multi_cloud_runtime_drift
+      parts: [{ref: left.id}, {ref: key}]

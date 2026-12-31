@@ -4,11 +4,12 @@
 // Package engine evaluates a correlation rule pack against a candidate slice
 // and produces deterministic admission outcomes.
 //
-// `Evaluate` validates the pack, sorts rules by `(Priority, Name)`, runs
-// `admission.Evaluate` per candidate, attaches rejection reasons for
-// confidence and structural failures, breaks ties between admitted
-// candidates that share a `CorrelationKey` by confidence and ID, and returns
-// results sorted by `(CorrelationKey, State, ID)`. Output ordering is part of
-// the contract; callers and tests rely on it for stable explain rendering and
-// replay.
+// When `rulePack.Declarative` is populated (true for all shipped embedded
+// `correlation-pack/v1` YAML packs), `Evaluate` executes the pack through
+// `correlation/pack/evaluator` with full `extract_key`, `match`, `admit`,
+// `derive`, `explain`, and `abstain_ambiguous` semantics — equal-confidence
+// competing candidates abstain as `CandidateStateAmbiguous` rather than
+// breaking ties by identifier. For ad-hoc inline test packs without a
+// `Declarative` pack, `Evaluate` runs the legacy `admission.Evaluate` path.
+// Results are returned in deterministic `(CorrelationKey, State, ID)` order.
 package engine

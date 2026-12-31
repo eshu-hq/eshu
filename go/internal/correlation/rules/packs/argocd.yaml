@@ -1,0 +1,69 @@
+api_version: correlation-pack/v1
+metadata:
+  name: argocd
+  version: 1.0.0
+  domain: deployable_unit_correlation
+  description: Correlates ArgoCD application mapping evidence to a deployable unit.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 8
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: argocd
+rules:
+  - name: extract-application-and-destination-keys
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.correlation_key, normalize: [{op: trim}]}
+  - name: match-applicationset-and-deploy-source
+    kind: match
+    left: extract-application-and-destination-keys
+    max_matches: 8
+  - name: admit-controller-backed-deployment
+    kind: admit
+    match: match-applicationset-and-deploy-source
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: argocd}}
+        - {op: equals, left: {ref: left.attributes.evidence_key}, right: {literal: application}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+        - {op: exists, left: {ref: left.attributes.repo_id}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by: {ref: key}
+  - name: derive-platform-placement
+    kind: derive
+    from: admit-controller-backed-deployment
+    emit: [deployable-unit-correlation-edge]
+  - name: explain-argocd-correlation
+    kind: explain
+    for: admit-controller-backed-deployment
+    message: argocd application mapping evidence correlates deployable unit
+    fields:
+      correlation_key: {ref: key}
+      repo_id: {ref: left.attributes.repo_id}
+outputs:
+  - name: deployable-unit-correlation-edge
+    kind: edge
+    label: CORRELATES_DEPLOYABLE_UNIT
+    from: {ref: left.attributes.repo_id}
+    to:
+      coalesce:
+        - {ref: left.attributes.deployment_repo_id}
+        - {ref: key}
+    properties:
+      correlation_key: {ref: key}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: argocd
+      parts: [{ref: left.id}, {ref: key}]

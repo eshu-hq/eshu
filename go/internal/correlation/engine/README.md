@@ -31,44 +31,34 @@ flowchart TB
 
 ## Internal flow
 
-`Evaluate` validates the pack, clones and sorts its rules by
-`(Priority ascending, Name ascending)` using `slices.SortFunc`
-(`engine.go:31`). It builds `orderedRuleNames` from the sorted list.
+`Evaluate` validates the pack. When `rulePack.Declarative` is populated (every
+shipped first-party pack loaded from `correlation/rules/packs/*.yaml`),
+`Evaluate` converts candidates to evaluator facts grouped by `CorrelationKey`,
+runs `correlation/pack/evaluator.Evaluate` with full `extract_key`, `match`,
+`admit`, `derive`, and `explain` semantics, and projects decisions and intents
+back onto `engine.Result` (`RulePack`, `MatchCounts`, `Explanation`,
+`CompetingWith`, `Intents`). Competing admitted candidates with equal top
+confidence abstain as `CandidateStateAmbiguous` (`tie_policy:
+abstain_ambiguous`); a strictly higher-confidence candidate wins and marks
+lower-confidence peers `CandidateStateSuperseded`.
 
-For each candidate it calls `admission.Evaluate` with the pack's
-`MinAdmissionConfidence` and `RequiredEvidence`. If the candidate is rejected
-and confidence was not met, rejection reason `low_confidence` is appended.
-If structure was not met, rejection reason `structural_mismatch` is appended.
-Both reasons can appear on the same candidate.
-
-`MatchCounts` in each `Result` is populated only for `RuleKindMatch` rules.
-The count is bounded by `MaxMatches`, which `RulePack.Validate` requires to be
-positive on match rules.
-
-After all candidates are evaluated, `admitWinners` (`engine.go:92`)
-resolves ties among admitted candidates sharing the same `CorrelationKey`.
-Higher `Confidence` wins; equal `Confidence` breaks by lower lexicographic
-`ID`. The losing candidate's state is set to rejected and rejection reason
-`lost_tie_break` is appended.
-
-This binary tie-break is the legacy behaviour the fourteen first-party packs and
-their reducer callers depend on. The `correlation/pack/evaluator` package is the
-successor: it abstains (`ambiguous`) on an equal-confidence tie instead of
-picking by ID, and uses the full eight-state vocabulary. Migrating callers is a
-separate change; do not alter this pass in place.
+For inline unit-test `rules.RulePack` values without `Declarative`, `Evaluate`
+runs the legacy `admission.Evaluate` + `admitWinners` path.
 
 Results are then sorted by `(CorrelationKey ascending, admitted before
-rejected, ID ascending)` with `slices.SortFunc` (`engine.go:71`).
+rejected, ID ascending)` with `slices.SortFunc`.
 
 ## Exported surface
 
-- `Result` — one candidate's evaluated state plus a `MatchCounts` map keyed
-  by rule name. `MatchCounts` is populated only for `RuleKindMatch` rules.
-- `Evaluation` — `OrderedRuleNames` (post-sort) and `Results` (post-sort).
-- `Evaluate(pack rules.RulePack, candidates []model.Candidate) (Evaluation, error)` —
+- `Result` — one candidate's evaluated state, `RulePack` name, `MatchCounts`
+  map keyed by match rule name, `Explanation` fields from `explain` rules,
+  `CompetingWith` peer IDs on ambiguous/superseded decisions, and `Intents`
+  emitted by `derive` rules.
+- `Evaluation` — `OrderedRuleNames` (post-sort / pipeline order) and `Results`
+  (post-sort).
+- `Evaluate(rulePack rules.RulePack, candidates []model.Candidate) (Evaluation, error)` —
   the evaluation entry point. Returns an error if pack validation fails or
-  if any candidate fails admission validation. Partial evaluations are not
-  returned.
+  if any candidate fails validation. Partial evaluations are not returned.
 
 See `doc.go` for the godoc contract.
 
@@ -77,8 +67,10 @@ See `doc.go` for the godoc contract.
 - `correlation/admission` — confidence threshold and structural evidence gate.
 - `correlation/model` — candidate, evidence atom, candidate state, rejection
   reason.
+- `correlation/pack` and `correlation/pack/evaluator` — declarative
+  `correlation-pack/v1` execution.
 - `correlation/rules` — rule pack, rule, rule kind.
-- Standard library: `cmp`, `slices`.
+- Standard library: `cmp`, `fmt`, `maps`, `slices`, `strings`.
 
 ## Telemetry
 
