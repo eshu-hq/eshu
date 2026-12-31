@@ -4,8 +4,12 @@
 // Package reader is the generic fact read port for declarative rule packs.
 //
 // FactReader serves two reads from one partitioned partial index,
-// fact_records_active_fact_kind_idx (fact_kind, scope_id, generation_id,
-// observed_at, fact_id) WHERE is_tombstone = FALSE (migrations 008-017):
+// fact_records_active_fact_kind_idx (domain_family, fact_kind, scope_id,
+// generation_id, observed_at, fact_id) WHERE is_tombstone = FALSE (migrations
+// 008-017). Leading with the partition key domain_family eliminates the
+// per-row domain_family residual filter and prevents legacy queries without
+// a domain_family predicate from picking this index over partial expression
+// indexes when statistics are stale:
 //
 //   - ListFactsByKind reads one scope generation, the same-scope shape.
 //   - ListActiveFactsByKinds reads the active generation of every scope,

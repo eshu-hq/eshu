@@ -9,8 +9,11 @@ A rule pack names fact kinds and gets envelopes. Before this package every new
 cross-scope read needed its own SQL file and its own partial index on
 `fact_records`. `FactReader` serves both same-scope and cross-scope reads from
 one partitioned partial index, `fact_records_active_fact_kind_idx`
-(`fact_kind, scope_id, generation_id, observed_at, fact_id WHERE is_tombstone =
-FALSE`, migrations `008`–`017`).
+(`domain_family, fact_kind, scope_id, generation_id, observed_at, fact_id
+WHERE is_tombstone = FALSE`, migrations `008`–`017`). Leading with the
+partition key `domain_family` matches the baked-in partition-pruning literal
+and prevents legacy queries without a `domain_family` predicate from picking
+this index over narrower partial expression indexes under stale statistics.
 
 ## Ownership boundary
 

@@ -20,7 +20,7 @@ const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactReco
 // predicate identical.
 const factRecordActiveFactKindIndexSQL = `
 CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx
-    ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)
+    ON fact_records (domain_family, fact_kind, scope_id, generation_id, observed_at, fact_id)
     WHERE is_tombstone = FALSE;
 `
 

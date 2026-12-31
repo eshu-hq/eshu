@@ -7,5 +7,5 @@
 -- coordination.ConcurrentIndexBuildPlan disables lock_timeout and the
 -- build takes ShareUpdateExclusiveLock instead of blocking writers.
 CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_identity_secrets_active_fact_kind_idx
-    ON fact_records_identity_secrets (fact_kind, scope_id, generation_id, observed_at, fact_id)
+    ON fact_records_identity_secrets (domain_family, fact_kind, scope_id, generation_id, observed_at, fact_id)
     WHERE is_tombstone = FALSE;

@@ -343,12 +343,15 @@ FROM generate_series(1, 200) AS s CROSS JOIN generate_series(1, 50) AS i`, now)
 
 	plan := explainAnalyzeUnforced(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByNameSQLForTest, "{shop-app}")
 	t.Logf("gitops unforced EXPLAIN (ANALYZE, BUFFERS):\n%s", plan)
-	// Verified on PG 18.7 over this fixture: btree (scope_id,
-	// generation_id, fact_kind, observed_at DESC), so all three join
-	// predicates land in the Index Cond.
-	const leafIndex = "fact_records_kubernetes_runti_scope_id_generation_id_fact_k_idx"
-	if !strings.Contains(plan, leafIndex) {
-		t.Errorf("unforced plan does not use %s:\n%s", leafIndex, plan)
+	// Verified on PG 18.7 over this fixture: the planner seeks either the
+	// scope/generation leaf btree or migration 013's active fact_kind leaf
+	// btree on the pruned kubernetes_runtime partition without a Seq Scan.
+	const (
+		leafIndex           = "fact_records_kubernetes_runti_scope_id_generation_id_fact_k_idx"
+		activeFactKindIndex = "fact_records_kubernetes_runtime_active_fact_kind_idx"
+	)
+	if !strings.Contains(plan, leafIndex) && !strings.Contains(plan, activeFactKindIndex) {
+		t.Errorf("unforced plan does not use %s or %s:\n%s", leafIndex, activeFactKindIndex, plan)
 	}
 	if strings.Contains(plan, "Seq Scan on fact_records_kubernetes_runtime") {
 		t.Errorf("unforced plan sequentially scans the kubernetes_runtime leaf:\n%s", plan)
@@ -372,8 +375,8 @@ VALUES
 		t.Fatalf("gitops server lookup = %v, want [f-gitops-srv-hit]", srvGot)
 	}
 	srvPlan := explainAnalyzeUnforced(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByDestinationServerSQLForTest, "{https://11111.eks.example.com}")
-	if !strings.Contains(srvPlan, leafIndex) || strings.Contains(srvPlan, "Seq Scan on fact_records_kubernetes_runtime") {
-		t.Errorf("unforced destination-server plan did not use %s:\n%s", leafIndex, srvPlan)
+	if (!strings.Contains(srvPlan, leafIndex) && !strings.Contains(srvPlan, activeFactKindIndex)) || strings.Contains(srvPlan, "Seq Scan on fact_records_kubernetes_runtime") {
+		t.Errorf("unforced destination-server plan did not use %s or %s:\n%s", leafIndex, activeFactKindIndex, srvPlan)
 	}
 }
 
