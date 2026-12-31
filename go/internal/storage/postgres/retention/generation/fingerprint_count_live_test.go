@@ -132,6 +132,10 @@ SELECT DISTINCT child.relname
 FROM cascade_tree
 JOIN pg_class AS child ON child.oid = cascade_tree.child_oid
 JOIN pg_namespace AS ns ON ns.oid = child.relnamespace AND ns.nspname = current_schema()
+-- A declarative partition inherits its parent's foreign key, so each
+-- fact_records leaf appears here too; the fact_records arm already counts
+-- every leaf through the parent.
+WHERE NOT child.relispartition
 ORDER BY 1`)
 	if err != nil {
 		t.Fatalf("list cascade children: %v", err)

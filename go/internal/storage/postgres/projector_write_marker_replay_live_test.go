@@ -28,7 +28,10 @@ func replayProofDB(t *testing.T) *sql.DB {
 
 // seedReplayGeneration inserts one s-rp generation ingested ingestedAgo before
 // now, with status, is_delta false, an optional activation, and an optional
-// write-start marker, plus its projector work row in workStatus.
+// write-start marker, plus its projector work row in workStatus. A dead_letter
+// row carries the retry-eligible timeout class: the #11218 fence keeps the
+// unsafe classes (projection_bug among them) out of the poison auto-retry, and
+// that exclusion is proven by the poison package's own fence proof.
 func seedReplayGeneration(t *testing.T, database *sql.DB, id, status string, ingestedAgo time.Duration,
 	activated bool, marker *time.Time, workStatus string,
 ) {
@@ -57,7 +60,7 @@ VALUES ($1, 's-rp', 'push', false, $2, $2, $3, $4, $5)`, id, at, status, activat
 INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, attempt_count,
     failure_class, visible_at, payload, created_at, updated_at, last_attempt_at)
 VALUES ($1, 's-rp', $2, 'projector', 'source_local', $3, 1,
-    CASE WHEN $3 = 'dead_letter' THEN 'projection_bug' END, $4, '{}'::jsonb, $4, $4, $4)`,
+    CASE WHEN $3 = 'dead_letter' THEN 'timeout' END, $4, '{}'::jsonb, $4, $4, $4)`,
 		projectorqueue.ProjectorWorkItemID("s-rp", id), id, workStatus, at); err != nil {
 		t.Fatalf("seed work %s: %v", id, err)
 	}

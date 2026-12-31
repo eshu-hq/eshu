@@ -52,8 +52,15 @@ definitions plus one committed deferred-variant body:
   `security_alert` reconciliation facts from `fact_records` into
   `security_alert_reconciliations_current` so upgraded multi-partition active
   generations keep every completed partition materialized.
+- `007_harden_security_definer_search_path.sql` -- idempotent `DO` block
+  that re-pins the twelve functions whose `001` `ALTER FUNCTION ... SET
+  search_path FROM CURRENT` lost the pre-squash `set_config` pinning
+  to `pg_catalog, <current_schema()>, pg_temp`, so a caller's temporary
+  table can no longer shadow the tables the SECURITY DEFINER triggers write.
+  Fails closed if `current_schema()` is NULL or a function is absent in
+  `public`; warns and skips absent functions in isolated test schemas.
 
-Regenerate all four with `scripts/generate-postgres-v1-baseline.sh`
+Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate-postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned
 Postgres 18 image; byte-identical output). Do not hand-edit them.
 

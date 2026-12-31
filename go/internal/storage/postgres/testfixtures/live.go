@@ -28,6 +28,21 @@ func (d DB) QueryContext(ctx context.Context, query string, args ...any) (db.Row
 	return d.Database.QueryContext(ctx, query, args...)
 }
 
+// DB must keep the single-row probe root's isolated bootstrap type-asserts
+// for; dropping it silently re-applies the public-only baseline.
+var _ interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+} = DB{}
+
+// QueryRowContext runs a single-row query against the live pool. Root's
+// bootstrap probes current_schema() through this method to skip the
+// public-only baseline in isolated test schemas, exactly as it does for the
+// root SQLDB adapter; without it an isolated bootstrap applies 002 and its
+// public-schema guard aborts the build.
+func (d DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return d.Database.QueryRowContext(ctx, query, args...)
+}
+
 // ExecContext implements db.Executor against the live pool.
 func (d DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	return d.Database.ExecContext(ctx, query, args...)

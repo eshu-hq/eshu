@@ -23,9 +23,9 @@ import (
 // only: no finding fact rows exist for what it wrote. These proofs seed
 // through that writer, assert the supports-only precondition in the database,
 // and compare the chunked full against the supports-swapped winners select —
-// the oracle that can fail. The legacy fact_records twin reads nothing on
-// this data, so a differential against it is vacuous; the tests assert that
-// vacuity explicitly instead of leaning on it.
+// the oracle that can fail. Since the supports-table cutover the shipped
+// winners select reads supports too, so on this data it must hold the same
+// winners; a select that still read fact_records would return none.
 
 // fullSupportsExceptAll materializes the supports-swapped winners select and
 // counts EXCEPT ALL in both directions against the stored winners, plus both
@@ -86,8 +86,8 @@ func fullSupportsFindingFactCount(t *testing.T, ctx context.Context, db *sql.DB,
 // TestSupplyChainImpactWinnersFullChunkedMatchesSupportsWriterLive re-seeds
 // one differential phase end to end through the production writer: the
 // findings exist only in the supports table, the precondition the fix rests
-// on. The full resweep must agree with the supports oracle row for row while
-// the legacy fact oracle reads nothing.
+// on. The full resweep must agree with the supports oracle row for row, and
+// the shipped winners select, which reads supports, must hold the same rows.
 func TestSupplyChainImpactWinnersFullChunkedMatchesSupportsWriterLive(t *testing.T) {
 	h := newKeyedHarness(t, "#9805 chunked-full production-writer differential proof")
 	scopeA, scopeB := "vuln-intel://9805-full-supports/a", "vuln-intel://9805-full-supports/b"
@@ -140,14 +140,15 @@ WHERE package_id = 'pkg:npm/shared'`).Scan(&priority, &sources); err != nil {
 	if priority != 42 || sources != 2 {
 		t.Fatalf("shared winner = priority %d sources %d, want 42 and 2", priority, sources)
 	}
-	// The legacy fact oracle is vacuous on supports-only data: it reads
-	// nothing, so agreement with it would prove nothing.
-	var legacy int
-	if err := h.db.QueryRowContext(h.ctx, `SELECT count(*) FROM (`+WinnerSelectSQLForTest+`) AS legacy`).Scan(&legacy); err != nil {
-		t.Fatalf("legacy fact oracle count: %v", err)
+	// The shipped winners select reads supports since the cutover, so on
+	// supports-only data it holds the same three winners. A select that
+	// still read fact_records would see none here (no finding facts exist).
+	var shipped int64
+	if err := h.db.QueryRowContext(h.ctx, `SELECT count(*) FROM (`+WinnerSelectSQLForTest+`) AS shipped`).Scan(&shipped); err != nil {
+		t.Fatalf("shipped winners select count: %v", err)
 	}
-	if legacy != 0 {
-		t.Fatalf("legacy fact oracle holds %d winners on writer-seeded data, want 0 (it cannot see supports)", legacy)
+	if shipped != stored {
+		t.Fatalf("shipped winners select holds %d winners on writer-seeded data, want %d (it reads supports)", shipped, stored)
 	}
 
 	// A second resweep over the settled table writes nothing: the full is

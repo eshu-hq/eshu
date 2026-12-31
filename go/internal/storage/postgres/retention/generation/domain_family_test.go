@@ -4,6 +4,7 @@
 package generation
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -11,13 +12,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
-// TestGenerationRetentionDomainFamilyDriftGuard pins #13121 Slice 5: every
-// fact_kind-pinned fact_records scan in generation_retention*.go (chunk
-// predrain prunes, direct content prunes, and row-count doomed CTEs) carries
-// a NULL-safe `(alias.domain_family = 'code' OR alias.domain_family IS NULL)`
-// predicate whose family matches facts.DomainFamilyForFactKind, while generic
-// cross-family generation paging/deletion/counting queries carry no
-// domain_family filter.
+// TestGenerationRetentionDomainFamilyDriftGuard pins #13121 Slice 5 (updated
+// post-#13537 baseline where fact_records.domain_family is NOT NULL and the
+// partition key): every fact_kind-pinned fact_records scan in
+// generation_retention*.go (chunk predrain prunes, direct content prunes, and
+// row-count doomed CTEs) carries a direct `alias.domain_family = 'code'`
+// predicate (with no `IS NULL` OR branch that defeats cold-stats partition
+// pruning and key-index probes), while generic cross-family generation
+// paging/deletion/counting queries carry no domain_family literal filter.
 func TestGenerationRetentionDomainFamilyDriftGuard(t *testing.T) {
 	t.Parallel()
 
@@ -32,8 +34,8 @@ func TestGenerationRetentionDomainFamilyDriftGuard(t *testing.T) {
 	}
 
 	const (
-		factCodeNullSafe     = "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
-		retainedCodeNullSafe = "(retained.domain_family = 'code' OR retained.domain_family IS NULL)"
+		factCodePred     = "fact.domain_family = 'code'"
+		retainedCodePred = "retained.domain_family = 'code'"
 	)
 
 	pruned := []struct {
@@ -116,17 +118,18 @@ func TestGenerationRetentionDomainFamilyDriftGuard(t *testing.T) {
 	for _, tc := range pruned {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := strings.Count(tc.query, factCodeNullSafe); got != tc.wantFactCount {
-				t.Errorf("%s: count(%q) = %d, want %d", tc.name, factCodeNullSafe, got, tc.wantFactCount)
+			if got := strings.Count(tc.query, factCodePred); got != tc.wantFactCount {
+				t.Errorf("%s: count(%q) = %d, want %d", tc.name, factCodePred, got, tc.wantFactCount)
 			}
-			if got := strings.Count(tc.query, retainedCodeNullSafe); got != tc.wantRetainedCount {
-				t.Errorf("%s: count(%q) = %d, want %d", tc.name, retainedCodeNullSafe, got, tc.wantRetainedCount)
+			if got := strings.Count(tc.query, retainedCodePred); got != tc.wantRetainedCount {
+				t.Errorf("%s: count(%q) = %d, want %d", tc.name, retainedCodePred, got, tc.wantRetainedCount)
 			}
-			// Every domain_family mention must be part of a NULL-safe OR clause
-			// so pre-524 NULL rows stay visible and protect retained content.
-			totalExpectedMentions := 2 * (tc.wantFactCount + tc.wantRetainedCount)
+			if strings.Contains(tc.query, "domain_family IS NULL") {
+				t.Errorf("%s: retains pre-NOT-NULL domain_family IS NULL branch (defeats cold-stats partition/key-index plans)", tc.name)
+			}
+			totalExpectedMentions := tc.wantFactCount + tc.wantRetainedCount
 			if got := strings.Count(tc.query, "domain_family"); got != totalExpectedMentions {
-				t.Errorf("%s: total domain_family mentions = %d, want %d (no bare domain_family filters allowed)", tc.name, got, totalExpectedMentions)
+				t.Errorf("%s: total domain_family mentions = %d, want %d", tc.name, got, totalExpectedMentions)
 			}
 			for _, kindPred := range tc.wantKinds {
 				if !strings.Contains(tc.query, kindPred) {
@@ -136,11 +139,9 @@ func TestGenerationRetentionDomainFamilyDriftGuard(t *testing.T) {
 		})
 	}
 
-	// Generic cross-family generation paging/deletion/counting queries must
-	// never filter by domain_family: they operate across all 8 families.
+	// Generic cross-family generation counting queries must never name
+	// domain_family: they operate across all 8 families.
 	crossFamily := map[string]string{
-		"ChunkPageQuery":           ChunkPageQuery,
-		"ChunkDeleteFactsQuery":    ChunkDeleteFactsQuery,
 		"rowCountCache.OwnedQuery": RowCountCacheQueries.OwnedQuery,
 	}
 	for name, query := range crossFamily {
@@ -151,4 +152,24 @@ func TestGenerationRetentionDomainFamilyDriftGuard(t *testing.T) {
 			}
 		})
 	}
+
+	// The chunk page and its delete stay cross-family too, but carry each
+	// fact's own domain_family (#13647): the page returns it and the delete
+	// matches the partitioned primary key pair. Neither may pin a family.
+	pairCarrying := map[string]string{
+		"ChunkPageQuery":        ChunkPageQuery,
+		"ChunkDeleteFactsQuery": ChunkDeleteFactsQuery,
+	}
+	for name, query := range pairCarrying {
+		t.Run("cross_family/"+name, func(t *testing.T) {
+			t.Parallel()
+			if singleFamilyFilter.MatchString(query) {
+				t.Errorf("%s must stay cross-family: it pins a domain_family literal or NULL", name)
+			}
+		})
+	}
 }
+
+// singleFamilyFilter matches a predicate that pins fact_records to one
+// family: an equality or IN list against a literal, or a NULL test.
+var singleFamilyFilter = regexp.MustCompile(`(?i)domain_family\s*(=|IN\s*\()\s*'|domain_family\s+IS\s+(NOT\s+)?NULL`)

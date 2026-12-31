@@ -302,3 +302,25 @@ func TestApplyShippedMigrationsAndDriftSeeders(t *testing.T) {
 		t.Fatalf("Walk() visited = %v, want %v", visited, wantVisited)
 	}
 }
+
+func TestDBQueryRowContext(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	state := &stubDriverState{
+		rowsCols: []string{"schema"},
+		rowsData: [][]driver.Value{{"eshu_isolated_proof"}},
+	}
+	adapter := DB{Database: openStubDB(t, state)}
+
+	var got string
+	if err := adapter.QueryRowContext(ctx, "SELECT current_schema()").Scan(&got); err != nil {
+		t.Fatalf("QueryRowContext().Scan() error = %v", err)
+	}
+	if got != "eshu_isolated_proof" {
+		t.Fatalf("QueryRowContext().Scan() = %q, want eshu_isolated_proof", got)
+	}
+	if len(state.queries) != 1 || state.queries[0] != "SELECT current_schema()" {
+		t.Fatalf("recorded queries = %v, want [SELECT current_schema()]", state.queries)
+	}
+}

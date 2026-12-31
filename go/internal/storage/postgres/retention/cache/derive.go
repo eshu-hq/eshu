@@ -61,11 +61,9 @@ var (
 		"supply_chain_impact_retracted_finding_keys",
 	}
 	// volatileTables are generation-owned tables with independent mutators
-	// outside chunk predrain and search-index retention (obligation pruners,
-	// reopen fingerprint/owed invalidators, consumption key rebuilds, work-item
-	// lease sweeps, replay/repair writers, retirement intent purges, and
-	// rebuild resets). They are NEVER cached and are always queried live in
-	// Queries.VolatileQuery on every cache-hit or partial-miss CountRows call.
+	// outside chunk predrain and search-index retention (pruners, invalidators,
+	// rebuilds, lease/repair/intent sweeps, vuln catalog sync). Never cached;
+	// always queried live in Queries.VolatileQuery on every CountRows call.
 	volatileTables = []string{
 		"activation_obligations",
 		"argocd_manifest_scope_index",
@@ -84,6 +82,8 @@ var (
 		"shared_projection_acceptance",
 		"shared_projection_intents",
 		"shared_projection_unroutable_intents",
+		"vuln_catalog_cpe_index",
+		"vuln_catalog_package_index",
 		"workload_materialization_reopen_fingerprints",
 	}
 )

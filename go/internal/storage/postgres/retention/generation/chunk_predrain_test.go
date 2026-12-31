@@ -19,7 +19,7 @@ import (
 func chunkPredrainPage(prefix string, n int) [][]any {
 	page := make([][]any, 0, n)
 	for i := 0; i < n; i++ {
-		page = append(page, []any{prefix, "metric", false, "", "", ""})
+		page = append(page, []any{prefix, "metric", false, "", "", "", "operations"})
 	}
 	return page
 }

@@ -115,8 +115,11 @@ ORDER BY u.ord`, pkgs, repos, digests, c0s, advs)
 }
 
 // TestSupplyChainImpactWinnersResweepShardedScopeIndexReplayConvergesLive proves
-// migrations 389+390 upgrade a legacy 2-column scope unique index to the sharded
-// 3-column index and remain a strict no-op on subsequent untracked replays.
+// the bootstrapped scope unique index is the sharded 3-column definition that
+// pre-squash migrations 389+390 produced, and that bootstrap replays leave it
+// untouched. Since the v1.0 squash, 001_baseline creates that index directly and
+// pre-squash databases adopt 001 ledger-only, so no supported path reaches the
+// legacy 2-column shape and there are no 389/390 receipts to clear.
 func TestSupplyChainImpactWinnersResweepShardedScopeIndexReplayConvergesLive(t *testing.T) {
 	h := newKeyedHarness(t, "#11940 sharded scope unique index replay convergence")
 	const idxName = "supply_chain_impact_winners_dirty_log_scope_key_uniq"
@@ -133,36 +136,19 @@ WHERE i.schemaname = current_schema() AND i.indexname = $1`, idxName).Scan(&def,
 		return def, relfilenode
 	}
 
+	const wantDef = "USING btree (shard_id, scope_id, generation_id) WHERE (kind = 'scope'::text)"
 	def1, node1 := readIdx()
-	if !strings.Contains(def1, "shard_id") {
-		t.Fatalf("bootstrapped %s lacks shard_id: %s", idxName, def1)
+	if !strings.HasPrefix(def1, "CREATE UNIQUE INDEX "+idxName+" ON ") || !strings.HasSuffix(def1, wantDef) {
+		t.Fatalf("bootstrapped %s = %q, want a unique index ending %q", idxName, def1, wantDef)
 	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(h.ctx, postgres.SQLDB{DB: h.db}); err != nil {
-		t.Fatalf("replay bootstrap: %v", err)
-	}
-	def2, node2 := readIdx()
-	if node1 != node2 || def1 != def2 {
-		t.Fatalf("replay rebuilt %s: relfilenode %d->%d def %q->%q", idxName, node1, node2, def1, def2)
-	}
-
-	// Simulate pre-389 legacy 2-column index, clear receipt for 389/390, and prove
-	// replay upgrades it to the sharded 3-column definition and then converges.
-	h.exec(`DROP INDEX ` + idxName)
-	h.exec(`CREATE UNIQUE INDEX ` + idxName + ` ON supply_chain_impact_winners_dirty_log (scope_id, generation_id) WHERE kind = 'scope'`)
-	h.exec(`DELETE FROM eshu_schema_migrations WHERE path LIKE '%389_%' OR path LIKE '%390_%'`)
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(h.ctx, postgres.SQLDB{DB: h.db}); err != nil {
-		t.Fatalf("upgrade replay from legacy index: %v", err)
-	}
-	def3, node3 := readIdx()
-	if !strings.Contains(def3, "shard_id") {
-		t.Fatalf("upgraded %s lacks shard_id: %s", idxName, def3)
-	}
-	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(h.ctx, postgres.SQLDB{DB: h.db}); err != nil {
-		t.Fatalf("post-upgrade idempotent replay: %v", err)
-	}
-	_, node4 := readIdx()
-	if node3 != node4 {
-		t.Fatalf("post-upgrade replay rebuilt %s: relfilenode %d->%d", idxName, node3, node4)
+	for replay := 1; replay <= 2; replay++ {
+		if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(h.ctx, postgres.SQLDB{DB: h.db}); err != nil {
+			t.Fatalf("replay %d bootstrap: %v", replay, err)
+		}
+		def, node := readIdx()
+		if node != node1 || def != def1 {
+			t.Fatalf("replay %d rebuilt %s: relfilenode %d->%d def %q->%q", replay, idxName, node1, node, def1, def)
+		}
 	}
 }
 

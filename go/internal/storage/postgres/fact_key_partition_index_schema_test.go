@@ -48,19 +48,19 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 }
 
 // TestGenerationRetentionPruningAndPartitionSafeProbeSQL pins #12923 / #11944 /
-// #13121: the three fixed-kind content prune statements prune post-524
-// LIST-partitioned fact_records strictly to fact_records_code while preserving
-// pre-524 NULL-family rows via `(alias.domain_family = 'code' OR
-// alias.domain_family IS NULL)` (never a bare `domain_family = 'code'` filter
-// that would treat retained active NULL-family rows as absent and delete live
-// content). The retention key index readiness probe still accepts fact_records
-// itself or its attached fact_records_code child partition via pg_inherits.
+// #13121 (updated post-#13537 baseline where fact_records.domain_family is NOT
+// NULL and the partition key): the three fixed-kind content prune statements
+// prune LIST-partitioned fact_records strictly to fact_records_code via direct
+// `alias.domain_family = 'code'` predicates (no pre-524 `IS NULL` OR branch
+// that defeats cold-stats partition pruning and key-index probes). The
+// retention key index readiness probe still accepts fact_records itself or its
+// attached fact_records_code child partition via pg_inherits.
 func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 	t.Parallel()
 
 	const (
-		wantFact     = "(fact.domain_family = 'code' OR fact.domain_family IS NULL)"
-		wantRetained = "(retained.domain_family = 'code' OR retained.domain_family IS NULL)"
+		wantFact     = "fact.domain_family = 'code'"
+		wantRetained = "retained.domain_family = 'code'"
 	)
 
 	for _, tc := range []struct {
@@ -79,8 +79,11 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 			if got := strings.Count(tc.query, wantRetained); got != 1 {
 				t.Fatalf("%s: count(%q) = %d, want 1", tc.name, wantRetained, got)
 			}
-			if got := strings.Count(tc.query, "domain_family"); got != 4 {
-				t.Fatalf("%s: total domain_family mentions = %d, want 4 (must stay NULL-safe)", tc.name, got)
+			if strings.Contains(tc.query, "domain_family IS NULL") {
+				t.Fatalf("%s: retains pre-NOT-NULL domain_family IS NULL branch", tc.name)
+			}
+			if got := strings.Count(tc.query, "domain_family"); got != 2 {
+				t.Fatalf("%s: total domain_family mentions = %d, want 2", tc.name, got)
 			}
 		})
 	}

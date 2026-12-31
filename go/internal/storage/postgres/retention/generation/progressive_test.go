@@ -404,7 +404,7 @@ func TestGenerationRetentionChunkTargetStaysOutsideWindowCounts(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		page = append(page, []any{
 			"chunk-fact-outside-window-" + string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)),
-			"metric", false, "", "", "",
+			"metric", false, "", "", "", "operations",
 		})
 	}
 	database := &generationRetentionFakeDB{

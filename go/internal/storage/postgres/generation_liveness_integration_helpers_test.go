@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -362,4 +363,55 @@ func provisionLivenessSchema(t *testing.T, db *sql.DB, seedSQL string) {
 			t.Fatalf("seed proof data: %v", err)
 		}
 	}
+}
+
+// provisionAmbiguousActiveLivenessSchema provisions a dedicated proof schema
+// with scope_generations_active_scope_idx dropped, so seedSQL can plant two
+// active generations for one scope: the pre-index corruption shape the
+// orphaned-supersede sweep repairs. The schema never joins the baseline pool;
+// it is dropped on cleanup, so no later proof inherits the missing index.
+func provisionAmbiguousActiveLivenessSchema(t *testing.T, db *sql.DB, seedSQL string) {
+	t.Helper()
+	ctx := context.Background()
+	schemaName := fmt.Sprintf("liveness_proof_ambiguous_%d", pooledBaselineSeq.Add(1))
+	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+		t.Fatalf("create ambiguous proof schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
+	})
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
+		t.Fatalf("set search_path: %v", err)
+	}
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("apply baseline: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP INDEX "+schemaName+".scope_generations_active_scope_idx"); err != nil {
+		t.Fatalf("drop the one-active index to plant an ambiguous scope: %v", err)
+	}
+	if seedSQL != "" {
+		if _, err := db.ExecContext(ctx, seedSQL); err != nil {
+			t.Fatalf("seed proof data: %v", err)
+		}
+	}
+}
+
+// baselineGenesisFreshGenerations returns the active genesis generations the
+// v1 baseline seeds for the eshu:global and synthetic:advisory-groups scopes.
+// They carry no activated_at, so CountActiveGenerationsByAge reports them in
+// the fresh bucket of every database; bucket assertions add them rather than
+// assume an empty table.
+func baselineGenesisFreshGenerations(t *testing.T, db *sql.DB) int64 {
+	t.Helper()
+	var n int64
+	if err := db.QueryRowContext(context.Background(), `
+SELECT count(*) FROM scope_generations
+WHERE status = 'active' AND activated_at IS NULL
+  AND generation_id IN ('eshu:global:genesis', 'synthetic:advisory-groups:genesis')`).Scan(&n); err != nil {
+		t.Fatalf("count baseline genesis generations: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("baseline genesis active generations = %d, want 2 (eshu:global and synthetic:advisory-groups)", n)
+	}
+	return n
 }

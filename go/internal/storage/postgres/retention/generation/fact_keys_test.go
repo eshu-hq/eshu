@@ -158,7 +158,7 @@ func TestGenerationRetentionChunkDeletesPageFactKeysFirst(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		id := fmt.Sprintf("huge-fact-%03d", i)
 		pageIDs = append(pageIDs, id)
-		page = append(page, []any{id, "content_entity", false, "", "", ""})
+		page = append(page, []any{id, "content_entity", false, "", "", "", "code"})
 	}
 	database := &generationRetentionFakeDB{
 		candidateRows: [][]any{

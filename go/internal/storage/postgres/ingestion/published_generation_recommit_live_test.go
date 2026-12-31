@@ -54,13 +54,14 @@ INSERT INTO fact_work_items (
 `)
 	// The commit-path successor backstop (#7926) counts prior generation
 	// facts before storing, so this fixture needs the shipped fact_records
-	// table (empty here: the recommit carries no new facts). Apply the
-	// shipped DDL, not a copy.
-	if _, err := database.ExecContext(context.Background(), baselineSQLForTest()); err != nil {
-		t.Fatalf("create fact_records table: %v", err)
-	}
-	if _, err := database.ExecContext(context.Background(), baselineSQLForTest()); err != nil {
-		t.Fatalf("apply fact_records_domain_family_additive migration: %v", err)
+	// table (empty here: the recommit carries no new facts). The pooled
+	// proof schema already holds the shipped v1 baseline; re-applying every
+	// bootstrap statement would also run the public-only 002 authority
+	// baseline, whose guard refuses this isolated schema.
+	var factRecords sql.NullString
+	if err := database.QueryRowContext(context.Background(),
+		`SELECT to_regclass(format('%I.fact_records', current_schema()))::text`).Scan(&factRecords); err != nil || !factRecords.Valid {
+		t.Fatalf("proof schema lacks the shipped fact_records table: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

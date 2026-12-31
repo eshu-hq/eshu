@@ -68,6 +68,10 @@ SELECT candidate.generation_id, 'deferred_maintenance_reopen_owed' AS table_name
 UNION ALL
 SELECT candidate.generation_id, 'argocd_manifest_scope_index' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
+SELECT candidate.generation_id, 'vuln_catalog_package_index' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
+UNION ALL
+SELECT candidate.generation_id, 'vuln_catalog_cpe_index' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
+UNION ALL
 SELECT candidate.generation_id, 'content_file_references' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate
 UNION ALL
 SELECT candidate.generation_id, 'content_entities' AS table_name, 0::bigint AS row_count FROM generation_retention_row_counts AS candidate

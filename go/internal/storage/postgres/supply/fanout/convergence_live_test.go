@@ -132,7 +132,9 @@ func (c *convergence) seedOperator() {
 		ObservedAt:    authoredAt,
 		Payload: map[string]any{
 			"suppression_id": "suppression-9695",
+			"source":         "eshu_policy",
 			"justification":  "accepted_risk",
+			"author":         "shared_token",
 			"authored_at":    authoredAt.Format(time.RFC3339),
 			"reason":         "compensating control",
 			"evidence_ref":   "https://registry.example.com/evidence/9695",

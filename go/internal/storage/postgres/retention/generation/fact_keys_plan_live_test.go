@@ -187,9 +187,9 @@ func factKeyPlanPageIDs(t *testing.T, ctx context.Context, database *sql.DB, sco
 	defer func() { _ = rows.Close() }()
 	var ids []string
 	for rows.Next() {
-		var id, kind, repoID, path, entityID string
+		var id, kind, repoID, path, entityID, family string
 		var tombstone bool
-		if err := rows.Scan(&id, &kind, &tombstone, &repoID, &path, &entityID); err != nil {
+		if err := rows.Scan(&id, &kind, &tombstone, &repoID, &path, &entityID, &family); err != nil {
 			t.Fatalf("scan page fact: %v", err)
 		}
 		ids = append(ids, id)

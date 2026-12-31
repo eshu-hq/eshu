@@ -17,7 +17,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -199,7 +198,7 @@ func openClaimDeadlockProofDB(t *testing.T, dsn string, conns int) *sql.DB {
 		postgresproof.FlavourPublicWithoutContentSearchIndexes,
 		5*time.Minute,
 		func(ctx context.Context, database *sql.DB) error {
-			return applyQueueTestBootstrap(ctx, pgshared.SQLDB{DB: database})
+			return ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: database})
 		})
 	pool.SetMaxOpenConns(conns)
 	pool.SetMaxIdleConns(conns)

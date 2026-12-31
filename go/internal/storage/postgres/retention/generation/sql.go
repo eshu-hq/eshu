@@ -65,15 +65,20 @@ const deleteTerraformModuleDeclarationsForGenerationsQuery = statements.DeleteTe
 // unless the index is valid.
 const PruneContentFileReferencesForGenerationsQuery = `
 WITH candidate_keys AS (
-    SELECT DISTINCT fact.payload->>'repo_id' AS repo_id, fact.payload->>'relative_path' AS relative_path
+    SELECT DISTINCT fact.repo_id, fact.relative_path
     FROM scope_generations AS generation
-    JOIN fact_records AS fact
-      ON fact.scope_id = generation.scope_id
-     AND fact.generation_id = generation.generation_id
+    CROSS JOIN LATERAL (
+        SELECT fact.payload->>'repo_id' AS repo_id,
+               fact.payload->>'relative_path' AS relative_path
+        FROM fact_records AS fact
+        WHERE fact.scope_id = generation.scope_id
+          AND fact.generation_id = generation.generation_id
+          AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'code'
+          AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
+        OFFSET 0
+    ) AS fact
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
-      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-      AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
     SELECT candidate_key.repo_id, candidate_key.relative_path
@@ -82,7 +87,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])
@@ -103,15 +108,20 @@ WHERE t.repo_id = d.repo_id AND t.relative_path = d.relative_path
 // unless the index is valid.
 const PruneContentEntitiesForGenerationsQuery = `
 WITH candidate_keys AS (
-    SELECT DISTINCT fact.payload->>'repo_id' AS repo_id, fact.payload->>'entity_id' AS entity_id
+    SELECT DISTINCT fact.repo_id, fact.entity_id
     FROM scope_generations AS generation
-    JOIN fact_records AS fact
-      ON fact.scope_id = generation.scope_id
-     AND fact.generation_id = generation.generation_id
+    CROSS JOIN LATERAL (
+        SELECT fact.payload->>'repo_id' AS repo_id,
+               fact.payload->>'entity_id' AS entity_id
+        FROM fact_records AS fact
+        WHERE fact.scope_id = generation.scope_id
+          AND fact.generation_id = generation.generation_id
+          AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'code'
+          AND fact.payload->>'repo_id' <> '' AND fact.payload->>'entity_id' <> ''
+        OFFSET 0
+    ) AS fact
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'content_entity' AND fact.is_tombstone = FALSE
-      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-      AND fact.payload->>'repo_id' <> '' AND fact.payload->>'entity_id' <> ''
 ),
 doomed AS (
     SELECT candidate_key.repo_id, candidate_key.entity_id
@@ -120,7 +130,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'entity_id' = candidate_key.entity_id
           AND retained.generation_id <> ALL($1::text[])
@@ -150,15 +160,20 @@ WHERE t.repo_id = d.repo_id AND t.entity_id = d.entity_id
 // unless the index is valid.
 const PruneContentFilesForGenerationsQuery = `
 WITH candidate_keys AS (
-    SELECT DISTINCT fact.payload->>'repo_id' AS repo_id, fact.payload->>'relative_path' AS relative_path
+    SELECT DISTINCT fact.repo_id, fact.relative_path
     FROM scope_generations AS generation
-    JOIN fact_records AS fact
-      ON fact.scope_id = generation.scope_id
-     AND fact.generation_id = generation.generation_id
+    CROSS JOIN LATERAL (
+        SELECT fact.payload->>'repo_id' AS repo_id,
+               fact.payload->>'relative_path' AS relative_path
+        FROM fact_records AS fact
+        WHERE fact.scope_id = generation.scope_id
+          AND fact.generation_id = generation.generation_id
+          AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
+          AND fact.domain_family = 'code'
+          AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
+        OFFSET 0
+    ) AS fact
     WHERE generation.generation_id = ANY($1::text[])
-      AND fact.fact_kind = 'file' AND fact.is_tombstone = FALSE
-      AND (fact.domain_family = 'code' OR fact.domain_family IS NULL)
-      AND fact.payload->>'repo_id' <> '' AND fact.payload->>'relative_path' <> ''
 ),
 doomed AS (
     SELECT candidate_key.repo_id, candidate_key.relative_path
@@ -167,7 +182,7 @@ doomed AS (
         SELECT 1
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
-          AND (retained.domain_family = 'code' OR retained.domain_family IS NULL)
+          AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = candidate_key.repo_id
           AND retained.payload->>'relative_path' = candidate_key.relative_path
           AND retained.generation_id <> ALL($1::text[])

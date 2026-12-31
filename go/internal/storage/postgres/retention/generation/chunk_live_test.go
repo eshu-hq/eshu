@@ -314,15 +314,16 @@ VALUES ('repo-rollback', 'rb.txt', 'c', 'h', 1, now())`); err != nil {
 	if err != nil {
 		t.Fatalf("chunk page: %v", err)
 	}
-	var ids []string
+	var ids, families []string
 	for rows.Next() {
-		var id, kind, repo, path, entity string
+		var id, kind, repo, path, entity, family string
 		var tombstone bool
-		if err := rows.Scan(&id, &kind, &tombstone, &repo, &path, &entity); err != nil {
+		if err := rows.Scan(&id, &kind, &tombstone, &repo, &path, &entity, &family); err != nil {
 			_ = rows.Close()
 			t.Fatalf("scan chunk page: %v", err)
 		}
 		ids = append(ids, id)
+		families = append(families, family)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
@@ -331,7 +332,7 @@ VALUES ('repo-rollback', 'rb.txt', 'c', 'h', 1, now())`); err != nil {
 	if len(ids) != 50 {
 		t.Fatalf("chunk page ids = %d, want 50", len(ids))
 	}
-	if _, err := tx.ExecContext(ctx, generation.ChunkDeleteFactsQuery, ids); err != nil {
+	if _, err := tx.ExecContext(ctx, generation.ChunkDeleteFactsQuery, ids, families); err != nil {
 		t.Fatalf("chunk fact delete: %v", err)
 	}
 	pruneRows, err := tx.QueryContext(ctx, generation.ChunkPruneFilesQuery,

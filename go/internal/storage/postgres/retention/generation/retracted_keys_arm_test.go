@@ -42,6 +42,7 @@ func TestRetentionRowCountsIncludeSupportsAndOwedArms(t *testing.T) {
 		"supports":           generationRetentionRowCountsSupportsArm,
 		"owed":               generationRetentionRowCountsOwedArm,
 		"argocd_scope_index": generationRetentionRowCountsArgoCDScopeIndexArm,
+		"vuln_catalog":       generationRetentionRowCountsVulnCatalogArms,
 	} {
 		if !strings.Contains(RowCountsQuery, arm) {
 			t.Errorf("RowCountsQuery is missing the %s arm", name)
