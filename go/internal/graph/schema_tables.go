@@ -426,45 +426,51 @@ func UIDUniquenessConstrainedLabels() []string {
 }
 
 // registeredLabelIdentityKeyGroups maps every schema-registered node label
-// (from uidConstraintLabels and CREATE CONSTRAINT statements in
-// schemaConstraints) to its distinct uniqueness/node-key constraint key
-// groups. Labels in uidConstraintLabels place ["uid"] first, followed by any
-// additional constraint key groups from schemaConstraints in DDL order.
+// (from uidConstraintLabels, CREATE CONSTRAINT statements in
+// schemaConstraints, and CREATE INDEX statements in neo4jUIDLookupIndexes) to
+// its distinct uniqueness/node-key or uid-lookup identity key groups. Labels
+// in uidConstraintLabels place ["uid"] first, followed by any additional
+// constraint or uid-lookup key groups in DDL order.
 var registeredLabelIdentityKeyGroups = func() map[string][][]string {
-	groupsByLabel := make(map[string][][]string, len(uidConstraintLabels)+len(schemaConstraints))
+	groupsByLabel := make(map[string][][]string, len(uidConstraintLabels)+len(schemaConstraints)+len(neo4jUIDLookupIndexes))
 	for _, label := range uidConstraintLabels {
 		groupsByLabel[label] = [][]string{{"uid"}}
+	}
+	addStatementGroup := func(stmt string) {
+		parsed, err := parseSchemaIndexKey(stmt)
+		if err != nil {
+			panic(fmt.Sprintf("graph: parse schema identity statement %q: %v", stmt, err))
+		}
+		if parsed.IsRelationship || len(parsed.Properties) == 0 {
+			return
+		}
+		group := slices.Clone(parsed.Properties)
+		existing := groupsByLabel[parsed.Label]
+		for _, g := range existing {
+			if slices.Equal(g, group) {
+				return
+			}
+		}
+		groupsByLabel[parsed.Label] = append(existing, group)
 	}
 	for _, stmt := range schemaConstraints {
 		if !strings.HasPrefix(stmt, "CREATE CONSTRAINT ") {
 			continue
 		}
-		parsed, err := parseSchemaIndexKey(stmt)
-		if err != nil {
-			panic(fmt.Sprintf("graph: parse schema constraint %q: %v", stmt, err))
-		}
-		if parsed.IsRelationship || len(parsed.Properties) == 0 {
+		addStatementGroup(stmt)
+	}
+	for _, stmt := range neo4jUIDLookupIndexes {
+		if !strings.HasPrefix(stmt, "CREATE INDEX ") {
 			continue
 		}
-		group := slices.Clone(parsed.Properties)
-		existing := groupsByLabel[parsed.Label]
-		duplicate := false
-		for _, g := range existing {
-			if slices.Equal(g, group) {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
-			groupsByLabel[parsed.Label] = append(existing, group)
-		}
+		addStatementGroup(stmt)
 	}
 	return groupsByLabel
 }()
 
 // registeredLabelIdentityKeys maps every schema-registered node label to the
-// sorted union of properties participating in any uniqueness or node-key
-// constraint on that label.
+// sorted union of properties participating in any uniqueness/node-key
+// constraint or uid lookup index on that label.
 var registeredLabelIdentityKeys = func() map[string][]string {
 	keysByLabel := make(map[string][]string, len(registeredLabelIdentityKeyGroups))
 	for label, groups := range registeredLabelIdentityKeyGroups {
@@ -483,22 +489,25 @@ var registeredLabelIdentityKeys = func() map[string][]string {
 }()
 
 // IsRegisteredLabel reports whether label is a registered node label in the
-// graph schema (covered by uidConstraintLabels or a CREATE CONSTRAINT entry in
-// schemaConstraints). The match is exact and case-sensitive.
+// graph schema (covered by uidConstraintLabels, a CREATE CONSTRAINT entry in
+// schemaConstraints, or a CREATE INDEX entry in neo4jUIDLookupIndexes). The
+// match is exact and case-sensitive.
 func IsRegisteredLabel(label string) bool {
 	_, ok := registeredLabelIdentityKeyGroups[label]
 	return ok
 }
 
-// IdentityKeyGroupsForLabel returns the distinct uniqueness and node-key
-// constraint key groups declared for label in uidConstraintLabels and
-// schemaConstraints (in constraint order, with ["uid"] first when label is in
-// uidConstraintLabels), as a fresh defensive copy whose outer and inner slices
-// callers may mutate safely. Returns (nil, false) for unregistered labels.
+// IdentityKeyGroupsForLabel returns the distinct uniqueness/node-key and
+// uid-lookup identity key groups declared for label in uidConstraintLabels,
+// schemaConstraints, and neo4jUIDLookupIndexes (in DDL order, with ["uid"]
+// first when label is in uidConstraintLabels), as a fresh defensive copy whose
+// outer and inner slices callers may mutate safely. Returns (nil, false) for
+// unregistered labels.
 //
 // MERGE callers must validate their chosen identity key set against one
-// complete group returned here so MERGE always matches an active uniqueness or
-// node-key constraint rather than a partial subset or cross-group combination.
+// complete group returned here so MERGE always matches an active uniqueness
+// constraint, node-key constraint, or uid lookup index rather than a partial
+// subset or cross-group combination.
 func IdentityKeyGroupsForLabel(label string) ([][]string, bool) {
 	groups, ok := registeredLabelIdentityKeyGroups[label]
 	if !ok {
@@ -512,13 +521,14 @@ func IdentityKeyGroupsForLabel(label string) ([][]string, bool) {
 }
 
 // IdentityKeysForLabel returns the sorted union of properties participating in
-// any uniqueness or node-key constraint on label (from uidConstraintLabels and
-// schemaConstraints), as a fresh defensive copy that callers may mutate safely.
-// Returns (nil, false) for unregistered labels.
+// any uniqueness/node-key constraint or uid lookup index on label (from
+// uidConstraintLabels, schemaConstraints, and neo4jUIDLookupIndexes), as a
+// fresh defensive copy that callers may mutate safely. Returns (nil, false)
+// for unregistered labels.
 //
 // For MERGE identity validation, call IdentityKeyGroupsForLabel instead so
-// callers match one complete uniqueness or node-key group rather than an
-// arbitrary subset or cross-group combination of keys.
+// callers match one complete identity key group rather than an arbitrary
+// subset or cross-group combination of keys.
 func IdentityKeysForLabel(label string) ([]string, bool) {
 	keys, ok := registeredLabelIdentityKeys[label]
 	if !ok {

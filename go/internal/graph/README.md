@@ -226,15 +226,16 @@ defines no Cypher types of its own; the write-path contracts live in
   `IdentityKeyGroupsForLabel(label string) ([][]string, bool)`,
   `IdentityKeysForLabel(label string) ([]string, bool)`, and
   `RegisteredLabels() []string` — expose the complete allowlist of
-  schema-registered node labels and each label's uniqueness/node-key
-  constraints derived from `uidConstraintLabels` and `CREATE CONSTRAINT`
-  entries in `schemaConstraints`. `IdentityKeyGroupsForLabel` returns each
-  distinct uniqueness/node-key group as fresh defensive copies and is what
-  MERGE callers must match against; `IdentityKeysForLabel` returns the sorted
-  union of properties participating in any uniqueness/node-key constraint on
-  `label` (kept for compatibility; direct MERGE validation belongs on
-  `IdentityKeyGroupsForLabel`). All slice-returning helpers return fresh
-  defensive copies so callers cannot mutate package state.
+  schema-registered node labels and each label's uniqueness/node-key or
+  uid-lookup identity key groups derived from `uidConstraintLabels`,
+  `CREATE CONSTRAINT` entries in `schemaConstraints`, and `CREATE INDEX`
+  entries in `neo4jUIDLookupIndexes` (such as `Rationale`).
+  `IdentityKeyGroupsForLabel` returns each distinct identity key group as fresh
+  defensive copies and is what MERGE callers must match against;
+  `IdentityKeysForLabel` returns the sorted union of properties participating in
+  any registered identity key group on `label` (kept for compatibility; direct
+  MERGE validation belongs on `IdentityKeyGroupsForLabel`). All slice-returning
+  helpers return fresh defensive copies so callers cannot mutate package state.
 - `EnsureSchema(ctx, executor, logger)` — creates constraints and indexes for
   the Neo4j backend. Individual failures are logged as warnings and do not
   abort the remaining statements.

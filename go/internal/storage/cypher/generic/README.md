@@ -77,6 +77,11 @@ telemetry observe generic writes identically to bespoke canonical writers.
 - **Never fabricate missing endpoints:** `GenericEdgeWriter` uses two `MATCH`
   clauses before `MERGE`; `GenericNodePropertyWriter` uses `MATCH ... SET` (or
   existence-prefiltered `MERGE` when backed by a `PostureExistenceReader`).
+- **Mandatory non-empty `ProvenancePrefix` for property writes/retracts:**
+  `GenericNodePropertyWriter` rejects empty or whitespace `ProvenancePrefix`
+  values and rejects targeting unprefixed primary provenance properties so
+  property `SET` and `REMOVE` operations never overwrite or erase the
+  underlying node's primary `scope_id` or `evidence_source`.
 - **Sequential retract dispatch:** every retract (`RetractNodes`,
   `RetractNodesByScope`, `RetractEdges`, `RetractEdgesBySourceIDs`,
   `RetractNodeProperties`, `RetractNodePropertiesByIDs`) executes sequentially

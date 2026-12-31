@@ -42,8 +42,10 @@ type NodePropertyWriteSpec struct {
 	// PropertyDefaults optionally supplies typed zero values for omitted row
 	// keys. Any declared property without a default receives explicit nil.
 	PropertyDefaults map[string]any
-	// ProvenancePrefix optionally prefixes the seven standardized provenance
-	// property names on the node (for example "ec2_block_device_kms_").
+	// ProvenancePrefix is required (non-empty) and prefixes the seven
+	// standardized provenance property names on the node (for example
+	// "ec2_block_device_kms_") so property writes and retracts never clobber
+	// or erase the underlying node's primary provenance.
 	ProvenancePrefix string
 	// Phase optionally overrides StatementMetadataPhaseKey for diagnostics.
 	Phase string
@@ -62,7 +64,9 @@ type NodePropertyRetractSpec struct {
 	// addition to the seven standardized provenance properties, which are
 	// always removed).
 	Properties []string
-	// ProvenancePrefix must match the prefix used by WriteNodeProperties.
+	// ProvenancePrefix is required (non-empty) and must match the prefix used
+	// by WriteNodeProperties so REMOVE never erases the underlying node's
+	// primary provenance.
 	ProvenancePrefix string
 	// ScopeIDs and EvidenceSource are required so property retracts never clear
 	// properties owned by another scope or writer.
@@ -186,6 +190,9 @@ func (w *GenericNodePropertyWriter) compileNodePropertyPlan(spec NodePropertyWri
 		}
 		if slices.Contains(spec.IdentityKeys, prop) {
 			return nil, fmt.Errorf("node property %q duplicates an identity key for label %q", prop, spec.Label)
+		}
+		if isProvenanceProperty(prop) {
+			return nil, fmt.Errorf("node property %q collides with unprefixed primary node provenance", prop)
 		}
 		if _, isProv := provSet[prop]; isProv {
 			return nil, fmt.Errorf("node property %q collides with standardized provenance property", prop)
@@ -468,6 +475,9 @@ func buildNodePropertyRemoveList(properties []string, provenancePrefix string) (
 	for _, prop := range properties {
 		if err := ValidatePropertyName(prop); err != nil {
 			return nil, err
+		}
+		if isProvenanceProperty(prop) {
+			return nil, fmt.Errorf("node property %q collides with unprefixed primary node provenance", prop)
 		}
 		if _, dup := seen[prop]; dup {
 			continue

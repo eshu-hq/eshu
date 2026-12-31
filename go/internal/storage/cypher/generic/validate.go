@@ -142,12 +142,16 @@ func isProvenanceProperty(name string) bool {
 }
 
 func validateProvenancePrefix(prefix string) error {
-	if prefix == "" {
-		return nil
+	if strings.TrimSpace(prefix) == "" {
+		return fmt.Errorf("provenance prefix is required and must be non-empty so property writes and retracts never clobber primary node provenance")
 	}
 	for _, prop := range provenanceProperties {
-		if err := ValidatePropertyName(prefix + prop); err != nil {
+		full := prefix + prop
+		if err := ValidatePropertyName(full); err != nil {
 			return fmt.Errorf("invalid provenance prefix %q: %w", prefix, err)
+		}
+		if isProvenanceProperty(full) {
+			return fmt.Errorf("invalid provenance prefix %q: prefixed property %q collides with unprefixed primary provenance", prefix, full)
 		}
 	}
 	return nil

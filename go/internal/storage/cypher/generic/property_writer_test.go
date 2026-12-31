@@ -96,9 +96,10 @@ func TestGenericNodePropertyWriterAppendsSearchKeyWhenSearchedFieldWritten(t *te
 	exec := &recordingExecutor{}
 	writer := NewGenericNodePropertyWriterWithDialect(exec, 500, search.On)
 	spec := NodePropertyWriteSpec{
-		Label:        "CloudResource",
-		IdentityKeys: []string{"uid"},
-		Properties:   []string{"service_kind"},
+		Label:            "CloudResource",
+		IdentityKeys:     []string{"uid"},
+		Properties:       []string{"service_kind"},
+		ProvenancePrefix: "posture_",
 	}
 	err := writer.WriteNodeProperties(
 		context.Background(),
@@ -237,15 +238,125 @@ func TestGenericNodePropertyWriterRetractScopeFencedRemoveSequential(t *testing.
 
 	// Fail-closed validation checks.
 	if err := writer2.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
-		Label: "CloudResource", Properties: []string{"p"}, ScopeIDs: []string{"s1"},
+		Label: "CloudResource", Properties: []string{"p"}, ProvenancePrefix: "posture_", ScopeIDs: []string{"s1"},
 	}); err == nil {
 		t.Fatal("RetractNodeProperties without evidence_source = nil, want error")
 	}
 	if err := writer2.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
-		Label: "CloudResource", ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/x",
+		Label: "CloudResource", ProvenancePrefix: "posture_", ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/x",
 	}); err == nil {
 		t.Fatal("RetractNodeProperties without properties = nil, want error")
 	}
+}
+
+func TestGenericNodePropertyWriterRequiresNonEmptyProvenancePrefix(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{
+		ScopeID:        "scope-1",
+		GenerationID:   "gen-1",
+		EvidenceSource: "reducer/posture",
+		TruthLevel:     TruthLevelDerived,
+	}
+
+	invalidPrefixes := []struct {
+		name   string
+		prefix string
+	}{
+		{name: "empty", prefix: ""},
+		{name: "whitespace", prefix: "   "},
+		{name: "leading whitespace", prefix: " posture_"},
+		{name: "invalid identifier chars", prefix: "bad-prefix_"},
+	}
+
+	for _, tc := range invalidPrefixes {
+		t.Run("write/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingGroupExecutor{}
+			w := NewGenericNodePropertyWriter(exec, 100)
+			err := w.WriteNodeProperties(context.Background(), NodePropertyWriteSpec{
+				Label:            "CloudResource",
+				IdentityKeys:     []string{"uid"},
+				Properties:       []string{"posture_state"},
+				ProvenancePrefix: tc.prefix,
+			}, []map[string]any{{"uid": "u1", "posture_state": "ok"}}, prov)
+			if err == nil {
+				t.Fatalf("WriteNodeProperties(ProvenancePrefix=%q) = nil, want error", tc.prefix)
+			}
+			if len(exec.executeCalls) != 0 || len(exec.groupCalls) != 0 {
+				t.Fatalf("WriteNodeProperties(ProvenancePrefix=%q) executed %d/%d calls on validation failure, want 0/0",
+					tc.prefix, len(exec.executeCalls), len(exec.groupCalls))
+			}
+		})
+
+		t.Run("retract/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingGroupExecutor{}
+			w := NewGenericNodePropertyWriter(exec, 100)
+			err := w.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
+				Label:            "CloudResource",
+				Properties:       []string{"posture_state"},
+				ProvenancePrefix: tc.prefix,
+				ScopeIDs:         []string{"scope-1"},
+				EvidenceSource:   "reducer/posture",
+			})
+			if err == nil {
+				t.Fatalf("RetractNodeProperties(ProvenancePrefix=%q) = nil, want error", tc.prefix)
+			}
+			if len(exec.executeCalls) != 0 || len(exec.groupCalls) != 0 {
+				t.Fatalf("RetractNodeProperties(ProvenancePrefix=%q) executed %d/%d calls on validation failure, want 0/0",
+					tc.prefix, len(exec.executeCalls), len(exec.groupCalls))
+			}
+		})
+
+		t.Run("retract_by_ids/"+tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingGroupExecutor{}
+			w := NewGenericNodePropertyWriter(exec, 100)
+			err := w.RetractNodePropertiesByIDs(context.Background(), NodePropertyRetractSpec{
+				Label:            "CloudResource",
+				IdentityKey:      "uid",
+				Properties:       []string{"posture_state"},
+				ProvenancePrefix: tc.prefix,
+				ScopeIDs:         []string{"scope-1"},
+				EvidenceSource:   "reducer/posture",
+			}, []string{"u1"})
+			if err == nil {
+				t.Fatalf("RetractNodePropertiesByIDs(ProvenancePrefix=%q) = nil, want error", tc.prefix)
+			}
+			if len(exec.executeCalls) != 0 || len(exec.groupCalls) != 0 {
+				t.Fatalf("RetractNodePropertiesByIDs(ProvenancePrefix=%q) executed %d/%d calls on validation failure, want 0/0",
+					tc.prefix, len(exec.executeCalls), len(exec.groupCalls))
+			}
+		})
+	}
+
+	// Primary unprefixed provenance keys cannot be targeted via Properties either.
+	t.Run("reject primary provenance property in write and retract", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingGroupExecutor{}
+		w := NewGenericNodePropertyWriter(exec, 100)
+		if err := w.WriteNodeProperties(context.Background(), NodePropertyWriteSpec{
+			Label:            "CloudResource",
+			IdentityKeys:     []string{"uid"},
+			Properties:       []string{PropScopeID},
+			ProvenancePrefix: "posture_",
+		}, []map[string]any{{"uid": "u1", PropScopeID: "s1"}}, prov); err == nil {
+			t.Fatal("WriteNodeProperties(Properties=[scope_id]) = nil, want error")
+		}
+		if err := w.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
+			Label:            "CloudResource",
+			Properties:       []string{PropEvidenceSource},
+			ProvenancePrefix: "posture_",
+			ScopeIDs:         []string{"scope-1"},
+			EvidenceSource:   "reducer/posture",
+		}); err == nil {
+			t.Fatal("RetractNodeProperties(Properties=[evidence_source]) = nil, want error")
+		}
+		if len(exec.executeCalls) != 0 || len(exec.groupCalls) != 0 {
+			t.Fatalf("executed %d/%d calls on primary-provenance rejection, want 0/0", len(exec.executeCalls), len(exec.groupCalls))
+		}
+	})
 }
 
 func TestGenericNodePropertyWriterIdentityKeyGroupValidation(t *testing.T) {
@@ -261,12 +372,12 @@ func TestGenericNodePropertyWriterIdentityKeyGroupValidation(t *testing.T) {
 	}{
 		{
 			name: "Function partial key name only",
-			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"name": "fn", "tag": "v"},
 		},
 		{
 			name: "Repository cross-group mix id and path",
-			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id", "path"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id", "path"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"id": "r1", "path": "/r1", "tag": "v"},
 		},
 	}
@@ -292,22 +403,22 @@ func TestGenericNodePropertyWriterIdentityKeyGroupValidation(t *testing.T) {
 	}{
 		{
 			name: "Function uid",
-			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"uid"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"uid"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"uid": "fn-1", "tag": "v"},
 		},
 		{
 			name: "Function composite key",
-			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name", "path", "line_number"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Function", IdentityKeys: []string{"name", "path", "line_number"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"name": "fn", "path": "a.go", "line_number": 12, "tag": "v"},
 		},
 		{
 			name: "Repository id",
-			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"id"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"id": "r1", "tag": "v"},
 		},
 		{
 			name: "Repository path",
-			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"path"}, Properties: []string{"tag"}},
+			spec: NodePropertyWriteSpec{Label: "Repository", IdentityKeys: []string{"path"}, Properties: []string{"tag"}, ProvenancePrefix: "posture_"},
 			row:  map[string]any{"path": "/r1", "tag": "v"},
 		},
 	}
@@ -329,13 +440,13 @@ func TestGenericNodePropertyWriterIdentityKeyGroupValidation(t *testing.T) {
 	exec := &recordingExecutor{}
 	w := NewGenericNodePropertyWriter(exec, 100)
 	if err := w.RetractNodePropertiesByIDs(context.Background(), NodePropertyRetractSpec{
-		Label: "Function", IdentityKey: "name", Properties: []string{"tag"},
+		Label: "Function", IdentityKey: "name", Properties: []string{"tag"}, ProvenancePrefix: "posture_",
 		ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/test",
 	}, []string{"fn"}); err == nil {
 		t.Fatal("RetractNodePropertiesByIDs(Function{name}) = nil, want uniqueness-group error")
 	}
 	if err := w.RetractNodePropertiesByIDs(context.Background(), NodePropertyRetractSpec{
-		Label: "Function", IdentityKey: "uid", Properties: []string{"tag"},
+		Label: "Function", IdentityKey: "uid", Properties: []string{"tag"}, ProvenancePrefix: "posture_",
 		ScopeIDs: []string{"s1"}, EvidenceSource: "reducer/test",
 	}, []string{"fn-1"}); err != nil {
 		t.Fatalf("RetractNodePropertiesByIDs(Function{uid}) error = %v", err)

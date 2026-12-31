@@ -4,9 +4,19 @@
 package graph
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
@@ -17,8 +27,9 @@ func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 		t.Fatalf("RegisteredLabels() must be sorted and unique, got len=%d", len(registered))
 	}
 
-	// Verify exact derivation against uidConstraintLabels and schemaConstraints.
-	wantSet := make(map[string]struct{}, len(uidConstraintLabels)+len(schemaConstraints))
+	// Verify exact derivation against uidConstraintLabels, schemaConstraints,
+	// and neo4jUIDLookupIndexes.
+	wantSet := make(map[string]struct{}, len(uidConstraintLabels)+len(schemaConstraints)+len(neo4jUIDLookupIndexes))
 	for _, label := range uidConstraintLabels {
 		wantSet[label] = struct{}{}
 	}
@@ -32,13 +43,23 @@ func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 		}
 		wantSet[key.Label] = struct{}{}
 	}
+	for _, stmt := range neo4jUIDLookupIndexes {
+		if !strings.HasPrefix(stmt, "CREATE INDEX ") {
+			continue
+		}
+		key, err := parseSchemaIndexKey(stmt)
+		if err != nil {
+			t.Fatalf("parseSchemaIndexKey(%q): %v", stmt, err)
+		}
+		wantSet[key.Label] = struct{}{}
+	}
 
 	want := sortedLabels(wantSet)
 	if !slices.Equal(registered, want) {
 		t.Fatalf("RegisteredLabels() count=%d, want %d", len(registered), len(want))
 	}
-	if len(registered) != 168 {
-		t.Fatalf("len(RegisteredLabels()) = %d, want 168 (147 uidConstraintLabels + 21 non-UID schemaConstraints labels)", len(registered))
+	if len(registered) != 169 {
+		t.Fatalf("len(RegisteredLabels()) = %d, want 169 (147 uidConstraintLabels + 21 non-UID schemaConstraints + 1 neo4jUIDLookupIndexes Rationale)", len(registered))
 	}
 
 	for _, label := range registered {
@@ -47,11 +68,11 @@ func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 		}
 	}
 
-	// Spot-check all 21 non-UID labels and representative UID labels.
+	// Spot-check all 21 non-UID schemaConstraints labels plus neo4jUIDLookupIndexes Rationale.
 	nonUIDLabels := []string{
 		"AdvisoryGroup", "Attestation", "CIDeployment", "CIRun", "CloudAction",
 		"CodeownerTeam", "Directory", "Ecosystem", "Endpoint", "Environment",
-		"EvidenceArtifact", "Parameter", "Platform", "Repository",
+		"EvidenceArtifact", "Parameter", "Platform", "Rationale", "Repository",
 		"RuntimeDeclaration", "SBOMDocument", "SecurityAlert",
 		"SourceLocalRecord", "Tier", "Workload", "WorkloadInstance",
 	}
@@ -87,6 +108,7 @@ func TestIdentityKeysForLabel(t *testing.T) {
 	}{
 		{label: "CloudResource", want: []string{"uid"}},
 		{label: "ExternalPrincipal", want: []string{"uid"}},
+		{label: "Rationale", want: []string{"uid"}},
 		{label: "Repository", want: []string{"id", "path"}},
 		{label: "Workload", want: []string{"id"}},
 		{label: "WorkloadInstance", want: []string{"id"}},
@@ -151,6 +173,7 @@ func TestIdentityKeyGroupsForLabel(t *testing.T) {
 	}{
 		{label: "CloudResource", want: [][]string{{"uid"}}},
 		{label: "ExternalPrincipal", want: [][]string{{"uid"}}},
+		{label: "Rationale", want: [][]string{{"uid"}}},
 		{label: "Repository", want: [][]string{{"id"}, {"path"}}},
 		{label: "Workload", want: [][]string{{"id"}}},
 		{label: "File", want: [][]string{{"uid"}, {"path"}}},
@@ -220,5 +243,93 @@ func TestIdentityKeyGroupsForLabel(t *testing.T) {
 	fresh, ok := IdentityKeyGroupsForLabel("Function")
 	if !ok || !slices.Equal(fresh[0], []string{"uid"}) || !slices.Equal(fresh[1], []string{"name", "path", "line_number"}) {
 		t.Fatalf("IdentityKeyGroupsForLabel(Function) after caller mutation = %v, want [[uid] [name path line_number]]", fresh)
+	}
+}
+
+// mergeNodeLabelPattern matches Cypher node MERGE clauses carrying one or more
+// static labels (for example `MERGE (n:Rationale {uid: ...})` or multi-label
+// `MERGE (p:Package:PackageRegistryPackage {uid: ...})`), skipping dynamic
+// format-verb templates such as `MERGE (n:%s ...)`.
+var mergeNodeLabelPattern = regexp.MustCompile(
+	"(?i)\\bMERGE\\s*\\(\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*)?((?::\\s*`?[A-Za-z_][A-Za-z0-9_]*`?\\s*)+)",
+)
+
+var mergeSingleLabelPattern = regexp.MustCompile(`:\s*` + "`?" + `([A-Za-z_][A-Za-z0-9_]*)` + "`?")
+
+// TestProductionMergeNodeLabelsAreRegistered scans every production (non-test)
+// Go file under go/internal/ for Cypher MERGE node labels and verifies that
+// every statically named MERGE node label is registered in IsRegisteredLabel.
+func TestProductionMergeNodeLabelsAreRegistered(t *testing.T) {
+	t.Parallel()
+
+	internalRoot := reporoot.Join(t, "go", "internal")
+
+	type finding struct {
+		label string
+		file  string
+	}
+	var unregistered []finding
+	seenLabels := make(map[string]struct{})
+
+	fset := token.NewFileSet()
+	walkErr := filepath.Walk(internalRoot, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			switch info.Name() {
+			case "vendor", "testdata", ".git", "node_modules":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, perr := parser.ParseFile(fset, path, nil, 0)
+		if perr != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(internalRoot, path)
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			val, uerr := strconv.Unquote(lit.Value)
+			if uerr != nil {
+				return true
+			}
+			for _, match := range mergeNodeLabelPattern.FindAllStringSubmatch(val, -1) {
+				for _, lm := range mergeSingleLabelPattern.FindAllStringSubmatch(match[1], -1) {
+					label := lm[1]
+					seenLabels[label] = struct{}{}
+					if !IsRegisteredLabel(label) {
+						unregistered = append(unregistered, finding{label: label, file: rel})
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatalf("walking %q: %v", internalRoot, walkErr)
+	}
+	if len(seenLabels) < 50 {
+		t.Fatalf("scanned only %d distinct production MERGE node labels, want >= 50 (check path or regex)", len(seenLabels))
+	}
+
+	if len(unregistered) > 0 {
+		sort.Slice(unregistered, func(i, j int) bool {
+			if unregistered[i].label != unregistered[j].label {
+				return unregistered[i].label < unregistered[j].label
+			}
+			return unregistered[i].file < unregistered[j].file
+		})
+		for _, u := range unregistered {
+			t.Errorf("unregistered production MERGE node label %q in go/internal/%s: register it in internal/graph schema tables", u.label, u.file)
+		}
+		t.Fatalf("%d unregistered production MERGE node label(s) found", len(unregistered))
 	}
 }

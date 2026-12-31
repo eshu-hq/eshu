@@ -28,12 +28,13 @@
 // constrained label without a hand-kept list (#7212).
 // IsRegisteredLabel, IdentityKeyGroupsForLabel, IdentityKeysForLabel, and
 // RegisteredLabels expose the complete schema-registered node label allowlist
-// and per-label uniqueness/node-key identity constraints derived from
-// uidConstraintLabels and schemaConstraints so schema-driven graph writers
-// validate labels and exact identity key groups fail-closed. IdentityKeysForLabel
-// returns the sorted union of properties participating in any uniqueness or
-// node-key constraint on a label; MERGE callers should use
-// IdentityKeyGroupsForLabel for exact uniqueness-group matching.
+// and per-label uniqueness/node-key and uid-lookup identity key groups derived
+// from uidConstraintLabels, schemaConstraints, and neo4jUIDLookupIndexes (such
+// as Rationale) so schema-driven graph writers validate labels and exact
+// identity key groups fail-closed. IdentityKeysForLabel returns the sorted
+// union of properties participating in any registered identity key group on a
+// label; MERGE callers should use IdentityKeyGroupsForLabel for exact
+// identity-group matching.
 // Schema setup emits bounded progress logs for every DDL statement and treats context
 // deadline or cancellation as a fail-fast signal. Generic DDL warnings remain
 // non-fatal for permissive callers, while the strict schema helper returns an

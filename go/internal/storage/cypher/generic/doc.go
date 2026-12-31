@@ -16,7 +16,11 @@
 // rule_pack_version) with explicit nil values for absent optional fields,
 // strip nested maps (including Postgres attributes maps) that Neo4j cannot
 // store as node or edge properties, and integrate search.Dialect for Neo4j
-// infra search key maintenance.
+// infra search key maintenance. GenericNodePropertyWriter requires a non-empty
+// ProvenancePrefix on every write and retract spec (and forbids targeting
+// unprefixed primary provenance properties) so property updates and REMOVE
+// retractions never overwrite or erase the underlying node's primary ownership
+// metadata.
 //
 // Upsert batches dispatch through GroupExecutor.ExecuteGroup when supported
 // (falling back to sequential Execute), while every retract dispatches
