@@ -226,6 +226,36 @@ func TestCorrelationPackIntegrationInFactKindRegistry(t *testing.T) {
 		if err := diagsOK.err(); err != nil {
 			t.Fatalf("read_only kind citing pack in NoReducerReason should pass, got:\n%v", err)
 		}
+
+		// Two packs consuming the same kind: citing only one pack (or a prefix) fails closed; citing both passes.
+		filesTwo := fixtureFiles()
+		packA := strings.ReplaceAll(strings.ReplaceAll(fixturePackYAML, "name: test_logs_pack", "name: alpha_pack"), "fact_kind: test_resource", "fact_kind: test_warning")
+		packB := strings.ReplaceAll(strings.ReplaceAll(fixturePackYAML, "name: test_logs_pack", "name: beta_pack"), "fact_kind: test_resource", "fact_kind: test_warning")
+		filesTwo["go/internal/correlation/pack/bundled/test/alpha_pack.yaml"] = packA
+		filesTwo["go/internal/correlation/pack/bundled/test/beta_pack.yaml"] = packB
+		filesTwo["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+			"{Kind: \"test_warning\", PayloadSchemaDisposition: \"pending_sdk_bump\", PayloadSchemaReason: \"fixture\", Disposition: \"unconsumed\",\n\t\t\tNoReducerReason: \"warning only\",",
+			"{Kind: \"test_warning\", PayloadSchema: \"github.com/eshu-hq/eshu-sdk/factschema/schema/test_warning.v1.schema.json\", Disposition: \"read_only\",\n\t\t\tNoReducerReason: \"read by API and correlation pack alpha_pack (not beta_pack_extra)\",")
+		rootTwoFail := writeFixtureTree(t, filesTwo)
+		fTwoFail, bTwoFail, dTwoFail := discoverDeclarations(rootTwoFail, filepath.Join(rootTwoFail, "go"))
+		_, pbTwoFail := discoverAndValidatePacks(rootTwoFail, "", sdkDir, fTwoFail, &dTwoFail)
+		bTwoFail = append(bTwoFail, pbTwoFail...)
+		dTwoFail = append(dTwoFail, validateContracts(rootTwoFail, sdkDir, fTwoFail, bTwoFail)...)
+		if err := dTwoFail.err(); err == nil || !strings.Contains(err.Error(), "pack/beta") {
+			t.Fatalf("error = %v, want missing citation diagnostic for pack/beta (substring beta_pack_extra must not match)", err)
+		}
+
+		filesTwo["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+			"{Kind: \"test_warning\", PayloadSchemaDisposition: \"pending_sdk_bump\", PayloadSchemaReason: \"fixture\", Disposition: \"unconsumed\",\n\t\t\tNoReducerReason: \"warning only\",",
+			"{Kind: \"test_warning\", PayloadSchema: \"github.com/eshu-hq/eshu-sdk/factschema/schema/test_warning.v1.schema.json\", Disposition: \"read_only\",\n\t\t\tNoReducerReason: \"read by API and correlation packs pack/alpha, beta_pack\",")
+		rootTwoOK := writeFixtureTree(t, filesTwo)
+		fTwoOK, bTwoOK, dTwoOK := discoverDeclarations(rootTwoOK, filepath.Join(rootTwoOK, "go"))
+		_, pbTwoOK := discoverAndValidatePacks(rootTwoOK, "", sdkDir, fTwoOK, &dTwoOK)
+		bTwoOK = append(bTwoOK, pbTwoOK...)
+		dTwoOK = append(dTwoOK, validateContracts(rootTwoOK, sdkDir, fTwoOK, bTwoOK)...)
+		if err := dTwoOK.err(); err != nil {
+			t.Fatalf("two packs both cited in NoReducerReason should pass, got:\n%v", err)
+		}
 	})
 
 	t.Run("pack with unknown fact_kind fails closed", func(t *testing.T) {

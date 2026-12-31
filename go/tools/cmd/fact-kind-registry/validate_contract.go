@@ -412,8 +412,12 @@ func (c *validationContext) validateKindStates(bound, packBound map[string][]dis
 		if len(packBindings) > 0 {
 			if declared.Disposition == contract.DispositionUnconsumed {
 				diags.addf(pos, "kind %q has correlation pack binding %q (at %s) and cannot declare Disposition %q; ACTION: use a non-unconsumed disposition citing the pack in NoReducerReason, or add a reducer contract.Bind", name, packBindings[0].binding.ID, packBindings[0].pos, declared.Disposition)
-			} else if !strings.Contains(declared.NoReducerReason, packBindings[0].packName) && !strings.Contains(declared.NoReducerReason, packBindings[0].binding.ID) {
-				diags.addf(pos, "kind %q has correlation pack binding %q (at %s) without citing it in NoReducerReason; ACTION: reference %q in NoReducerReason", name, packBindings[0].binding.ID, packBindings[0].pos, packBindings[0].packName)
+			} else {
+				for _, pb := range packBindings {
+					if !reasonCitesToken(declared.NoReducerReason, pb.binding.ID) && !reasonCitesToken(declared.NoReducerReason, pb.packName) {
+						diags.addf(pos, "kind %q has correlation pack binding %q (at %s) without citing it in NoReducerReason; ACTION: reference %q or %q in NoReducerReason", name, pb.binding.ID, pb.pos, pb.binding.ID, pb.packName)
+					}
+				}
 			}
 		}
 		switch declared.Disposition {
@@ -558,4 +562,21 @@ func safePathComponent(s string) bool {
 		return false
 	}
 	return !strings.HasPrefix(s, ".")
+}
+
+// reasonCitesToken reports whether reason contains token as an exact
+// delimiter-bounded token (so "beta_pack" does not match "beta_pack_extra").
+func reasonCitesToken(reason, token string) bool {
+	if token == "" {
+		return false
+	}
+	isIdent := func(r rune) bool {
+		return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '/' || r == '.'
+	}
+	for _, field := range strings.FieldsFunc(reason, func(r rune) bool { return !isIdent(r) }) {
+		if strings.Trim(field, ".") == token {
+			return true
+		}
+	}
+	return false
 }
