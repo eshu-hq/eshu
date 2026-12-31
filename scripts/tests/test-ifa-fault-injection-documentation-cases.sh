@@ -17,7 +17,7 @@
 
 run_ifa_documentation_live_static_cases() {
 	local proof_suite_guide="${repo_root}/docs/internal/testing/run-the-proof-suite.md"
-	local conformance_doc="${repo_root}/docs/public/concepts/ifa-conformance-platform.md"
+	local conformance_doc="${repo_root}/docs/public/concepts/conformance-and-testing.md"
 	local debug_doc="${repo_root}/docs/internal/testing/debug-a-failing-gate.md"
 	local coverage_spec="${repo_root}/specs/ifa-materialized-edge-coverage.v1.yaml"
 	local total_cells shard_count nonbaseline_cells ci_runs expected_fault_guide_row
