@@ -694,8 +694,6 @@ workflows:
   - scheduled-storage
   - scheduled-readiness
   - scheduled-aggregate
-  - calibration-shards
-  - calibration-coverage
   - live-backend-static-mirror
   - live-backend-shards
   - live-backend
@@ -715,8 +713,6 @@ workflows:
     readiness-plan: live-postgres-readiness plan
     live-postgres-readiness-shards: live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
     live-postgres-readiness: live-postgres-readiness (postgres18)
-    calibration-shards: readiness-calibration (postgres18) shard (${{ matrix.shard }}/8)
-    calibration-coverage: readiness-calibration coverage
     live-backend-static-mirror: static-mirror (ledger and runner probes)
     live-backend-shards: live-backend shard (${{ matrix.shard }}/4)
     live-backend: live-backend (nornicdb and neo4j)

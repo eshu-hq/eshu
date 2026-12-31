@@ -98,13 +98,11 @@ mkdir -p "$out"
 evidence=(python3 -I -B "$here/refit_evidence.py")
 refresh=(python3 -I scripts/lib/live_postgres_readiness_weights_refresh.py)
 v2="$(resolve_readiness_weight_path v2)"
-v1="$(resolve_readiness_weight_path v1)"
 echo "evaluating $(git rev-parse --short HEAD) on runs in $runs"
 
 "${evidence[@]}" poolcheck "${pool_dirs[@]}" > "$out/poolcheck.txt"
 "${refresh[@]}" --schema-version 2 --out "$out/v2.json" "${pool_samples[@]}" > "$out/refit-v2.stdout"
 fixed="$("${evidence[@]}" fixed "${pool_dirs[@]}")"
-"${refresh[@]}" --out "$out/v1.json" --fixed-job-seconds "$fixed" "${pool_samples[@]}" > "$out/refit-v1.stdout"
 "${refresh[@]}" --schema-version 2 --out "$out/holdout.v2.json" "${fit_samples[@]}" > "$out/holdout.stdout"
 "${evidence[@]}" score "$(csv "${pool[@]:0:7}")" --weights "$out/holdout.v2.json" \
   --runs "${holdout_dirs[@]}" > "$out/holdout.txt"
@@ -141,7 +139,11 @@ check() { # label, produced, expected
 }
 check "v1 fixed-job-seconds 83.5" <(printf '%s\n' "$fixed") <(printf '83.5\n')
 check "v2 weights = committed $v2" "$out/v2.json" "$v2"
-check "v1 weights = committed $v1" "$out/v1.json" "$v1"
+if [[ -f "$(resolve_readiness_weight_path v1)" ]]; then
+  v1="$(resolve_readiness_weight_path v1)"
+  "${refresh[@]}" --out "$out/v1.json" --fixed-job-seconds "$fixed" "${pool_samples[@]}" > "$out/refit-v1.stdout"
+  check "v1 weights = committed $v1" "$out/v1.json" "$v1"
+fi
 check "loo full-pool fit = committed $v2" "$out/loo/full.json" "$v2"
 for name in poolcheck.txt refit-v2.stdout holdout.v2.json holdout.txt oos.txt pool-shards.txt \
   tail-pool.txt tail-oos.txt plan.txt loo-p75.txt loo-mean.txt oos-main9495-pool.txt \

@@ -37,8 +37,11 @@ class V2ModelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             legacy = root / "weights.v1.json"
-            legacy.write_text(wt.WEIGHTS_PATH.read_text(encoding="utf-8"),
-                              encoding="utf-8")
+            legacy.write_text(json.dumps({
+                "schema_version": 1, "source_runs": ["1"], "fixed_job_seconds": 80.0,
+                "cold_cache_seconds": 30.0, "default_test_seconds": 2.0,
+                "default_package_seconds": 20.0, "package_seconds": {},
+                "test_seconds": {}}), encoding="utf-8")
             next_model = root / "weights.v2.json"
             self.assertIsInstance(wt.load_weights(legacy), wt.Weights)
             next_model.write_text('{"schema_version":2,"schema_version":2}',

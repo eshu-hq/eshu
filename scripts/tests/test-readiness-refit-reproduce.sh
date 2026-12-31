@@ -22,14 +22,12 @@ source "${target}"
 declare -F resolve_readiness_weight_path >/dev/null \
   || fail "reproduce.sh must define resolve_readiness_weight_path"
 
-for ver in v1 v2; do
-  rel="specs/generated/live-postgres-readiness-weights.${ver}.json"
-  [[ -f "${repo_root}/${rel}" ]] || fail "missing relocated weights file: ${rel}"
-  python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${repo_root}/${rel}" \
-    || fail "invalid JSON in ${rel}"
-  got_repo="$(cd "${repo_root}" && resolve_readiness_weight_path "${ver}")"
-  [[ "${got_repo}" == "${rel}" ]] || fail "repo_root resolved ${ver} to ${got_repo}, want ${rel}"
-done
+rel="specs/generated/live-postgres-readiness-weights.v2.json"
+[[ -f "${repo_root}/${rel}" ]] || fail "missing relocated weights file: ${rel}"
+python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${repo_root}/${rel}" \
+  || fail "invalid JSON in ${rel}"
+got_repo="$(cd "${repo_root}" && resolve_readiness_weight_path v2)"
+[[ "${got_repo}" == "${rel}" ]] || fail "repo_root resolved v2 to ${got_repo}, want ${rel}"
 
 # Exercise resolve_readiness_weight_path against isolated new and legacy trees.
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-reproduce.XXXXXX")"

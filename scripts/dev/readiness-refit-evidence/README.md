@@ -27,8 +27,9 @@ ALL MATCH
 It exits 0 only when all 19 checks match:
 
 - the refit over the nine pool runs is byte-identical to the committed
-  `specs/generated/live-postgres-readiness-weights.v2.json` and `.v1.json`. The v1 fit
-  uses the computed fixed job seconds, 83.5;
+  `specs/generated/live-postgres-readiness-weights.v2.json`. When the evaluated
+  commit still carries a v1 file, that historical fit is also checked against
+  the computed fixed job seconds, 83.5;
 - the leave-one-run-out full-pool fit is byte-identical to the committed v2;
 - the pool check, refresher stdout, holdout fit and holdout table, the
   out-of-sample table, per-shard ratios, both row tails, main's plan, and the

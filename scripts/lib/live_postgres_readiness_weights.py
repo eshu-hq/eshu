@@ -2,21 +2,15 @@
 """Time-weighted contiguous cuts for the live-postgres-readiness shards (#8930).
 
 The flat ``package|test`` plan is cut into contiguous shards by predicted
-seconds, not by test count. The prediction is a small model fitted on measured
-CI runs and committed as ``specs/generated/live-postgres-readiness-weights.v1.json``:
-
-* per-test elapsed seconds (a documented default for tests with no weight),
-* a per-package compile and link cost paid each time a package appears in a
-  shard (the giant storage package pays several minutes per appearance),
-* a cold-build-cache constant paid by the first package of every shard,
-* the fixed per-job overhead (containers, checkout, toolchain setup).
+seconds, not by test count. The live prediction is the row-aware eight-shard
+model committed as ``specs/generated/live-postgres-readiness-weights.v2.json``.
+This module still owns the v1 schema parser and four-shard planner used by
+unit tests and by historical commits that predate v2.
 
 Planner, shard report, and aggregate verification all call
 ``weighted_bounds`` with the same selected weights file, so every proof
 lands in exactly one shard and a weights change cannot silently move a proof
 out of the union.
-A present v2 file switches to a separate row-aware eight-shard model; the
-v1 path and its four-shard behavior remain unchanged when v2 is absent.
 All arithmetic uses integer tenths of a second. Two gates keep the file
 honest: ``budget_errors`` fails when a shard's predicted job seconds pass
 80% of the job cap, and ``delta_errors`` fails when one change leaves too
@@ -40,7 +34,7 @@ if TYPE_CHECKING:
 
 WEIGHTS_PATH = (Path(__file__).resolve().parents[2] / "specs"
                  / "generated"
-                 / "live-postgres-readiness-weights.v1.json")
+                 / "live-postgres-readiness-weights.v2.json")
 JOB_CAP_SECONDS = 1800  # timeout-minutes: 30 on the shard job
 BUDGET_PERCENT = 80
 BUDGET_SECONDS = JOB_CAP_SECONDS * BUDGET_PERCENT // 100
@@ -341,7 +335,7 @@ def budget_errors(runs: list[str], weights: Weights | WeightsV2) -> list[str]:
     jobs = shard_job_seconds(runs, weights, weighted_bounds(runs, weights))
     return [f"shard {index}/{SHARD_COUNT} predicted {seconds:.0f} s exceeds "
             f"{BUDGET_PERCENT}% of the {JOB_CAP_SECONDS} s cap ({BUDGET_SECONDS} s); "
-            "refresh specs/generated/live-postgres-readiness-weights.v1.json or rebalance"
+            "refresh specs/generated/live-postgres-readiness-weights.v2.json or rebalance"
             for index, seconds in enumerate(jobs, start=1) if seconds > BUDGET_SECONDS]
 
 

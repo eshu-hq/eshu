@@ -15,19 +15,15 @@ lines (the step start for the first package). Its residual after reported test
 seconds is averaged as one package price. V2 separates first use from repeats.
 
 Usage:
-    live_postgres_readiness_weights_refresh.py \\
-        --out specs/generated/live-postgres-readiness-weights.v1.json --fixed-job-seconds 82 \\
-        --sample 40049588589=DIR_A --sample 40047410741=DIR_B
-
-Each v1 DIR holds shard ``*.log`` files, and v1 keeps only tests in the
-current inventory. V2 requires each numeric-ID directory to hold ``run.json``,
-``jobs.json``, and every ``shardN.log``. It validates every PASS against the
-source SHA's committed inventory:
-
     live_postgres_readiness_weights_refresh.py --schema-version 2 \
         --out /tmp/weights.v2.json \
         --sample 40363406628=/data/40363406628 \
         --sample 40363532093=/data/40363532093
+
+V2 requires each numeric-ID directory to hold ``run.json``,
+``jobs.json``, and every ``shardN.log``. It validates every PASS against the
+source SHA's committed inventory. The retired v1 fitter remains available
+with ``--schema-version 1`` for historical evidence reproduction.
 
 V2 gates on one runner image name, Go version, and Postgres digest, and prints
 one provenance line naming the runner image version seen on each shard plus

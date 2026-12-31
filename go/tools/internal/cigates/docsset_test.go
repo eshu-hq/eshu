@@ -347,7 +347,6 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"README.md", "docs/public/guide.md", "go/tools/internal/devcmd/ci-gates/README.md",
 		"docs/internal/testing/live-postgres-readiness-shards.md",
 		"specs/generated/live-postgres-readiness-weights.v2.json",
-		"specs/generated/live-postgres-readiness-weights.v1.json",
 		"specs/ci/images.v1.json", "specs/baselines/trivy-skip-dirs.txt",
 		"scripts/tests/test-tools-workflow.py", "tool.py",
 		"scripts/verify/tagged-builds.sh", "run.sh",

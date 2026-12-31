@@ -9,7 +9,7 @@ are separated into three subdirectories:
 | `specs/` (root) | Human-edited contract manifests (`*.v1.yaml`, `*.v1.json`) plus select retained generated registries/inventories (`fact-kind-registry.v1.yaml`, `telemetry-registry.v1.json`, `remote-validation-inventory.generated.json`, `docs-truth-surface.v1.json`), `capability-matrix/`, `formal/`, and `agents-invariant-audit/` |
 | `specs/baselines/` | Burn-down baselines, skip-lists, shard weights, and docs-set/lockstep manifests (`*.txt`, `*.tsv`) |
 | `specs/ci/` | CI gate fragments (`gates.d/`), PR workflow plans (`pr-workflows.d/`), live-test ledger shards (`live-tests.d/`), and CI image digests (`images.v1.json`) |
-| `specs/generated/` | Machine-generated contract shards (`fact-kind-registry-contracts.d/`), readiness calibration/weights, and replay coverage reports (see `specs/generated/README.md`) |
+| `specs/generated/` | Machine-generated contract shards (`fact-kind-registry-contracts.d/`), readiness weights, and replay coverage reports (see `specs/generated/README.md`) |
 
 ## Root Contracts and Retained Registries
 

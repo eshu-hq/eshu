@@ -5,7 +5,6 @@
 #     live-postgres-readiness: nightly 02:15 UTC readiness proofs
 #   - scheduled-*: daily 04:35 UTC sharded live proofs, also per-PR for
 #     enrolled proofs
-#   - calibration-*: manual-only fixed 8-shard calibration, not a gate
 #   - contention-gate*: nightly 02:45 UTC real-Postgres contention proofs
 #     (TestReducerContentionPostgresProofsRunInTheReducerContentionGate and
 #     TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate guard enrollment)
@@ -61,7 +60,6 @@ on:
           - readiness
           - scheduled
           - contention
-          - calibration
 permissions:
   contents: read
 # Workflow-level concurrency intentionally serializes scheduled crons on main
@@ -692,9 +690,6 @@ jobs:
       - name: Check refit evidence driver compat
         run: python3 scripts/tests/test-readiness-refit-evidence.py
 
-      - name: Check calibration schedule and reader contract
-        run: python3 scripts/tests/test-live-postgres-readiness-calibration.py
-
       - name: Check job summary classifier
         run: bash scripts/tests/test-live-postgres-readiness-job-summary.sh
 
@@ -925,8 +920,8 @@ jobs:
           # END GENERATED READINESS ENV
           # Behavior-gated excuse (#10054): the derived-scope plan proof only
           # runs with ESHU_RETIREMENT_EXPLAIN=1, so it skips in the ordinary
-          # lane. Excused here following the calibration
-          # LIVE_READINESS_EXTRA_SKIP precedent; remove when the gate opens.
+          # lane. LIVE_READINESS_EXTRA_SKIP names that excuse; remove when the
+          # gate opens.
           LIVE_READINESS_EXTRA_SKIP: 'TestRetirementDerivedStatementPlansLive'
         run: bash scripts/run/live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json
 
@@ -1672,134 +1667,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/disposable_ssmhost.jsonl
           if-no-files-found: error
           retention-days: 14
-  calibration-shards:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.task == 'calibration' }}
-    name: readiness-calibration (postgres18) shard (${{ matrix.shard }}/8)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    services:
-      postgres:
-        image: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
-        env:
-          POSTGRES_DB: postgres
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: local-proof-only
-        ports:
-          - 15432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-      neo4j:
-        image: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
-        env:
-          NEO4J_AUTH: neo4j/local-proof-only
-          NEO4J_PLUGINS: '[]'
-        ports:
-          - 7687:7687
-        options: >-
-          --health-cmd "cypher-shell -u neo4j -p local-proof-only 'RETURN 1'"
-          --health-interval 10s
-          --health-timeout 10s
-          --health-retries 20
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-          # cache: false: setup-go would store the build cache a second time
-          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
-          cache: false
-      - name: Pre-warm Go modules
-        run: scripts/ci/go-mod-download-retry.sh
-      - name: Install ripgrep
-        run: scripts/ci/install-apt-packages.sh ripgrep
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Run fixed calibration proofs
-        shell: bash
-        run: |
-          set -euo pipefail
-          source scripts/lib/common/live-postgres-readiness-env.sh
-          primary='postgres://postgres:local-proof-only@127.0.0.1:15432/postgres?sslmode=disable'
-          for name in "${READINESS_DSN_VARS[@]}"; do
-            printf -v "$name" '%s' "$primary"
-            # shellcheck disable=SC2163
-            export "$name"
-          done
-          for name in "${READINESS_DISPOSABLE_VARS[@]}" "${READINESS_OPT_IN_VARS[@]}"; do
-            printf -v "$name" '%s' 1
-            # shellcheck disable=SC2163
-            export "$name"
-          done
-          export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DSN="$primary"
-          export ESHU_REACHABILITY_COMPLETED_INDEX_PROOF_DISPOSABLE=1
-          export ESHU_GRAPH_BACKEND=neo4j ESHU_NEO4J_DATABASE=neo4j
-          export ESHU_NEO4J_URI='neo4j://127.0.0.1:7687'
-          export ESHU_NEO4J_USERNAME=neo4j ESHU_NEO4J_PASSWORD=local-proof-only
-          # Behavior-gated excuse (#10054), mirroring the acceptance lane:
-          # the derived-scope plan proof only runs with
-          # ESHU_RETIREMENT_EXPLAIN=1, so it skips in the ordinary lane.
-          # Remove when the gate opens.
-          export LIVE_READINESS_EXTRA_SKIP=TestRetirementDerivedStatementPlansLive
-          echo "calibration-start shard=${{ matrix.shard }}/8"
-          bash scripts/run/live-postgres-readiness-tests.sh --calibration \
-            --shard '${{ matrix.shard }}/8' --report calibration-shard-report.json
-      - name: Upload calibration shard report
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
-          path: calibration-shard-report.json
-          if-no-files-found: error
-      - name: Upload failed-package event streams
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: calibration-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
-          path: .readiness-debug/
-          include-hidden-files: true
-          if-no-files-found: ignore
-
-  calibration-coverage:
-    name: readiness-calibration coverage
-    needs: [calibration-shards]
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' && inputs.task == 'calibration') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Require successful calibration shards
-        env:
-          SHARD_RESULT: ${{ needs.calibration-shards.result }}
-        run: test "$SHARD_RESULT" = success
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Download calibration reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
-          path: calibration-shard-reports
-      - name: Verify fixed ordered coverage
-        run: |
-          python3 scripts/lib/live_postgres_readiness_results.py list-packages > calibration-full.tsv
-          python3 scripts/lib/live_postgres_readiness_calibration.py verify \
-            --head "$(git rev-parse HEAD)" \
-            calibration-shard-reports/*/calibration-shard-report.json < calibration-full.tsv
-
   # The ledger validator, both seed harnesses, and the runner's static
   # probes are cheap and need no Docker, so a broken gate fails here in
   # seconds instead of after the heavy job below.

@@ -31,7 +31,7 @@ sys.modules[SPEC.name] = shards
 SPEC.loader.exec_module(shards)
 sys.path.insert(0, str(LIB))
 from live_postgres_readiness_balance_cases import (  # noqa: E402,F401
-    BalanceContractTest, RefreshTest)
+    BalanceContractTest, RefreshTest, synthetic_v1_document)
 from live_postgres_readiness_v2_cases import (  # noqa: E402,F401
     ActiveDefaultTest, V2ModelTest, V2ReportTest)
 from live_postgres_readiness_weights_budget_cases import (  # noqa: E402,F401
@@ -109,8 +109,8 @@ class ShardContractTest(unittest.TestCase):
             cls.full_tests[package] = names.split(" ")
         cls.flat = [f"{package}|{test}" for package, tests in cls.full_tests.items()
                     for test in tests]
-        cls.weights = wt.weights_from_json(json.loads(wt.WEIGHTS_PATH.read_text(
-            encoding="utf-8")))
+        cls.document = synthetic_v1_document(cls.flat)
+        cls.weights = wt.weights_from_json(cls.document)
 
     def setUp(self) -> None:
         self.plan = [run("./internal/query", f"TestShard{letter}Live")
@@ -119,7 +119,7 @@ class ShardContractTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         self.legacy_weights_path = self.directory / "legacy.json"
-        self.legacy_weights_path.write_bytes(wt.WEIGHTS_PATH.read_bytes())
+        self.legacy_weights_path.write_text(json.dumps(self.document), encoding="utf-8")
 
     def invoke(self, *args: str, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
         """Run the public command line against the legacy model under test."""

@@ -163,7 +163,7 @@ written by hand. See
 
 - `perf-evidence` (blocking): Requires hot-path PRs to record performance and observability markers in the GitHub PR description rather than committed Markdown files.
 
-### Secondary: What do we watch without blocking a merge? (21 gates)
+### Secondary: What do we watch without blocking a merge? (20 gates)
 
 - `docs-contradiction` (advisory): Advisory scan for self-contradicting statements across public and internal docs, run as a burn-down baseline.
 - `release-sbom-attach` (advisory): Attaches the image SBOM to the draft GitHub Release, verifies its assets and checksums, and publishes it; runs only on a tag push.
@@ -180,7 +180,6 @@ written by hand. See
 - `live-postgres-readiness-run` (advisory): Nightly/manual deep PostgreSQL readiness EXPLAIN and correctness proofs; hermetic and shard legs feed this aggregate.
 - `live-postgres-readiness-hermetic-run` (advisory): Hermetic readiness registration checks that accompany the nightly live PostgreSQL readiness proofs.
 - `postgres-scheduled-live-run` (advisory): Daily/manual PostgreSQL live proof enrollment; the scheduled legs feed this aggregate.
-- `live-postgres-readiness-calibration-run` (advisory): Manual fixed eight-shard calibration for the readiness suite; the shard legs feed this coverage job.
 - `code-coverage-report-run` (advisory): Nightly/manual advisory Go coverage report and whole-module floor ranking; its static mirror leg feeds this job.
 - `go-race-cache-warm-run` (advisory): Deterministically populates the shared gobuildrace-v2 GOCACHE entry on main pushes for test.yml go-race shards.
 - `go-fuzz` (advisory): Fuzzes touched go/ targets 10s each, all 2m nightly. Hangs are reported only when one input runs past 10s before the budget ends: never in the 10s PR/push lane.
@@ -301,7 +300,6 @@ written by hand. See
 | `live-postgres-readiness-run` | Live PostgreSQL readiness (nightly) | exactness | ci-heavy | false | — (CI-only: scheduled/manual only; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise) | postgres-and-concurrency.yml / live-postgres-readiness (postgres18), live-postgres-readiness plan, live-postgres-readiness-shards | 1 path(s): .github/workflows/postgres-and-concurrency.yml |
 | `live-postgres-readiness-hermetic-run` | Live PostgreSQL readiness hermetic (nightly) | exactness | ci-heavy | false | — (CI-only: scheduled/manual only, alongside the readiness aggregate; never a PR or main-push acceptance gate) | postgres-and-concurrency.yml / live-postgres-readiness hermetic | 1 path(s): .github/workflows/postgres-and-concurrency.yml |
 | `postgres-scheduled-live-run` | Scheduled PostgreSQL live proofs (daily) | exactness | ci-heavy | false | — (CI-only: scheduled verification, not a PR or merge gate pending repeated cost evidence) | postgres-and-concurrency.yml / scheduled-aggregate, scheduled-setup, scheduled-freshness-scale, scheduled-freshness-a, scheduled-freshness-b, scheduled-ack, scheduled-bulk, scheduled-storage, scheduled-readiness | 3 path(s): .github/workflows/postgres-and-concurrency.yml, scripts/lib/postgres_scheduled_*.py, scripts/lib/reducer_contention_*.py |
-| `live-postgres-readiness-calibration-run` | Live PostgreSQL readiness calibration (manual) | exactness | manual | false | — (CI-only: manual calibration evidence only; never a PR or main-push acceptance gate) | postgres-and-concurrency.yml / readiness-calibration coverage, calibration-shards | 1 path(s): .github/workflows/postgres-and-concurrency.yml |
 | `code-coverage-report-run` | Code coverage report (nightly) | exactness | ci-heavy | false | — (CI-only: scheduled/manual advisory report only; moved off per-PR and per-push main runs) | maintenance.yml / Generate Go code coverage report | 1 path(s): .github/workflows/maintenance.yml |
 | `go-race-cache-warm-run` | Go race cache warm (main push) | exactness | ci-heavy | false | — (CI-only: main-push-only cache warmer; never a PR gate, self-test and parity checks run in test.yml) | maintenance.yml / Warm Go race build cache | 1 path(s): .github/workflows/maintenance.yml |
 | `reducer-contention-gate` | Scheduled PostgreSQL reducer contention proofs | exactness | ci-heavy | false | — (CI-only: scheduled/manual PostgreSQL contention suite; not a per-PR gate) | postgres-and-concurrency.yml / reducer contention gate, reducer contention gate (supply-chain proofs), reducer contention gate (storage shard 3), reducer contention gate (storage shard 4) | 3 path(s): go/internal/reducer/**, go/internal/storage/postgres/**, .github/workflows/postgres-and-concurrency.yml |
