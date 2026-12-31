@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -281,6 +283,7 @@ func TestSecurityAlertReconciliationKeyRowsStoreVerbatimValues(t *testing.T) {
 func TestSecurityAlertReconciliationUnconvergedQueryShape(t *testing.T) {
 	t.Parallel()
 
+	query := factkeys.SecurityAlertReconciliationUnconvergedQuery
 	for _, want := range []string{
 		"CASE WHEN EXISTS",
 		"security_alert_reconciliation_key_backfill_markers",
@@ -292,8 +295,8 @@ func TestSecurityAlertReconciliationUnconvergedQueryShape(t *testing.T) {
 		"jsonb_array_elements(f.payload->'cve_ids')",
 		"jsonb_array_elements(f.payload->'ghsa_ids')",
 	} {
-		if !strings.Contains(securityAlertReconciliationUnconvergedQuery, want) {
-			t.Fatalf("unconverged query missing %q:\n%s", want, securityAlertReconciliationUnconvergedQuery)
+		if !strings.Contains(query, want) {
+			t.Fatalf("unconverged query missing %q:\n%s", want, query)
 		}
 	}
 }
@@ -308,7 +311,7 @@ func TestCheckRetiredKeyBackfillConvergence(t *testing.T) {
 			{rows: [][]any{{false}}},
 			{rows: [][]any{{false}}},
 		}}
-		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		got, err := factkeys.CheckRetiredKeyBackfillConvergence(context.Background(), db)
 		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
 			t.Fatalf("got = (%+v, %v), want false/false nil", got, err)
 		}
@@ -320,7 +323,7 @@ func TestCheckRetiredKeyBackfillConvergence(t *testing.T) {
 			{rows: [][]any{{true}}},
 			{rows: [][]any{{true}}},
 		}}
-		got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+		got, err := factkeys.CheckRetiredKeyBackfillConvergence(context.Background(), db)
 		if err != nil || !got.AlertReconciliationUnconverged || !got.RelationshipReferenceUnconverged {
 			t.Fatalf("got = (%+v, %v), want true/true nil", got, err)
 		}
@@ -337,7 +340,7 @@ func TestCheckRetiredKeyBackfillConvergence(t *testing.T) {
 			"relref rows":  {{rows: [][]any{{false}}}, {rows: nil, rowErr: sentinel}},
 		} {
 			db := &fakeExecQueryer{queryResponses: responses}
-			got, err := CheckRetiredKeyBackfillConvergence(context.Background(), db)
+			got, err := factkeys.CheckRetiredKeyBackfillConvergence(context.Background(), db)
 			if err == nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
 				t.Fatalf("%s: got = (%+v, %v), want zero status + error", name, got, err)
 			}

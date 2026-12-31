@@ -43,7 +43,7 @@
 #     has committed. Still reachable only through
 #     BackfillAllRelationshipEvidence, called only from cmd/ingester and
 #     cmd/bootstrap-index. eshu-reducer's own per-commit backfill path
-#     (runPostCommitRelationshipBackfill, ingestion.go) persists evidence but
+#     (runPostCommitRelationshipBackfill, ingestion/store.go) persists evidence but
 #     publishes ZERO phase rows. Without the maintenance pass, resolution is
 #     gated shut EVERY time, deterministically -- not a race, a permanently
 #     closed gate.
@@ -51,7 +51,7 @@
 #     corpus fence and canonical quiescence, but none of those sees a foreign
 #     scope's resolved rows changing after the item succeeded (see the doc
 #     comment on crossScopeCorrelationReopenDomains in
-#     go/internal/storage/postgres/ingestion_reopen_correlation.go). Once
+#     go/internal/storage/postgres/relationship_reopen_correlation.go). Once
 #     RelDeploysFrom resolved relationships exist the item must be REOPENED
 #     (marked pending again); the reopen only fires from
 #     RunDeferredRelationshipMaintenance (ingester) or bootstrap-index's own

@@ -224,7 +224,7 @@ func (s ClaimedService) validate() error {
 
 // ClaimPlaneFencedCommitter is implemented by a committer that can report
 // whether it fences claimed commits against the extracted claim plane
-// (#9376). postgres.IngestionStore implements it; a wrapping committer
+// (#9376). ingestion.IngestionStore implements it; a wrapping committer
 // forwards it with CommitterFencesClaimPlane.
 type ClaimPlaneFencedCommitter interface {
 	ClaimPlaneFenced() bool
@@ -249,7 +249,7 @@ func validateClaimPlaneFence(controlStore ClaimControlStore, committer Committer
 	switch {
 	case planeStore && !fenced:
 		return errors.New("claim-plane control store requires a committer with the claim-plane commit fence " +
-			"(postgres.IngestionStore.ClaimPlane with the claim-plane client as Pinner)")
+			"(ingestion.IngestionStore.ClaimPlane with the claim-plane client as Pinner)")
 	case !planeStore && fenced:
 		return errors.New("committer pins claims on the claim plane but the control store is the core Postgres control store")
 	}

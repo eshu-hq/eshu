@@ -3721,7 +3721,7 @@ type Instruments struct {
 
 	// FluxCrossRepoURLResolution counts every Flux GitRepository spec.url
 	// discoverStructuredFluxEvidence considered during evidence discovery
-	// (go/internal/storage/postgres/ingestion.go), labeled by outcome (linked,
+	// (go/internal/storage/postgres/ingestion/store.go), labeled by outcome (linked,
 	// unresolved, ambiguous, self; issue #5483 C2). An operator reads a
 	// sustained unresolved/ambiguous rate as a signal that cross-repo Flux
 	// lineage is under-linking, without inspecting graph state directly.
@@ -3730,7 +3730,7 @@ type Instruments struct {
 	// CrossplanePackageResolution counts every Crossplane package reference
 	// (a pkg.crossplane.io spec.package or a meta.pkg.crossplane.io
 	// spec.dependsOn entry) discoverCrossplanePackageEvidence considered
-	// during evidence discovery (go/internal/storage/postgres/ingestion.go),
+	// during evidence discovery (go/internal/storage/postgres/ingestion/store.go),
 	// labeled by outcome (linked, unresolved, ambiguous, self; issue #12641).
 	// A sustained unresolved rate means packages name repositories Eshu has
 	// not indexed or whose owner/name differs from the package path; a
@@ -3761,7 +3761,7 @@ type Instruments struct {
 
 	// ArgoCDApplicationSetTemplateSource counts the ApplicationSet template
 	// sources that resolved to a catalog repository during evidence discovery
-	// (go/internal/storage/postgres/ingestion.go), labeled by outcome
+	// (go/internal/storage/postgres/ingestion/store.go), labeled by outcome
 	// (deploy_source, template_source_self_reference,
 	// template_source_control_config, skipped_control_repo,
 	// skipped_templated_destination; issues #7767, #7778). The first three

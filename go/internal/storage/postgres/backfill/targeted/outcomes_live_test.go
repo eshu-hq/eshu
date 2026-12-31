@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -50,7 +51,7 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		if err != nil {
 			t.Fatalf("superseded owed under a catalog change: error = %v, want nil (not_active, not a refusal)", err)
 		}
-		want := []postgres.TargetedMaintenanceOutcome{{Partition: postgres.OwedPartition{ScopeID: "git:tgt", GenerationID: "tgt-2"}, Kind: postgres.TargetedMaintenanceNotActive}}
+		want := []pgingestion.TargetedMaintenanceOutcome{{Partition: pgingestion.OwedPartition{ScopeID: "git:tgt", GenerationID: "tgt-2"}, Kind: pgingestion.TargetedMaintenanceNotActive}}
 		if !reflect.DeepEqual(result.Outcomes, want) {
 			t.Fatalf("outcomes = %v, want %v", result.Outcomes, want)
 		}
@@ -65,7 +66,7 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		p.QuietGeneration("git:tgt", "tgt-2", "repo-tgt", "payments-service", "orders-api")
 		store := targetedDiffStore(p.Targeted, targetedDiffArmsAt)
 		result, err := store.RunDeferredRelationshipMaintenanceForPartitions(p.Ctx, nil, nil, owedPartitions("git:tgt", "tgt-2"))
-		if err != nil || len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+		if err != nil || len(result.Outcomes) != 1 || result.Outcomes[0].Kind != pgingestion.TargetedMaintenancePublished {
 			t.Fatalf("pass without whole-pass baseline: outcomes=%v err=%v, want published", result.Outcomes, err)
 		}
 		var tgtMemos, depMemos int
@@ -93,7 +94,7 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		if err != nil {
 			t.Fatalf("targeted pass under catalog change: error = %v, want nil", err)
 		}
-		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != pgingestion.TargetedMaintenancePublished {
 			t.Fatalf("outcomes = %v, want published", result.Outcomes)
 		}
 	})
@@ -107,7 +108,7 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 		if err != nil {
 			t.Fatalf("memoless owed scope: error = %v, want nil", err)
 		}
-		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != postgres.TargetedMaintenancePublished {
+		if len(result.Outcomes) != 1 || result.Outcomes[0].Kind != pgingestion.TargetedMaintenancePublished {
 			t.Fatalf("outcomes = %v, want published", result.Outcomes)
 		}
 	})
@@ -131,7 +132,7 @@ func TestTargetedMaintenanceOutcomesMatchWholePass(t *testing.T) {
 			t.Fatalf("outcomes len = %d, want 2: %v", len(result.Outcomes), result.Outcomes)
 		}
 		for _, outcome := range result.Outcomes {
-			if outcome.Kind != postgres.TargetedMaintenancePublished {
+			if outcome.Kind != pgingestion.TargetedMaintenancePublished {
 				t.Fatalf("outcomes = %v, want all published", result.Outcomes)
 			}
 		}
@@ -190,7 +191,7 @@ VALUES ('tgt-2/projector', 'git:tgt', 'tgt-2', 'projector', 'source_local', 'run
 			newEvidence: []string{"shared->repo-dep"},
 			published:   partitionSet("git:b", "b-1"),
 			reopened:    workIDs("b-1"),
-			outcomes:    map[string]postgres.TargetedMaintenanceOutcomeKind{"git:a/a-1": postgres.TargetedMaintenanceInapplicable},
+			outcomes:    map[string]pgingestion.TargetedMaintenanceOutcomeKind{"git:a/a-1": pgingestion.TargetedMaintenanceInapplicable},
 		})
 	})
 
@@ -203,7 +204,7 @@ VALUES ('tgt-2/projector', 'git:tgt', 'tgt-2', 'projector', 'source_local', 'run
 		runTargetedDiff(p, "no_anchor_empty_catalog", targetedDiffCase{
 			owed:     owedPartitions(targetedGCPScope, "gcp-1"),
 			compared: map[backfill.ScopeGenerationPartition]struct{}{},
-			outcomes: map[string]postgres.TargetedMaintenanceOutcomeKind{targetedGCPScope + "/gcp-1": postgres.TargetedMaintenanceInapplicable},
+			outcomes: map[string]pgingestion.TargetedMaintenanceOutcomeKind{targetedGCPScope + "/gcp-1": pgingestion.TargetedMaintenanceInapplicable},
 		})
 	})
 

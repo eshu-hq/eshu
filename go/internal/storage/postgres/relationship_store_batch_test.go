@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -21,7 +23,7 @@ import (
 func TestUpsertEvidenceFactsBatchesInserts(t *testing.T) {
 	t.Parallel()
 
-	const factCount = evidenceInsertBatchRows + 7 // forces two batches
+	const factCount = pgshared.EvidenceInsertBatchRows + 7 // forces two batches
 	facts := make([]relationships.EvidenceFact, 0, factCount)
 	for i := 0; i < factCount; i++ {
 		facts = append(facts, relationships.EvidenceFact{
@@ -40,10 +42,10 @@ func TestUpsertEvidenceFactsBatchesInserts(t *testing.T) {
 		t.Fatalf("UpsertEvidenceFacts() error = %v, want nil", err)
 	}
 
-	wantBatches := (factCount + evidenceInsertBatchRows - 1) / evidenceInsertBatchRows
+	wantBatches := (factCount + pgshared.EvidenceInsertBatchRows - 1) / pgshared.EvidenceInsertBatchRows
 	if len(fake.execs) != wantBatches {
 		t.Fatalf("UpsertEvidenceFacts issued %d ExecContext calls, want %d batched calls for %d facts (batch rows = %d)",
-			len(fake.execs), wantBatches, factCount, evidenceInsertBatchRows)
+			len(fake.execs), wantBatches, factCount, pgshared.EvidenceInsertBatchRows)
 	}
 
 	// Correctness: every batch statement is an ON CONFLICT DO NOTHING insert into
@@ -59,9 +61,9 @@ func TestUpsertEvidenceFactsBatchesInserts(t *testing.T) {
 		}
 		totalArgs += len(call.args)
 	}
-	if totalArgs != factCount*evidenceInsertColumns {
+	if totalArgs != factCount*pgshared.EvidenceInsertColumns {
 		t.Fatalf("batched inserts bound %d args, want %d (%d facts x %d columns)",
-			totalArgs, factCount*evidenceInsertColumns, factCount, evidenceInsertColumns)
+			totalArgs, factCount*pgshared.EvidenceInsertColumns, factCount, pgshared.EvidenceInsertColumns)
 	}
 }
 
@@ -98,8 +100,8 @@ func TestUpsertEvidenceFactsCountedSumsBatchInsertCounts(t *testing.T) {
 	// Multi-batch case: facts spanning two chunk statements sum RowsAffected
 	// across chunks (the "Sums" in this test's name). The first chunk
 	// inserts a full batch, the second a single row.
-	many := make([]relationships.EvidenceFact, 0, evidenceInsertBatchRows+1)
-	for i := 0; i < evidenceInsertBatchRows+1; i++ {
+	many := make([]relationships.EvidenceFact, 0, pgshared.EvidenceInsertBatchRows+1)
+	for i := 0; i < pgshared.EvidenceInsertBatchRows+1; i++ {
 		many = append(many, relationships.EvidenceFact{
 			EvidenceKind:     relationships.EvidenceKind("terraform_module"),
 			RelationshipType: relationships.RelationshipType("depends_on"),
@@ -110,16 +112,16 @@ func TestUpsertEvidenceFactsCountedSumsBatchInsertCounts(t *testing.T) {
 		})
 	}
 	fake.execResults = []sql.Result{
-		rowsAffectedResult{rowsAffected: int64(evidenceInsertBatchRows)},
+		rowsAffectedResult{rowsAffected: int64(pgshared.EvidenceInsertBatchRows)},
 		rowsAffectedResult{rowsAffected: 1},
 	}
 	inserted, err = store.UpsertEvidenceFactsCounted(context.Background(), "gen-1", many)
 	if err != nil {
 		t.Fatalf("UpsertEvidenceFactsCounted() multi-batch error = %v, want nil", err)
 	}
-	if inserted != int64(evidenceInsertBatchRows+1) {
+	if inserted != int64(pgshared.EvidenceInsertBatchRows+1) {
 		t.Fatalf("UpsertEvidenceFactsCounted() multi-batch inserted = %d, want %d",
-			inserted, evidenceInsertBatchRows+1)
+			inserted, pgshared.EvidenceInsertBatchRows+1)
 	}
 
 	// A re-upsert whose statement inserts nothing reports 0, not an error.

@@ -118,14 +118,6 @@
       "TestIdentityPageQueryPlanUnderRepeatableReadLive"
     ]
   },
-  "go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestDeferredBackfillPartitionMemoArgoCDCarveOutAlwaysReloads",
-      "TestDeferredBackfillPartitionMemoBootstrapUnchangedFullLoad"
-    ]
-  },
   "go/internal/storage/postgres/inventory_tfstate_origins_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

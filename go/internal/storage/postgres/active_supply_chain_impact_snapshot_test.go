@@ -9,6 +9,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -61,7 +63,7 @@ func TestSupplyChainImpactExpansionSharesOnePhysicalSnapshot(t *testing.T) {
 		if _, err := bound.database.QueryContext(ctx, "first"); err != nil {
 			return err
 		}
-		if err := withReadOnlyRepeatableRead(ctx, bound.database, func(queryer db.Queryer) error {
+		if err := pgshared.WithReadOnlyRepeatableRead(ctx, bound.database, func(queryer db.Queryer) error {
 			_, err := queryer.QueryContext(ctx, "nested")
 			return err
 		}); err != nil {

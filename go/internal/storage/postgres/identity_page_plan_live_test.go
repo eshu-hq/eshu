@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/reopen"
+
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -377,7 +379,7 @@ func TestKubernetesCorrelationOCISourceReadLive(t *testing.T) {
 		t.Fatalf("OCI epoch moved on git churn: before %+v after %+v", epoch, after)
 	}
 
-	rows, err := db.QueryContext(ctx, listKubernetesCorrelationReopenCandidatesQuery, "kubernetes_correlation_materialization")
+	rows, err := db.QueryContext(ctx, reopen.ListKubernetesCorrelationReopenCandidatesQuery, "kubernetes_correlation_materialization")
 	if err != nil {
 		t.Fatalf("kubernetes correlation reopen listing: %v", err)
 	}

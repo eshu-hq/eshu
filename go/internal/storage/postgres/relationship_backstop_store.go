@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -117,12 +118,12 @@ const defaultBackstopRelationshipRepairBatchSize = 8
 // RelationshipBackstopStore implements backstop.Store over Postgres (#11942 Stage 2B).
 type RelationshipBackstopStore struct {
 	database        db.ExecQueryer
-	ingestion       IngestionStore
+	ingestion       pgingestion.IngestionStore
 	tracer          trace.Tracer
 	instruments     *telemetry.Instruments
 	now             func() time.Time
 	repairBatchSize int
-	runTargeted     func(ctx context.Context, owed []OwedPartition) (targeted.TargetedMaintenanceResult, error)
+	runTargeted     func(ctx context.Context, owed []pgingestion.OwedPartition) (targeted.TargetedMaintenanceResult, error)
 }
 
 // NewRelationshipBackstopStore constructs a Postgres-backed sharded backstop store.
@@ -134,7 +135,7 @@ func NewRelationshipBackstopStore(
 	// The targeted maintenance pass resolves terraform_remote_state reads
 	// through the backfill seam, so the ingestion store carries the
 	// reducer caller alongside the sweep instruments (#10102).
-	ingestion := NewIngestionStore(database)
+	ingestion := pgingestion.NewIngestionStore(database)
 	ingestion.Instruments = instruments
 	ingestion.TerraformBackendCaller = tfstate.TerraformBackendCallerReducer
 	return &RelationshipBackstopStore{
@@ -253,7 +254,7 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 		}
 		runTargeted := s.runTargeted
 		if runTargeted == nil {
-			runTargeted = func(ctx context.Context, owed []OwedPartition) (targeted.TargetedMaintenanceResult, error) {
+			runTargeted = func(ctx context.Context, owed []pgingestion.OwedPartition) (targeted.TargetedMaintenanceResult, error) {
 				return s.ingestion.RunDeferredRelationshipMaintenanceForPartitions(ctx, s.tracer, s.instruments, owed)
 			}
 		}
@@ -265,9 +266,9 @@ func (s *RelationshipBackstopStore) RepairPartitions(
 			if end > len(relationshipDrifted) {
 				end = len(relationshipDrifted)
 			}
-			owed := make([]OwedPartition, 0, end-start)
+			owed := make([]pgingestion.OwedPartition, 0, end-start)
 			for _, p := range relationshipDrifted[start:end] {
-				owed = append(owed, OwedPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID})
+				owed = append(owed, pgingestion.OwedPartition{ScopeID: p.ScopeID, GenerationID: p.GenerationID})
 			}
 			res, err := runTargeted(ctx, owed)
 			if err != nil {
@@ -310,8 +311,8 @@ func (s *RelationshipBackstopStore) reopenCorrelationDriftForPartitions(
 	ctx context.Context,
 	partitions []backfill.ScopeGenerationPartition,
 ) (map[string]int, error) {
-	queries := targetedProductionQueries()
-	domains := CrossScopeCorrelationReopenDomains()
+	queries := pgingestion.TargetedProductionQueries()
+	domains := pgingestion.CrossScopeCorrelationReopenDomains()
 
 	hasDrift := false
 	for _, domain := range domains {

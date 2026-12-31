@@ -29,6 +29,15 @@ class PostgresScheduledContractPathsTest(unittest.TestCase):
             self.assertTrue(entry.strip() == entry and entry != "", f"invalid path entry: {entry!r}")
             self.assertFalse(entry.startswith("/"), f"path must be repo-relative: {entry!r}")
 
+    def test_pr_paths_tracks_relocated_ingestion_package_tree(self) -> None:
+        for expected in (
+            "go/internal/storage/postgres/ingestion/*.go",
+            "go/internal/storage/postgres/ingestion/activation/*.go",
+            "go/internal/storage/postgres/ingestion/advisory/*.go",
+            "go/internal/storage/postgres/ingestion/reopen/*.go",
+        ):
+            self.assertIn(expected, contract_paths.PR_PATHS)
+
 
 if __name__ == "__main__":
     unittest.main()

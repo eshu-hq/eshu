@@ -13,12 +13,16 @@ import (
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func TestLoadBackstopShardWindowSQLDerivesFromCanonicalActiveRepositoryQuery(t *testing.T) {
@@ -344,3 +348,24 @@ func (t *backstopProbeTx) Commit() error {
 }
 
 func (t *backstopProbeTx) Rollback() error { return nil }
+
+// TestNewRelationshipBackstopStoreWiresReducerCaller proves the reducer
+// targeted-maintenance construction site carries the reducer caller (and
+// the sweep instruments) onto its ingestion store, so the backfill seam
+// emits caller=reducer instead of unknown.
+func TestNewRelationshipBackstopStoreWiresReducerCaller(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments(): %v", err)
+	}
+	store := NewRelationshipBackstopStore(&fakeExecQueryer{}, nil, inst)
+	if store.ingestion.TerraformBackendCaller != tfstate.TerraformBackendCallerReducer {
+		t.Fatalf("ingestion caller = %q, want %q", store.ingestion.TerraformBackendCaller, tfstate.TerraformBackendCallerReducer)
+	}
+	if store.ingestion.Instruments != inst {
+		t.Fatal("ingestion instruments not wired, want the sweep instruments")
+	}
+}

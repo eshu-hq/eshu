@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -107,7 +108,7 @@ VALUES ('zrq-gen-2', $1, 'snapshot', $2, $2, 'pending', '{}'::jsonb)`, scopeID, 
 		t.Fatalf("payload = %v source = %q, want zero_refresh=true and pagerduty", claimed.Payload, claimed.SourceSystem)
 	}
 
-	check := postgres.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
+	check := pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
 	current, err := check(ctx, scopeID, "zrq-gen-2")
 	if current || !errors.Is(err, reducercontract.ErrGenerationNotYetActive) {
 		t.Fatalf("freshness(pending gen-2) = %v, %v; want false, ErrGenerationNotYetActive", current, err)

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -31,7 +33,7 @@ func TestValidateClaimMutationAcceptsBoundedFailureOperation(t *testing.T) {
 	for _, operation := range []string{"", "collect_failure", "list_org_alerts"} {
 		mutation := validClaimMutation()
 		mutation.FailureOperation = operation
-		if err := validateClaimMutation(mutation); err != nil {
+		if err := pgshared.ValidateClaimMutation(mutation); err != nil {
 			t.Errorf("validateClaimMutation() with operation %q error = %v, want nil", operation, err)
 		}
 	}
@@ -42,7 +44,7 @@ func TestValidateClaimMutationRejectsUnboundedFailureOperation(t *testing.T) {
 
 	mutation := validClaimMutation()
 	mutation.FailureOperation = "https://hooks.example.com/deploy?token=secret"
-	err := validateClaimMutation(mutation)
+	err := pgshared.ValidateClaimMutation(mutation)
 	if err == nil {
 		t.Fatal("validateClaimMutation() error = nil, want rejection")
 	}

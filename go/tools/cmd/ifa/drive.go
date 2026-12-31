@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/concurrent"
 )
 
@@ -94,7 +95,7 @@ func (o driveOptions) validate() error {
 // cassette at -cassette via the production cassette.Source seam, wraps it in
 // concurrentreplay.NewSource so it is safe to drain with more than one
 // worker, opens Postgres, and runs concurrentreplay.Driver{Workers: -workers}
-// against a postgres.IngestionStore Committer — the same durable commit
+// against an ingestion.IngestionStore Committer — the same durable commit
 // boundary a live cassette collector uses.
 //
 // The cassette is loaded before Postgres is opened: a bad -cassette path (or
@@ -127,7 +128,7 @@ func runDriveCommand(ctx context.Context, args []string, stdout, stderr io.Write
 	}()
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
-	committer := postgres.NewIngestionStore(postgres.SQLDB{DB: db})
+	committer := pgingestion.NewIngestionStore(postgres.SQLDB{DB: db})
 	committer.Logger = logger
 
 	driver := concurrentreplay.Driver{

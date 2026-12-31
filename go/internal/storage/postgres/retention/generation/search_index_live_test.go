@@ -15,7 +15,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -252,7 +252,7 @@ func TestGenerationFreshnessFailsClosedForAPrunedGenerationLive(t *testing.T) {
 	testfixtures.SeedScope(t, ctx, database, scopeID)
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, oldID, now.Add(-10*24*time.Hour))
 	testfixtures.SeedSupersededGeneration(t, ctx, database, scopeID, prunedID, now.Add(-20*24*time.Hour))
-	check := postgres.NewGenerationFreshnessCheck(testfixtures.DB{Database: database})
+	check := pgingestion.NewGenerationFreshnessCheck(testfixtures.DB{Database: database})
 	assertCheck := func(name, generationID string, wantCurrent, wantNotYetActive bool) {
 		t.Helper()
 		current, err := check(ctx, scopeID, generationID)

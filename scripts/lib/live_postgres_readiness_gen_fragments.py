@@ -172,7 +172,7 @@ FRAGMENT_BOUNDARIES = (
     "go/internal/storage/postgres/activation/recovery_live_test.go",
     "go/internal/storage/postgres/content/metadata_only_redarm_live_test.go",
     "go/internal/storage/postgres/generation_prior_check_live_test.go",
-    "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go",
+    "go/internal/storage/postgres/ingestion/unchanged_state_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/queue/reducer/active_indexes_11941_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",

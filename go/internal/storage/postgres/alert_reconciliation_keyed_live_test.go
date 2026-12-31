@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
@@ -216,7 +218,7 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 		// real writer; fact-num-arr derives zero keys by design and must not
 		// flag. relationship_reference_candidate_keys is empty, so neither
 		// sidecar is unconverged.
-		got, err := CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
+		got, err := factkeys.CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
 		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
 			t.Fatalf("converged DB = (%+v, %v), want false/false nil", got, err)
 		}
@@ -224,7 +226,7 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 		// Plant an unkeyed identifier-bearing alert fact without the retired
 		// v1 marker: guard must report AlertReconciliationUnconverged.
 		seed("fact-unkeyed-guard", "security_alert.repository_alert", false, `{"repository_id": "repo-unkeyed"}`)
-		got, err = CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
+		got, err = factkeys.CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
 		if err != nil || !got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
 			t.Fatalf("unkeyed alert without v1 marker = (%+v, %v), want true/false nil", got, err)
 		}
@@ -232,10 +234,10 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 		// Seeding the retired v1 marker short-circuits the alert check.
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO security_alert_reconciliation_key_backfill_markers (marker_name, completed_at)
-VALUES ($1, now())`, retiredSecurityAlertKeyBackfillMarkerName); err != nil {
+VALUES ($1, now())`, factkeys.RetiredSecurityAlertKeyBackfillMarkerName); err != nil {
 			t.Fatalf("seed v1 alert marker: %v", err)
 		}
-		got, err = CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
+		got, err = factkeys.CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
 		if err != nil || got.AlertReconciliationUnconverged || got.RelationshipReferenceUnconverged {
 			t.Fatalf("v1 marker present = (%+v, %v), want false/false nil", got, err)
 		}
@@ -247,7 +249,7 @@ INSERT INTO relationship_reference_candidate_keys (
 ) VALUES ('scope-a', 'gen-a', 'fact-unkeyed-guard', 'code.file', 2)`); err != nil {
 			t.Fatalf("insert pre-v3 relref row: %v", err)
 		}
-		got, err = CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
+		got, err = factkeys.CheckRetiredKeyBackfillConvergence(ctx, statusstore.SQLQueryer{DB: db})
 		if err != nil || got.AlertReconciliationUnconverged || !got.RelationshipReferenceUnconverged {
 			t.Fatalf("pre-v3 relref row = (%+v, %v), want false/true nil", got, err)
 		}

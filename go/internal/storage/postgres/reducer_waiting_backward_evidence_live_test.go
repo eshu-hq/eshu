@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -86,7 +88,7 @@ func TestBackwardEvidenceUnrelatedPublishesStayParkedLive(t *testing.T) {
 
 	parkBackwardEvidenceWaiter(t, ctx, base, &clock)
 
-	phases := NewGraphProjectionPhaseStateStore(SQLDB{DB: base})
+	phases := pgphase.NewGraphProjectionPhaseStateStore(SQLDB{DB: base})
 	now := time.Now().UTC()
 	rows := []gpphase.PhaseState{
 		// Same scope generation, another keyspace and phase.

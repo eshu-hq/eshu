@@ -212,3 +212,35 @@ func TestUpsertResolvedRelationships(t *testing.T) {
 		t.Fatalf("rows affected error = %v, want %v", err, raErr)
 	}
 }
+
+func TestDomainFamiliesForFactKindsAndPagingParity(t *testing.T) {
+	t.Parallel()
+
+	if ListFactsByKindPageSize != FactBatchSize || FactBatchSize != 500 {
+		t.Fatalf("ListFactsByKindPageSize=%d FactBatchSize=%d, want 500", ListFactsByKindPageSize, FactBatchSize)
+	}
+
+	if got := DomainFamiliesForFactKinds(nil); !slices.Equal(got, AllDomainFamilies) {
+		t.Fatalf("DomainFamiliesForFactKinds(nil) = %v, want AllDomainFamilies", got)
+	}
+	if got := DomainFamiliesForFactKinds([]string{"file", "unknown_kind"}); !slices.Equal(got, AllDomainFamilies) {
+		t.Fatalf("DomainFamiliesForFactKinds(unknown) = %v, want fallback AllDomainFamilies", got)
+	}
+	if got := DomainFamiliesForFactKinds([]string{"file"}); !slices.Equal(got, []string{"code"}) {
+		t.Fatalf("DomainFamiliesForFactKinds([file]) = %v, want [code]", got)
+	}
+
+	query := "WHERE domain_family IN (" + AllDomainFamiliesPredicateLiteral + ")"
+	narrowed := NarrowDomainFamilyPredicate(query, []string{"code"})
+	if narrowed != "WHERE domain_family IN ('code')" {
+		t.Fatalf("NarrowDomainFamilyPredicate = %q", narrowed)
+	}
+	if lit := DomainFamilyListLiteral([]string{"bogus"}); lit != AllDomainFamiliesPredicateLiteral {
+		t.Fatalf("DomainFamilyListLiteral(bogus) = %q, want fallback", lit)
+	}
+
+	if !strings.Contains(ProbeKubernetesTopologyReopenEpochQuery, "kubernetes_topology_materialization") ||
+		!strings.Contains(SuccessorGuardCountQuery, "fact_records") {
+		t.Fatal("shared reopen epoch or successor guard query missing expected table reference")
+	}
+}

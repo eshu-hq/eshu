@@ -103,12 +103,12 @@ tests:
     class: verified_scheduled
     reason: "#11185 PostgreSQL trace proof that a stale projector holder's Heartbeat, write marker, retry Fail, dead-letter Fail and Ack are refused after a reconcile re-open, a refinalize re-run, or on a sibling row; verified daily and PR-triggered claim proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_lifecycle_live_test.go
+  - file: go/internal/storage/postgres/ingestion/backfill_generation_guard_lifecycle_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7978 and #11185 PostgreSQL proof of the reconcile re-projection lifecycle (rulings a9-117, a9-120): a live lease is left alone with no request stamp, a dead-lettered re-projection keeps the active generation and its scope pointer, a pending same-identity snapshot stores nothing while a failed one stores, and a re-open keeps the attempt count with the replay baseline set to it; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/ingestion_backfill_generation_guard_reproject_live_test.go
+  - file: go/internal/storage/postgres/ingestion/backfill_generation_guard_reproject_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7978 PostgreSQL proof that an unchanged reconcile stores no generation, fact, search, or content row and re-opens the active generation's projector work, with the scope-lock race and supersede fences; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
@@ -168,7 +168,7 @@ tests:
     class: verified_scheduled
     reason: "#12593 postgres-scheduled readiness_c group (ESHU_POSTGRES_DSN on the group's fresh database): EXPLAIN (ANALYZE, BUFFERS) of the active-work summary query at QA shape (268,750 generations and work items, about 1.7 GB) asserts the single-pass gate plan in both gate states and rejects a seeded nested-loop plan; baseline 84.10 s locally without -race on PostgreSQL 18.7; verified daily and PR-triggered proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reachability_materializer_live_test.go
+  - file: go/internal/storage/postgres/ingestion/reachability_materializer_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#13460 postgres-scheduled readiness_b group (ESHU_POSTGRES_DSN on the group's fresh database): proves streaming MaterializeIaCReachability (path-only Pass 1, exact-regex Compose-first Pass 2, deferred Compose UNNEST re-read) and listActiveRepositoryMetadataSQL (excluding tombstoned repository facts) resolve a cross-repo ArgoCD ApplicationSet overlay end to end on real PostgreSQL 18; baseline 7.44 s locally on PostgreSQL 18; verified daily and PR-triggered proof in the postgres-scheduled runner"
@@ -183,12 +183,12 @@ tests:
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_REDUCER_FAIRNESS_PROOF_DSN and ESHU_POSTGRES_DSN set): its four TestReducerContentionGate* Go symbol-anchor proofs already ran through the unanchored TestReducerContentionGate alternative in the storage shard filter; the file now has a row in scripts/lib/reducer_contention_inventory.json so strict Go event accounting proves each test ran and passed instead of skipping"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/ingestion_derived_evidence_fencing_proof_test.go
+  - file: go/internal/storage/postgres/ingestion/derived_evidence_fencing_proof_test.go
     tag: ~
     class: dedicated_ci
     reason: "#12593 reducer contention gate (ESHU_POSTGRES_DSN with ESHU_POSTGRES_DISPOSABLE=1): a fact batch fenced out by a newer fencing token derives no relationship evidence through the real CommitScopeGeneration path; baseline 3.88 s locally without -race on PostgreSQL 18.7; selected by exact name in scripts/lib/reducer_contention_shards.json and event-verified through scripts/lib/reducer_contention_inventory.json"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go
+  - file: go/internal/storage/postgres/ingestion/correlation_reopen_cost_proof_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12593 postgres-scheduled fanout group (ESHU_CORRELATION_REOPEN_COST_PROOF_DSN on the group's fresh database, 15m group timeout): the bounded maintenance reopen reopens exactly one row per active scope per domain (900 scopes x 25 generations corpus) and the unbounded arm reopens strictly more; durations are logged, not gated; baseline 185.63 s locally without -race on PostgreSQL 18.7; verified daily and PR-triggered proof in the postgres-scheduled runner"

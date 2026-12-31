@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // runnerFunc adapts a plain function into the app.Runner interface for tests.
@@ -192,9 +193,9 @@ func TestBuildIngesterCollectorServiceDecouplesMonolithicDrainSweep(t *testing.T
 		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
 	}
 
-	committer, ok := service.Committer.(postgres.IngestionStore)
+	committer, ok := service.Committer.(pgingestion.IngestionStore)
 	if !ok {
-		t.Fatalf("Committer type = %T, want postgres.IngestionStore", service.Committer)
+		t.Fatalf("Committer type = %T, want pgingestion.IngestionStore", service.Committer)
 	}
 	if !committer.SkipRelationshipBackfill {
 		t.Fatal("Committer.SkipRelationshipBackfill = false, want true (#4451 must preserve the skip)")
@@ -236,7 +237,7 @@ func TestBuildIngesterCollectorServiceKeepsEmptyBatchEscapeOffWhenSharded(t *tes
 	}
 
 	// Pin the decoupled shard-drain barrier helper directly so its error contract stays covered.
-	hook := ingesterDeferredRelationshipMaintenance(postgres.IngestionStore{}, postgres.DeferredMaintenanceBarrierConfig{
+	hook := ingesterDeferredRelationshipMaintenance(pgingestion.IngestionStore{}, pgingestion.DeferredMaintenanceBarrierConfig{
 		ShardCount: 2,
 		ShardIndex: 1,
 	}, nil, nil, nil)

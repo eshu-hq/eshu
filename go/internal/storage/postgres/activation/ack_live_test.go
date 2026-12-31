@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -29,7 +30,7 @@ import (
 // obligation insert rolls the whole Ack back.
 func TestActivationObligationAtomicAckLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_ack")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	commitFluxSourceGeneration(t, ctx, store, "git:scope-config-obligation", "repo-config", "gen-config-obligation")
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "eshu-7584-obligation", time.Minute)

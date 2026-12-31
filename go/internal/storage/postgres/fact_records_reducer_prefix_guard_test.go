@@ -39,7 +39,7 @@ const reducerKindPrefix = "reducer_"
 // factRecordsInsertSites enumerates every non-test Go file that inserts into
 // fact_records, keyed by module-relative path.
 var factRecordsInsertSites = map[string]string{
-	"internal/storage/postgres/facts_streaming.go":                 "collector commit path: streams collector facts, never reducer_ kinds",
+	"internal/storage/postgres/facts/streaming/streaming.go":       "collector commit path: streams collector facts, never reducer_ kinds",
 	"internal/reducer/facts/write/batch_insert.go":                 "reducer writer helper: Row batch insert; kinds are set by each writer and type-checked below",
 	"internal/reducer/facts/write/batch_insert_versioned.go":       "reducer writer helper: VersionedRow batch insert; kinds are set by each writer and type-checked below",
 	"internal/reducer/facts/write/single_insert.go":                "reducer writer helper: single-row insert; kinds are set by each writer and type-checked below",

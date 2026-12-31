@@ -10,7 +10,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -26,10 +26,10 @@ import (
 // repositories still gets one startup maintenance pass; every later escape
 // call on that shard reports false and stays join-only — it may join an
 // epoch a committing shard already opened, but may not open one itself (see
-// postgres.DeferredMaintenanceBarrierConfig.HasCommitted).
+// postgres/ingestion.DeferredMaintenanceBarrierConfig.HasCommitted).
 func ingesterDeferredRelationshipMaintenance(
-	committer postgres.IngestionStore,
-	barrierConfig postgres.DeferredMaintenanceBarrierConfig,
+	committer pgingestion.IngestionStore,
+	barrierConfig pgingestion.DeferredMaintenanceBarrierConfig,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,

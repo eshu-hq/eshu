@@ -233,8 +233,8 @@ func executeRelationshipFamilyBinaryProof(
 		instrumented.queryOverride = relationshipFamilyOldQuery(t)
 	}
 	store := NewIngestionStore(instrumented)
-	if store.maintenanceWorkers != 8 {
-		t.Fatalf("deferred backfill workers = %d, want 8", store.maintenanceWorkers)
+	if store.BackfillStore().Workers != 8 {
+		t.Fatalf("deferred backfill workers = %d, want 8", store.BackfillStore().Workers)
 	}
 	recorder, tracer := recordingTracer()
 	started := time.Now()

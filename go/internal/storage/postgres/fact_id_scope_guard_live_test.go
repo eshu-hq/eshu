@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -102,7 +104,7 @@ INSERT INTO scope_generations (
 				intruder.ScopeID, intruder.GenerationID = tc.scopeID, tc.generationID
 			}
 			accepted, err := upsertFactBatchReturningAccepted(ctx, store, []facts.Envelope{intruder})
-			var conflict *FactIDOwnerConflictError
+			var conflict *factstreaming.FactIDOwnerConflictError
 			if !errors.As(err, &conflict) {
 				t.Fatalf("foreign write error = %v, want *FactIDOwnerConflictError", err)
 			}
@@ -227,7 +229,7 @@ func TestUpsertStreamingFactsStopsAtTheFirstConflictingBatchLive(t *testing.T) {
 		called++
 		return nil
 	})
-	var conflict *FactIDOwnerConflictError
+	var conflict *factstreaming.FactIDOwnerConflictError
 	if !errors.As(err, &conflict) {
 		t.Fatalf("upsertStreamingFacts error = %v, want *FactIDOwnerConflictError", err)
 	}

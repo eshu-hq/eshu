@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -150,7 +152,7 @@ func renameManifestFactsLikeIngester(ctx context.Context, database *sql.DB, rena
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, setPackageManifestConsumptionKeysWriterSQL); err != nil {
+	if _, err := tx.ExecContext(ctx, factkeys.SetPackageManifestConsumptionKeysWriterSQL); err != nil {
 		return err
 	}
 	if err := upsertSidecarLiveScopeLikeIngester(ctx, tx); err != nil {
@@ -167,10 +169,10 @@ func renameManifestFactsLikeIngester(ctx context.Context, database *sql.DB, rena
 	if err != nil {
 		return err
 	}
-	if err := refreshPackageManifestConsumptionKeys(ctx, SQLTx{Tx: tx}, envelopes); err != nil {
+	if err := factkeys.RefreshPackageManifestConsumptionKeys(ctx, SQLTx{Tx: tx}, envelopes); err != nil {
 		return err
 	}
-	if err := refreshPackageRegistryIdentityKeys(ctx, SQLTx{Tx: tx}, envelopes); err != nil {
+	if err := factkeys.RefreshPackageRegistryIdentityKeys(ctx, SQLTx{Tx: tx}, envelopes); err != nil {
 		return err
 	}
 	return tx.Commit()

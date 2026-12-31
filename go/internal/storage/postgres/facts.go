@@ -8,14 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
-	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
-	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -23,29 +21,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-var schemaVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
-
 const (
 	// factBatchSize is the number of rows per multi-row INSERT batch.
 	// 500 rows * 18 columns = 9000 parameters per query, well under the
 	// Postgres limit of 65535. This reduces 91k facts from 91k round trips
 	// to ~184 queries.
-	factBatchSize = 500
+	factBatchSize = pgshared.FactBatchSize
 
-	// columnsPerFactRow is the number of columns in the fact_records INSERT:
-	// the 17 content columns plus domain_family (#11944) appended last. The
-	// conflict clause deliberately leaves domain_family out of DO UPDATE SET
-	// (it is a pure function of fact_kind), so a cross-family kind change on
-	// an existing row fails closed on the 506 CHECK instead of moving leaves.
+	// columnsPerFactRow is the number of columns in the fact_records INSERT.
 	columnsPerFactRow = pgshared.ColumnsPerFactRow
 )
-
-// factUpsertStats summarizes one streaming fact persistence pass without
-// retaining the full generation in memory.
-type factUpsertStats struct {
-	Rows    int
-	Batches int
-}
 
 const countFactsQuery = `SELECT COUNT(*) FROM fact_records WHERE scope_id = $1 AND generation_id = $2`
 
@@ -168,88 +153,6 @@ func (s FactStore) countFactsGeneration(ctx context.Context, scopeID, generation
 		}
 	}
 	return count, rows.Err()
-}
-
-// successorGuardCountQuery sizes one generation for the #7926
-// successor-emptiness backstop in a single index-only pass over
-// fact_records_scope_generation_idx (#8750): the rows a collector stream can
-// replace, every row, and the file rows. Reducer domains write
-// reducer_-prefixed facts into the source generation after it activates; no
-// collector stream carries them, so counting them inflated the prior and
-// refused ordinary successors. File rows include tombstones so the count
-// matches successorGuardAnchorFilePathsQuery row for row; a full generation,
-// the only kind sized by files, carries no file tombstones.
-const successorGuardCountQuery = `
-SELECT COUNT(*) FILTER (WHERE ` + linksfreshnessstore.ExcludeReducerDerivedKinds + `),
-       COUNT(*),
-       COUNT(*) FILTER (WHERE fact_kind = 'file')
-FROM fact_records
-WHERE scope_id = $1
-  AND generation_id = $2
-`
-
-// guardFactCounts is one generation's size as the backstop sees it.
-type guardFactCounts struct {
-	// Collector counts the rows a collector stream emits: every row except
-	// reducer-derived ones.
-	Collector int
-	// Total counts every row, reducer-derived ones included.
-	Total int
-	// Files counts the file rows.
-	Files int
-}
-
-func (c guardFactCounts) add(other guardFactCounts) guardFactCounts {
-	return guardFactCounts{
-		Collector: c.Collector + other.Collector,
-		Total:     c.Total + other.Total,
-		Files:     c.Files + other.Files,
-	}
-}
-
-// countGuardFacts sizes one generation for the backstop. A delta generation
-// with a projected chain reports the sum across [F, D1, ..., Dk] and unioned
-// true; a delta whose base/chain is missing returns
-// projector.DeltaBaseMissingError so the caller can size it on its own rows
-// (#8362).
-func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID string) (guardFactCounts, bool, error) {
-	if s.database == nil {
-		return guardFactCounts{}, false, fmt.Errorf("fact store database is required")
-	}
-	chain, _, wantUnion, err := s.resolveDeltaUnionChain(ctx, scopeID, generationID)
-	if err != nil {
-		return guardFactCounts{}, false, err
-	}
-	own, err := s.countGuardFactsGeneration(ctx, scopeID, generationID)
-	if err != nil || !wantUnion {
-		return own, false, err
-	}
-	total := own
-	for _, link := range chain[:len(chain)-1] {
-		priorCounts, err := s.countGuardFactsGeneration(ctx, scopeID, link.GenerationID)
-		if err != nil {
-			return guardFactCounts{}, false, err
-		}
-		total = total.add(priorCounts)
-	}
-	return total, true, nil
-}
-
-// countGuardFactsGeneration runs successorGuardCountQuery for one
-// (scope, generation), with no delta-union resolution.
-func (s FactStore) countGuardFactsGeneration(ctx context.Context, scopeID, generationID string) (guardFactCounts, error) {
-	rows, err := s.database.QueryContext(ctx, successorGuardCountQuery, scopeID, generationID)
-	if err != nil {
-		return guardFactCounts{}, fmt.Errorf("count guard facts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var counts guardFactCounts
-	if rows.Next() {
-		if err := rows.Scan(&counts.Collector, &counts.Total, &counts.Files); err != nil {
-			return guardFactCounts{}, fmt.Errorf("count guard facts scan: %w", err)
-		}
-	}
-	return counts, rows.Err()
 }
 
 // UpsertFacts persists fact envelopes into fact_records.
@@ -439,7 +342,7 @@ func upsertFacts(ctx context.Context, database db.ExecQueryer, envelopes []facts
 		return fmt.Errorf("fact store database is required")
 	}
 
-	envelopes = deduplicateEnvelopes(envelopes)
+	envelopes = factstreaming.DeduplicateEnvelopes(envelopes)
 
 	for i := 0; i < len(envelopes); i += factBatchSize {
 		end := i + factBatchSize
@@ -454,42 +357,24 @@ func upsertFacts(ctx context.Context, database db.ExecQueryer, envelopes []facts
 	return nil
 }
 
-// deduplicateEnvelopes removes duplicate fact_ids, keeping the highest fencing
-// token (last occurrence wins on ties).
-func deduplicateEnvelopes(envelopes []facts.Envelope) []facts.Envelope {
-	if len(envelopes) == 0 {
-		return envelopes
+// upsertFactBatch inserts one batch of facts using a multi-row INSERT query.
+// It has no RETURNING, so factstreaming.FactOwnerGuardClause (#11203) protects
+// an owner row here but cannot report a skipped foreign write. It has no
+// production caller (TestUpsertFactBatchHasNoProductionCaller pins that); a
+// caller that needs the report uses factstreaming.UpsertFactBatchClassified,
+// as factstreaming.UpsertStreamingFacts does.
+func upsertFactBatch(ctx context.Context, database db.ExecQueryer, batch []facts.Envelope) error {
+	if len(batch) == 0 {
+		return nil
 	}
-	seen := make(map[string]int, len(envelopes))
-	for i, e := range envelopes {
-		if previous, ok := seen[e.FactID]; !ok || e.FencingToken >= envelopes[previous].FencingToken {
-			seen[e.FactID] = i
-		}
-	}
-	if len(seen) == len(envelopes) {
-		return envelopes // no duplicates
-	}
-	deduped := make([]facts.Envelope, 0, len(seen))
-	for i, e := range envelopes {
-		if seen[e.FactID] == i {
-			deduped = append(deduped, e)
-		}
-	}
-	return deduped
-}
 
-func validateFactEnvelope(envelope facts.Envelope) error {
-	observedAt := envelope.ObservedAt.UTC()
-	if observedAt.IsZero() {
-		return fmt.Errorf("fact %q observed_at must not be zero", envelope.FactID)
+	query, args, err := factstreaming.BuildUpsertFactBatchQuery(factstreaming.UpsertFactBatchSuffix, batch)
+	if err != nil {
+		return err
 	}
-	if !schemaVersionPattern.MatchString(payloadstore.EmptyToDefault(envelope.SchemaVersion, "0.0.0")) {
-		return fmt.Errorf("fact %q schema_version must be semantic version", envelope.FactID)
-	}
-	if envelope.SourceConfidence != "" {
-		if err := facts.ValidateSourceConfidence(envelope.SourceConfidence); err != nil {
-			return fmt.Errorf("fact %q source_confidence: %w", envelope.FactID, err)
-		}
+
+	if _, err := database.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("upsert fact batch (%d facts): %w", len(batch), err)
 	}
 
 	return nil

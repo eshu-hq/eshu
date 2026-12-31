@@ -494,7 +494,7 @@ code (`go/tools/internal/payloadusage/rawpayload.go`); no read changed. A key re
 captured alongside `Aliases` but never folded into it — it feeds only
 `discoverStructuredFluxEvidence`'s strict cross-repo url equality resolution.
 The shared catalog cache's reload-trigger comparison
-(`go/internal/storage/postgres/ingestion_catalog_cache.go`'s
+(`go/internal/storage/postgres/ingestion/catalog_cache.go`'s
 `catalogEntriesEqual`) checks `RemoteURL` in addition to `Aliases`, so a
 repository's remote URL changing (a mirror migration) merges a fresh entry
 into the cache instead of leaving Flux resolution pinned to a stale URL.

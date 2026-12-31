@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 
@@ -52,7 +54,7 @@ func backwardEvidenceHandler(db *sql.DB) *crossrepo.CrossRepoRelationshipHandler
 	return &crossrepo.CrossRepoRelationshipHandler{
 		EvidenceLoader:    backwardEvidenceEmptyLoader{},
 		IntentWriter:      backwardEvidenceIntentSink{},
-		ReadinessPrefetch: NewGraphProjectionReadinessPrefetch(SQLDB{DB: db}),
+		ReadinessPrefetch: pgphase.NewGraphProjectionReadinessPrefetch(SQLDB{DB: db}),
 	}
 }
 
@@ -109,7 +111,7 @@ func parkBackwardEvidenceWaiter(t *testing.T, ctx context.Context, db *sql.DB, c
 // backwardEvidenceFanIn is the root-built deferred-backfill store, the same
 // construction every production fan-in uses.
 func backwardEvidenceFanIn(db *sql.DB) backfill.Store {
-	return NewIngestionStore(SQLDB{DB: db}).backfillStore()
+	return NewIngestionStore(SQLDB{DB: db}).BackfillStore()
 }
 
 // publishBackwardEvidence runs the real fan-in entry for one partition.

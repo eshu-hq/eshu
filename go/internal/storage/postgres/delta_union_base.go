@@ -11,7 +11,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
-	factoverlay "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
@@ -34,50 +33,6 @@ const (
 type deltaBaseRequest = pgshared.DeltaBaseRequest
 
 type deltaBaseResolution = pgshared.DeltaBaseResolution
-
-// resolveDeltaBaseAtCommit returns the newest projected full generation at
-// commits.UnionBase, the base a delta overlays at projection (#8780: the
-// union-base commit, COALESCEd to the baseline for a legacy delta). The #8750
-// destructive-successor guard sizes a delta against the same base through
-// this helper, so the guard and the projector cannot disagree on it.
-func (s FactStore) resolveDeltaBaseAtCommit(ctx context.Context, scopeID, generationID string, commits deltachain.Commits) (string, error) {
-	resolved, err := s.resolveDeltaBases(ctx, []deltaBaseRequest{{ScopeID: scopeID, GenerationID: generationID, Commits: commits}})
-	if err != nil {
-		return "", err
-	}
-	resolution := resolved[scopeID]
-	if resolution.Refused != nil {
-		return "", resolution.Refused
-	}
-	return resolution.BaseID, nil
-}
-
-// resolveDeltaBases resolves every request's base by the #7797 rule with at
-// most two statements, whatever the request count: one base lookup, then one
-// retention probe over the superseded bases. Scope ids must be distinct.
-func (s FactStore) resolveDeltaBases(ctx context.Context, requests []deltaBaseRequest) (map[string]deltaBaseResolution, error) {
-	overlayReqs := make([]factoverlay.LegacyBaseRequest, len(requests))
-	for i, request := range requests {
-		overlayReqs[i] = factoverlay.LegacyBaseRequest{
-			ScopeID:      request.ScopeID,
-			GenerationID: request.GenerationID,
-			Commits:      request.Commits,
-		}
-	}
-	resolved, err := factoverlay.ResolveLegacyBases(ctx, s.overlayEnv(), overlayReqs)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]deltaBaseResolution, len(resolved))
-	for scopeID, resolution := range resolved {
-		out[scopeID] = deltaBaseResolution{
-			BaseID:   resolution.BaseID,
-			Refused:  resolution.Refused,
-			ProbeErr: resolution.ProbeErr,
-		}
-	}
-	return out, nil
-}
 
 const priorChainFactsPresentQuery = `
 SELECT g.generation_id

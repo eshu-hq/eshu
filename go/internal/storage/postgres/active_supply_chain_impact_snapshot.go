@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // WithSupplyChainImpactSnapshot runs all existing impact expansion readers on
@@ -30,7 +31,7 @@ func (s FactStore) WithSupplyChainImpactSnapshot(
 	if load == nil {
 		return fmt.Errorf("supply chain impact snapshot callback is required")
 	}
-	return withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
+	return pgshared.WithReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
 		bound := &impactSnapshotQueryer{queryer: queryer}
 		bound.active.Store(true)
 		defer bound.active.Store(false)

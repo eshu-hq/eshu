@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -38,7 +39,7 @@ var (
 
 func targetedDiffReopenDomains() []string {
 	return append([]string{"deployment_mapping", "code_import_repo_edge"},
-		postgres.CrossScopeCorrelationReopenDomains()...)
+		pgingestion.CrossScopeCorrelationReopenDomains()...)
 }
 
 func newTargetedDiffPair(t *testing.T) *targetedDiffPair {
@@ -57,12 +58,12 @@ func targetedMaintenanceProofDSN(t *testing.T) string {
 	return testfixtures.TargetedMaintenanceProofDSN(t)
 }
 
-func targetedDiffStore(database *sql.DB, now time.Time) postgres.IngestionStore {
+func targetedDiffStore(database *sql.DB, now time.Time) pgingestion.IngestionStore {
 	return targetedDiffStoreWithConfig(postgres.SQLDB{DB: database}, now, 0)
 }
 
-func targetedDiffStoreWithConfig(database db.ExecQueryer, now time.Time, batchSize int) postgres.IngestionStore {
-	store := postgres.NewIngestionStoreWithMaintenanceConfig(database, batchSize, 1)
+func targetedDiffStoreWithConfig(database db.ExecQueryer, now time.Time, batchSize int) pgingestion.IngestionStore {
+	store := pgingestion.NewIngestionStoreWithMaintenanceConfig(database, batchSize, 1)
 	store.Now = func() time.Time { return now }
 	return store
 }

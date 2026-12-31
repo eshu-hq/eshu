@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -30,7 +32,7 @@ func sbtSidecarEnvelope(id, cross, artifact string) facts.Envelope {
 	})
 }
 
-func sidecarPackageNames(rows []packageManifestConsumptionKeyRow) []string {
+func sidecarPackageNames(rows []factkeys.PackageManifestConsumptionKeyRow) []string {
 	var names []string
 	for _, row := range rows {
 		names = append(names, row.Ecosystem+"|"+row.PackageName)

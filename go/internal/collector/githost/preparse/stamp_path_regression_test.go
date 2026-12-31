@@ -13,7 +13,7 @@ import (
 
 // routedReprojector answers like the production store on each path: the
 // skip-path fence (reprojectByIdentityQuery in
-// go/internal/storage/postgres/generation_freshness_reproject.go) matches only
+// go/internal/storage/postgres/ingestion/generation_freshness_reproject.go) matches only
 // when the stored identity equals the requested one, so it refuses a stamp —
 // whose stored identity is empty by definition — with
 // reconcile_superseded; the stamp path (stampActiveGenerationQuery, same file)

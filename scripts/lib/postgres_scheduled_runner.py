@@ -187,9 +187,10 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
                 "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN", "ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN"),
             }
-            for _new, _donor in (("ack_family_reducer", "ack_family"), ("claim_projector", "claim"),
-                                 ("claim_reducer", "claim"), ("fanout_reducer", "fanout"),
-                                 ("readiness_a_queue", "readiness_a"), ("readiness_b_queue", "readiness_b")):
+            for _new, _donor in (("ack_family_reducer", "ack_family"), ("claim_projector", "claim"), ("claim_reducer", "claim"),
+                                 ("fanout_reducer", "fanout"), ("fanout_ingestion", "fanout"),
+                                 ("readiness_a_queue", "readiness_a"), ("readiness_b_queue", "readiness_b"),
+                                 ("readiness_a_ingestion", "readiness_a"), ("readiness_b_ingestion", "readiness_b")):
                 extras[_new] = extras[_donor]
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:

@@ -199,7 +199,7 @@ func TestServiceRunEmptyBatchEscapeAddsJoinOnlyDrainsPerIdlePoll(t *testing.T) {
 // drains the fleet's deferred-maintenance barrier for its first epoch and
 // then permanently strands every later one, because
 // waitDeferredMaintenanceBarrierCompletion
-// (go/internal/storage/postgres/deferred_maintenance_barrier.go) requires a
+// (go/internal/storage/postgres/ingestion/deferred_maintenance_barrier.go) requires a
 // fresh arrival from every shard, including this one, each epoch, and has no
 // arrival deadline.
 //

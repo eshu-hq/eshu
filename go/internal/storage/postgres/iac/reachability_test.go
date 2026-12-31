@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/iac"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 func TestIaCReachabilityStoreUpsertAndListCleanupFindings(t *testing.T) {
@@ -222,7 +222,7 @@ variable "module_name" {
 			},
 		},
 	}
-	store := postgres.NewIngestionStore(database)
+	store := pgingestion.NewIngestionStore(database)
 	store.Now = func() time.Time { return now }
 
 	if err := store.MaterializeIaCReachability(context.Background(), nil, nil); err != nil {
@@ -297,7 +297,7 @@ module "checkout" {
 		ExecQueryer: base,
 		cancel:      cancel,
 	}
-	store := postgres.NewIngestionStore(database)
+	store := pgingestion.NewIngestionStore(database)
 
 	err := store.MaterializeIaCReachability(ctx, nil, nil)
 	if !errors.Is(err, context.Canceled) {

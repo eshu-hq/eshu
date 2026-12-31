@@ -5,7 +5,10 @@
 // content store, source-backed repository refs, status, recovery data,
 // projection and admission decisions, webhook refresh triggers, incident
 // freshness triggers, AWS scan status, hosted tenant/workspace grant state, and
-// workflow coordination tables. SSM host reads serve last complete captures (facts/ssmhost).
+// workflow coordination tables. SSM host reads serve last complete captures
+// (facts/ssmhost), and ingestion lifecycle commits, guards, backfills, and
+// bounded reopen orchestration live in storage/postgres/ingestion and its
+// child leaves (reopen, advisory, activation).
 //
 // Schema bootstrap runs under a session advisory lock; the bounded wait for
 // another bootstrapper and the retry of a migration statement that lost a

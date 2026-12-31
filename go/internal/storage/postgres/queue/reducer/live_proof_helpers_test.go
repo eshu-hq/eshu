@@ -1390,7 +1390,7 @@ func openIsolatedBootstrapSchema(t *testing.T, dsn, optIn, prefix string) *sql.D
 	return database
 }
 
-var postgresContentionGateStepPattern = regexp.MustCompile(`go test \./internal/storage/postgres/(?:queue/(?:projector|reducer)/)? -run`)
+var postgresContentionGateStepPattern = regexp.MustCompile(`go test \./internal/storage/postgres/(?:ingestion/|queue/(?:projector|reducer)/)? -run`)
 
 var reducerConflictBlockageCTEs = statusstore.ReducerConflictBlockageCTEs
 

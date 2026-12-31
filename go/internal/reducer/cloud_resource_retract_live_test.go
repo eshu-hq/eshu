@@ -20,6 +20,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // recordingRetractProbe records the candidate uids the handler hands to the
@@ -134,7 +135,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, '1.0.0',
 		FactLoader:      postgres.NewFactStore(sqldb),
 		NodeWriter:      probe,
 		NodeRetracter:   probe,
-		PriorGeneration: postgres.NewPriorGenerationID(sqldb),
+		PriorGeneration: pgingestion.NewPriorGenerationID(sqldb),
 		PhasePublisher:  noopPhaseProbe{},
 	}
 	result, err := handler.Handle(ctx, reducercontract.Intent{

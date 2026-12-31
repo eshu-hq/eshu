@@ -84,7 +84,7 @@ import (
 // asserted.
 //
 // The guard clause itself is the same one upsertFactBatchSuffix
-// (go/internal/storage/postgres/facts_streaming.go, #4444) uses to fence the
+// (go/internal/storage/postgres/facts/streaming/streaming.go, #4444) uses to fence the
 // collector ingest path into this same table. The PAIRING differs, and the
 // difference is worth naming rather than glossing. There the guard is issued
 // through upsertFactBatchReturningAccepted, whose RETURNING reads back the

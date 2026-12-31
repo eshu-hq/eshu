@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	semanticstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic"
@@ -38,7 +40,7 @@ func (q *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 	// The source-pacing status reads (#10882) are additive snapshot
 	// sections scripted by their own tests through a dedicated fake; here
 	// they must never consume another test's scripted response queue.
-	if query == sourceClaimableSignalQuery || query == sourceBackpressureLatchQuery {
+	if query == pgshared.SourceClaimableSignalQuery || query == pgshared.SourceBackpressureLatchQuery {
 		return &fakeRows{}, nil
 	}
 	if len(q.responses) == 0 {

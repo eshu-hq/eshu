@@ -421,7 +421,7 @@ linters:
       - path: 'internal/storage/postgres/content/writer\.go'
         linters:
           - funlen
-      - path: 'internal/storage/postgres/ingestion\.go'
+      - path: 'internal/storage/postgres/ingestion/store\.go'
         linters:
           - funlen
       - path: 'internal/telemetry/instruments\.go'

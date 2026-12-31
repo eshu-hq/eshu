@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -206,7 +207,7 @@ func (t interceptTx) QueryContext(ctx context.Context, query string, args ...any
 func newLiveBackfillStore(database *sql.DB) backfill.Store {
 	store := backfill.NewStore(postgres.SQLDB{DB: database})
 	store.NewPhaseStore = func(tx db.Transaction) backfill.PhaseStore {
-		return postgres.NewGraphProjectionPhaseStateStore(tx)
+		return phase.NewGraphProjectionPhaseStateStore(tx)
 	}
 	return store
 }

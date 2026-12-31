@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -242,7 +243,7 @@ func TestPerPartitionParkPublishesHealthySiblingsLive(t *testing.T) {
 		return postgres.NewRelationshipStore(tx)
 	}
 	store.NewPhaseStore = func(tx db.Transaction) backfill.PhaseStore {
-		return postgres.NewTxGraphProjectionPhaseStateStore(tx)
+		return phase.NewTxGraphProjectionPhaseStateStore(tx)
 	}
 
 	start := time.Now()

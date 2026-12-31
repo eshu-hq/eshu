@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // TestTargetedMaintenanceMatchesWholePass is the #7584 write-side
@@ -90,7 +89,7 @@ func TestTargetedMaintenanceMatchesWholePass(t *testing.T) {
 			owed: owedPartitions(targetedGCPScope, "gcp-2"),
 			// A cloud scope maps to no repository: no pass can publish its
 			// phase, so it is inapplicable, but its evidence work still runs.
-			outcomes:    map[string]postgres.TargetedMaintenanceOutcomeKind{targetedGCPScope + "/gcp-2": postgres.TargetedMaintenanceInapplicable},
+			outcomes:    map[string]pgingestion.TargetedMaintenanceOutcomeKind{targetedGCPScope + "/gcp-2": pgingestion.TargetedMaintenanceInapplicable},
 			compared:    partitionSet("git:gsrc", "gsrc-1"),
 			newEvidence: []string{"repo-gsrc->repo-tgt"},
 			published:   partitionSet("git:gsrc", "gsrc-1"),

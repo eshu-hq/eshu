@@ -37,12 +37,12 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
         )
 
     def test_part5_boundary_tracks_finalizer_enrollment(self) -> None:
-        cut = "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go"
+        cut = "go/internal/storage/postgres/ingestion/unchanged_state_live_test.go"
         self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[4], cut)
         self.assertEqual(FRAGMENTS.fragment_index(cut), 5)
         for path, want in (
             ("go/internal/storage/postgres/contentsearch/finalizer_live_test.go", 3),
-            ("go/internal/storage/postgres/ingestion_unchanged_state_live_test.go", 5),
+            ("go/internal/storage/postgres/ingestion/unchanged_state_live_test.go", 5),
             ("go/internal/storage/postgres/kev_first_explain_live_test.go", 5),
             ("go/internal/storage/postgres/known_exploited_fill_live_test.go", 5),
             ("go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go", 5),

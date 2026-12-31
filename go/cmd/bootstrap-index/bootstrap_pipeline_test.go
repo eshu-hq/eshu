@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // --- pipelined bootstrap tests ---
@@ -212,12 +212,12 @@ func TestPipelinedBootstrapRunsDeferredBackfillWorkflow(t *testing.T) {
 	// so a decision that lost the cross-scope activation race never recovered
 	// under normal ingestion while the golden-corpus gate — which drives only
 	// this binary for its maintenance passes — stayed green over the gap.
-	// postgres.CrossScopeCorrelationReopenDomains now feeds both this call and
+	// pgingestion.CrossScopeCorrelationReopenDomains now feeds both this call and
 	// the ingester's RunDeferredRelationshipMaintenance, and carries the
 	// per-domain rationale and the ordering caveat (slice order documents the
 	// chain; it does not sequence execution, because nothing drains the reducer
 	// queue between domains).
-	if got, want := committer.reopenedDomains, postgres.CrossScopeCorrelationReopenDomains(); fmt.Sprint(got) != fmt.Sprint(want) {
+	if got, want := committer.reopenedDomains, pgingestion.CrossScopeCorrelationReopenDomains(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("reopened domains = %v, want %v (must equal the shared ingester/bootstrap list)", got, want)
 	}
 	if got := sink.acked.Load(); got != 0 {

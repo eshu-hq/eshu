@@ -324,3 +324,35 @@ func TestDefaultRawPayloadExemptionsPointAtContractRelationshipCatalog(t *testin
 		t.Fatalf("no catalogPayloadString exemptions found for %s", current)
 	}
 }
+
+func TestDefaultRawPayloadExemptionsPointAtFactsKeysSubpackage(t *testing.T) {
+	t.Parallel()
+
+	vacatedStems := []string{
+		"alert_reconciliation_keys",
+		"package_manifest_consumption_keys",
+		"package_registry_identity_keys",
+		"relationship_reference_keys",
+	}
+	wantFiles := map[string]bool{
+		"go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go": false,
+		"go/internal/storage/postgres/facts/keys/package_manifest_consumption.go":  false,
+		"go/internal/storage/postgres/facts/keys/package_registry_identity.go":     false,
+		"go/internal/storage/postgres/facts/keys/relationship_reference.go":        false,
+	}
+	for _, exemption := range defaultRawPayloadExemptions() {
+		for _, stem := range vacatedStems {
+			if strings.HasPrefix(exemption.Path, "go/internal/storage/postgres/"+stem) {
+				t.Errorf("exemption %+v still names vacated root file", exemption)
+			}
+		}
+		if _, ok := wantFiles[exemption.Path]; ok {
+			wantFiles[exemption.Path] = true
+		}
+	}
+	for path, found := range wantFiles {
+		if !found {
+			t.Errorf("missing facts/keys exemption for %s", path)
+		}
+	}
+}

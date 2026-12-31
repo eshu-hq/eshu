@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -29,7 +30,7 @@ import (
 // the shipped callback (it is corpus work per activation); production
 // wires postgres.ActivationMaintainer, the partition-scoped pass.
 type wholeMaintenanceControlArm struct {
-	store postgres.IngestionStore
+	store pgingestion.IngestionStore
 }
 
 func (c wholeMaintenanceControlArm) MaintainActivation(ctx context.Context, _ obligation.Obligation) error {
@@ -60,14 +61,14 @@ type quietConsumer struct {
 // callback is the production partition-scoped maintainer, or the labelled
 // whole-maintenance control arm when controlArm is set. The maintainer gets
 // its own instruments so the proof can see which pass the consumer ran.
-func startQuietActivationConsumer(t *testing.T, ctx context.Context, database *sql.DB, store postgres.IngestionStore, controlArm bool) *quietConsumer {
+func startQuietActivationConsumer(t *testing.T, ctx context.Context, database *sql.DB, store pgingestion.IngestionStore, controlArm bool) *quietConsumer {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()
 	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("quiet-consumer"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var inner obligation.Maintainer = postgres.NewActivationMaintainer(store, nil, instruments)
+	var inner obligation.Maintainer = pgingestion.NewActivationMaintainer(store, nil, instruments)
 	if controlArm {
 		inner = wholeMaintenanceControlArm{store: store}
 	}

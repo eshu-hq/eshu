@@ -24,6 +24,8 @@ import (
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -111,7 +113,7 @@ func claimAckQuiet(t *testing.T, ctx context.Context, queue projectorqueue.Proje
 
 // countingQuietCommitter is the production ingestion commit with a counter.
 type countingQuietCommitter struct {
-	store postgres.IngestionStore
+	store pgingestion.IngestionStore
 	calls atomic.Int32
 }
 
@@ -131,7 +133,7 @@ func runQuietGenerationActivation(t *testing.T, controlArm bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	base := time.Now().UTC().Add(-4 * time.Minute).Truncate(time.Second)
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.Now = func() time.Time { return base.Add(2 * time.Minute) }
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "quiet-projector", time.Minute)
 	queue.Now = func() time.Time { return base.Add(3 * time.Minute) }
@@ -176,7 +178,7 @@ func runQuietGenerationActivation(t *testing.T, controlArm bool) {
 		AfterBatchDrained: func(ctx context.Context, hasCommitted bool) error {
 			err := store.RunDeferredRelationshipMaintenanceAfterShardDrain(
 				ctx,
-				postgres.DeferredMaintenanceBarrierConfig{
+				pgingestion.DeferredMaintenanceBarrierConfig{
 					ShardCount: 1, ShardIndex: 0, HasCommitted: hasCommitted,
 				},
 				nil, nil,
@@ -216,7 +218,7 @@ func runQuietGenerationActivation(t *testing.T, controlArm bool) {
 		t.Fatalf("maintenance callbacks before Ack = %d, want 1", got)
 	}
 
-	phaseStore := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: database})
+	phaseStore := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: database})
 	assertQuietBackwardPhase(t, ctx, phaseStore, quietSourceScope, quietOldID, true)
 	assertQuietBackwardPhase(t, ctx, phaseStore, quietTargetScope, quietTargetID, true)
 	assertQuietBackwardPhase(t, ctx, phaseStore, quietSourceScope, quietNewID, false)
@@ -288,7 +290,7 @@ WHERE generation_id = $1 AND source_repo_id = 'repo-source'
 
 // awaitQuietExactPhase waits up to 2 s for the update generation's
 // same-generation backward phase; without a consumer it never appears.
-func awaitQuietExactPhase(t *testing.T, ctx context.Context, phaseStore *postgres.GraphProjectionPhaseStateStore,
+func awaitQuietExactPhase(t *testing.T, ctx context.Context, phaseStore *phase.GraphProjectionPhaseStateStore,
 	serviceDone <-chan struct{}, serviceErr func() error, counts func() string,
 ) {
 	t.Helper()
@@ -342,7 +344,7 @@ VALUES ('quiet-new-deployment-mapping', $1, $2, 'reducer', 'deployment_mapping',
 func assertQuietBackwardPhase(
 	t *testing.T,
 	ctx context.Context,
-	store *postgres.GraphProjectionPhaseStateStore,
+	store *phase.GraphProjectionPhaseStateStore,
 	scopeID, generationID string,
 	want bool,
 ) {

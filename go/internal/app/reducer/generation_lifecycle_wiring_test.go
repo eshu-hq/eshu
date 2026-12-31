@@ -27,9 +27,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -94,8 +94,8 @@ func TestActivationObligationConsumerWiresTheTargetedMaintainer(t *testing.T) {
 	if err != nil || runner == nil {
 		t.Fatalf("enabled consumer: runner=%v err=%v", runner, err)
 	}
-	if _, ok := runner.Maintainer.(postgres.ActivationMaintainer); !ok {
-		t.Fatalf("maintainer = %T, want the partition-scoped postgres.ActivationMaintainer", runner.Maintainer)
+	if _, ok := runner.Maintainer.(pgingestion.ActivationMaintainer); !ok {
+		t.Fatalf("maintainer = %T, want the partition-scoped pgingestion.ActivationMaintainer", runner.Maintainer)
 	}
 	if _, ok := runner.Store.(activation.RunnerStore); !ok {
 		t.Fatalf("store = %T, want activation.RunnerStore", runner.Store)
@@ -726,8 +726,8 @@ func TestProducerActivationConsumerWiresThePostgresStore(t *testing.T) {
 	if err != nil || runner == nil {
 		t.Fatalf("enabled consumer: runner=%v err=%v", runner, err)
 	}
-	if _, ok := runner.Store.(postgres.ProducerActivationRunnerStore); !ok {
-		t.Fatalf("store = %T, want postgres.ProducerActivationRunnerStore", runner.Store)
+	if _, ok := runner.Store.(pgingestion.ProducerActivationRunnerStore); !ok {
+		t.Fatalf("store = %T, want pgingestion.ProducerActivationRunnerStore", runner.Store)
 	}
 	owner := runner.Config.Owner
 	if !strings.HasPrefix(owner, "producer-activation-consumer:") || !strings.Contains(owner, ":"+strconv.Itoa(os.Getpid())+":") {

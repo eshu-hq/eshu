@@ -59,13 +59,11 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 
 ## Gotchas / invariants
 
-- `observabilityResourceTypes` is a three-way mirror: this package's copy,
-  root's materialization-trigger copy
-  (`materialization/materialization_intents.go`), and the
-  reducer's `observabilityResourceSignals`
+- `observabilityResourceTypes` is a two-way mirror: this package's copy and
+  the reducer's `observabilityResourceSignals`
   (`go/internal/reducer/observability/coverage/correlation_index.go`) must
   agree on what counts as an observability object. Add a resource type to
-  all three or the triggers and the classifier diverge.
+  both or the triggers and the classifier diverge.
 - The candidate-kind predicate mirrors the trigger's kind-level branches so
   `FirstMatchingKindPredicate` visits only kinds that can match; the AWS
   branch's per-envelope `resource_type` decode stays in the trigger as the

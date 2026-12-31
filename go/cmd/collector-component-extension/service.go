@@ -21,7 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -45,7 +45,7 @@ func buildCassetteService(
 	if err != nil {
 		return collector.Service{}, fmt.Errorf("load cassette: %w", err)
 	}
-	committer := postgres.NewIngestionStore(database)
+	committer := pgingestion.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
 	return collector.Service{
@@ -277,7 +277,7 @@ func buildClaimedService(
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
-	committer := postgres.NewIngestionStore(database)
+	committer := pgingestion.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
 	if config.Cutover.enabled {
@@ -289,7 +289,7 @@ func buildClaimedService(
 			return collector.ClaimedService{}, fmt.Errorf(
 				"cutover enabled but no claim-plane pinner selected: refusing startup rather than committing unfenced")
 		}
-		committer.ClaimPlane = &postgres.ClaimPlaneFence{Pinner: claimStore.Pinner}
+		committer.ClaimPlane = &pgingestion.ClaimPlaneFence{Pinner: claimStore.Pinner}
 	}
 	// Per-source reducer backpressure (#10882): the direct grant path
 	// consults through SourceBackpressure under the same env contract as

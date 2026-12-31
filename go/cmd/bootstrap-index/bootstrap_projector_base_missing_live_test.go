@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -87,7 +88,7 @@ func TestDrainProjectorBaseMissingSupersedesAndRequestsReindexLive(t *testing.T)
 		CollectorKind: scope.CollectorGit, PartitionKey: repo.ID,
 		Metadata: map[string]string{"repo_id": repo.ID, "local_path": repo.LocalPath},
 	}
-	store := postgres.NewIngestionStore(db)
+	store := pgingestion.NewIngestionStore(db)
 	observed := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	commit := func(generationID, commitSHA, baseline string, delta bool) {
 		t.Helper()

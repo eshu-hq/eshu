@@ -8,7 +8,7 @@ from postgres_scheduled_contract import (
     GROUP_PREAMBLES,
     QUEUE_ACK_STEPS,
     QUEUE_READINESS_STEPS, GENERATION_READINESS_STEPS,
-    QUEUE_STORAGE_STEPS,
+    INGESTION_STORAGE_STEPS, QUEUE_STORAGE_STEPS,
     READ_MODEL_PROOF_STEPS,
 )
 from postgres_scheduled_envs import GROUP_EXTRA_ENVS
@@ -117,7 +117,7 @@ JOB_STEPS = {
         "Create fresh fanout database", "Run fanout proofs",
         "Create fresh search database", "Run search proofs",
         "Run disposable storage proofs", *QUEUE_STORAGE_STEPS,
-        "Create fresh claim intents database", "Run claim intents proofs",
+        "Create fresh claim intents database", "Run claim intents proofs", *INGESTION_STORAGE_STEPS,
         "Upload storage proof streams",
     ),
     "scheduled-readiness": (

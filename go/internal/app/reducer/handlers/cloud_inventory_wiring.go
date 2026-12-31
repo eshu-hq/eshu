@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -64,7 +65,7 @@ func CloudInventoryAdmissionWiring(
 		Logger:                        logger,
 	}
 	writer := inventory.PostgresCloudInventoryAdmissionWriter{DB: database}
-	generationCheck := postgres.NewGenerationFreshnessCheck(database)
+	generationCheck := pgingestion.NewGenerationFreshnessCheck(database)
 	// Tag-evidence loader attaches azure_tag_observation fingerprints onto the
 	// canonical resource sharing their uid (#2192). It is additive: a nil loader
 	// would leave the AWS/GCP resource path unchanged.

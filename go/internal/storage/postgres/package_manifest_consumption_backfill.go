@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/consumption"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -330,10 +331,10 @@ func (b PackageManifestConsumptionKeyBackfill) rebuilder(beginner db.Beginner) c
 
 // refreshPackageConsumptionSidecars rewrites both sidecars for one fact page.
 func refreshPackageConsumptionSidecars(ctx context.Context, tx db.ExecQueryer, envelopes []facts.Envelope) error {
-	if err := refreshPackageManifestConsumptionKeys(ctx, tx, envelopes); err != nil {
+	if err := factkeys.RefreshPackageManifestConsumptionKeys(ctx, tx, envelopes); err != nil {
 		return err
 	}
-	return refreshPackageRegistryIdentityKeys(ctx, tx, envelopes)
+	return factkeys.RefreshPackageRegistryIdentityKeys(ctx, tx, envelopes)
 }
 
 // logPackageManifestConsumptionScopeRebuild writes one progress line per

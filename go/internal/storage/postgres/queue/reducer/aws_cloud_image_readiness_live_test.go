@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -90,7 +91,7 @@ INSERT INTO fact_work_items (
 	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "aws-cloud-image-gate-proof", time.Minute)
 	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainAWSCloudImageMaterialization}
 	queue.Now = func() time.Time { return now }
-	phaseStore := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: database})
+	phaseStore := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: database})
 
 	assertUnclaimed := func(stage string) {
 		t.Helper()

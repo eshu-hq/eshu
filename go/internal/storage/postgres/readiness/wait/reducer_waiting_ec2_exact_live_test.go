@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -64,7 +65,7 @@ func TestEC2ExactWaitStaysParkedUntilEC2PhaseCommitsLive(t *testing.T) {
 	const scopeID, genID, waiterID = "aws:111122223333:us-east-1:ec2", "ec2-gen-1", "ec2-wait-1"
 	seedOwnGateScope(t, ctx, base, scopeID, genID, clock.Add(-time.Hour))
 
-	phases := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
+	phases := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
 	if err := phases.Upsert(ctx, []gpphase.PhaseState{
 		canonicalPhaseRow(scopeID, genID, "aws_resource_materialization:"+scopeID),
 	}); err != nil {
@@ -125,7 +126,7 @@ func TestEC2CoarseLegacyWaitStillWakesOnPhaseUpsertLive(t *testing.T) {
 	parkWaitRowDirectly(t, ctx, base, waiterID, scopeID, genID,
 		reducer.DomainAWSRelationshipMaterialization, legacy, reducerqueue.WaitingScopeGenerationKey(scopeID, genID), clock)
 
-	phases := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
+	phases := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
 	if err := phases.Upsert(ctx, []gpphase.PhaseState{
 		canonicalPhaseRow(scopeID, genID, "ec2_instance_node_materialization:"+scopeID),
 	}); err != nil {
@@ -192,7 +193,7 @@ func TestSecretsIAMTargetWaitIgnoresPhasePublishLive(t *testing.T) {
 		t.Fatalf("secrets wait kind = %v, want target_committed", state.waitKind)
 	}
 
-	phases := postgres.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
+	phases := phase.NewGraphProjectionPhaseStateStore(postgres.SQLDB{DB: base})
 	if err := phases.Upsert(ctx, []gpphase.PhaseState{
 		canonicalPhaseRow(scopeID, genID, scopeID),
 	}); err != nil {

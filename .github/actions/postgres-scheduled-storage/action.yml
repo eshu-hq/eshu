@@ -264,6 +264,54 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh liveness ingestion database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_liveness_ingestion_scheduled'
+    - name: Run liveness ingestion proofs
+      working-directory: go
+      env:
+        ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_liveness_ingestion_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group liveness_ingestion)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/ingestion -run "${selector}" | tee "${RUNNER_TEMP}/liveness_ingestion.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/liveness_ingestion.jsonl" --group liveness_ingestion
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh fanout ingestion database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_fanout_ingestion_scheduled'
+    - name: Run fanout ingestion proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_ingestion_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_ingestion_scheduled?sslmode=disable
+        ESHU_CORRELATION_REOPEN_COST_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_fanout_ingestion_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group fanout_ingestion)"
+        go test -json -race -count=1 -timeout=15m ./internal/storage/postgres/ingestion -run "${selector}" | tee "${RUNNER_TEMP}/fanout_ingestion.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/fanout_ingestion.jsonl" --group fanout_ingestion
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload storage proof streams
       if: always()
       uses: actions/upload-artifact@v7
@@ -280,5 +328,7 @@ runs:
           ${{ runner.temp }}/claim_reducer.jsonl
           ${{ runner.temp }}/liveness_projector.jsonl
           ${{ runner.temp }}/fanout_reducer.jsonl
+          ${{ runner.temp }}/liveness_ingestion.jsonl
+          ${{ runner.temp }}/fanout_ingestion.jsonl
         if-no-files-found: error
         retention-days: 14

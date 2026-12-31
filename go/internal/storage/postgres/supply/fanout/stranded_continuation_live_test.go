@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 
 	// strandedRuntime wires the convergence handler into a production-shaped
 	// reducer.Runtime: the real Postgres generation freshness check in front of
@@ -44,7 +45,7 @@ func strandedRuntime(t *testing.T, c *convergence) *engine.Runtime {
 	if err != nil {
 		t.Fatalf("new reducer runtime: %v", err)
 	}
-	rt.GenerationCheck = postgres.NewGenerationFreshnessCheck(postgres.SQLDB{DB: c.db})
+	rt.GenerationCheck = pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: c.db})
 	return rt
 }
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
@@ -89,9 +90,9 @@ func TestNewConfigStateDriftCatchUpSweeperTriggerCarriesReducerCaller(t *testing
 	if sweeper.PendingRepoReopens == nil {
 		t.Fatal("sweeper.PendingRepoReopens is nil, want the pending reopen drainer")
 	}
-	drainer, ok := sweeper.PendingRepoReopens.(postgres.RepoReopenPendingDrainer)
+	drainer, ok := sweeper.PendingRepoReopens.(pgingestion.RepoReopenPendingDrainer)
 	if !ok {
-		t.Fatalf("PendingRepoReopens = %T, want postgres.RepoReopenPendingDrainer", sweeper.PendingRepoReopens)
+		t.Fatalf("PendingRepoReopens = %T, want pgingestion.RepoReopenPendingDrainer", sweeper.PendingRepoReopens)
 	}
 	trigger, ok := drainer.Trigger.(postgres.ConfigStateDriftRuntimeTrigger)
 	if !ok {

@@ -146,7 +146,7 @@ ifa_deployable_unit_live_report_resolved_deploys_from_count() {
 # ifa_deployable_unit_live_report_correlation_reopen answers "did the reopen
 # fire?": it tails the bootstrap-index maintenance-pass log for
 # ReopenSucceededReducerWorkItems's per-domain line
-# (go/internal/storage/postgres/ingestion_reopen_correlation.go:
+# (go/internal/storage/postgres/relationship_reopen_correlation.go:
 # `log.Printf("reducer_work_items_reopened domain=%s count=%d", ...)`),
 # logged UNCONDITIONALLY for every domain in crossScopeCorrelationReopenDomains
 # -- deployable_unit_correlation included -- even when its count is 0. The

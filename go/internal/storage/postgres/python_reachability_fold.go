@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // FoldPythonReachabilityFiles pages one scope generation's file facts filtered
@@ -50,9 +51,9 @@ func (s FactStore) FoldPythonReachabilityFiles(
 	// One read-only repeatable-read snapshot covers every page, so the pages
 	// see one state even as concurrent writers advance the generation.
 	resolveLSN := func(lsnCtx context.Context) (string, error) {
-		return resolveScopeGenerationMinLSN(lsnCtx, s.database, scopeID, generationID)
+		return pgshared.ResolveScopeGenerationCommittedLSN(lsnCtx, s.database, scopeID, generationID)
 	}
-	err := withLSNFencedOrRepeatableRead(ctx, s.database, lsnReader, resolveLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
+	err := pgshared.WithLSNFencedOrRepeatableRead(ctx, s.database, lsnReader, resolveLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
 		var attemptFiles int
 		var attemptBytes int64
 		var cursorObservedAt *time.Time

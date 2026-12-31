@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
@@ -42,8 +44,8 @@ func TestDeriveRelationshipReferenceCandidateKeyAnsiblePrefix(t *testing.T) {
 	if row.ArtifactTypeNorm != "ansible_playbook" {
 		t.Fatalf("ArtifactTypeNorm = %q, want %q", row.ArtifactTypeNorm, "ansible_playbook")
 	}
-	if row.KeysVersion != relationshipReferenceCandidateKeysVersion {
-		t.Fatalf("KeysVersion = %d, want %d", row.KeysVersion, relationshipReferenceCandidateKeysVersion)
+	if row.KeysVersion != factkeys.RelationshipReferenceCandidateKeysVersion {
+		t.Fatalf("KeysVersion = %d, want %d", row.KeysVersion, factkeys.RelationshipReferenceCandidateKeysVersion)
 	}
 }
 
@@ -320,7 +322,7 @@ func jsonbTextSimForMarkerDiff(compact []byte) string {
 	return text.String()
 }
 
-func anyRelationshipUMBit(row relationshipReferenceCandidateKeyRow) bool {
+func anyRelationshipUMBit(row factkeys.RelationshipReferenceCandidateKeyRow) bool {
 	return row.UMKindApplication ||
 		row.UMArtifactArgoCD ||
 		row.UMArgoCDApplications ||
@@ -335,8 +337,8 @@ func anyRelationshipUMBit(row relationshipReferenceCandidateKeyRow) bool {
 func TestDeriveRelationshipReferenceCandidateKeyDifferentialSuperset(t *testing.T) {
 	t.Parallel()
 
-	if relationshipReferenceCandidateKeysVersion != 3 {
-		t.Fatalf("relationshipReferenceCandidateKeysVersion = %d, want 3", relationshipReferenceCandidateKeysVersion)
+	if factkeys.RelationshipReferenceCandidateKeysVersion != 3 {
+		t.Fatalf("relationshipReferenceCandidateKeysVersion = %d, want 3", factkeys.RelationshipReferenceCandidateKeysVersion)
 	}
 	markers := relationships.UnconditionalPayloadMarkers()
 	if len(markers) != 5 {

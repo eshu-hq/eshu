@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 )
@@ -34,9 +36,9 @@ func TestPackageRegistryIdentityKeyRowsDeriveAllOwnershipKeys(t *testing.T) {
 		{FactID: "not-registry", FactKind: "content_entity"},
 	})
 
-	want := []packageRegistryIdentityKeyRow{
-		{"registry-live", "registry-scope", "generation-1", "npm", "@scope/example", "pkg:npm/@scope/example@1.0.0"},
-		{"registry-live", "registry-scope", "generation-1", "npm", "example", "pkg:npm/@scope/example@1.0.0"},
+	want := []factkeys.PackageRegistryIdentityKeyRow{
+		{FactID: "registry-live", ScopeID: "registry-scope", GenerationID: "generation-1", Ecosystem: "npm", PackageName: "@scope/example", PackageID: "pkg:npm/@scope/example@1.0.0"},
+		{FactID: "registry-live", ScopeID: "registry-scope", GenerationID: "generation-1", Ecosystem: "npm", PackageName: "example", PackageID: "pkg:npm/@scope/example@1.0.0"},
 	}
 	if !reflect.DeepEqual(rows, want) {
 		t.Fatalf("packageRegistryIdentityKeyRows() = %#v, want %#v", rows, want)
@@ -47,7 +49,7 @@ func TestRefreshPackageRegistryIdentityKeysReplacesAcceptedFacts(t *testing.T) {
 	t.Parallel()
 
 	database := &manifestConsumptionExecRecorder{}
-	err := refreshPackageRegistryIdentityKeys(context.Background(), database, []facts.Envelope{{
+	err := factkeys.RefreshPackageRegistryIdentityKeys(context.Background(), database, []facts.Envelope{{
 		FactID:       "registry-live",
 		ScopeID:      "registry-scope",
 		GenerationID: "generation-1",

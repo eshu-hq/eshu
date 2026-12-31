@@ -11,19 +11,19 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // targetedDiffCase states one fixture's owed partitions and, independently of
 // either arm's output, the exact tuples the partition-scoped arm must produce.
 type targetedDiffCase struct {
-	owed []postgres.OwedPartition
+	owed []pgingestion.OwedPartition
 	// outcomes is the expected per-owed outcome keyed "scope/generation";
 	// nil means every owed partition is published.
-	outcomes map[string]postgres.TargetedMaintenanceOutcomeKind
+	outcomes map[string]pgingestion.TargetedMaintenanceOutcomeKind
 	// compared is the expected affected set; the arms must agree on it exactly.
 	compared map[backfill.ScopeGenerationPartition]struct{}
 	// newEvidence is "source->target" per evidence row the targeted arm newly
@@ -53,7 +53,7 @@ type targetedDiffCase struct {
 
 // targetedDiffOutcome is what run observed, for fixtures with extra checks.
 type targetedDiffOutcome struct {
-	result   postgres.TargetedMaintenanceResult
+	result   pgingestion.TargetedMaintenanceResult
 	before   targetedDiffState
 	whole    targetedDiffState
 	targeted targetedDiffState
@@ -106,12 +106,12 @@ func runTargetedDiff(p *targetedDiffPair, name string, c targetedDiffCase) targe
 	}
 	wantOutcomes := c.outcomes
 	if wantOutcomes == nil {
-		wantOutcomes = map[string]postgres.TargetedMaintenanceOutcomeKind{}
+		wantOutcomes = map[string]pgingestion.TargetedMaintenanceOutcomeKind{}
 		for _, owed := range c.owed {
-			wantOutcomes[owed.ScopeID+"/"+owed.GenerationID] = postgres.TargetedMaintenancePublished
+			wantOutcomes[owed.ScopeID+"/"+owed.GenerationID] = pgingestion.TargetedMaintenancePublished
 		}
 	}
-	gotOutcomes := map[string]postgres.TargetedMaintenanceOutcomeKind{}
+	gotOutcomes := map[string]pgingestion.TargetedMaintenanceOutcomeKind{}
 	for _, outcome := range result.Outcomes {
 		gotOutcomes[outcome.Partition.ScopeID+"/"+outcome.Partition.GenerationID] = outcome.Kind
 	}
@@ -209,12 +209,12 @@ func stripXmin(state targetedDiffState) map[string]string {
 }
 
 // owedPartitions builds a sorted owed list from scope/generation pairs.
-func owedPartitions(pairs ...string) []postgres.OwedPartition {
+func owedPartitions(pairs ...string) []pgingestion.OwedPartition {
 	return owedPartitionsOf(sortedPartitions(partitionSet(pairs...)))
 }
 
 // owedSet converts exported owed partitions into an internal partition set.
-func owedSet(owed []postgres.OwedPartition) map[backfill.ScopeGenerationPartition]struct{} {
+func owedSet(owed []pgingestion.OwedPartition) map[backfill.ScopeGenerationPartition]struct{} {
 	set := make(map[backfill.ScopeGenerationPartition]struct{}, len(owed))
 	for _, partition := range owed {
 		set[backfill.ScopeGenerationPartition(partition)] = struct{}{}
@@ -266,7 +266,7 @@ func workIDs(generationID string, domains ...string) []string {
 
 // correlationIDs is workIDs for the correlation domains only.
 func correlationIDs(generationID string) []string {
-	return workIDs(generationID, postgres.CrossScopeCorrelationReopenDomains()...)
+	return workIDs(generationID, pgingestion.CrossScopeCorrelationReopenDomains()...)
 }
 
 // concatIDs joins id lists.
@@ -329,10 +329,10 @@ func firstSeedMismatch(whole, targeted map[string]string) string {
 	return ""
 }
 
-func owedPartitionsOf(partitions []backfill.ScopeGenerationPartition) []postgres.OwedPartition {
-	result := make([]postgres.OwedPartition, len(partitions))
+func owedPartitionsOf(partitions []backfill.ScopeGenerationPartition) []pgingestion.OwedPartition {
+	result := make([]pgingestion.OwedPartition, len(partitions))
 	for i, partition := range partitions {
-		result[i] = postgres.OwedPartition{ScopeID: partition.ScopeID, GenerationID: partition.GenerationID}
+		result[i] = pgingestion.OwedPartition{ScopeID: partition.ScopeID, GenerationID: partition.GenerationID}
 	}
 	return result
 }

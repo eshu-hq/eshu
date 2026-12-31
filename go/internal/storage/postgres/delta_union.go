@@ -23,28 +23,11 @@ const deltaUnionTargetQuery = deltachain.TargetQuery
 
 type deltaUnionCommits = deltachain.Commits
 
-func deltaUnionCommitsFor(baseline, unionBase string) deltaUnionCommits {
-	return deltachain.CommitsFor(baseline, unionBase)
-}
-
 // WithLogger returns a copy that logs one line per delta-base union decision.
 // A nil logger disables the log; instruments and spans are unaffected.
 func (s FactStore) WithLogger(logger *slog.Logger) *FactStore {
 	s.logger = logger
 	return &s
-}
-
-// resolveDeltaUnionChain reads target metadata and resolves the verified
-// chronological lineage [F, D1, ..., Dk] without loading any base fact_records
-// rows. Legacy cumulative deltas resolve [F, Dk] via BaseQuery; incremental
-// deltas resolve [F, D1, ..., Dk] via ChainQuery and probe retention events
-// for every superseded link in [F..D(k-1)].
-func (s FactStore) resolveDeltaUnionChain(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-) (chain []deltachain.Link, target deltachain.Target, wantUnion bool, err error) {
-	return pgshared.ResolveDeltaUnionChain(ctx, s.database, s.logger, scopeID, generationID)
 }
 
 func (s FactStore) resolveDeltaChainForTarget(

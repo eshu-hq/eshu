@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -41,7 +42,7 @@ type heldTgtCommit struct {
 
 func holdTgtCommit(t *testing.T, ctx context.Context, database *sql.DB, generationID string) *heldTgtCommit {
 	t.Helper()
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	held := &heldTgtCommit{facts: make(chan facts.Envelope), done: make(chan error, 1), gen: generationID}
 	go func() {
@@ -79,7 +80,7 @@ func claimPublished(t *testing.T, ctx context.Context, database *sql.DB, lease t
 	if result, err := store.Finalize(ctx, *work); err != nil || result.Outcome != activation.OutcomePhaseNotReady {
 		t.Fatalf("first Finalize = %+v err=%v, want phase_not_ready", result, err)
 	}
-	if err := postgres.NewActivationMaintainer(postgres.NewIngestionStore(postgres.SQLDB{DB: database}), nil, nil).MaintainActivation(ctx,
+	if err := pgingestion.NewActivationMaintainer(pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}), nil, nil).MaintainActivation(ctx,
 		obligation.Obligation{ScopeID: work.ScopeID, GenerationID: work.GenerationID}); err != nil {
 		t.Fatalf("partition-scoped maintenance: %v", err)
 	}
@@ -176,8 +177,8 @@ func TestActivationObligationIngestionCommitRacesFinalizeLive(t *testing.T) {
 		setupComposed(t, ctx, database, composedTgt2)
 		// The phase is published before any claim, so the consumer's first
 		// Finalize would complete; the held commit makes it time out.
-		if _, err := postgres.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenanceForPartitions(ctx, nil, nil,
-			[]postgres.OwedPartition{{ScopeID: "git:tgt", GenerationID: "tgt-2"}}); err != nil {
+		if _, err := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenanceForPartitions(ctx, nil, nil,
+			[]pgingestion.OwedPartition{{ScopeID: "git:tgt", GenerationID: "tgt-2"}}); err != nil {
 			t.Fatal(err)
 		}
 		consumer := newComposedConsumer(t, database, "7584-scope-timeout", 2*time.Second, 0)

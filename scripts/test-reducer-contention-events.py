@@ -173,6 +173,7 @@ class EventProofTest(unittest.TestCase):
             ("Run status store package proofs", "status/store", "store", "TestStatusStoreLive", "contention-status_store"),
             ("Run generation retention package proofs", "retention/generation", "generation", "TestGenerationLive", "contention-generation_retention"),
             ("Run supply winners package proofs", "supply/winners", "winners", "TestWinnersLive", "contention-supply_winners"),
+            ("Run ingestion package proofs", "ingestion", "ingestion", "TestIngestionLive", "contention-ingestion"),
         )
         workflow = (
             "name: fixture\n"

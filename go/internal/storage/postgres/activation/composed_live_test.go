@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -46,9 +47,9 @@ func setupComposed(t *testing.T, ctx context.Context, database *sql.DB, gens ...
 // epochPass is the ingester's maintenance through the deferred barrier path:
 // a single-shard fleet that committed runs the whole pass, which takes
 // AcquireDeferredMaintenanceRepoExclusiveLocks per batch and per publish.
-func epochPass(ctx context.Context, store postgres.IngestionStore) error {
+func epochPass(ctx context.Context, store pgingestion.IngestionStore) error {
 	return store.RunDeferredRelationshipMaintenanceAfterShardDrain(ctx,
-		postgres.DeferredMaintenanceBarrierConfig{ShardCount: 1, ShardIndex: 0, HasCommitted: true}, nil, nil)
+		pgingestion.DeferredMaintenanceBarrierConfig{ShardCount: 1, ShardIndex: 0, HasCommitted: true}, nil, nil)
 }
 
 // composedIterations is how many times the overlap race repeats (default 20).
@@ -80,7 +81,7 @@ func TestActivationObligationConsumerAndEpochPassOverlapLive(t *testing.T) {
 		setupComposed(t, ctx, database, composedTgt2)
 		consumer := newComposedConsumer(t, database, "compose-reference", time.Minute, 0)
 		steps := []func() error{
-			func() error { return epochPass(ctx, postgres.NewIngestionStore(postgres.SQLDB{DB: database})) },
+			func() error { return epochPass(ctx, pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})) },
 			func() error { _, err := consumer.runner.RunOnce(ctx); return err },
 		}
 		if order == "consumer_first" {

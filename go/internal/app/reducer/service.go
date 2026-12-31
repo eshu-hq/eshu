@@ -34,7 +34,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -95,7 +97,7 @@ func loadReducerServiceBootstrapConfig(
 type reducerProjectionStores struct {
 	relationshipStore                *postgres.RelationshipStore
 	factStore                        *postgres.FactStore
-	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
+	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
@@ -116,10 +118,10 @@ func newReducerProjectionStores(
 	return reducerProjectionStores{
 		relationshipStore:                postgres.NewRelationshipStore(database).WithInstruments(instruments),
 		factStore:                        factStore,
-		graphProjectionStateStore:        postgres.NewGraphProjectionPhaseStateStore(database),
+		graphProjectionStateStore:        phase.NewGraphProjectionPhaseStateStore(database),
 		graphProjectionRepairQueue:       configureGraphProjectionRepairQueue(database, clk),
-		graphProjectionReadinessLookup:   postgres.NewGraphProjectionReadinessLookup(database),
-		graphProjectionReadinessPrefetch: postgres.NewGraphProjectionReadinessPrefetch(database),
+		graphProjectionReadinessLookup:   phase.NewGraphProjectionReadinessLookup(database),
+		graphProjectionReadinessPrefetch: phase.NewGraphProjectionReadinessPrefetch(database),
 	}
 }
 
@@ -179,7 +181,7 @@ func buildReducerServiceWithLSNReader(
 		return engine.Service{}, err
 	}
 	semanticEntityExecutor := graphChain.Gate.BoundSemanticEntityExecutor(rawNeo4jExec, appgraph.TransactionTimeout(getenv))
-	semanticEntityWriter, err := appgraph.SemanticEntityWriterForBackend(semanticEntityExecutor, appgraph.Neo4jBatchSize(getenv), postgres.NewGenerationFreshnessCheck(database))
+	semanticEntityWriter, err := appgraph.SemanticEntityWriterForBackend(semanticEntityExecutor, appgraph.Neo4jBatchSize(getenv), pgingestion.NewGenerationFreshnessCheck(database))
 	if err != nil {
 		return engine.Service{}, err
 	}

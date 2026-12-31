@@ -7,7 +7,7 @@ section 6.1. Refs #9376, #8875.
 ## 1. Problem
 
 The in-tree fence is one transaction. `CommitClaimedScopeGeneration`
-(`go/internal/storage/postgres/ingestion.go`) runs `HeartbeatClaim` through
+(`go/internal/storage/postgres/ingestion/store.go`) runs `HeartbeatClaim` through
 `NewWorkflowControlStore(tx)` on the same transaction as fact persistence.
 The claim row stays locked until `COMMIT`, so a reaper cannot reclaim the
 item while the commit is in flight, and a writer whose claim was already
@@ -27,9 +27,9 @@ writer could commit facts after it lost the claim.
 | The pin stores `commit_id = "commit-<claim>-<token>"` (stable across replays) and `commit_pinned_until = GREATEST(old, deadline)`. The reaper must not expire a claim whose pin still covers the reap clock. The caller chooses the deadline. | same file; the 004_commit_pin.sql header (in the `eshu-workflow` repository). |
 | A pin miss is `stale_fence` (claim exists, not live at that token) or `not_found`. | `classifyPinMiss`. |
 | Facts carry the claim token (`FencingToken: item.CurrentFencingToken`) and the fact upsert keeps the highest token per `fact_id` (`fact_records.fencing_token <= EXCLUDED.fencing_token`). | line 235 of the former in-tree PagerDuty collector's source.go (removed after the satellite cutover) and its peers; `facts.go:330`, `facts_cross_batch_fencing_proof_test.go`. |
-| The generation upsert only rewrites a `pending` generation; an `active`/terminal one returns `errGenerationAlreadyFinalized` and the commit is skipped. | `ingestion_queries.go:122-149,235`; `ingestion.go` finalized-skip branch. |
+| The generation upsert only rewrites a `pending` generation; an `active`/terminal one returns `errGenerationAlreadyFinalized` and the commit is skipped. | `ingestion/queries.go`; `ingestion/store.go` finalized-skip branch. |
 | Activation happens later, in projector Ack (`activateProjectorGenerationQuery`), per `(scope_id, generation_id)`, once (`activated_at = COALESCE(activated_at, $1)`). | `queue/projector/sql.go:62-76`. |
-| `scope_generations` has no fencing column today; `fact_records` does. | migrations; `ingestion_queries.go:31`. |
+| `scope_generations` has no fencing column today; `fact_records` does. | migrations; `ingestion/queries.go`. |
 | No production binary reads from the claim plane yet (P1, `ESHU_WORKFLOW_CLAIM_PLANE_URL`, is not on main). | `rg CLAIM_PLANE_URL go/` = 0 hits. |
 | `ClaimMutation` has no `ScopeID`/`SourceRunID`/`GenerationID`; the pin needs `source_run_id`. Only terraform-state sets `ResolvedSourceRunID`. | [`go/internal/workflow/store.go` L28-L70](https://github.com/eshu-hq/eshu/blob/93d191b7f8d99bb6b259845da7154179988b10b5/go/internal/workflow/store.go#L28-L70) at `93d191b7f8`; P2 adds the three fields. |
 

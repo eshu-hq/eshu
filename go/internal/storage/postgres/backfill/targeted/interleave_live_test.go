@@ -16,9 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // TestTargetedMaintenanceInterleavingsMatchWholePass extends the #7584
@@ -39,7 +38,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 			// correlation items are all below the replay floor in both
 			// arms (#7637 extended the floor to the relationship
 			// listings), so nothing reopens.
-			outcomes: map[string]postgres.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": postgres.TargetedMaintenanceRetry},
+			outcomes: map[string]pgingestion.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": pgingestion.TargetedMaintenanceRetry},
 			hooks: func(_ string, database *sql.DB) *hookBeginner {
 				return &hookBeginner{OnBegin: func(n int) error {
 					if n == 1 {
@@ -63,7 +62,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 			newEvidence: []string{"repo-tgt->repo-dep"},
 			// tgt-2 is superseded mid-pass: its relationship items stay
 			// succeeded under the #7637 replay floor, so nothing reopens.
-			outcomes: map[string]postgres.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": postgres.TargetedMaintenanceRetry},
+			outcomes: map[string]pgingestion.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": pgingestion.TargetedMaintenanceRetry},
 			hooks: func(_ string, database *sql.DB) *hookBeginner {
 				fired := false
 				return &hookBeginner{OnQuery: func(query string, args []any) error {
@@ -89,7 +88,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 		outcome := runTargetedDiff(p, "successor_activation_superseded_owed", targetedDiffCase{
 			owed:     owedPartitions("git:tgt", "tgt-2"),
 			compared: map[backfill.ScopeGenerationPartition]struct{}{},
-			outcomes: map[string]postgres.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": postgres.TargetedMaintenanceNotActive},
+			outcomes: map[string]pgingestion.TargetedMaintenanceOutcomeKind{"git:tgt/tgt-2": pgingestion.TargetedMaintenanceNotActive},
 		})
 		if _, ok := outcome.whole[phaseKey("git:tgt", "tgt-3")]; !ok {
 			t.Fatal("whole arm did not publish the successor tgt-3")
@@ -128,7 +127,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 			newEvidence: []string{"repo-m1->repo-dep"},
 			batchSize:   1,
 			wantErr:     true,
-			outcomes:    map[string]postgres.TargetedMaintenanceOutcomeKind{"git:mono/mono-2": postgres.TargetedMaintenanceRetry},
+			outcomes:    map[string]pgingestion.TargetedMaintenanceOutcomeKind{"git:mono/mono-2": pgingestion.TargetedMaintenanceRetry},
 			hooks: func(_ string, _ *sql.DB) *hookBeginner {
 				return &hookBeginner{OnExec: func(query string, args []any) error {
 					if strings.HasPrefix(strings.TrimSpace(query), "INSERT INTO relationship_evidence_facts") &&
@@ -188,7 +187,7 @@ func TestTargetedMaintenanceInterleavingsMatchWholePass(t *testing.T) {
 		if err != nil {
 			t.Fatalf("partition-scoped pass after onboarding error = %v, want nil (Option 2A)", err)
 		}
-		if want := []postgres.TargetedMaintenanceOutcome{{Partition: postgres.OwedPartition{ScopeID: "git:new", GenerationID: "new-1"}, Kind: postgres.TargetedMaintenancePublished}}; !reflect.DeepEqual(result.Outcomes, want) {
+		if want := []pgingestion.TargetedMaintenanceOutcome{{Partition: pgingestion.OwedPartition{ScopeID: "git:new", GenerationID: "new-1"}, Kind: pgingestion.TargetedMaintenancePublished}}; !reflect.DeepEqual(result.Outcomes, want) {
 			t.Fatalf("onboarding outcomes = %v, want %v", result.Outcomes, want)
 		}
 		var newFP, depFP string

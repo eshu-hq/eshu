@@ -25,9 +25,9 @@ that is claimed or running when the event arrives depends on the path:
 | E2 | A `container_image_identity` run finishes | `ci_cd_run_correlation` and `supply_chain_impact` | Same as E1. Announced unless the run reports an unchanged support set; announced when that signal is absent (`ShouldEmitIdentityCompletion`) | `reducer/container/image/identity/publication.go`<br>`storage/postgres/queue/reducer/ack.go` |
 | E3 | One of the five value-flow producers finishes | `code_value_flow_refresh` | The one shared run. Announced only when the producer's affected-repository gate passes | `storage/postgres/queue/reducer/value_flow_refresh_ack.go` |
 | E4 | A `workload_materialization` run finishes | `service_catalog_correlation` | Finished service-catalog runs whose committed decision names the repository. Every claimed or running service-catalog run at the active snapshot is flagged to replay | `storage/postgres/queue/reducer/service_catalog_runtime_retrigger.go` |
-| E5 | A snapshot becomes active and the producer-activation consumer settles it. Off unless `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` is set | `container_image_identity`, `kubernetes_correlation_materialization`, `aws_cloud_runtime_drift` | Image keys (digests, repository and tag pairs) or resource ARNs shared with the new snapshot | `storage/postgres/ingestion_producer_activation.go`<br>`go/internal/app/reducer/maintenance/producer_activation_wiring.go` |
+| E5 | A snapshot becomes active and the producer-activation consumer settles it. Off unless `ESHU_PRODUCER_ACTIVATION_CONSUMER_ENABLED` is set | `container_image_identity`, `kubernetes_correlation_materialization`, `aws_cloud_runtime_drift` | Image keys (digests, repository and tag pairs) or resource ARNs shared with the new snapshot | `storage/postgres/ingestion/producer_activation.go`<br>`go/internal/app/reducer/maintenance/producer_activation_wiring.go` |
 | E6 | `deployment_mapping` resolves relationship rows | `deployable_unit_correlation`, `workload_materialization`, `service_catalog_correlation` | The repositories the batch added rows for, when the correlation has a recorded fingerprint whose inputs or logic version differ (missing fingerprints are left to maintenance E7) | `storage/postgres/relationship_store_completion_wake.go` |
-| E7 | Maintenance re-open after an ingest pass | The seven correlations in the [maintenance table](#maintenance-re-open-per-correlation) | Per correlation; see that table | `storage/postgres/ingestion_reopen_correlation.go` |
+| E7 | Maintenance re-open after an ingest pass | The seven correlations in the [maintenance table](#maintenance-re-open-per-correlation) | Per correlation; see that table | `storage/postgres/relationship_reopen_correlation.go` |
 | E8 | The bootstrap index's correlation re-open phase | Same seven | Same as E7 | `go/cmd/bootstrap-index/bootstrap_pipeline.go` |
 | E9 | A relationship snapshot becomes active | `deployable_unit_correlation`, `workload_materialization` | Runs of the same scope snapshot that were dead-lettered waiting for their producer | `storage/postgres/relationship_store_resolved.go` |
 | E10 | A `supply_chain_impact` run changed or retracted a finding | `supply_chain_impact` in other scopes | Scopes that hold an active finding with the same vulnerability id, advisory id, or advisory-group member, plus scopes whose impact run is claimed or running | `reducer/supplychain/fanout/fanout.go`<br>`storage/postgres/supply/fanout/fanout.go` |
@@ -64,7 +64,7 @@ and `ci_cd_run_correlation` (`reducer/engine/cross/scope/producer_kinds.go`).
 ## Maintenance re-open, per correlation
 
 The list is `crossScopeCorrelationReopenDomains` in
-`storage/postgres/ingestion_reopen_correlation.go`. It runs after an ingest pass
+`storage/postgres/relationship_reopen_correlation.go`. It runs after an ingest pass
 and in the bootstrap index, and it touches finished runs only.
 
 | Correlation | Re-opened when |
@@ -78,8 +78,8 @@ and in the bootstrap index, and it touches finished runs only.
 | `kubernetes_topology_materialization` | The bridge-target epoch changed, the logic version moved, or no epoch is recorded. The epoch is the set of succeeded `aws_resource_materialization`, `ec2_instance_node_materialization`, `dns_record_materialization`, and `workload_materialization` runs on each scope's active generation, plus every active git scope generation (which commits the Repository nodes). It carries no timestamp, so a producer re-running on the same generation never re-opens it; a new bridge target landing, or one changing generation, does (#12231) |
 
 `deployment_mapping` and `code_import_repo_edge` have separate passes with the
-same shape (`storage/postgres/ingestion_reopen_deployment_mapping.go`,
-`storage/postgres/ingestion_reopen_code_import.go`).
+same shape (`storage/postgres/ingestion/deployment_mapping_reopen.go`,
+`storage/postgres/ingestion/code_import_reopen.go`).
 
 `kubernetes_correlation_materialization` and `kubernetes_topology_materialization`
 use the epoch gate (`storage/postgres/container_identity_reopen_gate.go`, one

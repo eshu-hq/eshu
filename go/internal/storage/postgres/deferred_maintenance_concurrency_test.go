@@ -114,23 +114,16 @@ func TestWholeCorpusMaintenanceNeverHoldsFleetWideLockSet(t *testing.T) {
 		succeededWorkIDs: [][]any{},
 	}
 
-	store := NewIngestionStore(db)
+	store := NewIngestionStoreWithMaintenanceConfig(db, 2, 1)
 	store.Now = func() time.Time { return time.Date(2026, time.June, 22, 12, 0, 0, 0, time.UTC) }
-	store.maintenanceBatchSize = 2
-	// Pin a single worker so this test isolates the per-batch lock-release
-	// property (#3482): one batch acquires and releases its locks before the next
-	// begins, so peak-held equals the batch size. The concurrent-batch peak bound
-	// (workers x batch size) is proven separately in
-	// TestConcurrentBackfillBatchesBoundPeakHeldLocks.
-	store.maintenanceWorkers = 1
 
 	if err := store.RunDeferredRelationshipMaintenance(context.Background(), nil, nil); err != nil {
 		t.Fatalf("RunDeferredRelationshipMaintenance() error = %v, want nil", err)
 	}
 
-	if db.peakHeld > store.maintenanceBatchSize {
+	if db.peakHeld > store.BackfillStore().BatchSize {
 		t.Fatalf("peak simultaneous repo locks = %d, want <= batch size %d (fleet-wide lock set still held)",
-			db.peakHeld, store.maintenanceBatchSize)
+			db.peakHeld, store.BackfillStore().BatchSize)
 	}
 	if db.heldExclusive != 0 {
 		t.Fatalf("residual held exclusive locks = %d, want 0 (locks not released between batches)", db.heldExclusive)
@@ -188,10 +181,8 @@ func TestConcurrentBackfillBatchesBoundPeakHeldLocks(t *testing.T) {
 	// fewer than `cohort` batches concurrently.
 	db.concurrencyBarrier = newCohortBarrier(cohort, 5*time.Second)
 
-	store := NewIngestionStore(db)
+	store := NewIngestionStoreWithMaintenanceConfig(db, batchSize, workers)
 	store.Now = func() time.Time { return time.Date(2026, time.June, 22, 12, 0, 0, 0, time.UTC) }
-	store.maintenanceBatchSize = batchSize
-	store.maintenanceWorkers = workers
 
 	if err := store.BackfillAllRelationshipEvidence(context.Background(), nil, nil); err != nil {
 		t.Fatalf("BackfillAllRelationshipEvidence() error = %v, want nil", err)
@@ -205,11 +196,11 @@ func TestConcurrentBackfillBatchesBoundPeakHeldLocks(t *testing.T) {
 		t.Fatalf("peak simultaneous repo locks = %d, want exactly %d (cohort %d x batch size %d)",
 			db.peakHeld, wantPeak, cohort, batchSize)
 	}
-	if db.peakHeld <= store.maintenanceBatchSize {
+	if db.peakHeld <= store.BackfillStore().BatchSize {
 		t.Fatalf("peak simultaneous repo locks = %d, want > batch size %d (batches did not run concurrently)",
-			db.peakHeld, store.maintenanceBatchSize)
+			db.peakHeld, store.BackfillStore().BatchSize)
 	}
-	maxBound := store.maintenanceWorkers * store.maintenanceBatchSize
+	maxBound := store.BackfillStore().Workers * store.BackfillStore().BatchSize
 	if db.peakHeld > maxBound {
 		t.Fatalf("peak simultaneous repo locks = %d, exceeds workers*batch bound %d", db.peakHeld, maxBound)
 	}

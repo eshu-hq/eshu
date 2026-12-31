@@ -54,7 +54,7 @@ collector computes to summarize the observed state (for example a commit SHA for
 a repository snapshot). The hint is persisted on `scope_generations.freshness_hint`.
 
 When a collector commits a generation, `CommitScopeGeneration`
-(`go/internal/storage/postgres/ingestion.go`) first compares it with the
+(`go/internal/storage/postgres/ingestion/store.go`) first compares it with the
 scope's newest `pending` or `active` generation that has a freshness hint:
 
 ```sql
@@ -99,7 +99,7 @@ reached a projected state, not the local HEAD. Each generation records the commi
 it was observed from on `scope_generations.source_commit_sha`
 (`scope.ScopeGeneration.SourceCommitSHA`), set by the snapshotter from the
 checked-out HEAD. At sync time the collector reads one baseline,
-`DeltaSyncBaseline` (`go/internal/storage/postgres/generation_projected_commit.go`):
+`DeltaSyncBaseline` (`go/internal/storage/postgres/ingestion/generation_projected_commit.go`):
 the scope's **active** generation (`status = 'active' AND activated_at IS NOT
 NULL`, served by `scope_generations_active_scope_idx`) and the commit of its
 newest activated full generation. With the reconciliation sweep on, the same

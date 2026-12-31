@@ -15,7 +15,7 @@ import (
 // This file is the runtime-affecting-change proof issue #5445 finding 1
 // requires: the migration to factschema.DecodeParsedFileData* accessors is
 // not output-preserving, it makes the streaming per-commit ingestion path
-// (go/internal/storage/postgres/ingestion.go's upsertStreamingFacts callback
+// (go/internal/storage/postgres/ingestion/store.go's upsertStreamingFacts callback
 // -> relationships.DiscoverEvidenceWithStats -> RelationshipStore.
 // UpsertEvidenceFacts) do real catalog matching and evidence-fact writes for
 // terraform_modules, terragrunt_dependencies, terragrunt_configs,

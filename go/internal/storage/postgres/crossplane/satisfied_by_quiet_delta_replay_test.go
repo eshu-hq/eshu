@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
@@ -61,9 +62,9 @@ func quietDeltaRuntime(t *testing.T, db *sql.DB, spy *quietDeltaSpyEdgeWriter) *
 	database := postgres.SQLDB{DB: db}
 	handlers := registry.DefaultHandlers{
 		FactLoader:           postgres.NewFactStore(database),
-		GenerationCheck:      postgres.NewGenerationFreshnessCheck(database),
-		ActiveGeneration:     postgres.NewActiveGenerationID(database),
-		PriorGenerationCheck: postgres.NewPriorGenerationCheck(database),
+		GenerationCheck:      pgingestion.NewGenerationFreshnessCheck(database),
+		ActiveGeneration:     pgingestion.NewActiveGenerationID(database),
+		PriorGenerationCheck: pgingestion.NewPriorGenerationCheck(database),
 	}
 	handlers.CrossplaneSatisfiedByEdgeWriter = spy
 	rt, err := engine.NewDefaultRuntime(handlers)

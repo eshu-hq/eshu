@@ -391,6 +391,14 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
                 readiness_steps.index("Upload readiness proof streams"),
             )
 
+    def test_ingestion_split_steps_precede_artifact_uploads(self) -> None:
+        storage_steps = WORKFLOW.JOB_STEPS["scheduled-storage"]
+        for step in CONTRACT.INGESTION_STORAGE_STEPS:
+            self.assertLess(storage_steps.index(step), storage_steps.index("Upload storage proof streams"))
+        readiness_steps = WORKFLOW.JOB_STEPS["scheduled-readiness"]
+        for step in ("Run readiness A ingestion proofs", "Run readiness B ingestion proofs"):
+            self.assertLess(readiness_steps.index(step), readiness_steps.index("Upload readiness proof streams"))
+
 
 class DeclarativeAuthWorkflowTests(unittest.TestCase):
     """The declarative_auth group retired with go/internal/auth/declarative."""

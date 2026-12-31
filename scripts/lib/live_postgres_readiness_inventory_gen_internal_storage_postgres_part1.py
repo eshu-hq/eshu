@@ -199,9 +199,6 @@ TABLE = {
             "TestPoisonRecoveryDropsRowChangedBeforeItsLockLive",
             "TestPoisonRecoveryConcurrentWithReplaysNeverDeadlockLive",
         ),
-        "go/internal/storage/postgres/deferred_maintenance_barrier_two_shard_live_test.go": (
-            "TestDeferredMaintenanceBarrierTwoShardCompletionLive",
-        ),
         "go/internal/storage/postgres/deferred_partition_load_cost_live_test.go": (
             "TestDeferredPartitionLoadCostLive",
         ),

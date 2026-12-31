@@ -21,6 +21,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 func manifestLiveTruthContract() truth.Contract {
@@ -185,7 +186,7 @@ func TestManifestChainEndToEndRuntimeSkipLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
-	runtime.GenerationCheck = postgres.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
+	runtime.GenerationCheck = pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
 	queue := fanOutLiveQueue(db)
 	handled := map[string]reducercontract.ResultStatus{}
 	holderClaimed := false

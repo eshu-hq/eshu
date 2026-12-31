@@ -40,7 +40,7 @@ Claims, leases, fences, and pins:
 `go/internal/storage/postgres/workflow/control/claim_pacing.go` (`CheckClaimPacing`),
 `go/internal/storage/postgres/workflow/control/scanner_heartbeat.go` (`scannerDerivedClaimAuthority`),
 `go/internal/storage/postgres/workflow/control/scanner_heartbeat.go` (`heartbeatDerivedScannerClaim`),
-`go/internal/storage/postgres/ingestion_claim_fence.go` (`ClaimPlaneFence`), and
+`go/internal/storage/postgres/ingestion/claim_fence.go` (`ClaimPlaneFence`), and
 `go/internal/storage/postgres/coordination/coordination.go` (`Locker`). These run
 inside writer transactions or row locks; a lagging copy could approve a
 stale epoch.
@@ -60,7 +60,7 @@ dead-letter and replay handling
 (`go/internal/storage/postgres/graph_projection_phase_repair_queue.go`: `Enqueue`, `ListDue`, `Delete`).
 
 Commits and projections: ingestion commits
-(`go/internal/storage/postgres/ingestion.go`: `NewIngestionStore`, `CommitScopeGeneration`, `CommitClaimedScopeGeneration`), fact upserts
+(`go/internal/storage/postgres/ingestion/store.go`: `NewIngestionStore`, `CommitScopeGeneration`, `CommitClaimedScopeGeneration`), fact upserts
 (`go/internal/storage/postgres/facts.go`: `UpsertFacts`), content upsert, delete, and
 reap (`go/internal/storage/postgres/content/writer.go`: `NewContentWriter`,
 `go/internal/storage/postgres/content/delete_batch.go` (entity/file/reference chunk deleters),
@@ -81,7 +81,7 @@ Reads that decide *what* happens: delta-guard counts feeding refusal
 (`go/internal/storage/postgres/facts.go`: `countGuardFacts`, `countGuardFactsGeneration`), ingestion baselines and
 unchanged-skip, the uncovered-writers probe feeding full-versus-delta
 choice
-(`go/internal/storage/postgres/generation_projected_commit.go`: `UncoveredProjectionWriters`),
+(`go/internal/storage/postgres/ingestion/generation_projected_commit.go`: `UncoveredProjectionWriters`),
 scanner discovery and liveness reads feeding advance and admission
 (`go/internal/storage/postgres/workflow/control/scanner_discovery.go`: `ListAuthorizedRunningImageObservationsPage`,
 `go/internal/storage/postgres/cloud_resource_liveness.go`: `undrainedCloudAdmissionWhere`), and

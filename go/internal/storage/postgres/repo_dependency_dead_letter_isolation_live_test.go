@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -459,7 +461,7 @@ func deadLetterLiveRunner(
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: queue,
-		WorkloadReadinessPrefetch:       NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
+		WorkloadReadinessPrefetch:       pgphase.NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
 		AcceptedGen:                     NewAcceptedGenerationLookup(SQLDB{DB: database}),
 		AcceptedGenPrefetch:             NewAcceptedGenerationPrefetch(SQLDB{DB: database}),
 		GenerationFreshness:             NewGenerationFreshnessCheck(SQLDB{DB: database}),

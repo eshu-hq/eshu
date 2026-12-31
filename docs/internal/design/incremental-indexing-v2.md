@@ -85,7 +85,7 @@ type FileEntry struct {
 **Collector contract:**
 - `go/internal/collector/githost/cumulative_delta.go` computes `ChangedFileTargets` and `DeletedRelativePaths` from `git diff --name-status -z --find-renames activeCommit newRef`. Every deletion or rename since `activeCommit` emits an accurate tombstone regardless of whether the file originated in `F` or an earlier delta.
 - `DeltaBaselineCommitSHA` remains `activeCommit` (#7319 Ack fence) and `DeltaUnionBaseCommitSHA` remains `fullCommit` (root full generation).
-- The delta `repository` fact payload AND `scope_generations.payload` JSONB both record `delta_incremental: true` (zero DDL; `ingestion_queries.go` copies the flag from the delta `repository` fact / generation metadata into `scope_generations.payload` so `scope_generations`-only readers never scan `fact_records`).
+- The delta `repository` fact payload AND `scope_generations.payload` JSONB both record `delta_incremental: true` (zero DDL; `ingestion/queries.go` copies the flag from the delta `repository` fact / generation metadata into `scope_generations.payload` so `scope_generations`-only readers never scan `fact_records`).
 - Chain depth is queried via an optional narrow interface `DeltaChainDepthResolver { DeltaChainDepth(ctx context.Context, scopeID string) (int, error) }` in `go/internal/collector/githost`, implemented by `postgres.IngestionStore` and type-asserted from `BaselineResolver` without changing `eshu-sdk` structs.
 - Two bounds force a clean full snapshot to re-root the chain:
   1. **Cumulative growth valve (`delta_exceeds_base_half`):** Metadata-only `git diff --name-only fullCommit newRef` reaching `>= 0.5 * baseFiles`.
@@ -108,7 +108,7 @@ type FileEntry struct {
 4. `changed_since.go` & `changed_since_sql.go` (folds `[F, D1, ..., Dk]` instead of 2-generation `F ⊕ Dk`).
 5. `delta_union_completeness.go` (loads `[F, D1, ..., Dk]` and all `D1..Dk` delta path arrays).
 6. `successor_guard.go` & `facts.go` (`countGuardFacts` / `successorPriorForGuard` compute effective live anchor files over `[F, D1, ..., D(k-1)]`, including unfenced incremental filesystem deltas).
-7. `ingestion_queries.go` & `backfill/argocd_scope_index.go` (inherits monotonically from immediate prior active generation `D(k-1)` / chain and updates `ListArgoCDBearingPartitionsParityOracleQuery`).
+7. `ingestion/queries.go` & `backfill/argocd_scope_index.go` (inherits monotonically from immediate prior active generation `D(k-1)` / chain and updates `ListArgoCDBearingPartitionsParityOracleQuery`).
 8. `backfill/argocd_scope_index_populate.go` (`BackfillArgoCDManifestScopeIndexBatchQuery` inherits monotonically across `[F, D1, ..., D(k-1)]`).
 9. `supply/chain/index/asset.go` & `supply/evidence/manifest_generation.go` (folds `[F, D1, ..., Dk]` via `facts.OverlayDeltaChain` for supply-chain asset manifest indexing).
 

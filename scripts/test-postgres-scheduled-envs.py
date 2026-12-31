@@ -58,6 +58,16 @@ class PostgresScheduledEnvsTests(unittest.TestCase):
         self.assertEqual(claim_intents_envs["ESHU_POSTGRES_DISPOSABLE"], "'1'")
         self.assertIn("eshu_claim_intents_scheduled", claim_intents_envs["ESHU_POSTGRES_TEST_DSN"])
 
+    def test_ingestion_split_groups_pin_expected_envs(self) -> None:
+        self.assertEqual(CONTRACT.DSNS["liveness_ingestion"], "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN")
+        self.assertNotIn("liveness_ingestion", ENVS.GROUP_EXTRA_ENVS)
+        fanout_envs = dict(ENVS.GROUP_EXTRA_ENVS["fanout_ingestion"])
+        self.assertIn("eshu_fanout_ingestion_scheduled", fanout_envs["ESHU_CORRELATION_REOPEN_COST_PROOF_DSN"])
+        for group in ("readiness_a_ingestion", "readiness_b_ingestion"):
+            envs = dict(ENVS.GROUP_EXTRA_ENVS[group])
+            self.assertEqual(envs["ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE"], "'1'")
+            self.assertIn(f"eshu_{group}_scheduled", envs["ESHU_POSTGRES_DSN"])
+
 
 if __name__ == "__main__":
     unittest.main()

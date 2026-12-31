@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -20,8 +20,8 @@ import (
 func WarnIfRetiredKeyBackfillsUnconverged(ctx context.Context, queryer statusstore.SQLQueryer, logger *slog.Logger) {
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	warnRetiredKeyBackfillConvergence(probeCtx, func(ctx context.Context, q statusstore.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error) {
-		return postgres.CheckRetiredKeyBackfillConvergence(ctx, q)
+	warnRetiredKeyBackfillConvergence(probeCtx, func(ctx context.Context, q statusstore.SQLQueryer) (factkeys.RetiredKeyBackfillConvergence, error) {
+		return factkeys.CheckRetiredKeyBackfillConvergence(ctx, q)
 	}, queryer, logger)
 }
 
@@ -30,7 +30,7 @@ func WarnIfRetiredKeyBackfillsUnconverged(ctx context.Context, queryer statussto
 // hop when either retired sidecar still has unconverged rows.
 func warnRetiredKeyBackfillConvergence(
 	ctx context.Context,
-	check func(context.Context, statusstore.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error),
+	check func(context.Context, statusstore.SQLQueryer) (factkeys.RetiredKeyBackfillConvergence, error),
 	queryer statusstore.SQLQueryer,
 	logger *slog.Logger,
 ) {

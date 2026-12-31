@@ -1,0 +1,38 @@
+{
+  "go/internal/storage/postgres/ingestion/backfill_partition_memo_argocd_signal_live_test.go": {
+    "group": "readiness_b_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestArgoCDBearingSignalIgnoresEmptyParsedStructKeys"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/batch_concurrency_reopen_live_test.go": {
+    "group": "readiness_b_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestReopenSucceededBatchLiveProof"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/producer_activation_domain_family_live_test.go": {
+    "group": "readiness_b_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestProducerActivationDomainFamilyPruningAndNullVisibilityLive"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/producer_activation_lock_order_live_test.go": {
+    "group": "readiness_b_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestSettleClaimedProducerActivationCloudInventoryAdmissionLive",
+      "TestSettleClaimedProducerActivationLockOrderLive"
+    ]
+  },
+  "go/internal/storage/postgres/ingestion/reachability_materializer_live_test.go": {
+    "group": "readiness_b_ingestion",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
+    "tests": [
+      "TestMaterializeIaCReachabilityLivePostgres"
+    ]
+  }
+}

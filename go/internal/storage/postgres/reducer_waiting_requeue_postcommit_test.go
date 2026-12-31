@@ -7,9 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	pgphase "github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
@@ -174,7 +177,7 @@ func TestPhaseStoreCallerOwnedTxRequeueCounterEmitsAfterCommitHook(t *testing.T)
 	t.Run("deferred until AfterCommit", func(t *testing.T) {
 		t.Parallel()
 		instruments, reader := newWakeMetrics(t)
-		store := NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
+		store := pgphase.NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
 		store.Instruments = instruments
 		store.DeferWakeRequeues()
 		if err := store.Upsert(context.Background(), rows); err != nil {
@@ -206,7 +209,7 @@ func TestPhaseStoreCallerOwnedTxRequeueCounterEmitsAfterCommitHook(t *testing.T)
 		if err != nil {
 			t.Fatalf("Begin: %v", err)
 		}
-		store := NewGraphProjectionPhaseStateStore(tx)
+		store := pgphase.NewGraphProjectionPhaseStateStore(tx)
 		store.Instruments = instruments
 		store.DeferWakeRequeues()
 		if err := store.Upsert(context.Background(), rows); err != nil {
@@ -230,7 +233,7 @@ func TestPhaseStoreCallerOwnedTxRequeueCounterEmitsAfterCommitHook(t *testing.T)
 	t.Run("autocommit store emits at once", func(t *testing.T) {
 		t.Parallel()
 		instruments, reader := newWakeMetrics(t)
-		store := NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
+		store := pgphase.NewGraphProjectionPhaseStateStore(&requeueWakeFake{reopened: 2})
 		store.Instruments = instruments
 		if err := store.Upsert(context.Background(), rows); err != nil {
 			t.Fatalf("Upsert: %v", err)
@@ -245,7 +248,7 @@ func TestPhaseStoreCallerOwnedTxRequeueCounterEmitsAfterCommitHook(t *testing.T)
 // DeferWakeRequeues (constructor backstop), and the sanctioned
 // NewTxGraphProjectionPhaseStateStore always defers.
 
-func runTxPhaseStore(t *testing.T, makeStore func(db.Transaction) *GraphProjectionPhaseStateStore, commit bool) int64 {
+func runTxPhaseStore(t *testing.T, makeStore func(db.Transaction) *pgphase.GraphProjectionPhaseStateStore, commit bool) int64 {
 	t.Helper()
 	instruments, reader := newWakeMetrics(t)
 	fake := &requeueWakeFake{reopened: 2}
@@ -255,7 +258,7 @@ func runTxPhaseStore(t *testing.T, makeStore func(db.Transaction) *GraphProjecti
 	}
 	store := makeStore(tx)
 	store.Instruments = instruments
-	if store.deferred == nil {
+	if reflect.ValueOf(store).Elem().FieldByName("deferred").IsNil() {
 		t.Fatal("tx-backed store deferred = nil, want deferral enabled")
 	}
 	if err := store.Upsert(context.Background(), backwardEvidenceRows(time.Now())); err != nil {
@@ -283,12 +286,12 @@ func TestPhaseStoreTxBackstopAndTxConstructorDefer(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name      string
-		makeStore func(db.Transaction) *GraphProjectionPhaseStateStore
+		makeStore func(db.Transaction) *pgphase.GraphProjectionPhaseStateStore
 	}{
-		{"generic constructor backstop", func(tx db.Transaction) *GraphProjectionPhaseStateStore {
-			return NewGraphProjectionPhaseStateStore(tx)
+		{"generic constructor backstop", func(tx db.Transaction) *pgphase.GraphProjectionPhaseStateStore {
+			return pgphase.NewGraphProjectionPhaseStateStore(tx)
 		}},
-		{"tx constructor", NewTxGraphProjectionPhaseStateStore},
+		{"tx constructor", pgphase.NewTxGraphProjectionPhaseStateStore},
 	}
 	for _, c := range cases {
 		t.Run(c.name+"/committed", func(t *testing.T) {

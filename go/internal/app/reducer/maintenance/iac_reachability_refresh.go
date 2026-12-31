@@ -13,6 +13,7 @@ import (
 
 	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -107,7 +108,7 @@ func newIaCReachabilityRefresher(
 	}
 	if db != nil {
 		refresher.materialize = func(passCtx context.Context) error {
-			store := postgres.NewIngestionStore(postgres.SQLDB{DB: db})
+			store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: db})
 			store.Logger = logger
 			return store.MaterializeIaCReachability(passCtx, tracer, instruments)
 		}

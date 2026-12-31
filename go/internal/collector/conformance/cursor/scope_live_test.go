@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/collectorcursor"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -142,7 +143,7 @@ func runLiveClaimedService(
 	runCtx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 
-	committer := postgres.NewIngestionStore(sqlDB)
+	committer := pgingestion.NewIngestionStore(sqlDB)
 	committer.Now = func() time.Time { return now }
 	committer.Instruments = inst
 
@@ -412,7 +413,7 @@ func TestScopeCursorConformanceLive(t *testing.T) {
 			t.Fatalf("NewSource(rb): %v", err)
 		}
 		rbCtx, rbCancel := context.WithCancel(ctx)
-		rbCommitter := postgres.NewIngestionStore(sqlDBLocal)
+		rbCommitter := pgingestion.NewIngestionStore(sqlDBLocal)
 		rbCommitter.Now = func() time.Time { return t0 }
 		rbSvc := collector.ClaimedService{
 			ControlStore: &cancelWhenEmptyControlStore{
@@ -700,7 +701,7 @@ func runSingleItemLiveClaimedService(
 	runCtx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 
-	committer := postgres.NewIngestionStore(sqlDB)
+	committer := pgingestion.NewIngestionStore(sqlDB)
 	committer.Now = func() time.Time { return now }
 	committer.Instruments = inst
 

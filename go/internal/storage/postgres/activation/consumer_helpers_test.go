@@ -21,6 +21,7 @@ import (
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 )
 
 // claimActivationObligation claims obligations until the wanted identity is
@@ -77,7 +78,7 @@ func finalizeActivation(ctx context.Context, store activation.Store, work *activ
 type activationMatrix struct {
 	ctx      context.Context
 	db       *sql.DB
-	store    postgres.IngestionStore
+	store    pgingestion.IngestionStore
 	oblig    activation.Store
 	source   string
 	scope    string

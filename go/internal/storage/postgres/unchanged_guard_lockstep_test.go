@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	factstreaming "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/streaming"
 )
 
 // Lockstep check for the issue #10873 unchanged-row guard on
@@ -47,9 +49,9 @@ func unchangedGuardSource(t *testing.T) string {
 	if !ok {
 		t.Fatal("runtime.Caller(0) failed")
 	}
-	src, err := os.ReadFile(filepath.Join(filepath.Dir(file), "unchanged_guard.go"))
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(file), "facts", "streaming", "unchanged_guard.go"))
 	if err != nil {
-		t.Fatalf("read unchanged_guard.go: %v", err)
+		t.Fatalf("read facts/streaming/unchanged_guard.go: %v", err)
 	}
 	return string(src)
 }
@@ -93,7 +95,7 @@ func factGuardClauseDrift(suffix, prefix, discriminator string) []string {
 
 	var wantGuard []string
 	for _, column := range setColumns {
-		if !slices.Contains(factGuardSkippedColumns, column) {
+		if !slices.Contains(factstreaming.FactGuardSkippedColumns, column) {
 			wantGuard = append(wantGuard, column)
 		}
 	}
@@ -112,7 +114,7 @@ func factGuardClauseDrift(suffix, prefix, discriminator string) []string {
 		gotGuard = append(gotGuard, parts[1])
 	}
 	if !slices.Equal(gotGuard, wantGuard) {
-		drift = append(drift, fmt.Sprintf("guard legs %v != SET columns minus %v = %v", gotGuard, factGuardSkippedColumns, wantGuard))
+		drift = append(drift, fmt.Sprintf("guard legs %v != SET columns minus %v = %v", gotGuard, factstreaming.FactGuardSkippedColumns, wantGuard))
 	}
 	if len(gotGuard) > 0 && gotGuard[len(gotGuard)-1] != "payload" {
 		drift = append(drift, fmt.Sprintf("payload is not the last guard leg (got %q): cheap scalars must short-circuit first", gotGuard[len(gotGuard)-1]))
@@ -133,7 +135,7 @@ func factGuardClauseDrift(suffix, prefix, discriminator string) []string {
 	}
 	var wantSet []string
 	for _, column := range splitColumns(insertMatch[1]) {
-		if !slices.Contains(factGuardKeyColumns, column) {
+		if !slices.Contains(factstreaming.FactGuardKeyColumns, column) {
 			wantSet = append(wantSet, column)
 		}
 	}
@@ -191,14 +193,14 @@ func factGuardOwnerDrift(suffix, discriminator string) []string {
 // guard legs, or INSERT columns drift apart.
 func TestUpsertFactBatchGuardLockstep(t *testing.T) {
 	t.Parallel()
-	if drift := factGuardClauseDrift(upsertFactBatchSuffix, upsertFactBatchPrefix, unchangedGuardSource(t)); len(drift) > 0 {
+	if drift := factGuardClauseDrift(factstreaming.UpsertFactBatchSuffix, factstreaming.UpsertFactBatchPrefix, unchangedGuardSource(t)); len(drift) > 0 {
 		t.Fatalf("fact upsert guard drifted:\n%s", strings.Join(drift, "\n"))
 	}
-	if drift := factGuardOwnerDrift(upsertFactBatchSuffix, unchangedGuardSource(t)); len(drift) > 0 {
+	if drift := factGuardOwnerDrift(factstreaming.UpsertFactBatchSuffix, unchangedGuardSource(t)); len(drift) > 0 {
 		t.Fatalf("fact upsert owner guard drifted:\n%s", strings.Join(drift, "\n"))
 	}
-	if !strings.HasSuffix(upsertFactBatchSuffixReturningFactID, upsertFactBatchSuffix) &&
-		!strings.HasPrefix(upsertFactBatchSuffixReturningFactID, upsertFactBatchSuffix) {
+	if !strings.HasSuffix(factstreaming.UpsertFactBatchSuffixReturningFactID, factstreaming.UpsertFactBatchSuffix) &&
+		!strings.HasPrefix(factstreaming.UpsertFactBatchSuffixReturningFactID, factstreaming.UpsertFactBatchSuffix) {
 		t.Fatal("RETURNING suffix is not the guarded suffix plus RETURNING")
 	}
 }
@@ -262,21 +264,21 @@ WHERE f.payload IS NOT DISTINCT FROM v.payload
 func TestFactOwnerGuardDriftSeededViolations(t *testing.T) {
 	t.Parallel()
 	source := unchangedGuardSource(t)
-	if drift := factGuardOwnerDrift(upsertFactBatchSuffix, source); len(drift) != 0 {
+	if drift := factGuardOwnerDrift(factstreaming.UpsertFactBatchSuffix, source); len(drift) != 0 {
 		t.Fatalf("shipped owner guard reported drift: %v", drift)
 	}
 	cases := map[string]struct{ suffix, source string }{
-		"scope leg deleted":      {strings.Replace(upsertFactBatchSuffix, factOwnerGuardClauseScopeLeg, "", 1), source},
-		"generation leg deleted": {strings.Replace(upsertFactBatchSuffix, factOwnerGuardClauseGenerationLeg, "", 1), source},
-		"both legs deleted":      {strings.Replace(upsertFactBatchSuffix, factOwnerGuardClause, "", 1), source},
+		"scope leg deleted":      {strings.Replace(factstreaming.UpsertFactBatchSuffix, factstreaming.FactOwnerGuardClauseScopeLeg, "", 1), source},
+		"generation leg deleted": {strings.Replace(factstreaming.UpsertFactBatchSuffix, factstreaming.FactOwnerGuardClauseGenerationLeg, "", 1), source},
+		"both legs deleted":      {strings.Replace(factstreaming.UpsertFactBatchSuffix, factstreaming.FactOwnerGuardClause, "", 1), source},
 		"legs before fencing": {
-			strings.Replace(strings.Replace(upsertFactBatchSuffix, factOwnerGuardClause, "", 1),
+			strings.Replace(strings.Replace(factstreaming.UpsertFactBatchSuffix, factstreaming.FactOwnerGuardClause, "", 1),
 				"WHERE "+factGuardFencingPredicate, "WHERE fact_records.scope_id = EXCLUDED.scope_id AND fact_records.generation_id = EXCLUDED.generation_id AND "+factGuardFencingPredicate, 1),
 			source,
 		},
-		"classification without the stored scope column": {upsertFactBatchSuffix, strings.Replace(source, "f.scope_id, f.generation_id", "f.x, f.generation_id", 1)},
-		"classification ignoring a scope mismatch":       {upsertFactBatchSuffix, strings.Replace(source, "storedScope != incoming.ScopeID", "false", 1)},
-		"classification ignoring a generation mismatch":  {upsertFactBatchSuffix, strings.Replace(source, "storedGeneration != incoming.GenerationID", "false", 1)},
+		"classification without the stored scope column": {factstreaming.UpsertFactBatchSuffix, strings.Replace(source, "f.scope_id, f.generation_id", "f.x, f.generation_id", 1)},
+		"classification ignoring a scope mismatch":       {factstreaming.UpsertFactBatchSuffix, strings.Replace(source, "storedScope != incoming.ScopeID", "false", 1)},
+		"classification ignoring a generation mismatch":  {factstreaming.UpsertFactBatchSuffix, strings.Replace(source, "storedGeneration != incoming.GenerationID", "false", 1)},
 	}
 	for name, tc := range cases {
 		if drift := factGuardOwnerDrift(tc.suffix, tc.source); len(drift) == 0 {
@@ -290,10 +292,10 @@ func TestFactOwnerGuardDriftSeededViolations(t *testing.T) {
 // primary key (domain_family, fact_id) rather than legacy (fact_id).
 func TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget(t *testing.T) {
 	t.Parallel()
-	if !strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (domain_family, fact_id)") {
+	if !strings.Contains(factstreaming.UpsertFactBatchSuffix, "ON CONFLICT (domain_family, fact_id)") {
 		t.Fatal("upsertFactBatchSuffix missing ON CONFLICT (domain_family, fact_id)")
 	}
-	if strings.Contains(upsertFactBatchSuffix, "ON CONFLICT (fact_id)") {
+	if strings.Contains(factstreaming.UpsertFactBatchSuffix, "ON CONFLICT (fact_id)") {
 		t.Fatal("upsertFactBatchSuffix still references legacy ON CONFLICT (fact_id)")
 	}
 }

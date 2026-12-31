@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -56,7 +57,7 @@ func TestActivationObligationRealCatalogChangeIsHeldThenCompletedLive(t *testing
 func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass bool) {
 	t.Helper()
 	ctx, database := openActivationObligationProofDB(t, "activation_real_catalog")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-catalog-projector", time.Minute)
 	activate := func(scopeID, generationID, repoID string, later time.Duration) {
@@ -79,7 +80,7 @@ func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass boo
 	}
 	var siblingFPBefore string
 	if runInitialPrepass {
-		if err := postgres.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
+		if err := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}).RunDeferredRelationshipMaintenance(ctx, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		if stableRepo {
@@ -98,7 +99,7 @@ func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass boo
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := &countingRealMaintainer{inner: postgres.NewActivationMaintainer(postgres.NewIngestionStore(postgres.SQLDB{DB: database}), nil, instruments)}
+	port := &countingRealMaintainer{inner: pgingestion.NewActivationMaintainer(pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}), nil, instruments)}
 	runner := &obligation.Runner{
 		Store:       activation.RunnerStore{Store: activation.NewStore(postgres.SQLDB{DB: database})},
 		Maintainer:  port,
@@ -236,7 +237,7 @@ func collectRealCatalogMetrics(t *testing.T, ctx context.Context, reader *sdkmet
 // completes in one callback immediately (not held for `no_memo_baseline`).
 func TestActivationObligationRealCollisionLoserIsInapplicableLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_real_collision")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-real-collision-projector", time.Minute)
 	for _, r := range []struct {
@@ -257,7 +258,7 @@ func TestActivationObligationRealCollisionLoserIsInapplicableLive(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := &countingRealMaintainer{inner: postgres.NewActivationMaintainer(postgres.NewIngestionStore(postgres.SQLDB{DB: database}), nil, instruments)}
+	port := &countingRealMaintainer{inner: pgingestion.NewActivationMaintainer(pgingestion.NewIngestionStore(postgres.SQLDB{DB: database}), nil, instruments)}
 	runner := &obligation.Runner{
 		Store:       activation.RunnerStore{Store: activation.NewStore(postgres.SQLDB{DB: database})},
 		Maintainer:  port,
@@ -307,7 +308,7 @@ func TestActivationObligationRealCollisionLoserIsInapplicableLive(t *testing.T) 
 // until expiry, and then another claimer reclaims it with a higher token.
 func TestActivationObligationBlockedMaintenanceIsCancelledBeforeTheLeaseLive(t *testing.T) {
 	ctx, database := openActivationObligationProofDB(t, "activation_blocked_maintenance")
-	store := postgres.NewIngestionStore(postgres.SQLDB{DB: database})
+	store := pgingestion.NewIngestionStore(postgres.SQLDB{DB: database})
 	store.SkipRelationshipBackfill = true
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "7584-blocked-projector", time.Minute)
 	commitActivationRepository(t, ctx, store, testfixtures.ActivationRepositoryFact("fact-blocked", "git:blocked", "gen-blocked",

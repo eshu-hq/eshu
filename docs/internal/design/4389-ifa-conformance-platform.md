@@ -131,7 +131,7 @@ Measured scale (all **exists**):
 
 - Collectors emit `<-chan facts.Envelope` — `go/internal/collector/service.go:52-56`.
 - Ingestion batches the stream via `upsertStreamingFacts()` —
-  `go/internal/storage/postgres/ingestion.go:239-241`.
+  `go/internal/storage/postgres/ingestion/store.go:239-241`.
 - Single load gateway `FactStore.LoadFacts(ctx, ScopeGenerationWork) []facts.Envelope`
   — `go/internal/projector/service.go:44-46`, implemented over `fact_records`
   at `go/internal/storage/postgres/facts.go:98-103` (query at `facts.go:39-61`,
@@ -140,8 +140,8 @@ Measured scale (all **exists**):
   `go/internal/recovery/replay.go:54-63` defines `StageProjector`,
   `StageReducer`, and `ReplayFilter` over `fact_work_items`.
 - Work items are enqueued **in the same transaction** as facts —
-  `ingestion.go:308-312` calls `queue.Enqueue()` inside the same
-  `BeginTx/Commit` boundary that upserts facts (`ingestion.go:125-320`);
+  `ingestion/store.go` calls `queue.Enqueue()` inside the same
+  `BeginTx/Commit` boundary that upserts facts (`ingestion/store.go`);
   `ProjectorQueue.Enqueue()` at `go/internal/storage/postgres/queue/projector/queue.go:53-83`;
   INSERT into `fact_work_items` at
   `go/internal/storage/postgres/queue/projector/sql.go:6-30`.
@@ -358,7 +358,7 @@ Design:
    (`inputtape.RoundTripper` mutex at `roundtripper.go:59-62`;
    `schedulereplay.Source` at `source.go:22`) — that feeds `facts.Envelope`
    into the ingestion → `fact_work_items` → reducer path
-   (`ingestion.go:239-241`,`:308-312`; `reducer` as a library from the main
+   (`ingestion/store.go`; `reducer` as a library from the main
    module).
 2. **Worker matrix.** Replay the same Odù at N ∈ {1, 2, 4, …}, each cell
    against a **fresh** Postgres + fresh graph backend (`docker compose down
@@ -382,7 +382,7 @@ Design:
    unaffected by the correction. **Fresh DB per cell is mandatory:** the
    ingestion upsert path resolves cross-run duplicates by fencing token via
    `ON CONFLICT (fact_id) DO UPDATE`
-   (`go/internal/storage/postgres/facts_streaming.go:149,189`), so re-driving
+   (`go/internal/storage/postgres/facts/streaming/streaming.go`), so re-driving
    the identical cassette into a Postgres/graph pair that already holds that
    generation is a near-no-op — a determinism cell that reused a DB across N
    would pass vacuously, not because the write path is deterministic but

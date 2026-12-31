@@ -39,8 +39,10 @@ import (
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -55,7 +57,7 @@ type defaultHandlersInput struct {
 	presence                         appgraph.EndpointPresenceWirings
 	relationshipStore                *postgres.RelationshipStore
 	factStore                        *postgres.FactStore
-	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
+	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
@@ -155,10 +157,10 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 		RepoDependencyEdgeWriter:                           in.edgeWriterForHandlers,
 		WorkloadDependencyEdgeWriter:                       in.edgeWriterForHandlers,
 		SubmodulePinEdgeWriter:                             in.edgeWriterForHandlers,
-		GenerationCheck:                                    postgres.NewGenerationFreshnessCheck(in.database),
-		ActiveGeneration:                                   postgres.NewActiveGenerationID(in.database),
-		PriorGenerationCheck:                               postgres.NewPriorGenerationCheck(in.database),
-		PriorGeneration:                                    postgres.NewPriorGenerationID(in.database),
+		GenerationCheck:                                    pgingestion.NewGenerationFreshnessCheck(in.database),
+		ActiveGeneration:                                   pgingestion.NewActiveGenerationID(in.database),
+		PriorGenerationCheck:                               pgingestion.NewPriorGenerationCheck(in.database),
+		PriorGeneration:                                    pgingestion.NewPriorGenerationID(in.database),
 		Tracer:                                             in.tracer,
 		Instruments:                                        in.instruments,
 	}
@@ -228,9 +230,9 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.SSMHostGraphWriter = handlers.SSMHostGraphWriterAdapter{Writer: gw.SSMHostInventory}
 	h.SSMHostBounds = handlers.LoadSSMHostBounds(in.getenv)
 	h.ContainerImageIdentityWriter = handlers.ContainerImageIdentityWriterFor(in.database)
-	h.ContainerImageIdentityGenerationCheck = postgres.NewGenerationFreshnessCheck(in.database)
+	h.ContainerImageIdentityGenerationCheck = pgingestion.NewGenerationFreshnessCheck(in.database)
 	h.ContainerImageIdentityEpochLoader = in.factStore
-	h.ContainerImageIdentityReopenRecorder = postgres.NewIngestionStore(in.database)
+	h.ContainerImageIdentityReopenRecorder = pgingestion.NewIngestionStore(in.database)
 	h.PackageProvenanceEdgeWriter = gw.ProvenanceEdge
 	h.ContainerImageProvenanceEdgeWriter = gw.ProvenanceEdge
 	h.ContainerImageDerivedFromEdgeWriter = gw.ProvenanceEdge
