@@ -42,9 +42,16 @@ func fanOutLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	_ = supplyChainImpactLiveDSN(t, "#9695 holder fan-out proof")
 	// Under -race on 2-vCPU CI runners, the 260-holder sequential seed drain in
 	// TestSuppressionFanOutCappedContinuationSurvivesNewerGenerationLive runs
-	// ~410-440s inside a 1400s step timeout. Use 12m so the helper context never
-	// cuts off a healthy -race proof before the step deadline.
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	// ~410-440s inside a 1400s step timeout. Use 12m (clamped to t.Deadline()
+	// minus 15s when go test -timeout is shorter, e.g. the 600s stress step) so
+	// healthy -race proofs complete while hangs still fail cleanly via context.
+	timeout := 12 * time.Minute
+	if dl, ok := t.Deadline(); ok {
+		if rem := time.Until(dl) - 15*time.Second; rem > 0 && rem < timeout {
+			timeout = rem
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	db := openAdvisorySuppressionIsolatedDB(t)
 	db.SetMaxOpenConns(24)

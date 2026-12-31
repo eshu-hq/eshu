@@ -475,8 +475,8 @@ func vacuumRelGenAllVisible(t *testing.T, ctx context.Context, db *sql.DB) {
 				SELECT count(*)
 				FROM pg_stat_activity
 				WHERE pid <> pg_backend_pid()
-				  AND backend_xmin IS NOT NULL
 				  AND datname = current_database()
+				  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')
 			`).Scan(&active); err != nil {
 				t.Fatalf("query pg_stat_activity backend_xmin: %v", err)
 			}
@@ -485,7 +485,9 @@ func vacuumRelGenAllVisible(t *testing.T, ctx context.Context, db *sql.DB) {
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
+		t.Logf("vacuumRelGenAllVisible: timed out after 10s waiting for clear backend_xmin in current_database()")
 	}
+	var lastPages, lastAllVisible int
 	for attempt := 0; attempt < 3; attempt++ {
 		waitClear()
 		if _, err := db.ExecContext(ctx, "VACUUM ANALYZE relationship_generations"); err != nil {
@@ -499,9 +501,11 @@ func vacuumRelGenAllVisible(t *testing.T, ctx context.Context, db *sql.DB) {
 		`).Scan(&pages, &allVisible); err != nil {
 			t.Fatalf("read relationship_generations visibility map: %v", err)
 		}
+		lastPages, lastAllVisible = pages, allVisible
 		if pages > 0 && allVisible >= pages {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	t.Logf("vacuumRelGenAllVisible: after 3 attempts relallvisible=%d < relpages=%d", lastAllVisible, lastPages)
 }

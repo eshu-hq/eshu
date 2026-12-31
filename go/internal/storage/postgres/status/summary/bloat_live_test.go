@@ -96,13 +96,23 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 		`ALTER TABLE status_summary_snapshots SET (autovacuum_enabled = false, toast.autovacuum_enabled = false)`); err != nil {
 		t.Fatalf("disable autovacuum for the proof table: %v", err)
 	}
-	// Analyze the fresh bootstrap database once and wait for any background
-	// autovacuum worker in this database to clear its backend_xmin before
-	// round 1 starts. Otherwise an autovacuum worker analyzing sibling
-	// bootstrap tables pins OldestXmin mid-round and blocks intra-page HOT
-	// pruning on status_summary_snapshots (#13734).
-	if _, err := database.ExecContext(ctx, `ANALYZE`); err != nil {
-		t.Fatalf("analyze proof database: %v", err)
+	// Flush buffered migration stats from this backend into shared memory
+	// BEFORE running VACUUM ANALYZE; otherwise PostgreSQL's 500ms pgstat flush
+	// interval can deliver the migration's pg_catalog and role_acl_inventory
+	// insert counters into shared memory AFTER VACUUM ANALYZE finishes,
+	// triggering an autovacuum worker mid-round that pins OldestXmin and blocks
+	// intra-page HOT pruning on status_summary_snapshots (#13734).
+	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		t.Fatalf("flush migration stats before vacuum: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE`); err != nil {
+		t.Fatalf("vacuum analyze proof database: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `VACUUM pg_catalog.pg_statistic`); err != nil {
+		t.Fatalf("vacuum pg_catalog.pg_statistic: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		t.Fatalf("flush post-vacuum stats: %v", err)
 	}
 	waitForClearProofDBXmin(t, ctx, database)
 
@@ -279,9 +289,11 @@ func explainReadBuffers(ctx context.Context, t *testing.T, database *sql.DB, mod
 	return plans[0].Plan.Hit, plans[0].Plan.Read, plans[0].Serialization.Hit, plans[0].Serialization.Read
 }
 
-// waitForClearProofDBXmin waits until no other backend or autovacuum worker in
-// the disposable proof database holds a backend_xmin snapshot that would pin
-// OldestXmin and block intra-page HOT pruning or VACUUM (#13734).
+// waitForClearProofDBXmin waits until no other backend holding backend_xmin
+// and no autovacuum worker attached to the disposable proof database remains
+// active. Waiting for autovacuum workers even when backend_xmin is briefly NULL
+// between tables prevents an in-flight worker from resuming mid-round and
+// pinning OldestXmin (#13734).
 func waitForClearProofDBXmin(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -294,8 +306,8 @@ func waitForClearProofDBXmin(t *testing.T, ctx context.Context, database *sql.DB
 			SELECT count(*)
 			FROM pg_stat_activity
 			WHERE pid <> pg_backend_pid()
-			  AND backend_xmin IS NOT NULL
 			  AND datname = current_database()
+			  AND (backend_xmin IS NOT NULL OR backend_type = 'autovacuum worker')
 		`).Scan(&active); err != nil {
 			t.Fatalf("query pg_stat_activity backend_xmin: %v", err)
 		}
@@ -304,4 +316,5 @@ func waitForClearProofDBXmin(t *testing.T, ctx context.Context, database *sql.DB
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
+	t.Logf("waitForClearProofDBXmin: timed out after 10s with active backend_xmin or autovacuum worker still present in current_database()")
 }
