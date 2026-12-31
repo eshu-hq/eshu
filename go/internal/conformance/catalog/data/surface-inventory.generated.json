@@ -2809,6 +2809,16 @@
     },
     {
       "category": "command",
+      "name": "eshu-conformance",
+      "readiness": "implemented"
+    },
+    {
+      "category": "command",
+      "name": "eshu-e2e",
+      "readiness": "implemented"
+    },
+    {
+      "category": "command",
       "name": "fact-envelope-adapter",
       "readiness": "implemented"
     },

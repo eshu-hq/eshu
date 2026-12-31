@@ -1,0 +1,172 @@
+{
+  "schema_version": "1",
+  "description": "Pinned SHA-256 digests for curated end-to-end integration corpus inputs: local Git fixtures, SDK fixturepack payloads, and seeded synthetic GCP cloud data.",
+  "sdk_factschema_version": "v0.3.0",
+  "git_repositories": [
+    {
+      "name": "api-svc",
+      "source_rel_path": "tests/fixtures/ecosystems/api-svc",
+      "file_count": 4,
+      "tree_sha256": "a8d173b915d988fe0656ac6499a1fb17d18243b4a80173603695cebf451c690e"
+    },
+    {
+      "name": "cloudformation_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/cloudformation_comprehensive",
+      "file_count": 5,
+      "tree_sha256": "3b8a45c0baf8771a69adb37788f18860972b94db36589c04f3c6f553827994a4"
+    },
+    {
+      "name": "container-base-lineage",
+      "source_rel_path": "tests/fixtures/ecosystems/container-base-lineage",
+      "file_count": 2,
+      "tree_sha256": "b4e5707e2751214bdfd7ed38e80527b63064286842713bf3f164aed46d78b478"
+    },
+    {
+      "name": "deployable-config",
+      "source_rel_path": "tests/fixtures/ecosystems/deployable-config",
+      "file_count": 5,
+      "tree_sha256": "478cca6053baefc8f81243dead9a3d07f2660d93faaa882f56fb8b64a8df17b3",
+      "with_submodule": true,
+      "with_tags": true
+    },
+    {
+      "name": "deployable-source",
+      "source_rel_path": "tests/fixtures/ecosystems/deployable-source",
+      "file_count": 5,
+      "tree_sha256": "c2259ef46dcc4c0c735a51677c39e24194e40c03f697ccaaa658df26449d4111"
+    },
+    {
+      "name": "go_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/go_comprehensive",
+      "file_count": 16,
+      "tree_sha256": "5b276e7297d75cf0e4e88523d9fcdf32762e860b94e019b7e67916382fd1fc4d"
+    },
+    {
+      "name": "helm_argocd_platform",
+      "source_rel_path": "tests/fixtures/ecosystems/helm_argocd_platform",
+      "file_count": 2,
+      "tree_sha256": "7998ec4f811c6b18424af86483ee91bc96fae3e6f8eef47179d24353e1899e9b"
+    },
+    {
+      "name": "javascript_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/javascript_comprehensive",
+      "file_count": 7,
+      "tree_sha256": "719f8bb3eef4173fb1d6548b3d5a5f66d637beed99a2f1e0245b5a55d8939865"
+    },
+    {
+      "name": "kubernetes_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/kubernetes_comprehensive",
+      "file_count": 24,
+      "tree_sha256": "17c2154ed71594ffd880755330705b1bed4e8471e64af0a4943fcf87bf887b11"
+    },
+    {
+      "name": "lib-common",
+      "source_rel_path": "tests/fixtures/ecosystems/lib-common",
+      "file_count": 25,
+      "tree_sha256": "b9bb960a8c6cb40c4c86a9923ae30f6da17c2085d09a55b7e65a227f44f6acd4"
+    },
+    {
+      "name": "orders-api",
+      "source_rel_path": "tests/fixtures/ecosystems/orders-api",
+      "file_count": 3,
+      "tree_sha256": "d7f23434b08e8564bf77e68d21445843f67fbc8ea783365b00e120cddd116355"
+    },
+    {
+      "name": "python_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/python_comprehensive",
+      "file_count": 16,
+      "tree_sha256": "783931c0683a85775f5a080bd85a76dcd61347e89060e93aa5893c2e14d145f1"
+    },
+    {
+      "name": "sql_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/sql_comprehensive",
+      "file_count": 5,
+      "tree_sha256": "4c9318438f7b83184d427c29d997dd845aacdd65afa905b9d36b6cff626fa414"
+    },
+    {
+      "name": "terraform_comprehensive",
+      "source_rel_path": "tests/fixtures/ecosystems/terraform_comprehensive",
+      "file_count": 14,
+      "tree_sha256": "643f35b56b898bf024d1ad59af92ca2f58c2a7b8f2ab51c6ed8551890a486fdd"
+    }
+  ],
+  "fixture_pack_groups": [
+    {
+      "name": "aws",
+      "scope_id": "aws:123456789012:us-east-1:ec2",
+      "fact_kinds": [
+        "aws_resource"
+      ],
+      "fact_count": 1,
+      "sha256": "d9151ae297d7f8379aebf2fcac1fe95ed6e5fc566644ed8515c18e95ab4897bc"
+    },
+    {
+      "name": "azure",
+      "scope_id": "azure:00000000-0000-0000-0000-000000000000:subscription:rg-demo",
+      "fact_kinds": [
+        "azure_cloud_resource"
+      ],
+      "fact_count": 1,
+      "sha256": "e16350c8736386148c8f9759890f2b4edcb2b1a82ee5c0cb9376c889a33ee59f"
+    },
+    {
+      "name": "kubernetes",
+      "scope_id": "kubernetes_live:cluster:demo-cluster",
+      "fact_kinds": [
+        "kubernetes_live.namespace",
+        "kubernetes_live.pod_template"
+      ],
+      "fact_count": 2,
+      "sha256": "f3bcad0bc78beccd6dc2581640f0fe317421ae1033f24f96edf31c62ee480ea1"
+    },
+    {
+      "name": "oci_registry",
+      "scope_id": "oci_registry:registry.example.com:team:api",
+      "fact_kinds": [
+        "oci_registry.image_manifest",
+        "oci_registry.repository"
+      ],
+      "fact_count": 2,
+      "sha256": "4efed82ffd4cdc688e377638514388ec285b72971d9e31beb8c099fa41823b96"
+    },
+    {
+      "name": "package_registry",
+      "scope_id": "package_registry:npm:scope-pkg",
+      "fact_kinds": [
+        "package_registry.package",
+        "package_registry.package_version"
+      ],
+      "fact_count": 2,
+      "sha256": "ce83e95b30589aa6ef60be84a5fedd164239839c6e1c1c2f5546ef4171cda03a"
+    },
+    {
+      "name": "terraform_state",
+      "scope_id": "state_snapshot:s3:fp:locator:abc123",
+      "fact_kinds": [
+        "terraform_state_resource",
+        "terraform_state_snapshot"
+      ],
+      "fact_count": 2,
+      "sha256": "8a7c4e819f4e3584cd0e1af2ea14cb711792667998431883cd25ff79b9d467f1"
+    },
+    {
+      "name": "vulnerability",
+      "scope_id": "vulnerability_intelligence:e2e-demo:npm",
+      "fact_kinds": [
+        "vulnerability.cve",
+        "vulnerability.source_snapshot"
+      ],
+      "fact_count": 2,
+      "sha256": "1d1ef2dfa26090c3ac23e46b8c4b0560e3e7fa5113144b43f20a3989de16f57a"
+    }
+  ],
+  "synthetic_gcp": {
+    "seed": 4592,
+    "github_org": "acme",
+    "project_id": "acme-demo-gcp",
+    "resource_count": 64,
+    "scope_count": 1,
+    "fact_count": 156,
+    "sha256": "17670a31bedd220fa606893f939c43a073480fb75ec2ec374c79df6739204164"
+  }
+}

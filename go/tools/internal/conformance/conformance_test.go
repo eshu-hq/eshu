@@ -283,6 +283,26 @@ func TestRunIsDeterministic(t *testing.T) {
 	}
 }
 
+// TestEvaluateUsesCorrelationCountWhenEvidenceKindsEmpty proves that
+// Evaluate evaluates unfiltered required_correlations (no evidence_kinds) via
+// Observation.CorrelationCount and fails when the correlation edge is missing.
+func TestEvaluateUsesCorrelationCountWhenEvidenceKindsEmpty(t *testing.T) {
+	snap, err := LoadSpec(starterSpec)
+	if err != nil {
+		t.Fatalf("LoadSpec: %v", err)
+	}
+	obs := healthyStarterObservation()
+	if got := obs.CorrelationCount("Repository", "CONTAINS", "Directory"); got != 1 {
+		t.Fatalf("CorrelationCount(Repository, CONTAINS, Directory) = %d, want 1", got)
+	}
+	delete(obs.CorrelationEdges, correlationKey("Repository", "CONTAINS", "Directory"))
+	if r := Evaluate(obs, snap); !r.Failed() {
+		var buf bytes.Buffer
+		r.Write(&buf)
+		t.Fatalf("missing unfiltered correlation should fail Evaluate but passed:\n%s", buf.String())
+	}
+}
+
 // replayStarterFacts drains the starter cassette into the flat envelope slice the
 // observation consumes, using the shared cassette replay Source.
 func replayStarterFacts(t *testing.T) []facts.Envelope {

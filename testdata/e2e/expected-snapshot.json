@@ -1,0 +1,483 @@
+{
+  "schema_version": "1",
+  "corpus_id": "curated-e2e-integration",
+  "description": "Expected drain, graph, HTTP API, MCP, and CLI assertions for the curated end-to-end integration corpus.",
+  "drain_assertions": {
+    "fact_work_items": {
+      "residual_max": 0,
+      "note": "Every fact work item must reach succeeded or superseded with zero dead letters."
+    },
+    "shared_projection_intents": {
+      "nonterminal_max": 0,
+      "note": "Every shared projection intent must complete before graph and query verification."
+    }
+  },
+  "graph": {
+    "node_counts": {
+      "Repository": {
+        "min": 14,
+        "max": 14,
+        "note": "Exact count of curated Git repositories staged from the fixture manifest."
+      },
+      "File": {
+        "min": 50,
+        "max": 5000,
+        "note": "Parsed source and configuration files across the curated Git repositories."
+      },
+      "Function": {
+        "min": 20,
+        "max": 10000,
+        "note": "Parsed function definitions across Go, Python, JavaScript, and SQL fixtures."
+      },
+      "Module": {
+        "min": 20,
+        "max": 2000,
+        "note": "Imported module nodes resolved across parsed source files."
+      },
+      "CloudResource": {
+        "min": 50,
+        "max": 200,
+        "note": "Cloud resources materialized from SDK fixturepack AWS and Azure payloads plus the seeded synthetic GCP generator."
+      },
+      "CloudFormationResource": {
+        "min": 10,
+        "max": 40,
+        "note": "CloudFormation resources parsed from the CloudFormation fixture repository."
+      },
+      "TerraformBlock": {
+        "min": 1,
+        "max": 30,
+        "note": "Top-level Terraform configuration blocks parsed from the Terraform fixture repository."
+      },
+      "TerraformStateResource": {
+        "min": 1,
+        "max": 20,
+        "note": "Terraform state resource materialized from the SDK fixturepack Terraform state payload."
+      },
+      "KubernetesWorkload": {
+        "min": 1,
+        "max": 20,
+        "note": "Kubernetes workload materialized from the SDK fixturepack pod template payload."
+      },
+      "KubernetesNamespace": {
+        "min": 1,
+        "max": 10,
+        "note": "Kubernetes namespace materialized from the SDK fixturepack namespace payload."
+      },
+      "OciImageManifest": {
+        "min": 1,
+        "max": 20,
+        "note": "OCI image manifest materialized from the SDK fixturepack OCI registry payload."
+      },
+      "PackageVersion": {
+        "min": 1,
+        "max": 50,
+        "note": "Package version materialized from the SDK fixturepack package registry payload."
+      },
+      "DockerfileInstall": {
+        "min": 3,
+        "max": 100,
+        "note": "Package installs extracted from staged Dockerfile fixtures."
+      },
+      "CodeownerTeam": {
+        "min": 1,
+        "max": 10,
+        "note": "Codeowner teams materialized from CODEOWNERS declarations."
+      },
+      "RuntimeDeclaration": {
+        "min": 4,
+        "max": 50,
+        "note": "Runtime version declarations parsed from staged repositories."
+      }
+    },
+    "edge_counts": {
+      "REPO_CONTAINS": {
+        "min": 50,
+        "max": 5000,
+        "note": "Repository to File containment edges."
+      },
+      "DEFINES": {
+        "min": 1,
+        "max": 10000,
+        "note": "File to Function definition edges."
+      },
+      "IMPORTS": {
+        "min": 20,
+        "max": 5000,
+        "note": "File to Module import edges."
+      },
+      "HAS_VERSION": {
+        "min": 1,
+        "max": 50,
+        "note": "Package to PackageVersion edges from SDK fixturepack package registry payloads."
+      },
+      "CORRELATES_DEPLOYABLE_UNIT": {
+        "min": 1,
+        "max": 20,
+        "note": "Deployable unit correlation between deployable-source and deployable-config."
+      },
+      "DEPLOYS_FROM": {
+        "min": 1,
+        "max": 20,
+        "note": "Cross-repository deployment-source edges including ArgoCD Application source resolution."
+      },
+      "HANDLES_ROUTE": {
+        "min": 1,
+        "max": 200,
+        "note": "Function to Endpoint route handler edges from the API service fixture."
+      },
+      "RUNS_IN": {
+        "min": 1,
+        "max": 500,
+        "note": "Function to Workload code-to-workload binding edges."
+      },
+      "DECLARES_CODEOWNER": {
+        "min": 1,
+        "max": 10,
+        "note": "Repository to CodeownerTeam edges."
+      },
+      "DECLARES_RUNTIME": {
+        "min": 4,
+        "max": 50,
+        "note": "Repository to RuntimeDeclaration edges."
+      },
+      "PINS_SUBMODULE": {
+        "min": 1,
+        "max": 5,
+        "note": "Repository to Repository Git submodule pin edges."
+      },
+      "REFERENCES_TABLE": {
+        "min": 1,
+        "max": 100,
+        "note": "SQL table foreign key edges."
+      },
+      "MIGRATES": {
+        "min": 1,
+        "max": 20,
+        "note": "SQL migration to table edges."
+      }
+    },
+    "required_correlations": [
+      {
+        "id": "rc-deployable-unit",
+        "description": "Source repository correlates with its deployment configuration repository.",
+        "relationship": "CORRELATES_DEPLOYABLE_UNIT",
+        "from_label": "Repository",
+        "to_label": "Repository",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-function-runs-in-workload",
+        "description": "Parsed service functions bind to a logical workload.",
+        "relationship": "RUNS_IN",
+        "from_label": "Function",
+        "to_label": "Workload",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-function-handles-route",
+        "description": "API service route handlers bind to Endpoint nodes.",
+        "relationship": "HANDLES_ROUTE",
+        "from_label": "Function",
+        "to_label": "Endpoint",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-atlantis-manages-dir",
+        "description": "Atlantis project governs a Terraform directory.",
+        "relationship": "MANAGES",
+        "from_label": "AtlantisProject",
+        "to_label": "Directory",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-argocd-deploys-from",
+        "description": "ArgoCD Application source resolves a deployment-source edge with source tool and revision.",
+        "relationship": "DEPLOYS_FROM",
+        "from_label": "Repository",
+        "to_label": "Repository",
+        "minimum_count": 1,
+        "evidence_kinds": [
+          "ARGOCD_APPLICATION_SOURCE"
+        ],
+        "required_edge_properties": [
+          "source_tool",
+          "source_revision"
+        ],
+        "allowed_edge_property_values": {
+          "source_tool": [
+            "argocd"
+          ]
+        }
+      },
+      {
+        "id": "rc-k8s-namespace-environment",
+        "description": "Labeled Kubernetes namespace from SDK fixturepack binds to a canonical Environment node.",
+        "relationship": "TARGETS_ENVIRONMENT",
+        "from_label": "KubernetesNamespace",
+        "to_label": "Environment",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-package-has-version",
+        "description": "Package registry payload materializes Package to PackageVersion link.",
+        "relationship": "HAS_VERSION",
+        "from_label": "Package",
+        "to_label": "PackageVersion",
+        "minimum_count": 1
+      },
+      {
+        "id": "rc-submodule-pin",
+        "description": "Repository with Git submodule pin links to its target repository.",
+        "relationship": "PINS_SUBMODULE",
+        "from_label": "Repository",
+        "to_label": "Repository",
+        "minimum_count": 1
+      }
+    ],
+    "required_nodes": [
+      {
+        "id": "rn-files-language",
+        "description": "Parsed source files carry populated language metadata.",
+        "label": "File",
+        "minimum_count": 20,
+        "required_node_properties": [
+          "language"
+        ]
+      },
+      {
+        "id": "rn-cloud-resource-provider",
+        "description": "Cloud resources materialize across AWS, Azure, and GCP source systems.",
+        "label": "CloudResource",
+        "minimum_count": 50,
+        "required_node_properties": [
+          "source_system"
+        ],
+        "allowed_node_property_values": {
+          "source_system": [
+            "aws",
+            "azure",
+            "gcp"
+          ]
+        }
+      }
+    ]
+  },
+  "query_shapes": {
+    "http": {
+      "GET /api/v0/repositories": {
+        "description": "Indexed repository listing returns all curated Git repositories.",
+        "truth_class": "deterministic",
+        "required_response_fields": [
+          "repositories"
+        ],
+        "results_field": "repositories",
+        "minimum_results": 14,
+        "maximum_results": 14
+      },
+      "GET /api/v0/repositories/deployable-config/branches": {
+        "description": "Branch and tag listing returns the indexed default branch and branch metadata.",
+        "truth_class": "content_index",
+        "required_response_fields": [
+          "default_branch",
+          "tags",
+          "branches"
+        ],
+        "results_field": "branches",
+        "minimum_results": 1,
+        "result_item_required_fields": [
+          "name"
+        ]
+      },
+      "GET /api/v0/cloud/inventory": {
+        "description": "Unfiltered cloud inventory returns materialized multi-cloud resources.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "results_field": "resources",
+        "minimum_results": 1
+      },
+      "GET /api/v0/cloud/inventory?provider=aws": {
+        "description": "AWS provider filter returns the SDK fixturepack AWS resource.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "results_field": "resources",
+        "minimum_results": 1,
+        "required_json_values": {
+          "resources[].provider": "aws"
+        }
+      },
+      "GET /api/v0/cloud/inventory?provider=azure": {
+        "description": "Azure provider filter returns the SDK fixturepack Azure resource.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "results_field": "resources",
+        "minimum_results": 1,
+        "required_json_values": {
+          "resources[].provider": "azure"
+        }
+      },
+      "GET /api/v0/cloud/inventory?provider=gcp&limit=200": {
+        "description": "GCP provider filter returns seeded synthetic GCP cloud resources.",
+        "required_response_fields": [
+          "resources",
+          "count"
+        ],
+        "results_field": "resources",
+        "minimum_results": 50,
+        "required_json_values": {
+          "resources[].provider": "gcp"
+        }
+      },
+      "GET /api/v0/iac/resources?limit=50&include_facets=true": {
+        "description": "Infrastructure-as-code resource listing returns parsed Terraform and CloudFormation resources.",
+        "required_response_fields": [
+          "resources"
+        ],
+        "results_field": "resources",
+        "minimum_results": 1
+      },
+      "GET /api/v0/status/operations": {
+        "description": "Operations status board reports zero outstanding work and zero dead letters.",
+        "envelope": true,
+        "required_response_fields": [
+          "data",
+          "truth",
+          "error"
+        ],
+        "minimum_results": 0,
+        "required_json_paths": [
+          "data.stage_summaries"
+        ],
+        "required_json_values": {
+          "data.queue.outstanding": 0,
+          "data.queue.dead_letter": 0,
+          "truth.capability": "operations.status"
+        }
+      }
+    },
+    "mcp": {
+      "list_indexed_repositories": {
+        "description": "MCP repository listing matches the indexed repository corpus.",
+        "truth_class": "deterministic",
+        "required_response_fields": [
+          "repositories"
+        ],
+        "results_field": "repositories",
+        "minimum_results": 14,
+        "maximum_results": 14
+      },
+      "count_cloud_resources": {
+        "description": "MCP cloud resource summary reports grouped cloud resources across providers.",
+        "required_response_fields": [
+          "group_by",
+          "total",
+          "groups",
+          "count",
+          "limit",
+          "truncated",
+          "scope"
+        ],
+        "results_field": "groups",
+        "minimum_results": 1,
+        "arguments": {
+          "group_by": "resource_type",
+          "limit": 100
+        }
+      },
+      "count_kubernetes_resources": {
+        "description": "MCP Kubernetes resource summary reports materialized cluster objects.",
+        "required_response_fields": [
+          "group_by",
+          "buckets",
+          "count",
+          "total_buckets",
+          "total_objects",
+          "limit",
+          "truncated"
+        ],
+        "results_field": "buckets",
+        "minimum_results": 1,
+        "arguments": {
+          "group_by": "kind",
+          "limit": 10
+        }
+      },
+      "list_query_playbooks": {
+        "description": "MCP playbook catalog returns deterministic query playbooks.",
+        "truth_class": "deterministic",
+        "required_response_fields": [
+          "count",
+          "limit",
+          "next_offset",
+          "offset",
+          "playbooks",
+          "schema_version",
+          "total",
+          "truncated",
+          "versions"
+        ],
+        "results_field": "playbooks",
+        "minimum_results": 1,
+        "result_item_required_fields": [
+          "id",
+          "name",
+          "version",
+          "prompt_family"
+        ]
+      }
+    },
+    "cli": {
+      "eshu list": {
+        "description": "CLI repository listing matches the HTTP and MCP indexed repository surface.",
+        "command": [
+          "list"
+        ],
+        "truth_class": "deterministic",
+        "parity_with": [
+          "http:GET /api/v0/repositories",
+          "mcp:list_indexed_repositories"
+        ],
+        "required_response_fields": [
+          "repositories"
+        ],
+        "results_field": "repositories",
+        "minimum_results": 14,
+        "maximum_results": 14
+      },
+      "eshu index-status": {
+        "description": "CLI index-status command reports checkpointed indexing status from live eshu-api.",
+        "command": [
+          "index-status"
+        ],
+        "truth_class": "deterministic",
+        "required_response_fields": [
+          "status"
+        ],
+        "minimum_results": 0
+      },
+      "eshu playbooks list": {
+        "description": "CLI query playbook catalog matches MCP playbook listing truth class.",
+        "command": [
+          "playbooks",
+          "list"
+        ],
+        "truth_class": "deterministic",
+        "parity_with": [
+          "mcp:list_query_playbooks"
+        ],
+        "required_response_fields": [
+          "data",
+          "truth",
+          "error"
+        ],
+        "minimum_results": 0
+      }
+    }
+  }
+}

@@ -95,8 +95,17 @@ forked; only the fact → observation mapping is yours to maintain. The in-repo
 `golden-corpus-gate` and `offlinetier` tiers cross-check the real backend so a
 drift between your `Observe` model and real projection is caught upstream.
 
+## Subpackages
+
+- [`stack/`](stack/README.md) — isolated per-cell Postgres and Neo4j containers,
+  direct Go schema bootstrap, host binary compilation, process lifecycle,
+  canonical graph snapshotting, and Postgres queue polling.
+- [`runner/`](runner/README.md) — table-driven replay, determinism,
+  fault-injection, and load verification suites invoked by
+  `cmd/eshu-conformance`.
+
 ## Running
 
 ```bash
-cd go/tools && go test ./internal/conformance -count=1
+cd go/tools && go test ./internal/conformance/... -count=1
 ```
