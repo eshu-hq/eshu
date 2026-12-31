@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# test-generate-ci-gates-doc.sh - prove scripts/generate-ci-gates-doc.sh is
+# test-generate-ci-gates-doc.sh - prove scripts/generate/ci-gates-doc.sh is
 # hermetic, idempotent, and produces a CI gates reference that actually
 # reflects specs/ci-gates.v1.yaml. Mirrors the test-generate-* shape this
 # repo already uses for the operator dashboard generator.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-ci-gates-doc.sh"
-parser="${repo_root}/scripts/lib/ci-gates-doc-parse.awk"
+generator="${repo_root}/scripts/generate/ci-gates-doc.sh"
+parser="${repo_root}/scripts/lib/common/ci-gates-doc-parse.awk"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 expected_path="${repo_root}/docs/internal/gates/registry.md"
 
@@ -53,7 +53,7 @@ fi
 if [[ -f "${expected_path}" ]] && cmp -s "${out1}" "${expected_path}"; then
 	record_pass "committed artifact matches a fresh regeneration"
 else
-	record_fail "committed artifact diverges from a fresh regeneration (run: bash scripts/generate-ci-gates-doc.sh)"
+	record_fail "committed artifact diverges from a fresh regeneration (run: bash scripts/generate/ci-gates-doc.sh)"
 fi
 
 # Case 4: row count matches the registry's own gate count. This is the
@@ -169,7 +169,7 @@ fi
 # local reproduction, so omitting the self-test would make the generated
 # contract disagree with ci-gates run.
 registry_row="$(rg '^\| `ci-gate-registry` \|' "${expected_path}")"
-if printf '%s' "${registry_row}" | rg -Fq '`bash scripts/verify-ci-gates-registry.sh --drift`' \
+if printf '%s' "${registry_row}" | rg -Fq '`bash scripts/verify/ci-gates-registry.sh --drift`' \
 	&& printf '%s' "${registry_row}" | rg -Fq 'then self-test: `bash scripts/tests/test-verify-ci-gates-registry.sh' \
 	&& rg -q 'Local execution runs the primary' "${expected_path}" \
 	&& rg -q 'command first, then a distinct self-test' "${expected_path}"; then
@@ -264,7 +264,7 @@ awk '$0 == "  - ci/gates.d/gates-01.yaml" { print "  - \"ci/gates.d/gates-01.yam
 awk 'BEGIN { changed = 0 } !changed && /^    name:/ { sub(/name: /, "name: Quoted Fixture "); changed = 1 } { print }' \
   "${quoted_dir}/ci/gates.d/gates-01.yaml" >"${tmp_root}/first-shard.yaml"
 cp "${tmp_root}/first-shard.yaml" "${quoted_dir}/ci/gates.d/gates-01.yaml"
-source "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+source "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 quoted_flat="${tmp_root}/quoted-flat.yaml"
 if ci_gates_flat_view "${quoted_dir}/ci-gates.v1.yaml" "${quoted_flat}" "${repo_root}" \
   && [[ "$(rg -c '^  - id: ' "${quoted_flat}")" -eq "${gate_count}" ]]; then

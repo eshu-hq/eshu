@@ -24,7 +24,7 @@ concurrency:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   ESHU_CI_IMAGES: "1"
@@ -163,7 +163,7 @@ jobs:
           DEFAULT_DATABASE: ${{ matrix.database }}
           ESHU_NEO4J_DATABASE: ${{ matrix.database }}
           NEO4J_DATABASE: ${{ matrix.database }}
-        run: ./scripts/verify_backend_conformance_live.sh
+        run: ./scripts/verify/backend-conformance-live.sh
 
       - name: Run parser admission generator hermetic test
         run: bash scripts/tests/test-generate-parser-admission-doc.sh
@@ -172,7 +172,7 @@ jobs:
         env:
           ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite
         run: |
-          bash scripts/generate-parser-admission-doc.sh --check
+          bash scripts/generate/parser-admission-doc.sh --check
           cd go
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteDeduplicatesRepeatedClaimsAndManifestEntities)$' \

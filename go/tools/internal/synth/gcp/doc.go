@@ -44,7 +44,7 @@
 // the satellite GCP runtime liveclient smoke test.
 //
 // DefaultDemoOrgProfile formalizes the demo/conformance corpus identity scheme
-// already used by scripts/verify-golden-corpus-gate.sh: ESHU_GITHUB_ORG=acme
+// already used by scripts/verify/golden-corpus-gate.sh: ESHU_GITHUB_ORG=acme
 // and deterministic repository remotes shaped as github.com/acme/<repo>. Its
 // JoinKeyRegistry reserves those cross-family keys, including the
 // github.com/acme/lib-common package owner hint that drives cross-repo

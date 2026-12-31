@@ -40,7 +40,7 @@ import (
 // accumulate rather than short-circuit -- neither applies here.
 
 // runTrivySkipDirsCSVHelper shells out to bash, sources the real committed
-// scripts/lib/trivy-skip-dirs.sh from repoRoot, and returns
+// scripts/lib/common/trivy-skip-dirs.sh from repoRoot, and returns
 // trivy_skip_dirs_csv(specsRoot)'s stdout with the trailing newline trimmed.
 // specsRoot is a separate parameter from repoRoot so the CRLF/whitespace
 // fixture test below can point the REAL helper at a synthetic specs file

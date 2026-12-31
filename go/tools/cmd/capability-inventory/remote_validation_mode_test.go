@@ -73,11 +73,11 @@ func writeValidRemoteValidationArtifact(t *testing.T, repoRoot, ref, capability 
 	if err := os.WriteFile(snapshotPath, []byte(`{"query_shapes":{"mcp":{"example_query":{}},"http":{},"cli":{}}}`), 0o644); err != nil {
 		t.Fatalf("write snapshot: %v", err)
 	}
-	sourceDir := filepath.Join(repoRoot, "scripts")
+	sourceDir := filepath.Join(repoRoot, "scripts", "run")
 	if err := os.MkdirAll(sourceDir, 0o755); err != nil {
 		t.Fatalf("mkdir source dir: %v", err)
 	}
-	source := "run-remote-e2e-" + ref + ".sh"
+	source := "remote-e2e-" + ref + ".sh"
 	if err := os.WriteFile(filepath.Join(sourceDir, source), []byte("#!/usr/bin/env bash\n"), 0o755); err != nil {
 		t.Fatalf("write evidence source: %v", err)
 	}
@@ -91,8 +91,8 @@ proofs:
     tier: deployed_services
     date: "2025-01-01"
     kind: compose_e2e
-    source: scripts/%s
-    command: "bash scripts/%s; echo $?"
+    source: scripts/run/%s
+    command: "bash scripts/run/%s; echo $?"
     exit_code: 0
     assertions:
       - "%s returns a deployed result."

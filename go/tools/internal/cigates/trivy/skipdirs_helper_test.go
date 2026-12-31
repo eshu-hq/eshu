@@ -8,7 +8,7 @@ import (
 )
 
 // This file covers the half of CheckSkipDirsParity that is new in
-// #5925 F2: scripts/lib/trivy-skip-dirs.sh -- the single shared skip-dirs
+// #5925 F2: scripts/lib/common/trivy-skip-dirs.sh -- the single shared skip-dirs
 // derivation both scripts/dev/trivy-fs-local.sh and security-scan.yml invoke
 // -- must itself reference specs/baselines/trivy-skip-dirs.txt exactly once. See
 // skipdirs_test.go for validHelperScriptBody, the happy-path fixture
@@ -26,7 +26,7 @@ func TestCheckSkipDirsParity_HelperMissingFailsLoudly(t *testing.T) {
 
 	got := driftFor(root)
 	if got == "" {
-		t.Fatal("expected an error when scripts/lib/trivy-skip-dirs.sh is missing")
+		t.Fatal("expected an error when scripts/lib/common/trivy-skip-dirs.sh is missing")
 	}
 	if !containsAll(got, "cannot read", "trivy-skip-dirs.sh") {
 		t.Errorf("error should say the helper could not be read, got: %s", got)

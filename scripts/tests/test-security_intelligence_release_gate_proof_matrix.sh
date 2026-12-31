@@ -4,7 +4,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-gate="${repo_root}/scripts/security_intelligence_release_gate.sh"
+gate="${repo_root}/scripts/verify/security-intelligence-release-gate.sh"
 
 if [ ! -x "${gate}" ]; then
     printf 'gate script missing or not executable: %s\n' "${gate}" >&2

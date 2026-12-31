@@ -48,7 +48,7 @@ class TaggedBuildBudgetTest(unittest.TestCase):
             step for step in job["steps"]
             if step.get("name") == "Run tagged-builds sweep"
         )
-        self.assertEqual(sweep["run"], "bash scripts/verify-tagged-builds.sh --all")
+        self.assertEqual(sweep["run"], "bash scripts/verify/tagged-builds.sh --all")
         self.assertEqual(sweep["timeout-minutes"], 35)
 
     def test_tagged_cache_is_restore_only_and_bounded(self) -> None:

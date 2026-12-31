@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-verify-scanner-digest-pins.sh - hermetic tests for
-# scripts/verify-scanner-digest-pins.sh (#9491, satellite semantics #8878).
+# scripts/verify/scanner-digest-pins.sh (#9491, satellite semantics #8878).
 # No network, no Docker, no gh auth: `crane` and `gh` resolve to PATH stubs
 # under mktemp, and git runs against tmp fixture repos that mirror the
 # relocated pin leaf.
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-scanner-digest-pins.sh"
+verifier="${repo_root}/scripts/verify/scanner-digest-pins.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

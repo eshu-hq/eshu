@@ -2,7 +2,7 @@
 
 These TLA+ specs model the Postgres queue state machines that multi-worker
 interleavings have broken before (#8932, #10855, #11728). TLC checks them in
-CI through `scripts/verify-formal-specs.sh` (gate `formal-tlc`, #12040).
+CI through `scripts/verify/formal-specs.sh` (gate `formal-tlc`, #12040).
 The queue contract is listed in `specs/queue-contract-coverage.v1.yaml`; all
 twelve contract rows are formally modelled across seven TLC modules (see "What
 a passing run does not prove" for residual abstractions).
@@ -33,11 +33,11 @@ change one only with the trace that motivated it in the PR.
 ## Running the gate
 
 ```sh
-bash scripts/verify-formal-specs.sh            # every specs/formal/*.cfg
-bash scripts/verify-formal-specs.sh --list     # the models it would run
-bash scripts/verify-formal-specs.sh specs/formal/ReducerLease.cfg  # one model
+bash scripts/verify/formal-specs.sh            # every specs/formal/*.cfg
+bash scripts/verify/formal-specs.sh --list     # the models it would run
+bash scripts/verify/formal-specs.sh specs/formal/ReducerLease.cfg  # one model
 bash scripts/tests/test-verify-formal-specs.sh       # seeded RED/GREEN mirror
-bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease trace.ndjson
+bash scripts/verify/formal-specs.sh --trace-validate TraceReducerLease trace.ndjson
 ```
 
 ### Trace validation (#12387)
@@ -60,8 +60,8 @@ fixtures exercise some of those, but no live SQL drives them yet:
 ```sh
 ESHU_POSTGRES_DSN=... ESHU_POSTGRES_DISPOSABLE=1 ESHU_TLA_TRACE_OUT=/tmp/trace \
   go test ./internal/storage/postgres/ -run TLATrace -count=1
-bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease /tmp/trace.TraceReducerLease.ndjson
-bash scripts/verify-formal-specs.sh --trace-validate TraceProjectorGeneration /tmp/trace.TraceProjectorGeneration.ndjson
+bash scripts/verify/formal-specs.sh --trace-validate TraceReducerLease /tmp/trace.TraceReducerLease.ndjson
+bash scripts/verify/formal-specs.sh --trace-validate TraceProjectorGeneration /tmp/trace.TraceProjectorGeneration.ndjson
 ```
 
 `ESHU_TLA_TRACE_OUT` is a path prefix: each spec writes its own

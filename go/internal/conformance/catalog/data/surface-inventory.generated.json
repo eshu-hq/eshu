@@ -1770,7 +1770,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/services/collector-aws-cloud.md",
@@ -1864,7 +1864,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/collector-reducer-readiness.md",
@@ -1908,7 +1908,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/facts/cloud ./internal/reducer/cloudflare ./internal/reducer/cloud/dns ./internal/query ./internal/scope ./internal/workflow -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "truth_profile": "provider_gated"
       }
@@ -1945,7 +1945,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog/... -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "go/internal/collector/repo/git/documentation_facts_test.go"
@@ -2099,7 +2099,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/observability-evidence.md",
@@ -2140,7 +2140,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/jira-evidence.md",
@@ -2246,7 +2246,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/observability-evidence.md",
@@ -2372,7 +2372,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/pagerduty-evidence.md",
@@ -2424,7 +2424,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/observability-evidence.md",
@@ -2668,7 +2668,7 @@
         ],
         "proof_gates": [
           "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-fact-kind-registry.sh"
+          "scripts/verify/fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/services/collector-terraform-state.md",

@@ -41,7 +41,7 @@ const (
 )
 
 // agentExecutablesFile is the one list of agent harness basenames. The shell
-// fallback in scripts/lib/review-attest-fallback.sh reads the same file, so the
+// fallback in scripts/lib/common/review-attest-fallback.sh reads the same file, so the
 // two ancestry walks cannot disagree about who counts as an agent.
 //
 //go:embed agent-executables.txt

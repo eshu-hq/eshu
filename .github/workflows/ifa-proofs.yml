@@ -63,7 +63,7 @@ on:
       - 'scripts/tests/test-ifa-*.py'
       - 'scripts/tests/test-ifa-*.sh'
       - 'scripts/tests/test-verify-ifa-*.sh'
-      - 'scripts/verify-ifa-*.sh'
+      - 'scripts/verify/ifa-*.sh'
       - 'specs/ci/gates.d/**'
       - 'specs/ci-gates.v1.yaml'
       - 'specs/ci/images.v1.json'
@@ -107,14 +107,14 @@ permissions:
   contents: read
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   ESHU_CI_IMAGES: "1"
   # Owner order 2026-11-05: the Ifá gates run on Neo4j, the supported graph backend
   # (docs/internal/design/7331-neo4j-primary-graph-backend-decision.md); the NornicDB
   # variant is no longer wired here. To restore it for a run, set this to nornicdb;
-  # scripts/lib/ifa_graph_backend.sh then selects docker-compose.yaml and the nornic
+  # scripts/lib/ifa/graph-backend.sh then selects docker-compose.yaml and the nornic
   # database. scripts/tests/test-ifa-graph-backend-neo4j.sh fails if this is not neo4j.
   ESHU_GRAPH_BACKEND: neo4j
   POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
@@ -148,32 +148,32 @@ jobs:
           filters: |
             determinism:
               - 'scripts/ci/compose.sh'
-              - 'scripts/lib/ci-image-compose.sh'
-              - 'scripts/lib/cgo-cflags.sh'
+              - 'scripts/lib/common/ci-image-compose.sh'
+              - 'scripts/lib/common/cgo-cflags.sh'
               - 'scripts/lib/ci_image_compose.py'
               - 'scripts/lib/ci_image_compose_signature.py'
               - 'specs/ci/images.v1.json'
-              - 'scripts/lib/ifa_mirror_pins.sh'
+              - 'scripts/lib/ifa/mirror-pins.sh'
               - 'scripts/tests/test-ifa-fault-injection-cell-pins-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-deployable-unit-lock-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-deployable-unit-kill-isolation-cases.sh'
               - 'scripts/tests/test-ifa-determinism-private-data-cases.sh'
-              - 'scripts/lib/ifa_private_data_pattern.sh'
-              - 'scripts/lib/ifa_dead_command_line.sh'
-              - 'scripts/lib/ifa_live_gate_*.sh'
-              - 'scripts/lib/ifa_determinism_*.sh'
-              - 'scripts/lib/ifa_family_*.sh'
-              - 'scripts/lib/ifa_*_live*.sh'
-              - 'scripts/lib/ifa_fault_*.sh'
+              - 'scripts/lib/ifa/private-data-pattern.sh'
+              - 'scripts/lib/ifa/dead-command-line.sh'
+              - 'scripts/lib/ifa/live-gate-*.sh'
+              - 'scripts/lib/ifa/determinism-*.sh'
+              - 'scripts/lib/ifa/family-*.sh'
+              - 'scripts/lib/ifa/*-live*.sh'
+              - 'scripts/lib/ifa/fault-*.sh'
               - 'scripts/lib/ifa_fault_weights.py'
-              - 'scripts/lib/ifa_fault_neo4j_walls.tsv'
+              - 'scripts/lib/ifa/fault-neo4j-walls.tsv'
               - 'scripts/tests/test-ifa-determinism-*.sh'
               - 'scripts/tests/test-ifa-family-registry-*.sh'
               - 'scripts/tests/test-ifa-fault-injection-*.sh'
               - 'scripts/lib/ifa_family_registry/**'
               - 'scripts/tests/test-ifa-fault-injection-generic-runner-lease-audit-cases.sh'
               - 'scripts/lib/ifa_family_registry_pins/**'
-              - 'scripts/lib/ifa_fault_injection_repo_dependency_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-repo-dependency-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh'
               - 'testdata/cassettes/repodependency/**'
               - 'go/tools/internal/ifa/testdata/repodependency/**'
@@ -203,7 +203,7 @@ jobs:
               - 'go/tools/internal/ifa/familyodu/symbol_runtime_family_odu.go'
               - 'go/tools/internal/ifa/mutate.go'
               - 'go/tools/internal/ifa/dead_letters.go'
-              - 'scripts/lib/ifa_fault_injection_workload_dependency_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-workload-dependency-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-workload-dependency-cases.sh'
               - 'testdata/cassettes/workloaddependency/**'
               - 'go/tools/internal/ifa/testdata/workloaddependency/**'
@@ -244,7 +244,7 @@ jobs:
               - 'specs/ci/gates.d/**'
               - '.github/workflows/ifa-proofs.yml'
               - 'scripts/ci/verify-ifa-fault-diagnostics-complete.sh'
-              - 'scripts/lib/ci-gates-resolved-fixtures.sh'
+              - 'scripts/lib/common/ci-gates-resolved-fixtures.sh'
               - 'testdata/cassettes/gcpcloud/supply-chain-demo.json'
               - 'testdata/golden/e2e-20repo-snapshot.json'
               - 'go/tools/cmd/golden-corpus-gate/main.go'
@@ -363,19 +363,19 @@ jobs:
               - 'go/internal/storage/cypher/cloud/resource/node_writer.go'
               - 'go/internal/storage/cypher/cloud/resource/node_writer_teeth.go'
               - 'go/internal/storage/cypher/cloud/resource/node_writer_teeth_off.go'
-              - 'scripts/verify-ifa-determinism.sh'
+              - 'scripts/verify/ifa-determinism.sh'
               - 'scripts/tests/test-verify-ifa-determinism.sh'
-              - 'scripts/verify-ifa-dead-letter-matrix.sh'
+              - 'scripts/verify/ifa-dead-letter-matrix.sh'
               - 'scripts/tests/test-verify-ifa-dead-letter-matrix.sh'
-              - 'scripts/lib/ifa_determinism_common.sh'
-              - 'scripts/lib/ifa_graph_backend.sh'
+              - 'scripts/lib/ifa/determinism-common.sh'
+              - 'scripts/lib/ifa/graph-backend.sh'
               - 'go/internal/storage/cypher/fault/executor/*.go'
               - 'go/tools/internal/replay/fault/**'
               - 'go/internal/app/reducer/ifa/lease_expiry*.go'
               - 'scripts/tests/test-ifa-fault-lease-expiry-barrier.sh'
               - 'go/internal/app/reducer/ifa/fault_wiring.go'
               - 'go/internal/app/reducer/ifa/fault_wiring_off.go'
-              - 'scripts/verify-ifa-fault-injection.sh'
+              - 'scripts/verify/ifa-fault-injection.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/tests/test-verify-ifa-fault-injection.sh'
@@ -394,8 +394,8 @@ jobs:
               - 'go/internal/storage/cypher/canonical/node/codeowners_edges.go'
               - 'testdata/cassettes/codeowners/**'
               - 'go/tools/internal/ifa/testdata/codeowners/**'
-              - 'scripts/lib/ifa_fault_injection_inheritance_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_shell_exec_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-inheritance-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-shell-exec-cells.sh'
               - 'go/internal/storage/cypher/*submodule*.go'
               - 'go/internal/storage/cypher/canonical/node/submodule_edges.go'
               - 'testdata/cassettes/submodulepin/**'
@@ -491,56 +491,56 @@ jobs:
               - 'go/tools/internal/ifa/testdata/incidentroutingevidence/**'
               - 'go/tools/internal/ifa/testdata/kubernetescorrelation/**'
               - 'go/tools/internal/ifa/testdata/cloudresource/**'
-              - 'scripts/lib/ifa_direct_family_live.sh'
-              - 'scripts/lib/ifa_vault_family_live.sh'
-              - 'scripts/lib/ifa_direct_family_live_cloud_resource.sh'
-              - 'scripts/lib/ifa_direct_family_live_built_from.sh'
-              - 'scripts/lib/ifa_direct_family_live_cloud_resource_container_image.sh'
-              - 'scripts/lib/ifa_direct_family_live_crossplane_satisfied_by.sh'
-              - 'scripts/lib/ifa_direct_family_live_derived_from.sh'
-              - 'scripts/lib/ifa_direct_family_live_code_interproc_evidence.sh'
-              - 'scripts/lib/ifa_direct_family_live_code_taint_evidence.sh'
-              - 'scripts/lib/ifa_direct_family_live_observability_coverage.sh'
-              - 'scripts/lib/ifa_direct_family_live_incident_routing_evidence.sh'
-              - 'scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_iam_can_assume_cells.sh'
+              - 'scripts/lib/ifa/direct-family-live.sh'
+              - 'scripts/lib/ifa/vault-family-live.sh'
+              - 'scripts/lib/ifa/direct-family-live-cloud-resource.sh'
+              - 'scripts/lib/ifa/direct-family-live-built-from.sh'
+              - 'scripts/lib/ifa/direct-family-live-cloud-resource-container-image.sh'
+              - 'scripts/lib/ifa/direct-family-live-crossplane-satisfied-by.sh'
+              - 'scripts/lib/ifa/direct-family-live-derived-from.sh'
+              - 'scripts/lib/ifa/direct-family-live-code-interproc-evidence.sh'
+              - 'scripts/lib/ifa/direct-family-live-code-taint-evidence.sh'
+              - 'scripts/lib/ifa/direct-family-live-observability-coverage.sh'
+              - 'scripts/lib/ifa/direct-family-live-incident-routing-evidence.sh'
+              - 'scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-iam-instance-profile-role-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-iam-can-assume-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-kubernetes-namespace-environment-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-iam-instance-profile-role-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-iam-can-assume-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_iam_can_perform_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-iam-can-perform-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-iam-can-perform-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_ec2_uses_profile_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-ec2-uses-profile-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_s3_logs_to_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-s3-logs-to-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-s3-logs-to-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_iam_escalation_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-iam-escalation-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-iam-escalation-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-authenticates-vault-role-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-authenticates-vault-role-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-uses-vault-policy-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_built_from_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-built-from-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-built-from-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_cloud_resource_container_image_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-cloud-resource-container-image-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_derived_from_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-derived-from-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-derived-from-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-code-interproc-evidence-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_observability_coverage_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-observability-coverage-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-code-taint-evidence-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-observability-coverage-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-incident-routing-evidence-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-kubernetes-correlation-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_workload_cloud_relationship_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-workload-cloud-relationship-cases.sh'
-              - 'scripts/lib/ifa_fault_injection_cloud_resource_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-cloud-resource-cells.sh'
               - 'testdata/cassettes/symbolruntime/**'
               - 'go/tools/internal/ifa/testdata/handlesroute/**'
               - 'go/tools/internal/ifa/testdata/runsin/**'
@@ -561,25 +561,25 @@ jobs:
               - 'go/internal/reducer/code_call*.go'
               - 'go/internal/reducer/deployable_unit*.go'
               - 'go/internal/reducer/code/dependency/documentation_edge*.go'
-              - 'scripts/lib/ifa_rationale_live.sh'
+              - 'scripts/lib/ifa/rationale-live.sh'
               - 'go/tools/internal/ifa/symbol_runtime_family_odu.go'
               - 'go/internal/reducer/code/call/materialization/*.go'
-              - 'scripts/lib/ifa_symbol_runtime_live.sh'
-              - 'scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh'
+              - 'scripts/lib/ifa/symbol-runtime-live.sh'
+              - 'scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh'
               - 'go/tools/internal/ifa/sql_relationship_odu*.go'
               - 'go/internal/reducer/sql_relationship_*.go'
               - 'go/internal/reducer/code/sql/relationship/*.go'
               - 'go/tools/cmd/ifa/mutate_cassette.go'
               - 'go/tools/cmd/ifa/dead_letters.go'
-              - 'scripts/lib/ifa_determinism_common*.sh'
+              - 'scripts/lib/ifa/determinism-common*.sh'
               - 'go/tools/internal/ifa/familyodu/publishes_family_odu.go'
               - 'go/tools/internal/ifa/testdata/publishes/**'
-              - 'scripts/lib/ifa_direct_family_live_publishes.sh'
-              - 'scripts/lib/ifa_fault_injection_publishes_cells.sh'
+              - 'scripts/lib/ifa/direct-family-live-publishes.sh'
+              - 'scripts/lib/ifa/fault-injection-publishes-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-publishes-cases.sh'
-              - 'scripts/lib/ifa_direct_family_live_runtime_declaration.sh'
-              - 'scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_advisory_group_cells.sh'
+              - 'scripts/lib/ifa/direct-family-live-runtime-declaration.sh'
+              - 'scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-advisory-group-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-runtime-declaration-cases.sh'
               - 'go/tools/internal/ifa/familyodu/runtime_declaration_family_odu.go'
               - 'go/tools/internal/ifa/familyodu/advisory_group_family_odu.go'
@@ -594,11 +594,11 @@ jobs:
               - 'go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go'
               - 'go/tools/internal/ifa/testdata/securitygroup/**'
               - 'go/tools/internal/ifa/testdata/s3grant/**'
-              - 'scripts/lib/ifa_direct_family_live_security_group_reachability.sh'
-              - 'scripts/lib/ifa_direct_family_live_s3_external_principal_grant.sh'
-              - 'scripts/lib/ifa_fault_injection_security_group_sg_rule_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_security_group_rule_endpoint_cells.sh'
-              - 'scripts/lib/ifa_fault_injection_s3_external_principal_grant_cells.sh'
+              - 'scripts/lib/ifa/direct-family-live-security-group-reachability.sh'
+              - 'scripts/lib/ifa/direct-family-live-s3-external-principal-grant.sh'
+              - 'scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh'
+              - 'scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-security-group-sg-rule-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-security-group-rule-endpoint-cases.sh'
               - 'scripts/tests/test-ifa-fault-injection-s3-external-principal-grant-cases.sh'
@@ -607,20 +607,20 @@ jobs:
               - 'specs/ci/pr-workflows.d/ifa-proofs.yml'
               - 'go/tools/internal/ifa/familyodu/grants_secret_read_family_odu.go'
               - 'go/tools/internal/ifa/testdata/grantssecretread/**'
-              - 'scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-grants-secret-read-cases.sh'
               - 'testdata/cassettes/grantssecretread/**'
-              - 'scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-semantic-entity-containment-cases.sh'
               - 'testdata/cassettes/semanticentitycontainment/**'
               - 'go/tools/internal/ifa/familyodu/assumes_iam_role_family_odu.go'
               - 'go/tools/internal/ifa/testdata/assumesiamrole/**'
-              - 'scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-assumes-iam-role-cases.sh'
               - 'testdata/cassettes/assumesiamrole/**'
               - 'go/tools/internal/ifa/familyodu/uses_service_account_family_odu.go'
               - 'go/tools/internal/ifa/testdata/usesserviceaccount/**'
-              - 'scripts/lib/ifa_fault_injection_uses_service_account_cells.sh'
+              - 'scripts/lib/ifa/fault-injection-uses-service-account-cells.sh'
               - 'scripts/tests/test-ifa-fault-injection-uses-service-account-cases.sh'
               - 'testdata/cassettes/usesserviceaccount/**'
               - 'scripts/tests/test-ifa-push-paths-superset.py'
@@ -629,7 +629,7 @@ jobs:
               - 'go/go.mod'
               - 'go/go.sum'
               - 'scripts/ci/go-mod-download-retry.sh'
-              - 'scripts/run-ifa-scheduled-proofs.sh'
+              - 'scripts/run/ifa-scheduled-proofs.sh'
               - 'scripts/lib/ifa_scheduled_events.py'
               - 'scripts/lib/ifa_scheduled_inventory.json'
               - 'scripts/lib/ifa_scheduled_manifest.py'
@@ -637,10 +637,10 @@ jobs:
               - 'scripts/lib/ifa_scheduled_bundle.py'
               - 'scripts/tests/test-ifa-scheduled-bundle.py'
               - 'scripts/lib/reducer_contention_events.py'
-              - 'scripts/lib/verify-live-tests-ledger.py'
+              - 'scripts/verify/live-tests-ledger.py'
               - 'scripts/tests/test-ifa-scheduled-events.py'
               - 'scripts/tests/test-ifa-scheduled-ledger-policy.py'
-              - 'scripts/verify-live-tests-ledger.sh'
+              - 'scripts/verify/live-tests-ledger.sh'
               - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
               - 'specs/live-tests.v1.yaml'
               - 'specs/ci/live-tests.d/live-tests-01.yaml'
@@ -744,7 +744,7 @@ jobs:
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
           ESHU_NEO4J_PASSWORD: change-me
           ESHU_POSTGRES_PASSWORD: change-me
-        run: bash scripts/verify-ifa-determinism.sh --keep
+        run: bash scripts/verify/ifa-determinism.sh --keep
       - name: Dump service logs on failure
         if: ${{ failure() }}
         run: bash scripts/ci/compose.sh -p "${DETERMINISM_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- logs --tail=200 || true
@@ -799,7 +799,7 @@ jobs:
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
           ESHU_NEO4J_PASSWORD: change-me
           ESHU_POSTGRES_PASSWORD: change-me
-        run: bash scripts/verify-ifa-dead-letter-matrix.sh --keep
+        run: bash scripts/verify/ifa-dead-letter-matrix.sh --keep
       - name: Dump service logs on failure
         if: ${{ failure() }}
         run: bash scripts/ci/compose.sh -p "${DEADLETTER_MATRIX_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- logs --tail=200 || true
@@ -841,7 +841,7 @@ jobs:
         id: shard_scope
         env:
           IFA_FAULT_SHARD: ${{ matrix.shard }}
-        run: bash scripts/lib/ifa_fault_resolve_shard_scope.sh --shard "${IFA_FAULT_SHARD}/15" --event "${GITHUB_EVENT_NAME}" --out-file "${RUNNER_TEMP}/ifa-changed-files.txt" >> "$GITHUB_OUTPUT"
+        run: bash scripts/lib/ifa/fault-resolve-shard-scope.sh --shard "${IFA_FAULT_SHARD}/15" --event "${GITHUB_EVENT_NAME}" --out-file "${RUNNER_TEMP}/ifa-changed-files.txt" >> "$GITHUB_OUTPUT"
       # Deploy lanes (Compose files) moved to eshu-deploy under #8871.
       # Gates check that repo out at the pinned extraction commit.
       - name: Check out eshu-deploy at the pinned extraction commit
@@ -878,7 +878,7 @@ jobs:
           IFA_FAULT_SHARD: ${{ matrix.shard }}
           IFA_FAULT_EVENT: ${{ github.event_name }}
           IFA_FAULT_CHANGED_FILES_FILE: ${{ steps.shard_scope.outputs.changed_files_file }}
-        run: bash scripts/verify-ifa-fault-injection.sh --keep --shard "${IFA_FAULT_SHARD}/15"
+        run: bash scripts/verify/ifa-fault-injection.sh --keep --shard "${IFA_FAULT_SHARD}/15"
       - name: Verify fault-injection diagnostic completeness
         if: failure() && steps.fault_matrix.outcome == 'failure'
         run: bash scripts/ci/verify-ifa-fault-diagnostics-complete.sh
@@ -918,7 +918,7 @@ jobs:
     needs: [changes]
     # Owner order 2026-11-05: the Ifá proofs run on Neo4j, the supported graph
     # backend (docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).
-    # scripts/run-ifa-scheduled-proofs.sh starts two disposable Neo4j instances.
+    # scripts/run/ifa-scheduled-proofs.sh starts two disposable Neo4j instances.
     # To restore the retired NornicDB variant, re-pin its image in that script
     # and set ESHU_GRAPH_BACKEND, ESHU_NEO4J_DATABASE, and the identity checks in
     # scripts/lib/ifa_scheduled_manifest.py back to nornicdb and nornic.
@@ -950,7 +950,7 @@ jobs:
           python3 scripts/tests/test-ifa-scheduled-manifest.py
           python3 scripts/tests/test-ifa-scheduled-bundle.py
           python3 scripts/lib/ifa_scheduled_events.py
-          bash scripts/verify-live-tests-ledger.sh
+          bash scripts/verify/live-tests-ledger.sh
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -972,7 +972,7 @@ jobs:
           test -z "$effective_config"
           proof_status="$(git status --porcelain --untracked-files=all)"
           test -z "$proof_status"
-          bash scripts/run-ifa-scheduled-proofs.sh
+          bash scripts/run/ifa-scheduled-proofs.sh
       - name: Upload Ifá proof events
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -1027,7 +1027,7 @@ jobs:
           else
             args+=(--shard "${TRIAL_SHARD}")
           fi
-          bash scripts/bench-ifa-two-stacks.sh "${args[@]}"
+          bash scripts/run/bench-ifa-two-stacks.sh "${args[@]}"
           cat "${out_dir}/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload A/B trial report and telemetry
         if: ${{ always() }}

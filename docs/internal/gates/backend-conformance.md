@@ -47,8 +47,8 @@ The live check runs the shared corpus against a real Bolt endpoint. It is opt-in
 so normal unit tests stay fast:
 
 ```bash
-ESHU_GRAPH_BACKEND=nornicdb ./scripts/verify_backend_conformance_live.sh
-ESHU_GRAPH_BACKEND=neo4j ./scripts/verify_backend_conformance_live.sh
+ESHU_GRAPH_BACKEND=nornicdb ./scripts/verify/backend-conformance-live.sh
+ESHU_GRAPH_BACKEND=neo4j ./scripts/verify/backend-conformance-live.sh
 ```
 
 The script defaults to the local Compose credentials and database names:
@@ -61,7 +61,7 @@ ESHU_NEO4J_URI=bolt://localhost:7687 \
 ESHU_NEO4J_USERNAME=neo4j \
 ESHU_NEO4J_PASSWORD=change-me \
 ESHU_NEO4J_DATABASE=nornic \
-./scripts/verify_backend_conformance_live.sh
+./scripts/verify/backend-conformance-live.sh
 ```
 
 GitHub Actions runs this live check in the end-to-end matrix before
@@ -92,7 +92,7 @@ and the end-to-end matrix is their gate.
 
 ## Golden Corpus On Both Backends
 
-The B-7 golden corpus gate (`scripts/verify-golden-corpus-gate.sh`) runs the
+The B-7 golden corpus gate (`scripts/verify/golden-corpus-gate.sh`) runs the
 real pipeline end to end and diffs the graph and every HTTP/MCP query shape
 against one snapshot, `testdata/golden/e2e-20repo-snapshot.json`. It runs once
 per backend: `corpus-gate (nornicdb)` and `corpus-gate (neo4j)` in

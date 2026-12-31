@@ -28,7 +28,7 @@ run_ifa_determinism_drain_dump_cases() {
 	seq -f 'reducer line %g' 1 100 >"${tmp}/reducer-n2.log"
 	seq -f 'projector line %g' 1 100 >"${tmp}/projector-n2.log"
 	out="$(
-		# shellcheck source=scripts/lib/ifa_determinism_common.sh
+		# shellcheck source=scripts/lib/ifa/determinism-common.sh
 		source "${lib}"
 		ifa_det_pg() {
 			case "$4" in
@@ -80,7 +80,7 @@ run_ifa_determinism_drain_dump_cases() {
 	# with their header; an empty result and a failing query each print a
 	# named line and never fail the helper.
 	out="$(
-		# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+		# shellcheck source=scripts/lib/ifa/deployable-unit-live-converge.sh
 		source "${deployable_unit_converge_lib}"
 		ifa_det_pg() { printf 'scope-probe|gen-probe|leased|3|owner-probe|2026-01-01 00:30:00+00|2026-01-01 00:00:00+00||2026-01-01 00:00:05+00\n'; }
 		ifa_deployable_unit_live_dump_activation_obligations proj 0 dsn compose.yml 2>&1

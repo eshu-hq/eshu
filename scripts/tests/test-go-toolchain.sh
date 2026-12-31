@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-go-toolchain.sh - behavioural mirror for scripts/lib/go-toolchain.sh
+# test-go-toolchain.sh - behavioural mirror for scripts/lib/common/go-toolchain.sh
 # (#9098).
 #
 # On a host whose `go` is newer than go/go.mod (go 1.27.x against a 1.26.10
@@ -13,7 +13,7 @@
 set -uo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-lib="$repo_root/scripts/lib/go-toolchain.sh"
+lib="$repo_root/scripts/lib/common/go-toolchain.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 passed=0

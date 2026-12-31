@@ -103,12 +103,12 @@ CONTRACT_COMMANDS = (
     "python3 scripts/lib/reducer_contention_events.py",
     "python3 scripts/tests/test-reducer-contention-events.py",
     "python3 scripts/tests/test-reducer-contention-ledger-policy.py",
-    "bash scripts/verify-live-tests-ledger.sh",
+    "bash scripts/verify/live-tests-ledger.sh",
 )
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
 JOB_KEYS = frozenset({"name", "runs-on", "timeout-minutes", "services", "steps"})
 # #9066: every workflow that compiles Go carries this one reviewed workflow-level
-# env entry (see scripts/lib/cgo-cflags.sh). It sets a C dialect flag and cannot
+# env entry (see scripts/lib/common/cgo-cflags.sh). It sets a C dialect flag and cannot
 # change job activation, so the owned-workflow grammars drop exactly this stanza
 # (and the comment lines directly above it) before checking the rest. Any other
 # env key still fails closed.

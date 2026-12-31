@@ -62,10 +62,10 @@ determinism_registry="$(sed -n '/^  - id: ifa-determinism$/,/^  - id:/p' "${regi
 fault_registry="$(sed -n '/^  - id: ifa-fault-injection$/,/^  - id:/p' "${registry}")"
 dead_letter_registry="$(sed -n '/^  - id: ifa-dead-letter-matrix$/,/^  - id:/p' "${registry}")"
 static_mirror_registry="$(sed -n '/^  - id: ifa-static-mirror$/,/^  - id:/p' "${registry}")"
-selector_cases_lib="${repo_root}/scripts/lib/ifa_live_gate_selector_cases.sh"
+selector_cases_lib="${repo_root}/scripts/lib/ifa/live-gate-selector-cases.sh"
 rg --quiet --fixed-strings --line-regexp -- 'source "${selector_cases_lib}"' "${BASH_SOURCE[0]}" \
-	|| fail "selector cases must be sourced from scripts/lib/ifa_live_gate_selector_cases.sh"
-# shellcheck source=scripts/lib/ifa_live_gate_selector_cases.sh
+	|| fail "selector cases must be sourced from scripts/lib/ifa/live-gate-selector-cases.sh"
+# shellcheck source=scripts/lib/ifa/live-gate-selector-cases.sh
 source "${selector_cases_lib}"
 if rg --fixed-strings --quiet -- 'schema/data-plane/postgres' "${selector_cases_lib}"; then
 	fail "ifa_live_gate_selector_cases.sh must not reference retired schema/data-plane/postgres/"
@@ -255,10 +255,10 @@ for moved_path in \
 		|| fail "${moved_path} does not select ifa-fault-injection through the real registry matcher"
 done
 for cell_file in \
-	"scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh" \
-	"scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh" \
-	"scripts/lib/ifa_fault_injection_uses_service_account_cells.sh" \
-	"scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh"; do
+	"scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh" \
+	"scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh" \
+	"scripts/lib/ifa/fault-injection-uses-service-account-cells.sh" \
+	"scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh"; do
 	rg --quiet --fixed-strings 'go/internal/app/reducer/graph/executor_adapters.go' "${repo_root}/${cell_file}" \
 		|| fail "${cell_file} does not reference go/internal/app/reducer/graph/executor_adapters.go"
 	if rg --quiet --fixed-strings 'go/cmd/reducer/executor_adapters.go' "${repo_root}/${cell_file}"; then

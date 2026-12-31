@@ -19,9 +19,9 @@ export GIT_TRACE2_EVENT=0
 
 harness_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 repo_scripts="$(cd "${harness_dir}/.." && pwd)"
-gate="${repo_scripts}/verify-moved-file-refs.sh"
-helper="${repo_scripts}/lib/gate-diff-base.sh"
-fix_hint="${repo_scripts}/lib/gate-fix-hint.sh"
+gate="${repo_scripts}/verify/moved-file-refs.sh"
+helper="${repo_scripts}/lib/common/gate-diff-base.sh"
+fix_hint="${repo_scripts}/lib/common/gate-fix-hint.sh"
 failures=0
 
 check() {
@@ -54,10 +54,10 @@ new_repo() {
   git -C "$dir" init -q
   git -C "$dir" config user.email test@example.test
   git -C "$dir" config user.name "Test"
-  mkdir -p "$dir/scripts/lib" "$dir/go/internal/reducer" "$dir/docs"
-  cp "$gate" "$dir/scripts/verify-moved-file-refs.sh"
-  cp "$helper" "$dir/scripts/lib/gate-diff-base.sh"
-  cp "$fix_hint" "$dir/scripts/lib/gate-fix-hint.sh"
+  mkdir -p "$dir/scripts/verify" "$dir/scripts/lib/common" "$dir/scripts/baselines" "$dir/go/internal/reducer" "$dir/docs"
+  cp "$gate" "$dir/scripts/verify/moved-file-refs.sh"
+  cp "$helper" "$dir/scripts/lib/common/gate-diff-base.sh"
+  cp "$fix_hint" "$dir/scripts/lib/common/gate-fix-hint.sh"
   printf 'package reducer\n' >"$dir/go/internal/reducer/widget.go"
   printf 'See go/internal/reducer/widget.go for the widget family.\n' >"$dir/docs/design.md"
   git -C "$dir" add -A
@@ -67,7 +67,7 @@ new_repo() {
 
 run_gate() {
   # Echoes output; returns the gate's exit code in $rc (set by the caller).
-  (cd "$1" && ./scripts/verify-moved-file-refs.sh 2>&1)
+  (cd "$1" && ./scripts/verify/moved-file-refs.sh 2>&1)
 }
 
 run_gate_env() {
@@ -76,7 +76,7 @@ run_gate_env() {
   local dir="$1"
   shift
   (cd "$dir" && env -u ESHU_MOVED_FILE_REFS_BASE -u GITHUB_EVENT_NAME \
-    -u GITHUB_BASE_REF "$@" ./scripts/verify-moved-file-refs.sh 2>&1)
+    -u GITHUB_BASE_REF "$@" ./scripts/verify/moved-file-refs.sh 2>&1)
 }
 
 # new_merge_ref_repo builds a repo whose HEAD is a pull-request merge commit.

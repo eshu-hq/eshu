@@ -25,7 +25,7 @@ byte-identical and keep required rule text. A root-agent-file-only diff both
 qualifies for FAST (markdown cannot break `go build`) and needs that specific
 guard to run, so `go test` cannot be on the FAST-lane skip list without
 reopening the gap `fixture_consumer_dirs` exists to close (eshu-hq/eshu#5935
-review). `scripts/lib/pre-pr-lane.sh`'s `pre_pr_fast_lane_skip_steps` is the
+review). `scripts/lib/common/pre-pr-lane.sh`'s `pre_pr_fast_lane_skip_steps` is the
 one place that lists what genuinely skips; a table test in
 `scripts/tests/test-pre-pr-lane.sh` asserts `go test (changed packages)` is never
 a member of it.
@@ -40,10 +40,10 @@ run, not whether the gate blocks.
 ## Classifier
 
 The allowlist and the base resolver live in
-`scripts/lib/pre-pr-docs-fastpath.sh`, table-tested by
+`scripts/lib/common/pre-pr-docs-fastpath.sh`, table-tested by
 `scripts/tests/test-pre-pr-docs-fastpath.sh`. The wiring between them and the gate
 — reading the changed paths, deciding whether that list can be believed,
-printing the banner — lives in `scripts/lib/pre-pr-lane.sh`, table-tested by
+printing the banner — lives in `scripts/lib/common/pre-pr-lane.sh`, table-tested by
 `scripts/tests/test-pre-pr-lane.sh`. Both severe defects this fast path has had so
 far were in the wiring, not the allowlist, so the two suites are not
 interchangeable.

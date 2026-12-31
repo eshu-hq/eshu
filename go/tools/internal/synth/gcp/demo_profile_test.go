@@ -191,7 +191,7 @@ func TestDemoOrgGeneratedGCPCassetteCommittedSwapRequiresGoldenGate(t *testing.T
 	if err := os.WriteFile(cassettePath, generated.Bytes, 0o644); err != nil {
 		t.Fatalf("write generated cassette to committed manifest path %s: %v", cassettePath, err)
 	}
-	cmd := exec.Command("bash", "scripts/verify-golden-corpus-gate.sh")
+	cmd := exec.Command("bash", "scripts/verify/golden-corpus-gate.sh")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOCACHE="+filepath.Join(root, ".gocache-golden-swap"))
 	out, err := cmd.CombinedOutput()

@@ -29,7 +29,7 @@ eshu component schema-versions --check terraform_state_resource=2.0.0  # exits n
 
 ## Registry v1.1 and Code-First Fact-Family Contracts
 
-Typed Go declarations are the build-time source of truth: declare families beside fact definitions with `contract.Declare(contract.Family{...})` (`go/internal/facts/contract`) and reducer consumers beside reducers with `contract.Bind(contract.Binding{...})`. Static `go/parser` scanning (`go/tools/cmd/fact-kind-registry`, `scripts/generate-fact-kind-registry.sh`) never compiles or runs package init and deterministically regenerates:
+Typed Go declarations are the build-time source of truth: declare families beside fact definitions with `contract.Declare(contract.Family{...})` (`go/internal/facts/contract`) and reducer consumers beside reducers with `contract.Bind(contract.Binding{...})`. Static `go/parser` scanning (`go/tools/cmd/fact-kind-registry`, `scripts/generate/fact-kind-registry.sh`) never compiles or runs package init and deterministically regenerates:
 
 - `specs/fact-kind-registry.v1.yaml` (v1.1 compact registry — do not edit by hand)
 - `specs/generated/fact-kind-registry-contracts.d/{families,kinds,bindings}/...`
@@ -43,7 +43,7 @@ Additive v1.1 registry fields (family defaults + `*_overrides` per kind):
 | `deprecated_in` / `removed_in` | Canonical `MAJOR.MINOR.PATCH` semver (`removed_in` requires `deprecated_in`). Informational for schema-diff warnings; does not alter runtime admission. |
 | `admission_exempt` | Family-level bool for legacy version-less kinds (`file`, `repository`) so `payload_schema` is recorded and the kind is reserved without enrolling in mandatory `schema_version` admission (`schema_version` must be blank). |
 
-Producer authority modes record existing authority only (`core_owned` or `core_issued_grant`); declarations never create grants. Kinds without a reducer consumer must set a `Disposition` (`read_only`, `projector_only`, `collector_only`, or `unconsumed`), `NoReducerReason`, and falsifiable `NoReducerEvidence`. Run `bash scripts/generate-fact-kind-registry.sh` and `bash scripts/verify-fact-kind-registry.sh` and commit declarations plus all generated outputs together.
+Producer authority modes record existing authority only (`core_owned` or `core_issued_grant`); declarations never create grants. Kinds without a reducer consumer must set a `Disposition` (`read_only`, `projector_only`, `collector_only`, or `unconsumed`), `NoReducerReason`, and falsifiable `NoReducerEvidence`. Run `bash scripts/generate/fact-kind-registry.sh` and `bash scripts/verify/fact-kind-registry.sh` and commit declarations plus all generated outputs together.
 
 ## Reducer Guarantees for Collectors
 

@@ -23,7 +23,7 @@ gates:
     triggers:
       - "go/**"
     local:
-      command: "bash scripts/verify-replay-tier.sh"
+      command: "bash scripts/verify/replay-tier.sh"
     ci:
       workflow: replay.yml
       job: "Offline replay tier"

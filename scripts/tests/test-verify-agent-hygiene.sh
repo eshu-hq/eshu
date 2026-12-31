@@ -20,8 +20,8 @@ fail=0
 ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 no() { printf 'NOT OK - %s\n' "$1"; fail=$((fail + 1)); }
 
-canon="$repo_root/scripts/verify-agent-canon.sh"
-attr="$repo_root/scripts/verify-no-ai-attribution.sh"
+canon="$repo_root/scripts/verify/agent-canon.sh"
+attr="$repo_root/scripts/verify/no-ai-attribution.sh"
 
 # --- verify-agent-canon ---
 # AGENTS.md is the only root canon. Claude Code reads it natively, and any
@@ -98,8 +98,8 @@ fi
 # kit from the installed manifest's symlink target and compares the two
 # manifests. A stale install -- the manifest on disk differs from the kit's
 # -- must fail the canon gate.
-mkdir -p "$tmp/role-gate/scripts" "$tmp/role-gate/.agents"
-cp "$canon" "$tmp/role-gate/scripts/verify-agent-canon.sh"
+mkdir -p "$tmp/role-gate/scripts/verify" "$tmp/role-gate/.agents"
+cp "$canon" "$tmp/role-gate/scripts/verify/agent-canon.sh"
 printf 'shared canon\n' >"$tmp/role-gate/AGENTS.md"
 # A kit-shaped tree: agents/roles.json is what the installed manifest
 # resolves to, so the gate can find the kit it should match.
@@ -111,7 +111,7 @@ printf '{"models": {"opencode": {"arbiter": {"model": "stub/model"}}}}\n' \
 printf '{"models": {"opencode": {"arbiter": {"model": "stale/model"}}}}\n' \
   >"$tmp/role-gate/kit/agents/installed-roles.json"
 ln -sfn "$tmp/role-gate/kit/agents/installed-roles.json" "$tmp/role-gate/.agents/roles.json"
-if output="$("$tmp/role-gate/scripts/verify-agent-canon.sh" 2>&1)"; then
+if output="$("$tmp/role-gate/scripts/verify/agent-canon.sh" 2>&1)"; then
   no "agent-canon should compare the installed role manifest against the kit"
 elif rg -Fq 'installed role manifest differs from the kit' <<<"$output"; then
   ok "agent-canon compares the installed role manifest against the kit"
@@ -260,7 +260,7 @@ fi
 # version pin is the input that selects the gate. Agent scripts moved to the
 # kit, so only the canon verifier inputs remain.
 if rg -Fq '\.agent-kit-version' "$repo_root/.pre-commit-config.yaml" \
-  && rg -Fq 'verify-agent-canon\.sh' "$repo_root/.pre-commit-config.yaml" \
+  && rg -Fq 'verify/agent-canon\.sh' "$repo_root/.pre-commit-config.yaml" \
   && rg -Fq 'test-verify-agent-hygiene\.sh' "$repo_root/.pre-commit-config.yaml" \
   && rg -Fq 'install-eshu-agent-kit\.sh' "$repo_root/.pre-commit-config.yaml"; then
   ok "agent-canon pre-commit hook watches its skill and verifier inputs"
@@ -272,7 +272,7 @@ fi
 # agent material is installed from the eshu-agent-kit, so the kit version
 # pin is what selects the gate. Agent scripts moved to the kit.
 if rg -Fq '.agent-kit-version' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
-  && rg -Fq 'scripts/verify-agent-canon.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
+  && rg -Fq 'scripts/verify/agent-canon.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
   && rg -Fq 'scripts/tests/test-verify-agent-hygiene.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d" \
   && rg -Fq 'scripts/ci/install-eshu-agent-kit.sh' -g 'gates-*.yaml' "$repo_root/specs/ci/gates.d"; then
   ok "agent-canon registry watches all policy and verifier inputs"
@@ -490,7 +490,7 @@ fi
 # shellcheck source=scripts/tests/test-agent-canon-symlinks.sh
 source "$here/test-agent-canon-symlinks.sh"
 
-if rg -Fq 'pre-enqueue-check.sh' "$here/../verify-no-ai-attribution.sh" "$here/../verify-no-private-identifiers.sh"; then
+if rg -Fq 'pre-enqueue-check.sh' "$here/../verify/no-ai-attribution.sh" "$here/../verify/no-private-identifiers.sh"; then
   no "hygiene scripts must not reference retired pre-enqueue-check.sh"
 else
   ok "hygiene scripts point to ci-gates pre-enqueue-check"

@@ -100,7 +100,7 @@ Governing default rule: **same-shape performance must not regress by more than 1
 | `memory_high_water_mb` | runtime | Within profile budget per measured runtime | operator-gated | No committed budget yet. |
 | `correlation_fanout_candidates_p95` | correlation | p95 within fixture budget, no fabricated links | operator-gated | No committed budget yet. |
 | `graph_query_plan_regression_count` | graph | **Zero** accepted regressions | hermetic gate | Query-plan regression checks in CI. |
-| `graph_rebuild_seconds` | recovery | Within 10% of accepted same-corpus baseline (no absolute target) | operator-gated | Measured on Compose fixture corpus (`scripts/verify-graph-rebuild-from-facts.sh`; see below). |
+| `graph_rebuild_seconds` | recovery | Within 10% of accepted same-corpus baseline (no absolute target) | operator-gated | Measured on Compose fixture corpus (`scripts/verify/graph-rebuild-from-facts.sh`; see below). |
 
 ### Graph Rebuild from Facts (`graph_rebuild_seconds`)
 

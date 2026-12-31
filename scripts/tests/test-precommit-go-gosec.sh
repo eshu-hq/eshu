@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Executable regression guard for the gosec arms of scripts/dev/precommit-go.sh
-# (gosec, gosec-all, gosec-changed; implemented in scripts/lib/precommit-go-gosec.sh).
+# (gosec, gosec-all, gosec-changed; implemented in scripts/lib/common/precommit-go-gosec.sh).
 #
 # WHY THIS EXISTS (#8326, #8335)
 #
@@ -121,7 +121,7 @@ STUB_B
 build_fixture() {
 	local p
 	mkdir -p "${fx}/go/internal/ok" "${fx}/.github/workflows" "${fx}/scripts/dev" \
-		"${fx}/scripts/lib" "${fx}/scripts/ci" "${fx}/docs"
+		"${fx}/scripts/lib/common" "${fx}/scripts/ci" "${fx}/docs"
 	git init -q -b main "${fx}"
 	git -C "${fx}" config user.email t@example.invalid
 	git -C "${fx}" config user.name t
@@ -135,8 +135,8 @@ build_fixture() {
 		>"${fx}/.github/workflows/test.yml"
 	printf 'run: scripts/ci/go-install-retry.sh github.com/securego/gosec/v2/cmd/gosec@%s\n' "${gosec_version}" \
 		>"${fx}/.github/workflows/security-scan.yml"
-	for p in scripts/dev/precommit-go.sh scripts/lib/precommit-go-gosec.sh \
-		scripts/lib/gosec-json-to-sarif.py \
+	for p in scripts/dev/precommit-go.sh scripts/lib/common/precommit-go-gosec.sh \
+		scripts/lib/common/gosec-json-to-sarif.py \
 		scripts/ci/go-install-retry.sh scripts/ci/go-mod-download-retry.sh; do
 		printf '# fixture\n' >"${fx}/${p}"
 	done
@@ -269,8 +269,8 @@ check "R2 gosec-changed: bad base" 2 'refs/heads/nope'
 expect_no_scan "R2 gosec-changed"
 
 # --- R3: each whole-module trigger file widens the scan to every package, as explicit dirs
-for p in go/go.mod go/go.sum scripts/dev/precommit-go.sh scripts/lib/precommit-go-gosec.sh \
-	scripts/lib/gosec-json-to-sarif.py \
+for p in go/go.mod go/go.sum scripts/dev/precommit-go.sh scripts/lib/common/precommit-go-gosec.sh \
+	scripts/lib/common/gosec-json-to-sarif.py \
 	scripts/ci/go-install-retry.sh scripts/ci/go-mod-download-retry.sh .github/workflows/security-scan.yml; do
 	topic; if [ "${p}" = go/go.mod ]; then printf '// changed\n' >>"${fx}/${p}"; else printf '# changed\n' >>"${fx}/${p}"; fi; commit_all
 	run_arm STUB_MODE=ok bash "${script}" gosec-changed
@@ -424,13 +424,13 @@ check "C2 gosec-changed: fewer files than expected" 1 'scanned 1 of 2 expected f
 printf '{"Issues":[],"Stats":{"files":0},"Golang errors":{}}\n' >"${json_file}"
 run_arm STUB_MODE=file STUB_JSON="${json_file}" bash "${script}" gosec-changed
 check "C2b gosec-changed: zero files" 1 'scanned 0 of 2 expected files'
-real_lib="${repo_root}/scripts/lib/precommit-go-gosec.sh"
+real_lib="${repo_root}/scripts/lib/common/precommit-go-gosec.sh"
 c3_out="${tmp_root}/c3.out"
 c3_rc=0
 ( repo_root="${fx}"; go_dir="${fx}/go"; worktree_cache_dir="${tmp_root}/wc"; mkdir -p "${worktree_cache_dir}"
   ensure_gosec() { printf '%s' "${fx}/.git/eshu-precommit/gosec-${gosec_version}"; }
   die() { printf '%s\n' "$*" >&2; exit 1; }
-  # shellcheck source=lib/precommit-go-gosec.sh
+  # shellcheck source=scripts/lib/common/precommit-go-gosec.sh
   source "${real_lib}"
   run_gosec c3 "${fx}/go/internal/ok/" ) >"${c3_out}" 2>&1 || c3_rc=$?
 if [ "${c3_rc}" -ne 1 ] || ! rg --quiet --fixed-strings -- 'absolute pattern' "${c3_out}"; then

@@ -18,8 +18,8 @@
 # worker because the hold marker never appeared -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-uses_vault_policy_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh"
-uses_vault_policy_trust_chain_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_vault_policy_trust_chain.sh"
+uses_vault_policy_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh"
+uses_vault_policy_trust_chain_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-vault-policy-trust-chain.sh"
 [[ -f "${uses_vault_policy_cells_lib}" ]] || fail "missing ${uses_vault_policy_cells_lib}"
 bash -n "${uses_vault_policy_cells_lib}" || fail "ifa_fault_injection_uses_vault_policy_cells.sh has a syntax error"
 [[ -f "${uses_vault_policy_trust_chain_lib}" ]] || fail "missing ${uses_vault_policy_trust_chain_lib}"
@@ -483,12 +483,12 @@ test_ifa_uses_vault_policy_wait_for_hold_marker_cases() (
 # cell_kill_uses_vault_policy by name, and a rename without a dispatch
 # update would die only inside the live shard.
 test_ifa_uses_vault_policy_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${uses_vault_policy_cells_lib}"
 	declare -F cell_kill_uses_vault_policy >/dev/null \
 		|| fail "cell_kill_uses_vault_policy is not defined in ${uses_vault_policy_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 )

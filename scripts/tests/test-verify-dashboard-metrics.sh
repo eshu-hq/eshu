@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # test-verify-dashboard-metrics.sh — hermetic self-test for
-# scripts/verify-dashboard-metrics.sh. Proves:
+# scripts/verify/dashboard-metrics.sh. Proves:
 #   1. Valid dashboard passes (counters, gauges, unit-suffixed histograms,
 #      runtime metrics, standard go_*/process_*/up, datasource vars skipped).
 #   2. Orphan / unregistered eshu_* metric fails in panel expr and label_values.
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-dashboard-metrics.sh"
+verifier="${repo_root}/scripts/verify/dashboard-metrics.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

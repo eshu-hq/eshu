@@ -338,7 +338,7 @@ func writeWorkflowWithRun(t *testing.T, root, name, jobKey string, commands []st
 
 // The script CI actually executes for a gate is routinely a DIFFERENT file
 // than local.command: ifa-determinism's CI job runs the live driver
-// scripts/verify-ifa-determinism.sh while local.command runs the static
+// scripts/verify/ifa-determinism.sh while local.command runs the static
 // mirror scripts/tests/test-verify-ifa-determinism.sh. Check 8 only ever walked
 // local.command/local.test_command, so a scripts/ token that appears ONLY in
 // the CI job's own run: command was invisible to it -- a PR editing only
@@ -384,7 +384,7 @@ func TestDriftCheck_CIJobScriptCoveredByOwnTriggers(t *testing.T) {
 
 // The shape #6149 hit for real: a gate's CI job runs a "live driver" script
 // that SOURCES per-family case libraries, while local.command runs a static
-// mirror that never sources them at all (scripts/verify-ifa-determinism.sh
+// mirror that never sources them at all (scripts/verify/ifa-determinism.sh
 // vs. scripts/tests/test-verify-ifa-determinism.sh). Three cap-driven split files
 // shipped with no trigger row on that branch and had to be caught by hand,
 // because nothing walked the CI job's own sourcing graph. This fixture pins
@@ -415,7 +415,7 @@ func TestDriftCheck_CIJobSourcedScriptNotCoveredByOwnTriggers(t *testing.T) {
 // A CI job shared by more than one gate (the real registry's
 // test.yml/verify-contracts shape: several gates all declare that same
 // ci.job as a backstop job that runs roughly thirty unrelated gates' verify
-// scripts as separate steps -- run `bash scripts/verify-ci-gates-registry.sh
+// scripts as separate steps -- run `bash scripts/verify/ci-gates-registry.sh
 // --drift` for the live member count rather than a number restated here)
 // carries no per-gate attribution signal. A first version of the CI-job walk
 // attributed every run: step in a resolved job to whichever gate named it

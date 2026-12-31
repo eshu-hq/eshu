@@ -107,7 +107,7 @@ check_output "reached the scan instead of the early exit" "1 vacated path" "$out
 #     inherited reference IS reported. Without this, case 3 passing could mean
 #     the gate simply cannot see that reference.
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "widening the base past the deletion reports the inherited reference" 1 "$rc"
@@ -168,9 +168,9 @@ repo="$(new_repo)"
 mkdir -p "$repo/go/internal/reducer/widgetfam"
 git -C "$repo" mv go/internal/reducer/widget.go go/internal/reducer/widgetfam/widget.go
 printf '# historical transcript, repointing would falsify the record\n' \
-  >"$repo/scripts/moved-file-refs-allowlist.txt"
+  >"$repo/scripts/baselines/moved-file-refs-allowlist.txt"
 printf 'docs/design.md:go/internal/reducer/widget.go\n' \
-  >>"$repo/scripts/moved-file-refs-allowlist.txt"
+  >>"$repo/scripts/baselines/moved-file-refs-allowlist.txt"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move widget family with allowlist"
 set +e
@@ -187,7 +187,7 @@ mkdir -p "$repo/go/internal/reducer/widgetfam"
 git -C "$repo" mv go/internal/reducer/widget.go go/internal/reducer/widgetfam/widget.go
 printf 'Also see go/internal/reducer/widget.go here.\n' >"$repo/docs/other.md"
 printf 'docs/design.md:go/internal/reducer/widget.go\n' \
-  >"$repo/scripts/moved-file-refs-allowlist.txt"
+  >"$repo/scripts/baselines/moved-file-refs-allowlist.txt"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move widget family, allowlist only one file"
 set +e
@@ -219,12 +219,12 @@ check "allowlist.d fragment no longer exempts a historical reference" 1 "$rc"
 check_output "names the vacated path despite the fragment" "go/internal/reducer/widget.go" "$out"
 check_output "reports docs/design.md as an unexempted referrer" "  docs/design.md:" "$out"
 printf 'docs/design.md:go/internal/reducer/widget.go\n' \
-  >"$repo/scripts/moved-file-refs-allowlist.txt"
+  >"$repo/scripts/baselines/moved-file-refs-allowlist.txt"
 git -C "$repo" rm -q scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move the entry into the main allowlist"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "the same entry in the main allowlist file still exempts" 0 "$rc"
@@ -250,7 +250,7 @@ check "an unknown flag exits 2" 2 "$rc"
 #    aborts at the `git diff` before any sweep, so this case costs one git call.
 repo="$(new_repo)"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh \
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh \
   --base 0000000000000000000000000000000000000000 2>&1)"
 rc=$?
 set -e
@@ -362,7 +362,7 @@ printf 'See go/tools/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move cmd demo to internal/devcmd"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "segment boundary: repointed devcmd path does not falsely match vacated cmd path" 0 "$rc"
@@ -370,7 +370,7 @@ printf 'Stale: go/cmd/demo/run.go\n' >>"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "reintroduce stale go/cmd reference"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "segment boundary: genuine go/cmd reference still fails" 1 "$rc"
@@ -394,7 +394,7 @@ printf 'See go/tools/cmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move cmd demo down to go/tools"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "downward suffix: repointed go/tools path passes" 0 "$rc"
@@ -402,7 +402,7 @@ printf 'See go/tools/cmd/demo/run.go and go/cmd/demo/run.go\n' >"$repo/docs/guid
 git -C "$repo" add -A
 git -C "$repo" commit -qm "mix repointed and stale on one line"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "downward suffix: mixed stale plus repointed on one line fails" 1 "$rc"
@@ -424,7 +424,7 @@ mkdir -p "$repo/go/cmd/demo"
 git -C "$repo" mv go/tools/cmd/demo/run.go go/cmd/demo/run.go
 git -C "$repo" commit -qm "move tools cmd demo up to go/cmd"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "upward move: dangling go/tools reference fails" 1 "$rc"
@@ -433,7 +433,7 @@ printf 'See go/cmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "repoint upward move"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$base_sha" 2>&1)"
 rc=$?
 set -e
 check "upward move: repointed go/cmd path passes" 0 "$rc"

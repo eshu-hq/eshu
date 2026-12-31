@@ -1,6 +1,6 @@
 # Ifá fault-injection cell catalog
 
-Every cell `scripts/verify-ifa-fault-injection.sh` dispatches, in dispatch order.
+Every cell `scripts/verify/ifa-fault-injection.sh` dispatches, in dispatch order.
 
 This lived as a comment block inside that script until the script reached its 500-line cap and
 a three-entry correction could not be added without breaking it. It is prose — nothing parses
@@ -79,7 +79,7 @@ than there are entries here.
 11. delta-retract (#5544)                  -- drive the committed
    generation-2 SQL and rationale cassettes through
    ifa_det_run_sql_delta_live, the same
-   helper scripts/verify-ifa-determinism.sh calls, so the two gates cannot
+   helper scripts/verify/ifa-determinism.sh calls, so the two gates cannot
    drift on what a correctly-landed delta means. SQL and rationale
    generation 1 are asserted to have materialized BEFORE generation 2 is
    driven, otherwise "the retract removed it" and "it never arrived" are
@@ -115,7 +115,7 @@ than there are entries here.
 16. baseline-deployable-unit (#5993) -- a FAMILY-SCOPED fault-free
    baseline, not a recovery cell: deployable_unit_edges materializes
    nothing without a bootstrap-index maintenance pass this gate's other
-   cells never run (see scripts/lib/ifa_deployable_unit_live.sh's header),
+   cells never run (see scripts/lib/ifa/deployable-unit-live.sh's header),
    so the shared cell 1 baseline's digest has zero deployable_unit_edges
    materialization by construction and cannot serve cells 17-18 below.
 17. kill-worker-after-claim-deployable-unit (#5993) -- mirrors cells 6-7,

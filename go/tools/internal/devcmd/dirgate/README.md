@@ -12,7 +12,7 @@ generated mirror to merge.
 
 This tool owns the cap and the sibling-subpackage naming rule. It does not own
 the 800-line Go file cap (`tools/golangci-lint-filelength`), file-versus-directory
-stutter (`scripts/verify-filename-stutter.sh`), or glued directory names
+stutter (`scripts/verify/filename-stutter.sh`), or glued directory names
 (`go/tools/internal/devcmd/naming-glue-gate`). It reads git objects only and never touches the
 working tree.
 
@@ -102,7 +102,7 @@ unshallowed with one blobless fetch; there is no commit-count limit and a failed
 fetch exits 2. An unresolvable base exits 2. Pre-commit and pre-push need
 `origin/main` or `ESHU_DIRGATE_BASE`. A trailer on a commit reverted inside the
 PR is an unused trailer and is RED; amend or rebase the branch.
-`scripts/verify-dirgate.sh` is a thin wrapper (`--ci`, `--pre-push`,
+`scripts/verify/dirgate.sh` is a thin wrapper (`--ci`, `--pre-push`,
 `--pre-commit`, `--all`).
 
 ## Exported surface

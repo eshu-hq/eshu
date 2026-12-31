@@ -4,7 +4,7 @@
 # code_calls hand-derived pin (#6147 PR-0 family registry). Sourced by
 # scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns the
 # hand-authored-literal rule, the totality diff, and the comparison against
-# scripts/lib/ifa_family_registry.sh -- read that file's header before
+# scripts/lib/ifa/family-registry.sh -- read that file's header before
 # touching this one. Every value below is HAND-TYPED literal text, derived by
 # reading the citations inline; it is never sourced, generated, or read back
 # out of the registry.
@@ -15,9 +15,9 @@
 # Handle(). Same shape as
 # sql_relationships => blocker_kind=shared_intent_lock. Confirmed live, one
 # hop through the generic dispatcher rather than a direct call:
-# cell_killworker_code_calls (scripts/lib/ifa_fault_injection_code_call_cells.sh)
+# cell_killworker_code_calls (scripts/lib/ifa/fault-injection-code-call-cells.sh)
 # is now a one-line delegation to cell_killworker_family, whose
-# _ifa_generic_wait_for_claimed helper (scripts/lib/ifa_fault_generic_cells.sh)
+# _ifa_generic_wait_for_claimed helper (scripts/lib/ifa/fault-generic-cells.sh)
 # calls ifa_fault_wait_for_claimed against fact_work_items domain
 # "code_call_materialization" -- the wait_key this family's own row declares
 # (scripts/lib/ifa_family_registry/rows/02_code_calls.sh) --
@@ -38,9 +38,9 @@ IFA_FAMILY_PIN_WAIT_KEY="code_call_materialization"
 # _ifa_generic_cell_failgraphwrite via ifa_family_anchor; there is no
 # dedicated *_operation_match shell var for this family any more now that it
 # has no hand-written fault cells of its own). shared_cell:
-# scripts/lib/ifa_fault_injection_driver.sh:97-98's drive_all_cassettes
+# scripts/lib/ifa/fault-injection-driver.sh:97-98's drive_all_cassettes
 # calls ifa_code_call_drive unconditionally for every cell, and
-# scripts/verify-ifa-determinism.sh's registry drive loop
+# scripts/verify/ifa-determinism.sh's registry drive loop
 # (`while IFS= read -r family; do ... done < <(ifa_family_registry_names)`,
 # calling ifa_family_registry_drive) is what this family's
 # determinism-gate drive now runs through. cell_kind:

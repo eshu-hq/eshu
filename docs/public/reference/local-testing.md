@@ -26,7 +26,7 @@ To inspect which checks apply to your changed paths:
 
 ```bash
 bash scripts/dev/select-gates.sh --base origin/main --tier pre-pr --explain
-bash scripts/verify-ci-gates-registry.sh --drift
+bash scripts/verify/ci-gates-registry.sh --drift
 ```
 
 ## Golden Corpus And Conformance

@@ -1,5 +1,5 @@
 # kind	id	file	line	subject	target	production	test	disposition	detail	excerpt
-# derived by scripts/audit-agents-invariants.py --write; never hand-edit
+# derived by scripts/verify/audit-agents-invariants.py --write; never hand-edit
 assertion	3d5e30c6ba	go/internal/cli/hookpreflight/AGENTS.md	-	go/internal/cli/hookpreflight/doc_lockstep_literal_test.go	-	-	-	vacated	schema literal pin; README.md and doc.go stay pinned	removed assertion that read a deleted AGENTS.md
 assertion	a4082eb2d5	go/internal/cli/hookpreflight/AGENTS.md	-	go/internal/cli/hookpreflight/doc_lockstep_behavior_test.go	-	-	-	vacated	DefaultBudget pin; the value stays pinned in code and the contract doc	removed assertion that read a deleted AGENTS.md
 assertion	325de2c257	go/internal/reducer/AGENTS.md	-	go/internal/reducer/rationale_evidence_documentation_test.go	-	-	-	vacated	rationale-edge pin; README.md and doc.go stay pinned	removed assertion that read a deleted AGENTS.md

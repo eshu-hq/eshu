@@ -24,7 +24,7 @@ calls=()
 while IFS= read -r call; do
 	calls+=("${call}")
 done < <(rg '^(golden_documentation_run_proof|seed_golden_dead_letter_fixture)$' \
-	"${repo_root}/scripts/verify-golden-corpus-gate.sh")
+	"${repo_root}/scripts/verify/golden-corpus-gate.sh")
 [[ "${#calls[@]}" -eq 2 ]] || {
 	printf 'expected exactly one documentation proof and dead-letter seed\n' >&2
 	exit 1
@@ -34,7 +34,7 @@ for call in "${calls[@]}"; do
 done
 [[ "${documentation_proved}" == true && "${dead_letter_seeded}" == true && "${residual}" -eq 1 ]]
 rg -Fq 'ON CONFLICT (domain_family, fact_id)' \
-	"${repo_root}/scripts/lib/golden-corpus-documentation-fixture.sh" || {
+	"${repo_root}/scripts/lib/golden/corpus-documentation-fixture.sh" || {
 	printf 'golden-corpus-documentation-fixture.sh missing composite partition ON CONFLICT target\n' >&2
 	exit 1
 }

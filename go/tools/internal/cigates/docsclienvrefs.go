@@ -14,7 +14,7 @@ import (
 
 // The docs-cli-env-refs decoded-step contract (#12118). The registry row
 // claims a blocking pre-pr runner: its local.command and the one CI step in
-// static-contract-gates.yml both run scripts/verify-docs-cli-env-refs.sh.
+// static-contract-gates.yml both run scripts/verify/docs-cli-env-refs.sh.
 // That claim is false the moment the step or its job gains a guard key, so
 // the decoded workflow must show the step un-neutered.
 const (
@@ -22,7 +22,7 @@ const (
 	docsCLIEnvRefsWorkflow = "static-contract-gates.yml"
 	docsCLIEnvRefsJobKey   = "gate"
 	docsCLIEnvRefsStepName = "Verify docs CLI/env refs gate"
-	docsCLIEnvRefsRun      = "bash scripts/verify-docs-cli-env-refs.sh"
+	docsCLIEnvRefsRun      = "bash scripts/verify/docs-cli-env-refs.sh"
 	// docsCLIEnvRefsJobIf is the one legitimate job-level guard: the
 	// plan-based selector that runs the serial gate job only when the PR
 	// plan selected it. Any other value can skip the job silently.
@@ -36,14 +36,14 @@ const (
 	// claims a blocking runner.
 	docsCLIEnvRefsJobShell = "bash"
 	// docsCLIEnvRefsEnvPrefix is the environment namespace
-	// scripts/verify-docs-cli-env-refs.sh reads. Any decoded env key in it
+	// scripts/verify/docs-cli-env-refs.sh reads. Any decoded env key in it
 	// can retarget the checker, so the check fails closed on the prefix as
 	// well as on the enumerated knobs below.
 	docsCLIEnvRefsEnvPrefix = "ESHU_DOCS_CLI_ENV_"
 )
 
 // docsCLIEnvRefsEnvKnobs is every environment knob
-// scripts/verify-docs-cli-env-refs.sh reads (its lines deriving docs_root,
+// scripts/verify/docs-cli-env-refs.sh reads (its lines deriving docs_root,
 // internal_docs_root, baseline, ceiling, gocache, eshu_binary, checker_binary,
 // pinned_skipped, min_attributed, internal_pinned_skipped, and
 // internal_min_attributed). Each maps to a go/cmd/docs-cli-env-refs flag
@@ -336,7 +336,7 @@ func docsCLIEnvRefsGateStepErrors(entries []decodedEntry, runs []*yaml.Node, fai
 	if len(decodedValues(entries, "working-directory")) > 0 {
 		errs = append(errs, fail("the gate step must not set working-directory: "+
 			"retargeting the step's cwd lets the same run text execute a stand-in script "+
-			"committed under the new cwd (e.g. docs/public/scripts/verify-docs-cli-env-refs.sh) "+
+			"committed under the new cwd (e.g. docs/public/scripts/verify/docs-cli-env-refs.sh) "+
 			"while the registry claims a blocking runner")...)
 	}
 	return append(errs, docsCLIEnvRefsStepEnvErrors(entries, fail)...)

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-code-coverage-report.sh"
+generator="${repo_root}/scripts/generate/code-coverage-report.sh"
 workflow="${repo_root}/.github/workflows/maintenance-scheduled.yml"
 report="${repo_root}/docs/public/reference/code-coverage.md"
 shield="${repo_root}/docs/public/reference/code-coverage-shield.json"
@@ -13,7 +13,7 @@ registry="${repo_root}/specs/ci-gates.v1.yaml"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 registry="${tmp_root}/ci-gates.flat.yaml"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_root}"
 
@@ -444,7 +444,7 @@ require "README proof caveat" "one signal, not a replacement" "${repo_root}/READ
 
 [[ -f "${workflow}" ]] && record_pass "coverage workflow exists" || record_fail "coverage workflow is missing"
 require "workflow runs test mirror" "scripts/tests/test-generate-code-coverage-report.sh" "${workflow}"
-require "workflow runs generator" "scripts/generate-code-coverage-report.sh" "${workflow}"
+require "workflow runs generator" "scripts/generate/code-coverage-report.sh" "${workflow}"
 require "workflow writes coverage profile at workspace root" 'ESHU_CODE_COVERAGE_PROFILE_OUT: ${{ github.workspace }}/go-code-coverage.out' "${workflow}"
 require "workflow uploads report artifact" "code-coverage-report" "${workflow}"
 require "workflow safe for forks" "permissions:" "${workflow}"
@@ -457,7 +457,7 @@ require "ci gate registry workflow file" "workflow: maintenance-scheduled.yml" "
 # Coverage ratchet (#10983, part of #9315): per-package no-regression floors
 # on the PR path, a rising whole-module floor in the scheduled report, and a
 # published package ranking.
-floors_verifier="${repo_root}/scripts/verify-coverage-floors.sh"
+floors_verifier="${repo_root}/scripts/verify/coverage-floors.sh"
 floors_selftest="${repo_root}/scripts/tests/test-verify-coverage-floors.sh"
 floors_glue="${repo_root}/scripts/ci/check-changed-coverage-floors.sh"
 floors_glue_selftest="${repo_root}/scripts/tests/test-check-changed-coverage-floors.sh"
@@ -470,7 +470,7 @@ if ! rg -q '^[[:space:]]*package-floors:' "${workflow}"; then
 else
 	record_fail "scheduled coverage workflow must not keep unreachable package-floors job"
 fi
-require "scheduled job checks the whole-module floor" "scripts/verify-coverage-floors.sh" "${workflow}"
+require "scheduled job checks the whole-module floor" "scripts/verify/coverage-floors.sh" "${workflow}"
 require "scheduled job publishes the package ranking" "coverage-ranking.tsv" "${workflow}"
 require "floors data file" "whole_module_floor:" "${floors_data}"
 if [[ ! -f "${repo_root}/specs/ci/pr-workflows.d/code-coverage-report.yml" && ! -f "${repo_root}/specs/ci/pr-workflows.d/maintenance-scheduled.yml" ]]; then

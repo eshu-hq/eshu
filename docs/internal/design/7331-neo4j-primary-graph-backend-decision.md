@@ -141,8 +141,8 @@ remains the right entry test for NornicDB re-qualification (section 7).
      such as designs #431 and #1314, stay unchanged as history.
    - Switch the CI jobs that run on NornicDB only to Neo4j. Today they are the
      Ifá determinism, dead-letter and fault-injection matrices
-     (`scripts/verify-ifa-*.sh`), the replay tier
-     (`scripts/verify-replay-tier.sh`) and the read-API latency gate
+     (`scripts/verify/ifa-*.sh`), the replay tier
+     (`scripts/verify/replay-tier.sh`) and the read-API latency gate
      (the read-api-latency-gate workflow, later removed in #9669). Until this lands, the supported backend
      has no blocking concurrency or latency proof.
    - Move the NornicDB CI legs out of the required set, as nightly or

@@ -48,7 +48,7 @@ export ESHU_SERVICE_URL=https://eshu.example.com
 curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/api/v0/status/governance"
 ```
 
-Public-safe retention proof gate: `scripts/verify-hosted-governance-retention-proof.sh` (validates bounded readback and summary hygiene; does not claim runtime deletion enforcement).
+Public-safe retention proof gate: `scripts/verify/hosted-governance-retention-proof.sh` (validates bounded readback and summary hygiene; does not claim runtime deletion enforcement).
 
 ## Hosted Redaction Registry (`HostedGovernanceRegistry`)
 
@@ -59,7 +59,7 @@ Public-safe retention proof gate: `scripts/verify-hosted-governance-retention-pr
 - **Canary proof:** Use `Registry.AssertNoForbiddenCanary(surface, payload)` in unit tests (reports surface and leaked class without echoing raw values), and verify operator proof bundles with:
 
 ```bash
-scripts/verify-hosted-governance-negative-leakage-proof.sh \
+scripts/verify/hosted-governance-negative-leakage-proof.sh \
   --manifest leakage-proof.json \
   --output-json leakage-proof.summary.json \
   --output-markdown leakage-proof.summary.md

@@ -19,7 +19,7 @@ from typing import Callable
 from . import corpus
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                      "audit-agents-invariants.py")
+                      "verify", "audit-agents-invariants.py")
 FAILURES: list[str] = []
 LEDGER = "specs/agents-invariant-audit/ledger.tsv"
 TIER = "tier.json"

@@ -81,7 +81,7 @@ jobs:
       - name: Run replay coverage gate (blocking)
         env:
           RCOV_REPORT_OUT: specs/generated/replay-coverage-report.json
-        run: bash scripts/verify-replay-coverage-gate.sh --blocking
+        run: bash scripts/verify/replay-coverage-gate.sh --blocking
       - name: Fail on committed replay artifact drift
         if: ${{ !cancelled() }}
         run: git diff --exit-code -- specs/generated/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md
@@ -116,7 +116,7 @@ jobs:
       - name: Verify replay tier contract
         run: bash scripts/tests/test-verify-replay-tier.sh
       - name: Run offline replay tier against real Neo4j
-        run: bash scripts/verify-replay-tier.sh
+        run: bash scripts/verify/replay-tier.sh
 """.strip("\n").splitlines()
 
 REGISTRY_GATE_CONTROL_LINES = """
@@ -129,7 +129,7 @@ REGISTRY_GATE_CONTROL_LINES = """
     blocking: true
     triggers:
     local:
-      command: "bash scripts/verify-replay-tier.sh"
+      command: "bash scripts/verify/replay-tier.sh"
       test_command: "bash scripts/tests/test-verify-replay-tier.sh"
     ci:
       workflow: replay.yml

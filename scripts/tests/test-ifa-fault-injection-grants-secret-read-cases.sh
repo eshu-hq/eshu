@@ -18,8 +18,8 @@
 # worker because the hold marker never appeared -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-grants_secret_read_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh"
-grants_secret_read_trust_chain_lib="${repo_root}/scripts/lib/ifa_fault_injection_grants_secret_read_trust_chain.sh"
+grants_secret_read_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh"
+grants_secret_read_trust_chain_lib="${repo_root}/scripts/lib/ifa/fault-injection-grants-secret-read-trust-chain.sh"
 [[ -f "${grants_secret_read_cells_lib}" ]] || fail "missing ${grants_secret_read_cells_lib}"
 bash -n "${grants_secret_read_cells_lib}" || fail "ifa_fault_injection_grants_secret_read_cells.sh has a syntax error"
 [[ -f "${grants_secret_read_trust_chain_lib}" ]] || fail "missing ${grants_secret_read_trust_chain_lib}"
@@ -483,12 +483,12 @@ test_ifa_grants_secret_read_wait_for_hold_marker_cases() (
 # cell_kill_grants_secret_read by name, and a rename without a dispatch
 # update would die only inside the live shard.
 test_ifa_grants_secret_read_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${grants_secret_read_cells_lib}"
 	declare -F cell_kill_grants_secret_read >/dev/null \
 		|| fail "cell_kill_grants_secret_read is not defined in ${grants_secret_read_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 )

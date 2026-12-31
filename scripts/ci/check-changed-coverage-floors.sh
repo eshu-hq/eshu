@@ -3,7 +3,7 @@
 #
 # Finds Go packages changed since a base revision, runs their tests once with
 # a coverage profile, and checks the result against
-# specs/coverage-floors.v1.yaml via scripts/verify-coverage-floors.sh.
+# specs/coverage-floors.v1.yaml via scripts/verify/coverage-floors.sh.
 # Hermetic by construction: env_gated packages (live DSN, deploy checkout)
 # are never tested here, and a PR with no Go changes passes without running
 # anything. Unit tests for changed packages still run in the go-core lanes;
@@ -14,7 +14,7 @@
 #   ESHU_FLOORS_BASE_REV  origin/<base-ref|main>; --base-rev wins when given
 #   ESHU_FLOORS_BASE_REF  ${github.base_ref} from the workflow (falls back to
 #                         $GITHUB_BASE_REF, then main on push events)
-#   ESHU_FLOORS_VERIFIER  $repo_root/scripts/verify-coverage-floors.sh
+#   ESHU_FLOORS_VERIFIER  $repo_root/scripts/verify/coverage-floors.sh
 #   ESHU_FLOORS_FILE      $repo_root/specs/coverage-floors.v1.yaml
 #
 # Exit codes: 0 floors hold (or nothing to check), 1 floor violation or test
@@ -68,7 +68,7 @@ if [[ -z "${base_rev}" ]]; then
 	fi
 fi
 
-verifier="${ESHU_FLOORS_VERIFIER:-${repo_root}/scripts/verify-coverage-floors.sh}"
+verifier="${ESHU_FLOORS_VERIFIER:-${repo_root}/scripts/verify/coverage-floors.sh}"
 floors="${ESHU_FLOORS_FILE:-${repo_root}/specs/coverage-floors.v1.yaml}"
 for f in "${verifier}" "${floors}" "${repo_root}/go/go.mod"; do
 	if [[ ! -f "${f}" ]]; then

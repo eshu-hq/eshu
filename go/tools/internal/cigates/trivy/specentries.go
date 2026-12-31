@@ -31,7 +31,7 @@ import (
 // skip-dirs to aquasecurity/trivy-action only via `with: skip-dirs`, which
 // the action maps to `env: INPUT_SKIP_DIRS` and writes with
 // `printf 'export %s=%q\n'` -- %q shell-quotes the value before it is ever
-// sourced. Both consumers of this file (scripts/lib/trivy-skip-dirs.sh and
+// sourced. Both consumers of this file (scripts/lib/common/trivy-skip-dirs.sh and
 // the CI producer step) also quote the command substitution that reads it.
 // If either of those downstream quoting steps ever changes, this list stops
 // being safe against a metacharacter entry and this comment is the pointer

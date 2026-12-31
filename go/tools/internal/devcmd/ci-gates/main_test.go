@@ -81,7 +81,7 @@ gates:
     triggers:
       - "docs/**"
     local:
-      command: "bash scripts/verify-docs-build-changed.sh"
+      command: "bash scripts/verify/docs-build-changed.sh"
     ci:
       workflow: test.yml
       job: "Verify docs build"

@@ -12,7 +12,7 @@ import (
 
 // bashAtLeast44 reports whether the bash binary at path is version 4.4 or
 // newer. It execs the candidate with a version-guard one-liner — the same
-// `BASH_VERSINFO` arithmetic guard scripts/verify-ifa-*.sh use at the top of
+// `BASH_VERSINFO` arithmetic guard scripts/verify/ifa-*.sh use at the top of
 // their own files — rather than parsing `--version`/`BASH_VERSINFO` text
 // output, whose format varies across vendors and locales. The guard
 // expression evaluates to 0 (exit success) when the candidate is bash >= 4.4

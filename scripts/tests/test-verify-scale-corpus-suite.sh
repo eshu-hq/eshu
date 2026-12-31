@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-scale-corpus-suite.sh"
+verifier="${repo_root}/scripts/verify/scale-corpus-suite.sh"
 spec="${repo_root}/specs/scale-lab-corpus.v1.yaml"
 
 tmp_root="$(mktemp -d)"

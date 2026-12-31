@@ -37,4 +37,9 @@ if rg -q 'CGO_ENABLED=1 go' "${script}"; then
 	exit 1
 fi
 
+if ! rg -q -F 'source "$REPO_ROOT/scripts/lib/common/cgo-cflags.sh"' "${script}"; then
+	echo "FAIL: install-local-binaries.sh must source scripts/lib/common/cgo-cflags.sh" >&2
+	exit 1
+fi
+
 echo "PASS: test-install-local-binaries"

@@ -26,6 +26,6 @@ refused.
 Files are `check.go` (the AST walk), `placeholder.go` (what counts as a
 placeholder), `diff.go` (added-line parsing), `generated.go`, and `main.go`. `paths_test.go`
 holds the unusual-path and `diff.*` config cases.
-Run it through `scripts/verify-exported-doc-comments.sh`, which resolves the
+Run it through `scripts/verify/exported-doc-comments.sh`, which resolves the
 base the same way the other diff-scoped gates do. The seeded RED/GREEN proof is
 `scripts/tests/test-exported-doc-comments.sh`.

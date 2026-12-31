@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Seeded RED/GREEN proof for scripts/verify-exported-doc-comments.sh (#12129).
+# Seeded RED/GREEN proof for scripts/verify/exported-doc-comments.sh (#12129).
 # Each case plants Go source in a scratch git repository (module
 # example.test/seed) on top of a base commit that already holds one
 # undocumented exported function, so the real tree is never written and the
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-exported-doc-comments.sh"
+verifier="${repo_root}/scripts/verify/exported-doc-comments.sh"
 # Not resolved with pwd -P on purpose: on macOS $TMPDIR sits under the /var
 # symlink, the shape that makes golangci-lint drop every finding unless the
 # verifier resolves the path itself (the RED cases below fail without that).

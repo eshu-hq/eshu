@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # test-verify-tagged-builds.sh - the test mirror and BITES proof for
-# scripts/verify-tagged-builds.sh.
+# scripts/verify/tagged-builds.sh.
 #
 # It builds throwaway Go modules under a temp root, points the gate at each one
 # through TAGGED_BUILDS_REPO_ROOT, and asserts the exit code. The fixtures are
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-tagged-builds.sh"
+verifier="${repo_root}/scripts/verify/tagged-builds.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT

@@ -21,7 +21,7 @@ GATE_ID = "agents-invariants"
 # Keeps the ledger under the repository's 1024 KiB limit for added files.
 EXCERPT = 120
 HEADER = ("# kind\tid\tfile\tline\tsubject\ttarget\tproduction\ttest\tdisposition\tdetail\texcerpt\n"
-          "# derived by scripts/audit-agents-invariants.py --write; never hand-edit\n")
+          "# derived by scripts/verify/audit-agents-invariants.py --write; never hand-edit\n")
 
 # The three assertions #12066 removed; each read a deleted file itself.
 ASSERTIONS = (

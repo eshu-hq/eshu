@@ -351,7 +351,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/generated/live-postgres-readiness-weights.v1.json",
 		"specs/ci/images.v1.json", "specs/baselines/trivy-skip-dirs.txt",
 		"scripts/tests/test-tools-workflow.py", "tool.py",
-		"scripts/verify-tagged-builds.sh", "run.sh",
+		"scripts/verify/tagged-builds.sh", "run.sh",
 		"specs/ci/gates.d/gates-01.yaml", "config.yaml",
 		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
 		"scripts/lib/ifa_scheduled_inventory.json", "package.json",
@@ -425,8 +425,8 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	pr11385 := []string{
 		".github/actions/retry-upload-artifact/action.yml",
 		".github/workflows/golden-corpus-gate.yml",
-		"scripts/lib/golden-corpus-cleanup.sh",
-		"scripts/lib/golden-corpus-failure-diagnostics.sh",
+		"scripts/lib/golden/corpus-cleanup.sh",
+		"scripts/lib/golden/corpus-failure-diagnostics.sh",
 		"scripts/tests/test-stage-failure-diagnostics.sh",
 		"specs/ci/pr-workflows.d/golden-corpus-gate.yml",
 	}

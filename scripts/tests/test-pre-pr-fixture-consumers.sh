@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-pre-pr-fixture-consumers.sh — behavioural tests for fixture_consumer_dirs
-# (scripts/lib/pre-pr-fixture-consumers.sh, #5721).
+# (scripts/lib/common/pre-pr-fixture-consumers.sh, #5721).
 #
 # scripts/tests/test-pre-pr-whole-module-gates.sh used to pin fixture_consumer_dirs's
 # two branches with a require_block text match against scripts/dev/pre-pr.sh.
@@ -39,12 +39,12 @@ suite_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 for _lib in pre-pr-lane pre-pr-fixture-consumers; do
-	if [[ ! -f "${suite_root}/scripts/lib/${_lib}.sh" ]]; then
+	if [[ ! -f "${suite_root}/scripts/lib/common/${_lib}.sh" ]]; then
 		echo "test-pre-pr-fixture-consumers: missing library at ${suite_root}/scripts/lib/${_lib}.sh" >&2
 		exit 1
 	fi
 	# shellcheck source=/dev/null
-	source "${suite_root}/scripts/lib/${_lib}.sh"
+	source "${suite_root}/scripts/lib/common/${_lib}.sh"
 done
 
 failures=0

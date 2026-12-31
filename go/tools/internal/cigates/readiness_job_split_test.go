@@ -70,7 +70,7 @@ const (
 	readinessShardJob      = "live-postgres-readiness-shards"
 	readinessShardName     = "live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})"
 	readinessShardTimeout  = 30
-	readinessShardRunner   = `bash scripts/run-live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json`
+	readinessShardRunner   = `bash scripts/run/live-postgres-readiness-tests.sh --shard "${{ matrix.shard }}/${{ matrix.total }}" --report readiness-shard-report.json`
 	readinessShardContract = "python3 scripts/tests/test-live-postgres-readiness-shards.py"
 	readinessSelfTestSeeds = "bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh"
 	readinessFixtureStart  = "bash scripts/ci/live-postgres-standby-fixture.sh start '${{ job.services.postgres.id }}' '${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}'"
@@ -217,7 +217,7 @@ func checkReadinessSplit(workflow []byte) string {
 	}
 	checkoutCount, tunedPG, uploaded := 0, false, false
 	for _, step := range shards.Steps {
-		if strings.TrimSpace(step.Run) == "bash scripts/run-live-postgres-readiness-tests.sh" {
+		if strings.TrimSpace(step.Run) == "bash scripts/run/live-postgres-readiness-tests.sh" {
 			return "a shard leg must not run the unsharded suite"
 		}
 		if strings.HasPrefix(step.Uses, "actions/checkout@") {

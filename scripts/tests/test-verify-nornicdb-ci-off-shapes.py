@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeded RED/GREEN cases for the shapes scripts/verify-nornicdb-ci-off.py must also catch.
+"""Seeded RED/GREEN cases for the shapes scripts/verify/nornicdb-ci-off.py must also catch.
 
 Round-3 review of the guard planted shapes that passed it silently: a workflow
 ``run:`` command split by a ``\\`` continuation, a backend assignment inside a
@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GATE = ROOT / "scripts/verify-nornicdb-ci-off.py"
+GATE = ROOT / "scripts/verify/nornicdb-ci-off.py"
 
 REGISTRY = """\
 version: v1

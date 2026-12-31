@@ -11,7 +11,7 @@ import (
 // shippedWinnersWorkBudgetsPath is the committed work-budget table the winners
 // leg enforces (issue #11170). The legacy leg enforces
 // shippedRouteWorkBudgetsPath; both are rendered by
-// scripts/refresh-read-api-work-budgets.sh, one per leg.
+// scripts/generate/refresh-read-api-work-budgets.sh, one per leg.
 const shippedWinnersWorkBudgetsPath = "../../../../testdata/benchmarks/read-api-route-work-budgets-winners.txt"
 
 // TestShippedWinnersLatencyRoutesNameWorkRows is the winners-leg twin of

@@ -2,9 +2,9 @@
 
 > Retired wrapper scripts (`#13376`): the standalone remote Compose suite and
 > readback parity wrapper scripts were retired. Use
-> `scripts/security_intelligence_release_gate.sh` (see
+> `scripts/verify/security-intelligence-release-gate.sh` (see
 > [Security Intelligence Release Gate](../gates/security-intelligence-release-gate.md))
-> and `scripts/verify_remote_e2e_runtime_state.sh` with
+> and `scripts/verify/remote-e2e-runtime-state.sh` with
 > [Remote Collector E2E](remote-collector-e2e.md) after the representative
 > stack is running with pprof enabled.
 

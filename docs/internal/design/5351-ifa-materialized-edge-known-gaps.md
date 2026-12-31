@@ -16,7 +16,7 @@ than living only in a PR description.
   drives gen 2 with the reused source_run_id, drains again, and asserts the
   accumulated exact nine-edge set with INDEXES retargeted to orders.
 - sql_relationships FAULT is covered. #5555 rebuilt both cells
-  (scripts/lib/ifa_fault_injection_sql_cells.sh) so they target the
+  (scripts/lib/ifa/fault-injection-sql-cells.sh) so they target the
   sql_relationship_materialization / sql_relationships work item
   specifically (a domain-scoped claimed-row precondition and a SQL edge
   MERGE anchor, not CloudResource). cell_killworker_sql and

@@ -21,7 +21,7 @@
 #   closed without it (#10903). The hermetic PR-path floors job skips testing
 #   them; their unit tests still run in the go-core lanes.
 #
-# Checker: scripts/verify-coverage-floors.sh (self-test:
+# Checker: scripts/verify/coverage-floors.sh (self-test:
 # scripts/tests/test-verify-coverage-floors.sh). Parser contract: `whole_module_floor:
 # N` on its own line; `env_gated:` followed by `  - <path>` lines; `packages:`
 # followed by `  <path>: <int>` lines sorted for stable diffs.

@@ -4,7 +4,7 @@ This directory holds maintainer-only documentation for Eshu.
 
 - Files in `docs/internal/` are not part of the public MkDocs site.
 - Public docs live under `docs/public/` and every public `.md` file must be
-  linked from `docs/mkdocs.yml` (enforced by `scripts/verify-docs-catalog.sh`).
+  linked from `docs/mkdocs.yml` (enforced by `scripts/verify/docs-catalog.sh`).
 - Machine-readable validation catalogs live under `specs/` (for example,
   `specs/remote-validation-proofs.v1.yaml`), not as per-slug Markdown stubs.
 - Source-tree package orientation lives in package-local docs under `go/`; do
@@ -14,7 +14,7 @@ This directory holds maintainer-only documentation for Eshu.
 - Never commit ephemeral PR proof notes, raw `.sql` packets, arbiter fork
   rulings, PR review limits, agent implementation plans, extraction-prep
   drafts, or dated point-in-time reviews here or under `go/`
-  (`scripts/verify-no-ephemeral-docs.sh`). Do not append `## Evidence`,
+  (`scripts/verify/no-ephemeral-docs.sh`). Do not append `## Evidence`,
   `## Evidence Notes`, `## Move evidence`, or `## ... (#NNNN)` PR-changelog
   sections to `go/**/*.md` or `docs/public/**/*.md`. Put PR proof in GitHub PR
   descriptions or CI artifacts, and arbiter rulings or extraction checklists in

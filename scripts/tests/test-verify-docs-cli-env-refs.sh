@@ -6,7 +6,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-docs-cli-env-refs.sh"
+verifier="${repo_root}/scripts/verify/docs-cli-env-refs.sh"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
 
@@ -68,7 +68,7 @@ run_verifier() {
   local baseline="$2"
   local out="$3"
   shift 3
-  local ceiling="${ESHU_TEST_BASELINE_CEILING_PATH:-${repo_root}/scripts/docs-cli-env-refs-ceiling.txt}"
+  local ceiling="${ESHU_TEST_BASELINE_CEILING_PATH:-${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt}"
   ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES="${ESHU_TEST_PINNED_SKIPPED-0}" \
     ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS="${ESHU_TEST_MIN_ATTRIBUTED-0}" \
     ESHU_DOCS_CLI_ENV_DOCS_ROOT="${docs_root}" \
@@ -293,14 +293,14 @@ test_baseline_and_update_are_burn_down_safe() {
 
   write_doc "${root}" "contributing-language-support.md" 'No unresolved references.'
   write_doc "${root}" "new-debt.md" 'No unresolved references.'
-  cp "${repo_root}/scripts/docs-cli-env-refs-ceiling.txt" "${baseline}.ceiling-before"
+  cp "${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt" "${baseline}.ceiling-before"
   run_verifier "${root}" "${baseline}" "${out}" -update
   if rg --quiet '^(env|flag) ' "${baseline}"; then
     record_fail "mutable baseline burns down after references resolve"
   else
     record_pass "mutable baseline burns down after references resolve"
   fi
-  if cmp -s "${baseline}.ceiling-before" "${repo_root}/scripts/docs-cli-env-refs-ceiling.txt"; then
+  if cmp -s "${baseline}.ceiling-before" "${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt"; then
     record_pass "baseline burn-down leaves frozen ceiling unchanged"
   else
     record_fail "baseline burn-down leaves frozen ceiling unchanged"
@@ -345,7 +345,7 @@ test_frozen_ceiling_growth_fails() {
   write_doc "${root}" "guide.md" 'Use `ESHU_CEILING_GROWTH_DEBT`.'
   mkdir -p "$(dirname "${baseline}")"
   printf 'env guide.md ESHU_CEILING_GROWTH_DEBT\n' >"${baseline}"
-  cp "${repo_root}/scripts/docs-cli-env-refs-ceiling.txt" "${ceiling}"
+  cp "${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt" "${ceiling}"
   printf 'env guide.md ESHU_CEILING_GROWTH_DEBT\n' >>"${ceiling}"
   if ESHU_TEST_BASELINE_CEILING_PATH="${ceiling}" run_verifier "${root}" "${baseline}" "${out}"; then
     record_fail "frozen ceiling growth fails"
@@ -367,7 +367,7 @@ test_frozen_ceiling_shrink_plus_injection_fails() {
     $0 == "env contributing-language-support.md ESHU_PARSE_WORKERS" { next }
     $0 == "env deploy/eks/index.md ESHU_MCP_URL" { next }
     { print }
-  ' "${repo_root}/scripts/docs-cli-env-refs-ceiling.txt" >"${ceiling}"
+  ' "${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt" >"${ceiling}"
   printf 'env guide.md ESHU_CEILING_REPLACEMENT_DEBT\n' >>"${ceiling}"
   if ESHU_TEST_BASELINE_CEILING_PATH="${ceiling}" run_verifier "${root}" "${baseline}" "${out}"; then
     record_fail "shrunk frozen ceiling with injected debt fails"
@@ -388,7 +388,7 @@ test_frozen_ceiling_same_count_replacement_fails() {
   awk '
     $0 == "env contributing-language-support.md ESHU_PARSE_WORKERS" { next }
     { print }
-  ' "${repo_root}/scripts/docs-cli-env-refs-ceiling.txt" >"${ceiling}"
+  ' "${repo_root}/scripts/baselines/docs-cli-env-refs-ceiling.txt" >"${ceiling}"
   printf 'env guide.md ESHU_CEILING_SAME_COUNT_DEBT\n' >>"${ceiling}"
   if ESHU_TEST_BASELINE_CEILING_PATH="${ceiling}" run_verifier "${root}" "${baseline}" "${out}"; then
     record_fail "same-count frozen ceiling replacement fails"
@@ -399,7 +399,7 @@ test_frozen_ceiling_same_count_replacement_fails() {
 }
 
 test_real_tree_matches_committed_baseline() {
-  local baseline="${repo_root}/scripts/docs-cli-env-refs-baseline.txt"
+  local baseline="${repo_root}/scripts/baselines/docs-cli-env-refs-baseline.txt"
   local out="${tmp_root}/real-tree.out"
   # Empty overrides mean the wrapper omits the flags, so this case runs against
   # the checker's code-owned pin and floor. It is the only case that does.

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Seeded RED/GREEN proof for scripts/verify-go-deadcode.sh (#12383, #12594).
+# Seeded RED/GREEN proof for scripts/verify/go-deadcode.sh (#12383, #12594).
 # Ratchet cases build scratch Go modules and run the real deadcode binary via
 # documented seams without writing the real tree. Memory cases run a fake
 # deadcode binary against ESHU_DEADCODE_MEMINFO and ESHU_DEADCODE_TIME_BIN so
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-go-deadcode.sh"
+verifier="${repo_root}/scripts/verify/go-deadcode.sh"
 
 pass=0
 fail=0

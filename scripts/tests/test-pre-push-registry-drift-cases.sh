@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cases L1-L3 for scripts/tests/test-pre-push.sh (#9615), sourced after its
 # build_fixture/run_fixture helpers. The floor runs the registry drift check
-# (scripts/verify-ci-gates-registry.sh --drift) on every push, not only when a
+# (scripts/verify/ci-gates-registry.sh --drift) on every push, not only when a
 # ci-gate-registry trigger matches: #9604 added a scripts/lib module that two
 # gates' commands import, no trigger matched it, so neither the selected-gates
 # step nor the floor ran the import-drift check and CI was the first failure.

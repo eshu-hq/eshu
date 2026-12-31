@@ -22,7 +22,7 @@
 # fact load, so the hold is armed as soon as the projector enqueues the row
 # with no wait to test.
 
-derived_from_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_derived_from_cells.sh"
+derived_from_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-derived-from-cells.sh"
 [[ -f "${derived_from_cells_lib}" ]] || fail "missing ${derived_from_cells_lib}"
 bash -n "${derived_from_cells_lib}" || fail "ifa_fault_injection_derived_from_cells.sh has a syntax error"
 
@@ -70,14 +70,14 @@ test_ifa_derived_from_hold_marker_wait_cases() (
 # on must exist too: a missing write or assert helper would die at the
 # same late point.
 test_ifa_derived_from_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${derived_from_cells_lib}"
 	declare -F cell_killworker_derived_from >/dev/null \
 		|| fail "cell_killworker_derived_from is not defined in ${derived_from_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_derived_from_wait_for_hold_marker >/dev/null \
 		|| fail "ifa_derived_from_wait_for_hold_marker is not defined in ${derived_from_cells_lib}"
 )
@@ -89,7 +89,7 @@ test_ifa_derived_from_kill_cell_is_defined() (
 # Pin the pair: the cell must pass the anchor variable to the write
 # helper, and the helper must render that match into the script.
 test_ifa_derived_from_hold_script_targets_derived_merge() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 
 	local work script
 	work="$(mktemp -d -t ifa-derived-from-holdscript.XXXXXX)"

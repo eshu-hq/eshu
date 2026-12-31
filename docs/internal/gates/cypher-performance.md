@@ -60,7 +60,7 @@ If a benchmark is not load-bearing, say why in the tracked evidence note.
 
 ## CI Evidence Gate
 
-`scripts/verify-performance-evidence.sh` checks changed hot-path Go files,
+`scripts/verify/performance-evidence.sh` checks changed hot-path Go files,
 graph writes, collectors, workers, leases, batching, concurrency primitives,
 Compose, Helm, pprof, and NornicDB knobs.
 
@@ -104,7 +104,7 @@ Static validation
 does not replace live backend `EXPLAIN`,
 `PROFILE`, or before/after runtime measurements for production Cypher changes.
 
-Hot-path pull requests must include one benchmark marker in the **PR description** (consumed by `scripts/verify-performance-evidence.sh`):
+Hot-path pull requests must include one benchmark marker in the **PR description** (consumed by `scripts/verify/performance-evidence.sh`):
 
 - `Performance Evidence:`
 - `Benchmark Evidence:`

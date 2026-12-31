@@ -9,7 +9,7 @@ set -euo pipefail
 # endpoints; that is intentionally out of scope for this unit test.
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify_local_public_collector_proof.sh"
+script="${repo_root}/scripts/verify/local-public-collector-proof.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -142,9 +142,9 @@ fi
 
 # Per-source assertions: the assertions sidecar lib must exist and export the
 # three required assertion functions.
-assertions_lib="${repo_root}/scripts/lib/public_collector_proof_assertions.sh"
+assertions_lib="${repo_root}/scripts/lib/common/public-collector-proof-assertions.sh"
 if [[ ! -f "${assertions_lib}" ]]; then
-	echo "expected scripts/lib/public_collector_proof_assertions.sh to exist" >&2
+	echo "expected scripts/lib/common/public-collector-proof-assertions.sh to exist" >&2
 	exit 1
 fi
 for fn in assert_kev_evidence assert_epss_evidence assert_osv_evidence; do
@@ -162,9 +162,9 @@ fi
 # Satellite seed sidecar: the seed function lives in the lib to keep the proof
 # script under the tooling line cap. The lib must exist, export the seed
 # function, and pin the satellite digest (no floating tags for proof images).
-seed_lib="${repo_root}/scripts/lib/public_collector_proof_satellite_seed.sh"
+seed_lib="${repo_root}/scripts/lib/common/public-collector-proof-satellite-seed.sh"
 if [[ ! -f "${seed_lib}" ]]; then
-	echo "expected scripts/lib/public_collector_proof_satellite_seed.sh to exist" >&2
+	echo "expected scripts/lib/common/public-collector-proof-satellite-seed.sh to exist" >&2
 	exit 1
 fi
 if ! rg -q "^seed_vulnerability_satellite()" "${seed_lib}"; then

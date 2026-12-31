@@ -79,7 +79,7 @@ const registryYAMLHeader = `# Generated fact-kind registry contract v1. DO NOT E
 # Source of truth: typed fact-family declarations in Go source
 # (contract.Declare beside fact definitions, contract.Bind beside
 # reducer implementations). Regenerate with
-# scripts/generate-fact-kind-registry.sh. Producer, disposition,
+# scripts/generate/fact-kind-registry.sh. Producer, disposition,
 # evidence, and reducer-binding metadata lives in the generated
 # shards under specs/generated/fact-kind-registry-contracts.d/. This file keeps
 # the legacy v1.1 family, kind, schema, admission, and reducer_dir
@@ -391,7 +391,7 @@ func shardFilenameStutters(rel string) bool {
 // extra files. In write mode it writes every output and removes extra
 // files under contractsDirName so the committed set is exact.
 func applyOutputs(repoRoot string, outputs []outputFile, check bool) error {
-	generateHint := "scripts/generate-fact-kind-registry.sh"
+	generateHint := "scripts/generate/fact-kind-registry.sh"
 	expected := map[string]bool{}
 	for _, out := range outputs {
 		expected[out.rel] = true

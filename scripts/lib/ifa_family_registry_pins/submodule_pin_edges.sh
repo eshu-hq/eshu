@@ -4,7 +4,7 @@
 # submodule_pin_edges hand-derived pin (#6002). Sourced by
 # scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns the
 # hand-authored-literal rule, the totality diff, and the comparison against
-# scripts/lib/ifa_family_registry.sh -- read that file's header before
+# scripts/lib/ifa/family-registry.sh -- read that file's header before
 # touching this one. Every value below is HAND-TYPED literal text, derived by
 # reading the citations inline; it is never sourced, generated, or read back
 # out of the registry.
@@ -28,7 +28,7 @@
 # EdgeWriter-only handler admits either, per
 # checkFamilyBlockerLockstep (go/internal/reducer/materialized_edge_family_blocker_shape_test.go:284).
 # RE-DERIVED FROM THE LANDED CELL, not analogy: this pin was originally
-# written before scripts/lib/ifa_fault_injection_submodule_pin_cells.sh
+# written before scripts/lib/ifa/fault-injection-submodule-pin-cells.sh
 # existed, reasoning only from handler-shape similarity to
 # codeowners_ownership_edges -- flagged in-file at the time as weaker than
 # codeowners' own pin for exactly that reason. That cell now exists.
@@ -59,32 +59,32 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (parent)-[rel:PINS_SUBMODULE {path: row.submodule_p
 # expected-edge set
 # (go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json)
 # land in the SAME change as this pin (#6002), and
-# scripts/lib/ifa_submodule_pin_live.sh's drive/assert helpers are wired into
+# scripts/lib/ifa/submodule-pin-live.sh's drive/assert helpers are wired into
 # verify-ifa-determinism.sh's shared N={1,2,4} loop in that same change --
 # unlike codeowners_ownership_edges, there is no interim "row exists but not
 # yet driven" state for this family to have recorded.
 #
-# The FAULT side is NOT shared: scripts/lib/ifa_fault_injection_submodule_pin_cells.sh
+# The FAULT side is NOT shared: scripts/lib/ifa/fault-injection-submodule-pin-cells.sh
 # drives its own cassette from its own cells, the same "a new family's own
 # cells drive its cassette" convention codeowners_ownership_edges follows.
 # shared_cell describes the determinism shared cell only, per the schema.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: custom, verified from the real dispatch call site, not
-# inferred: scripts/lib/ifa_fault_injection_submodule_pin_cells.sh's three
+# inferred: scripts/lib/ifa/fault-injection-submodule-pin-cells.sh's three
 # cells (cell_baseline_submodule_pin, cell_killworker_submodule_pin,
 # cell_failgraphwrite_submodule_pin) are hand-written functions dispatched by
-# name from scripts/verify-ifa-fault-injection.sh
+# name from scripts/verify/ifa-fault-injection.sh
 # (`ifa_fault_shard_run cell_killworker_submodule_pin`, etc.), never through
 # cell_killworker_family/cell_failgraphwrite_family.
 #
 # custom FOR A DIFFERENT REASON THAN CODEOWNERS' PIN STATES FOR ITSELF, and
 # this pin is deliberately not copying that reasoning: codeowners_ownership_edges
 # is custom because #6160 hand-wired its cells before
-# scripts/lib/ifa_fault_generic_cells.sh existed and never migrated them (a
+# scripts/lib/ifa/fault-generic-cells.sh existed and never migrated them (a
 # dispatch-history reason, true of codeowners and false of this family, which
 # was built AFTER the generic dispatcher landed). This family is custom
 # because the generic table_lock mechanism is PROVEN BROKEN for fact_records:
-# scripts/lib/ifa_fault_generic_table_lock.sh's
+# scripts/lib/ifa/fault-generic-table-lock.sh's
 # _ifa_generic_require_table_domain_written runs `SELECT count(*) FROM
 # <table> WHERE domain = '<wait_key>'`, assuming a domain column that
 # fact_records does not have. Verified directly against the schema, not

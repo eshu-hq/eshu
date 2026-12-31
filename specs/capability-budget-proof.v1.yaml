@@ -86,6 +86,6 @@ privacy_rules:
       response bodies, package names from private systems, or transcripts.
 
 proof_gate:
-  command: bash scripts/verify-capability-budget-proof.sh
-  artifact_command: bash scripts/verify-capability-budget-proof.sh --artifact capability-budget-proof.json
+  command: bash scripts/verify/capability-budget-proof.sh
+  artifact_command: bash scripts/verify/capability-budget-proof.sh --artifact capability-budget-proof.json
   expected_result: pass

@@ -9,8 +9,8 @@
 # under test keeps the plain run for exactly those packages (and for any
 # selected package the race pass does not cover, such as a fixture consumer).
 
-# shellcheck source=pre-push-test-dedupe.sh
-source "${repo_root}/scripts/lib/pre-push-test-dedupe.sh"
+# shellcheck source=scripts/lib/common/pre-push-test-dedupe.sh
+source "${repo_root}/scripts/lib/common/pre-push-test-dedupe.sh"
 
 # --- S1-S3: the selection helper, driven directly against a scratch tree ---
 dedupe_root="${temp_root}/dedupe-unit"

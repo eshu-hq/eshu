@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror for scripts/verify-fact-kind-registry.sh (issue #6629).
+# Test mirror for scripts/verify/fact-kind-registry.sh (issue #6629).
 #
 # The generator's source of truth is now the typed contract
 # declarations in the Go tree, and its registry cross-checks compile
@@ -18,11 +18,11 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
-generate() { bash scripts/generate-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-generate.out; }
-verify_ok() { bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-verify.out; }
+generate() { bash scripts/generate/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-generate.out; }
+verify_ok() { bash scripts/verify/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-verify.out; }
 
 # Always leave the tree regenerated, even on failure.
-trap 'bash scripts/generate-fact-kind-registry.sh >/dev/null 2>&1 || true; rm -f go/internal/facts/cloud/zz_duplicate_family_fixture.go specs/generated/fact-kind-registry-contracts.d/families/zz-extra.yaml' EXIT
+trap 'bash scripts/generate/fact-kind-registry.sh >/dev/null 2>&1 || true; rm -f go/internal/facts/cloud/zz_duplicate_family_fixture.go specs/generated/fact-kind-registry-contracts.d/families/zz-extra.yaml' EXIT
 
 generate
 verify_ok
@@ -85,7 +85,7 @@ rm -rf "$snapshot"
 # Go file cannot be the stale probe in the real tree: the generator
 # itself imports the facts package it generates.)
 printf 'stale\n' >"$gen_doc"
-if bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-stale.out 2>/tmp/eshu-fact-kind-registry-stale.err; then
+if bash scripts/verify/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-stale.out 2>/tmp/eshu-fact-kind-registry-stale.err; then
   printf 'expected stale fact-kind registry check to fail\n' >&2
   exit 1
 fi
@@ -98,7 +98,7 @@ generate
 
 # A missing shard must fail the verify script.
 rm "$shard"
-if bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-missing.out 2>/tmp/eshu-fact-kind-registry-missing.err; then
+if bash scripts/verify/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-missing.out 2>/tmp/eshu-fact-kind-registry-missing.err; then
   printf 'expected missing shard check to fail\n' >&2
   exit 1
 fi
@@ -111,7 +111,7 @@ generate
 
 # An extra file in the shard tree must fail the verify script.
 printf 'stale: true\n' >specs/generated/fact-kind-registry-contracts.d/families/zz-extra.yaml
-if bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-extra.out 2>/tmp/eshu-fact-kind-registry-extra.err; then
+if bash scripts/verify/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-extra.out 2>/tmp/eshu-fact-kind-registry-extra.err; then
   printf 'expected extra shard check to fail\n' >&2
   exit 1
 fi
@@ -137,7 +137,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 
 var zzDuplicateAWSFamily = contract.Declare(contract.Family{ID: "aws"})
 EOF
-if bash scripts/verify-fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-dupe.out 2>/tmp/eshu-fact-kind-registry-dupe.err; then
+if bash scripts/verify/fact-kind-registry.sh >/tmp/eshu-fact-kind-registry-dupe.out 2>/tmp/eshu-fact-kind-registry-dupe.err; then
   printf 'expected duplicate family check to fail\n' >&2
   exit 1
 fi

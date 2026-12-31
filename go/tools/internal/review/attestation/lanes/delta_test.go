@@ -72,7 +72,7 @@ func TestTierSRedCases(t *testing.T) {
 		{"cigates test", map[string]string{"go/tools/internal/cigates/extra_test.go": "package cigates\n"}, "excluded path"},
 		{"bootstrap hooks script", map[string]string{"scripts/dev/bootstrap-hooks.sh": "echo hooks\n"}, "excluded path"},
 		{"pre-push adapter", map[string]string{"scripts/dev/pre-push-review-attest.sh": "echo adapter\n"}, "excluded path"},
-		{"shell fallback library", map[string]string{"scripts/lib/review-attest-fallback.sh": "echo lib\n"}, "excluded path"},
+		{"shell fallback library", map[string]string{"scripts/lib/common/review-attest-fallback.sh": "echo lib\n"}, "excluded path"},
 		{"hook path", map[string]string{"scripts/dev/pre-thing.sh": "echo\n"}, "excluded path"},
 		{"lane spec itself", map[string]string{SpecPath: string(realSpecBytes(t)) + "# note\n"}, SpecPath},
 		{"non-listed file class", map[string]string{"go/pkg/pkg.go": "package pkg\n\nvar X = 1\n"}, "file class"},

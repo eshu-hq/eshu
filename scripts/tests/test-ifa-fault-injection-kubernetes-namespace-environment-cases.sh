@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-kubernetes_namespace_environment_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh"
+kubernetes_namespace_environment_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh"
 [[ -f "${kubernetes_namespace_environment_cells_lib}" ]] || fail "missing ${kubernetes_namespace_environment_cells_lib}"
 bash -n "${kubernetes_namespace_environment_cells_lib}" || fail "ifa_fault_injection_kubernetes_namespace_environment_cells.sh has a syntax error"
 
@@ -196,8 +196,8 @@ run_ifa_fault_injection_kubernetes_namespace_environment_cases() {
 # Hermetic: stubbed ifa_det_pg replays scripted sums, sleep neutered.
 test_ifa_direct_family_retry_attempts_above_counts_attempts_not_rows() (
 	source "${det_lib}"
-	# shellcheck source=scripts/lib/ifa_direct_family_live.sh
-	source "${repo_root}/scripts/lib/ifa_direct_family_live.sh"
+	# shellcheck source=scripts/lib/ifa/direct-family-live.sh
+	source "${repo_root}/scripts/lib/ifa/direct-family-live.sh"
 
 	declare -F ifa_fault_assert_retry_attempts_above >/dev/null \
 		|| fail "ifa_fault_assert_retry_attempts_above is not defined; the single-row kill cells saturate the row-count form at 1"

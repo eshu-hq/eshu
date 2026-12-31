@@ -36,7 +36,7 @@ const (
 // generatedListScript names the script whose GENERATED array lists the
 // generated readiness files. The list is read from the checkout, not copied
 // here, so it cannot drift from the generator.
-const generatedListScript = "scripts/verify-live-postgres-readiness-drift.sh"
+const generatedListScript = "scripts/verify/live-postgres-readiness-drift.sh"
 
 // mergeTest is the result of a local test merge of a PR head into its base.
 type mergeTest struct {

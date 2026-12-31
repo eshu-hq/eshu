@@ -9,7 +9,7 @@ set -euo pipefail
 # that produces real artifacts is the operator/CI gate.
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-remote-e2e-component-extension-oci.sh"
+verifier="${repo_root}/scripts/verify/remote-e2e-component-extension-oci.sh"
 fixtures="${repo_root}/tests/fixtures/component_extension_proof_oci"
 
 die() {

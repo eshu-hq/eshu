@@ -132,7 +132,7 @@ rm -f "${probe}"
 # else is a write path the dry-run cases cannot see.
 sites="$(gh_call_sites "${target}")"
 bypass="$(printf '%s\n' "${sites}" | awk 'NF && $1 != "gh_get" && $1 != "gh_list" && $1 != "gh_log" && $1 != "write" { print $1 "@line" $2 }')"
-policy_lib="${repo_root}/scripts/lib/main-health-policy.sh"
+policy_lib="${repo_root}/scripts/lib/common/main-health-policy.sh"
 check "F3: the gh-free policy helpers make no gh call" "$([ -f "${policy_lib}" ] && [ -z "$(gh_call_sites "${policy_lib}")" ] && echo 0 || echo 1)"
 check "F3: every gh call goes through gh_get, gh_list, gh_log, or write" "$([ -z "${bypass}" ] && echo 0 || echo 1)"
 [ -z "${bypass}" ] || printf '%s\n' "${bypass}" | sed 's/^/    gh call outside the guarded helpers: /' >&2

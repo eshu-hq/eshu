@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC2034,SC2154
-# Hermetic RED/GREEN proof for scripts/lib/ifa_fault_generic_blocked_claim.sh
+# Hermetic RED/GREEN proof for scripts/lib/ifa/fault-generic-blocked-claim.sh
 # -- the shared_intent_lock kill proof that replaced the final-state
 # attempt_count-vs-baseline poll (#10955).
 #
@@ -37,7 +37,7 @@ _ifa_test_blocked_claim_rows() {
 # the recovery-blame verdict, and must leave the output variables unset so a
 # caller cannot proceed with a stale killed set.
 test_ifa_generic_blocked_claim_no_waiter_is_not_engaged() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 output killed_rows="" census_state="unset"
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -63,7 +63,7 @@ test_ifa_generic_blocked_claim_no_waiter_is_not_engaged() (
 # parked backends are other domains' (the normal shared-table case), so this
 # family's window still never engaged. Same verdict, same emptiness.
 test_ifa_generic_blocked_claim_no_claim_is_not_engaged() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 output killed_rows="" census_state="unset"
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -87,7 +87,7 @@ test_ifa_generic_blocked_claim_no_claim_is_not_engaged() (
 # reading it as epoch zero would let the monotonic check trivially pass
 # later on a row that was never attempt-stamped.
 test_ifa_generic_blocked_claim_malformed_rows_are_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 output killed_rows="" census_state="unset"
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -104,7 +104,7 @@ test_ifa_generic_blocked_claim_malformed_rows_are_unknown() (
 # The kill proved nothing about it, so the verdict names the non-engaged
 # blocker on this domain -- never the downstream recovery.
 test_ifa_generic_blocked_claim_acked_before_kill_is_not_engaged() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 output rows
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -128,7 +128,7 @@ test_ifa_generic_blocked_claim_acked_before_kill_is_not_engaged() (
 # monotonic proof must fail even though a final-state count-vs-baseline poll
 # on a 0-baseline would have passed -- this is the exact gap #10955 closed.
 test_ifa_generic_blocked_claim_unmoved_attempt_is_not_reexecuted() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 output rows
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -152,7 +152,7 @@ test_ifa_generic_blocked_claim_unmoved_attempt_is_not_reexecuted() (
 # A guard that always fails would satisfy every RED above while making the
 # mechanism unusable; this is the case that pins the difference.
 test_ifa_generic_blocked_claim_green_passes() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 got_rows got_state canned_rows
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"
@@ -199,7 +199,7 @@ test_ifa_generic_blocked_claim_green_passes() (
 # assert run without its evidence. The GREEN half proves the file lands with
 # the census and killed set inside.
 test_ifa_generic_blocked_claim_snapshot_writer_is_fail_closed() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_blocked_claim.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-blocked-claim.sh
 	source "${generic_blocked_claim_lib}"
 	local rc=0 tmp_dir rows snapshot
 	local FAULT_COMPOSE_PROJECT="test-project" use_compose=0 ESHU_POSTGRES_DSN="test-dsn" compose_file="compose.yaml"

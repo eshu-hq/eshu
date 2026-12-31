@@ -3870,7 +3870,7 @@
       "proof_signals": [
         {
           "kind": "compose_e2e",
-          "ref": "scripts/verify-golden-corpus-gate.sh"
+          "ref": "scripts/verify/golden-corpus-gate.sh"
         },
         {
           "kind": "go_test",
@@ -3948,7 +3948,7 @@
       "proof_signals": [
         {
           "kind": "compose_e2e",
-          "ref": "scripts/verify-golden-corpus-gate.sh"
+          "ref": "scripts/verify/golden-corpus-gate.sh"
         },
         {
           "kind": "integration_test",

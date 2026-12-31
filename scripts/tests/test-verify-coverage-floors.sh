@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Self-test for scripts/verify-coverage-floors.sh (Refs eshu-hq/eshu#10983).
+# Self-test for scripts/verify/coverage-floors.sh (Refs eshu-hq/eshu#10983).
 # Hermetic RED/GREEN mirror: fixture profiles only, no Go build, no network,
 # no Postgres, no Docker.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-coverage-floors.sh"
+verifier="${repo_root}/scripts/verify/coverage-floors.sh"
 floors="${repo_root}/specs/coverage-floors.v1.yaml"
 
 tmp_root="$(mktemp -d)"

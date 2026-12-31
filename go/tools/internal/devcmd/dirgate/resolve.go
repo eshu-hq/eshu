@@ -47,7 +47,7 @@ type resolution struct {
 // resolveCI compares headRef (the merge ref in CI) with its first parent. A merge-base would
 // misread a PR that branched before main moved files out of a directory as a
 // shrink; HEAD^1 is exactly the tree the merge ref was built on. Precedent:
-// scripts/verify-performance-evidence.sh.
+// scripts/verify/performance-evidence.sh.
 func resolveCI(g gitRepo, event, headRef string) (resolution, error) {
 	out, err := g.line("rev-list", "--parents", "-n", "1", headRef)
 	if err != nil {

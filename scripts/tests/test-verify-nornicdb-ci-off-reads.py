@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeded RED/GREEN cases for round-6 review of scripts/verify-nornicdb-ci-off.py.
+"""Seeded RED/GREEN cases for round-6 review of scripts/verify/nornicdb-ci-off.py.
 
 Round-5 review found a top-level env: the guard never read, a step name:
 read as a bring-up, an undecodable file that ended in a traceback, and run

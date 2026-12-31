@@ -154,7 +154,7 @@ Measured scale (all **exists**):
 - `specs/fact-kind-registry.v1.yaml:1-20` declares families with
   `schema_version`, `reducer_domain`, `projection_hook`, `admission_hook`,
   `kinds`.
-- Codegen: `scripts/generate-fact-kind-registry.sh:1-17` →
+- Codegen: `scripts/generate/fact-kind-registry.sh:1-17` →
   `go run ./cmd/fact-kind-registry`.
 - Schema-version dispatch: `specs/capability-matrix/fact-schema-version.v1.yaml:1-16`.
 
@@ -369,7 +369,7 @@ Design:
    main.go, removed when that collector was extracted to its satellite) as
    the matrix's own drive mechanism. P3 built something narrower that does
    not go through any collector binary at all: the matrix
-   (`scripts/verify-ifa-determinism.sh`) is a loop over the `ifa drive
+   (`scripts/verify/ifa-determinism.sh`) is a loop over the `ifa drive
    -cassette <file> -workers N` verb (`go/tools/cmd/ifa/drive.go`), which loads the
    cassette through `cassette.NewSource` (`drive.go:81-84`), wraps it in
    `concurrentreplay.NewSource`/`concurrentreplay.Driver{Workers: N}`
@@ -462,7 +462,7 @@ Design:
    (`fact_work_items.residual_max:0`) and perfcontract enforcement classes
    (`contract.go:6-19`) so a determinism run also proves the queue fully drained
    within the operator-gated or hermetic budget for its class. Confirmed:
-   `scripts/verify-ifa-determinism.sh` already reports each cell's own
+   `scripts/verify/ifa-determinism.sh` already reports each cell's own
    wall-clock time in its PASS line (`N=<n> digest=<digest> wall=<seconds>s`),
    not only an aggregate — the per-cell instrumentation an operator-gated
    timing budget (P4) will need is already in place; P4 still owns setting an
@@ -524,7 +524,7 @@ this platform exists to prevent.
 control stamps two build-tag-gated properties onto each GCP `CloudResource`
 row (`go/internal/reducer/cloud/gcp_resource_materialization_teeth.go`,
 `go/internal/storage/cypher/cloud/resource/node_writer_teeth.go`), read by
-`scripts/verify-ifa-determinism.sh --teeth`:
+`scripts/verify/ifa-determinism.sh --teeth`:
 
 - `r.ifa_teeth_write_order` — wall-clock nanoseconds
   (`time.Now().UnixNano()`). Two independent process starts are vanishingly
@@ -543,7 +543,7 @@ Both stamps compile to a zero-cost, zero-behavior no-op in every normal, CI,
 and production build (`!ifadeterminismteeth`: empty-string const concat plus
 an inlined no-op function, confirmed by
 `TestCanonicalCloudResourceUpsertCypherExcludesTeethClauseByDefault`); only
-`scripts/verify-ifa-determinism.sh --teeth` ever links the real stamp.
+`scripts/verify/ifa-determinism.sh --teeth` ever links the real stamp.
 
 ### Layer 3 — load and saturation (adopts the scale-lab taxonomy)
 
@@ -903,7 +903,7 @@ proving the 9-work-unit combination is genuinely N-sensitive: the SAME
 cassette pair under `-tags ifadeterminismteeth` diverges across all three
 cells (`TEETH: CAUGHT`) while the normal build stays green, catching a
 deliberately non-idempotent write; the malformed-fact leg
-(`scripts/verify-ifa-dead-letter-determinism.sh`) catches a deliberately racy
+(`scripts/verify/ifa-dead-letter-determinism.sh`) catches a deliberately racy
 dead-letter path the same way (regression tests first, and claims backed by
 the observation behind them, per the root `AGENTS.md`).
 
@@ -962,7 +962,7 @@ with P1 so derivation has a fully synthetic case from the start.
 - Unified gate identity across the independent gates is unproposed — a separate
   ADR if wanted, not an Ifá feature.
 - **Resolved for P3:** the worker-count matrix runs N ∈ {1, 2, 4}
-  (`scripts/verify-ifa-determinism.sh`'s `worker_counts=(1 2 4)`), matching
+  (`scripts/verify/ifa-determinism.sh`'s `worker_counts=(1 2 4)`), matching
   the design's own illustrative "N ∈ {1, 2, 4, …}" set. **Resolved for P4
   (#4397):** the `make prove` common-path timing budget is measured at 4s/4s/4s
   over three runs and recorded as a 5s `perfcontract.Threshold`

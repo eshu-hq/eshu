@@ -9,7 +9,7 @@
 # dispatch): the determinism gate drives it through the shared N={1,2,4} cell
 # below, and the fault gate dispatches its baseline/kill-worker/
 # fail-graph-write trio from
-# scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh.
+# scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh.
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # KubernetesCorrelationMaterializationHandler embeds `FactLoader
@@ -59,7 +59,7 @@ IFA_FAMILY_ANCHOR[kubernetes_correlation]="MERGE (w)-[rel:RUNS_IMAGE]->(img)"
 # custom, same dispatch shape as rows/12-14: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[kubernetes_correlation]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

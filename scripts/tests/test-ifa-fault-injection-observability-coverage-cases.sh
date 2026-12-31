@@ -16,7 +16,7 @@
 # and a readiness wait that polled the wrong unit -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-observability_coverage_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_observability_coverage_cells.sh"
+observability_coverage_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-observability-coverage-cells.sh"
 [[ -f "${observability_coverage_cells_lib}" ]] || fail "missing ${observability_coverage_cells_lib}"
 bash -n "${observability_coverage_cells_lib}" || fail "ifa_fault_injection_observability_coverage_cells.sh has a syntax error"
 

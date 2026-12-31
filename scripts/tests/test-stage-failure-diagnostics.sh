@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Seeded RED/GREEN contract test for the #11382 failure-diagnostics bundle
-# (scripts/lib/golden-corpus-failure-diagnostics.sh). Hermetic: Postgres is a
+# (scripts/lib/golden/corpus-failure-diagnostics.sh). Hermetic: Postgres is a
 # stubbed pg() function, the work dir and capture dir are seeded fixtures, and
 # the size cap is driven through GOLDEN_CORPUS_DIAG_MAX_KB so no 100MB
 # fixture is needed. No live backends, no network, no Docker.
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-helper="${repo_root}/scripts/lib/golden-corpus-failure-diagnostics.sh"
+helper="${repo_root}/scripts/lib/golden/corpus-failure-diagnostics.sh"
 fixture="$(mktemp -d -t failure-diag-test.XXXXXX)"
 trap 'rm -rf "${fixture}"' EXIT
 
@@ -16,7 +16,7 @@ fail() { printf 'test-stage-failure-diagnostics: %s\n' "$*" >&2; exit 1; }
 
 [[ -f "${helper}" ]] || fail "missing helper: ${helper}"
 bash -n "${helper}" || fail "golden-corpus-failure-diagnostics.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-failure-diagnostics.sh
+# shellcheck source=scripts/lib/golden/corpus-failure-diagnostics.sh
 . "${helper}"
 command -v stage_failure_diagnostics >/dev/null 2>&1 ||
 	fail "helper must define stage_failure_diagnostics()"

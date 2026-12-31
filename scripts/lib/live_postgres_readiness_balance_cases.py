@@ -299,7 +299,7 @@ class BalanceContractTest(unittest.TestCase):
 class RefreshTest(unittest.TestCase):
     """Cover the weights refresher on synthetic shard logs."""
 
-    RUN_STEP = "bash scripts/run-live-postgres-readiness-tests.sh"
+    RUN_STEP = "bash scripts/run/live-postgres-readiness-tests.sh"
 
     SHARD_ONE = "\n".join([
         f"2026-01-01T00:00:00.0000000Z ##[group]Run {RUN_STEP} --shard \"1/4\"",

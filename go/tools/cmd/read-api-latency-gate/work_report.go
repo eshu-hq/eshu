@@ -24,7 +24,7 @@ type workReportWork struct {
 }
 
 // WriteWorkReport writes the per-request work every metered route measured, as
-// JSON sorted by route. scripts/refresh-read-api-work-budgets.sh renders the
+// JSON sorted by route. scripts/generate/refresh-read-api-work-budgets.sh renders the
 // committed work budget table from GREEN runs' reports; budgets are never
 // derived from a hand-picked number.
 func WriteWorkReport(w io.Writer, results []RouteLatency) error {

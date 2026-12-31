@@ -69,11 +69,11 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //   - Three committed gate commands reference a scripts/ file through a
 //     relative "../scripts/" token, and extractScriptPaths matches only a
 //     leading "scripts/" prefix: heredoc-budget passes
-//     "-baseline ../scripts/heredoc-budget-baseline.txt" (#12612),
+//     "-baseline ../scripts/baselines/heredoc-budget-baseline.txt" (#12612),
 //     capability-inventory runs
-//     "../scripts/lib/capability-stub-satellite.sh" (both in
+//     "../scripts/lib/common/capability-stub-satellite.sh" (both in
 //     specs/ci/gates.d/gates-04.yaml), and authz-scoped-route-tests
-//     runs "../scripts/go-test-run-guard.sh"
+//     runs "../scripts/dev/go-test-run-guard.sh"
 //     (specs/ci/gates.d/gates-14.yaml). Each lists those files as explicit
 //     triggers, so nothing goes unselected today; a new "../scripts/" command
 //     needs the same explicit trigger, because nothing here derives it.
@@ -107,7 +107,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     demotion_lib once). 14 of those 15 inherit the variable from an
 //     ancestor file instead of assigning it locally, so resolving them needs
 //     cross-file dataflow, not just a wider regex. All three of those libs
-//     are themselves matched by the scripts/lib/golden-corpus-*.sh trigger on
+//     are themselves matched by the scripts/lib/golden/corpus-*.sh trigger on
 //     both gates that reach them, so the remainder is not false-green either.
 //     The gap is real, not hypothetical, and this delta does not close it:
 //     widening sourcedScriptRE to resolve computed paths is a separate
@@ -135,7 +135,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     session and found two instances where the wrapper directly execs a
 //     script neither its own triggers nor the sourcing walk could see —
 //     perf-evidence's "perf-evidence)" case execs
-//     scripts/verify-performance-evidence.sh, and (until the nancy gate's
+//     scripts/verify/performance-evidence.sh, and (until the nancy gate's
 //     deletion in #10989) nancy's "nancy)" case execed
 //     scripts/dev/nancy-local.sh. Both were closed the same way this
 //     package always closes a check-8 finding: by adding the delegated script

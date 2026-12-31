@@ -155,7 +155,7 @@ git -C "${repo}" update-ref refs/remotes/origin/main "$(git -C "${repo}" rev-par
 # scanner destination image builds were removed from eshu with #9741 (port
 # into eshu-scanner-worker in progress, #8878 box 10), so no scanner image verifier selects a lane here anymore; the
 # shared rootfs-resolve library the runtime verifier sources still does.
-for tool_script in scripts/verify-runtime-image-tools.sh scripts/tests/test-verify-runtime-image-tools.sh scripts/lib/rootfs-resolve.sh; do
+for tool_script in scripts/verify/runtime-image-tools.sh scripts/tests/test-verify-runtime-image-tools.sh scripts/lib/common/rootfs-resolve.sh; do
   tool_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${tool_script}")"
   printf '#!/usr/bin/env bash\n' > "${repo}/${tool_script}"
@@ -184,7 +184,7 @@ done
 # #9491: the scanner digest pin verifier, its suite, and the relocated pin
 # leaf (#8878) select the scannerpins lane, while unrelated paths leave it
 # off.
-for pins_path in scripts/verify-scanner-digest-pins.sh scripts/tests/test-verify-scanner-digest-pins.sh scripts/check-scanner-freshness.sh scripts/tests/test-check-scanner-freshness.sh go/internal/collector/scannercomponent/manifest.go; do
+for pins_path in scripts/verify/scanner-digest-pins.sh scripts/tests/test-verify-scanner-digest-pins.sh scripts/verify/check-scanner-freshness.sh scripts/tests/test-check-scanner-freshness.sh go/internal/collector/scannercomponent/manifest.go; do
   pins_base="$(git -C "${repo}" rev-parse HEAD)"
   mkdir -p "${repo}/$(dirname "${pins_path}")"
   printf '# pins\n' > "${repo}/${pins_path}"

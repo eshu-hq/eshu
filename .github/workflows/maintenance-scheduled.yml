@@ -80,7 +80,7 @@ permissions: {}
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -103,7 +103,7 @@ jobs:
         run: bash scripts/tests/test-verify-apk-floors.sh
 
       - name: Verify apk floors against the Alpine repository
-        run: bash scripts/verify-apk-floors.sh
+        run: bash scripts/verify/apk-floors.sh
 
   bench-baseline-refresh:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'bench-baseline-refresh')) || github.event.schedule == '0 6 * * 1' }}
@@ -141,7 +141,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Recapture benchmark baseline
-        run: scripts/refresh-bench-baseline.sh
+        run: scripts/generate/refresh-bench-baseline.sh
 
       - name: Open a PR if the baseline changed
         env:
@@ -262,7 +262,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Refresh vendored EOL snapshots
-        run: bash scripts/refresh-eol-snapshot.sh
+        run: bash scripts/generate/refresh-eol-snapshot.sh
 
       - name: Open or update PR if snapshots changed
         env:
@@ -286,7 +286,7 @@ jobs:
             --base main \
             --head "${branch}" \
             --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
-            --body "Automated monthly refresh of \`go/internal/env/eol/snapshots/\` from endoflife.date via \`scripts/refresh-eol-snapshot.sh\` (curated \`java.json\` preserved; validated by \`go test ./internal/env/eol/\`)." \
+            --body "Automated monthly refresh of \`go/internal/env/eol/snapshots/\` from endoflife.date via \`scripts/generate/refresh-eol-snapshot.sh\` (curated \`java.json\` preserved; validated by \`go test ./internal/env/eol/\`)." \
             2>/dev/null \
             || gh pr edit "${branch}" \
                  --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
@@ -313,7 +313,7 @@ jobs:
       - name: Check scanner anchor freshness
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/check-scanner-freshness.sh
+        run: bash scripts/verify/check-scanner-freshness.sh
 
   tagged-builds:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || github.event.schedule == '15 7 * * *' }}
@@ -373,7 +373,7 @@ jobs:
 
       - name: Run tagged-builds sweep
         timeout-minutes: 35
-        run: bash scripts/verify-tagged-builds.sh --all
+        run: bash scripts/verify/tagged-builds.sh --all
 
   ghcr-buildcache-prune:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ghcr-buildcache-prune')) || github.event.schedule == '47 4 * * *' }}
@@ -429,7 +429,7 @@ jobs:
     # ESHU_CODE_COVERAGE_REPORT_OUT below, so it never touches the committed
     # docs/public/reference/code-coverage.md. Refreshing the committed report and
     # the README shield is a manual step — run
-    # scripts/generate-code-coverage-report.sh with its default output paths and
+    # scripts/generate/code-coverage-report.sh with its default output paths and
     # commit the result.
     concurrency:
       group: maintenance-${{ github.job }}
@@ -478,14 +478,14 @@ jobs:
           ESHU_CODE_COVERAGE_REPORT_OUT: code-coverage.md
           ESHU_CODE_COVERAGE_SHIELD_OUT: code-coverage-shield.json
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
-        run: bash scripts/generate-code-coverage-report.sh
+        run: bash scripts/generate/code-coverage-report.sh
       # Rising whole-module floor plus the published package ranking (#10983,
       # part of #9315). Fails the scheduled run when the module drops below
       # the checked-in floor; the ranking artifact and summary size the climb
       # toward 90%.
       - name: Check whole-module floor and publish ranking
         run: |
-          bash scripts/verify-coverage-floors.sh \
+          bash scripts/verify/coverage-floors.sh \
             --profile "${{ github.workspace }}/go-code-coverage.out" \
             --floors specs/coverage-floors.v1.yaml \
             --ranking-out coverage-ranking.tsv

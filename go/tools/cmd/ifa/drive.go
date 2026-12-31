@@ -105,7 +105,7 @@ func (o driveOptions) validate() error {
 // This verb deliberately does not apply schema DDL, and does not run the
 // projector or reducer itself: draining the fact_work_items rows it enqueues
 // to the acceptance clause's residual_max:0 requires those to run separately
-// against the same database, exactly as scripts/verify-ifa-replay-drive.sh
+// against the same database, exactly as scripts/verify/ifa-replay-drive.sh
 // orchestrates.
 func runDriveCommand(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	o, err := parseDriveFlags(args, stderr)

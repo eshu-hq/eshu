@@ -37,7 +37,7 @@ func TestGoldenChangedSinceLeafUsesPublicSourceAndReadOnlyLineage(t *testing.T) 
 		t.Fatalf("fixture bytes = %q, want %q", got, want)
 	}
 
-	helperPath := filepath.Join(repoRoot, "scripts", "lib", "golden-corpus-changed-since.sh")
+	helperPath := filepath.Join(repoRoot, "scripts", "lib", "golden", "corpus-changed-since.sh")
 	body, err := os.ReadFile(helperPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", helperPath, err)

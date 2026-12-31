@@ -181,7 +181,7 @@ func TestMutateCassetteMissingFieldQuarantinesNotDeadLetters(t *testing.T) {
 // PartitionDecodeFailures, the ErrUnsupportedSchemaMajor check)
 // were a fact to reach that seam. It does NOT assert this is the exact
 // runtime path exercised end to end: driving this mutation through a real
-// stack (scripts/verify-ifa-dead-letter-determinism.sh) showed the projector's
+// stack (scripts/verify/ifa-dead-letter-determinism.sh) showed the projector's
 // OWN, earlier admission-time schema-version gate
 // (go/internal/projector/decode/schema_version_admission.go) rejects a
 // core-registered fact kind's unsupported major BEFORE the reducer's

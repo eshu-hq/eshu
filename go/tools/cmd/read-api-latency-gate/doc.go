@@ -34,7 +34,7 @@
 // invisible to hermetic tests because their cost only appears at repo/scope
 // scale against a real backend.
 //
-// scripts/verify-read-api-latency-gate.sh is the orchestrator: it brings up
+// scripts/verify/read-api-latency-gate.sh is the orchestrator: it brings up
 // the Docker Compose Postgres+Neo4j stack, builds the satellite eshu-api,
 // the pinned standalone satellite eshu-api, eshu-mcp-server, and this binary,
 // seeds the backends (including supply chain impact finding facts rebuilt into

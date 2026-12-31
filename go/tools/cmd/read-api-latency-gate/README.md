@@ -121,7 +121,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
 - `ParseRouteWorkBudgets`, `EvaluateWorkBudgets`, `UnmeteredExercisedRoutes`,
   `WriteWorkReport` — the work budget table, the breach check (any of calls,
   blks, rows over budget), the guard against an exercised-but-unmetered route,
-  and the JSON report `scripts/refresh-read-api-work-budgets.sh` renders the
+  and the JSON report `scripts/generate/refresh-read-api-work-budgets.sh` renders the
   table from
 - `BuildSSMHostFacts`, `seedSSMHostCorpus`, `checkSSMHostCorpus` — seed
   `aws_ssm_host_application` and `aws_ssm_host_platform` facts (4,000 hosts, 20,000
@@ -202,7 +202,7 @@ and its process exit code, not through the runtime telemetry surface.
   capability matrix's declared "tools" name is sometimes the route itself
   and sometimes an unrelated MCP/API tool name — so each entry is verified
   by reading the handler's own `XCapability = "..."` Go constant.
-- Both work tables are rendered by `scripts/refresh-read-api-work-budgets.sh`,
+- Both work tables are rendered by `scripts/generate/refresh-read-api-work-budgets.sh`,
   which ratchets each row against its committed table (`--accept-regression`,
   `--accept-drop`) and keeps a route's committed blocks with
   `--hold-blks 'ROUTE=#ISSUE'` when the 3x formula would loosen a steady reading.

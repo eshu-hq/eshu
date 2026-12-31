@@ -16,32 +16,32 @@ gates:
       - "specs/**"
       - "AGENTS.md"
       - "README.md"
-      - "scripts/lib/context-stories-markdown-visible.awk"
+      - "scripts/lib/common/context-stories-markdown-visible.awk"
       - "scripts/tests/test-verify-docs-build-changed-fake-uv.sh"
       - "scripts/tests/test-context-stories-doc-split.sh"
       - "scripts/tests/test-context-stories-mutation-cases.sh"
       - "scripts/tests/test-context-stories-markdown-visible.sh"
       - "scripts/tests/test-verify-docs-build-changed.sh"
       - "scripts/tests/test-verify-docs-build-timeout-cases.sh"
-      - "scripts/verify-docs-build-changed.sh"
+      - "scripts/verify/docs-build-changed.sh"
     self_test_triggers:
       - "docs/mkdocs.yml"
       - "docs/public/index.md"
       - "docs/public/reference/http-api.md"
       - "docs/public/reference/http-api/**"
-      - "scripts/lib/context-stories-markdown-visible.awk"
+      - "scripts/lib/common/context-stories-markdown-visible.awk"
       - "scripts/tests/test-verify-docs-build-changed-fake-uv.sh"
       - "scripts/tests/test-context-stories-doc-split.sh"
       - "scripts/tests/test-context-stories-mutation-cases.sh"
       - "scripts/tests/test-context-stories-markdown-visible.sh"
       - "scripts/tests/test-verify-docs-build-changed.sh"
       - "scripts/tests/test-verify-docs-build-timeout-cases.sh"
-      - "scripts/verify-docs-build-changed.sh"
+      - "scripts/verify/docs-build-changed.sh"
     # In the pre-push floor (#8326). `requirements` stays [go]: the verifier
     # itself exits non-zero when uv is missing, so the floor fails closed and
     # the requirements enum is not widened for one tool.
     local:
-      command: "bash scripts/verify-docs-build-changed.sh"
+      command: "bash scripts/verify/docs-build-changed.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-docs-build-changed.sh && bash scripts/tests/test-context-stories-doc-split.sh && bash scripts/tests/test-context-stories-markdown-visible.sh"
     ci:
@@ -69,17 +69,17 @@ gates:
       - ".github/workflows/contracts.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/**"
-      - "scripts/lib/ci-gates-resolved-fixtures.sh"
-      - "scripts/verify-docs-only-ci-skip.sh"
-      - "scripts/lib/ci-gate-docs-planner-checks.sh"
-      - "scripts/lib/ci-gate-leaf-filter-refs.sh"
+      - "scripts/lib/common/ci-gates-resolved-fixtures.sh"
+      - "scripts/verify/docs-only-ci-skip.sh"
+      - "scripts/lib/common/ci-gate-docs-planner-checks.sh"
+      - "scripts/lib/common/ci-gate-leaf-filter-refs.sh"
       - "specs/ci/pr-workflows.d/build.yml"
       - "scripts/tests/test-verify-docs-only-ci-skip.sh"
       - "scripts/tests/test-verify-docs-only-ci-skip-docs-set.sh"
-      - "scripts/lib/docs-skip-mutations.sh"
-      - "scripts/lib/ci-gate-predicate-quantifier.sh"
+      - "scripts/lib/common/docs-skip-mutations.sh"
+      - "scripts/lib/common/ci-gate-predicate-quantifier.sh"
     local:
-      command: "bash scripts/verify-docs-only-ci-skip.sh"
+      command: "bash scripts/verify/docs-only-ci-skip.sh"
       test_command: "bash scripts/tests/test-verify-docs-only-ci-skip.sh && bash scripts/tests/test-verify-docs-only-ci-skip-docs-set.sh && python3 scripts/tests/test-go-core-filter-superset.py"
     ci:
       workflow: test.yml

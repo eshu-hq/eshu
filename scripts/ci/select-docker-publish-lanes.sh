@@ -60,7 +60,7 @@ while IFS= read -r path; do
     .dockerignore)
       image=true
       ;;
-    scripts/verify-apk-floors.sh|scripts/tests/test-verify-apk-floors.sh|scripts/tests/fixtures/apk-floors/*)
+    scripts/verify/apk-floors.sh|scripts/tests/test-verify-apk-floors.sh|scripts/tests/fixtures/apk-floors/*)
       apkfloors=true
       ;;
     # Scanner digest pins (#9491): the drift-gate verifier with its
@@ -68,7 +68,7 @@ while IFS= read -r path; do
     # (#8878), must run the scannerpins lane (self-test plus the live
     # anchored-tag and attestation checks). This arm stays above go/*,
     # which matches the same paths first and sets only the image lane.
-    scripts/verify-scanner-digest-pins.sh|scripts/tests/test-verify-scanner-digest-pins.sh|scripts/check-scanner-freshness.sh|scripts/tests/test-check-scanner-freshness.sh|go/internal/collector/scannercomponent/*)
+    scripts/verify/scanner-digest-pins.sh|scripts/tests/test-verify-scanner-digest-pins.sh|scripts/verify/check-scanner-freshness.sh|scripts/tests/test-check-scanner-freshness.sh|go/internal/collector/scannercomponent/*)
       scannerpins=true
       ;;
     # Shared installer used by the scannerpins live job (pinned crane
@@ -78,14 +78,14 @@ while IFS= read -r path; do
     scripts/ci/go-install-retry.sh)
       scannerpins=true
       ;;
-    scripts/verify-runtime-image-tools.sh|scripts/tests/test-verify-runtime-image-tools.sh)
+    scripts/verify/runtime-image-tools.sh|scripts/tests/test-verify-runtime-image-tools.sh)
       image=true
       ;;
     # The shared rootfs-resolve library the runtime image verifier sources
     # must run the image lane (build + reproducibility + verify). The
     # scanner destination image builds were removed from eshu with #9741 (port
     # into eshu-scanner-worker in progress, #8878 box 10), so no scanner verifier selects a lane here anymore.
-    scripts/lib/rootfs-resolve.sh)
+    scripts/lib/common/rootfs-resolve.sh)
       image=true
       ;;
     # The reproducibility build asserts the canonical mirror digests from

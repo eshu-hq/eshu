@@ -9,9 +9,9 @@ workflows:
   paths:
   - go/**
   - tools/go-mutate/**
-  - scripts/verify-go-deadcode.sh
-  - scripts/lib/deadcode-proc.sh
-  - scripts/lib/deadcode-testutil.sh
+  - scripts/verify/go-deadcode.sh
+  - scripts/lib/common/deadcode-proc.sh
+  - scripts/lib/common/deadcode-testutil.sh
   - scripts/tests/test-verify-go-deadcode.sh
   - scripts/tests/test-verify-go-deadcode-toolsmodule-cases.sh
   - scripts/tests/test-verify-go-deadcode-signals.sh
@@ -20,15 +20,15 @@ workflows:
   - scripts/ci/run-go-fuzz.sh
   - scripts/tests/test-run-go-fuzz.sh
   - scripts/tests/testdata/run-go-fuzz-ast-census.go
-  - scripts/verify-parser-fuzz-coverage.sh
+  - scripts/verify/parser-fuzz-coverage.sh
   - scripts/tests/test-verify-parser-fuzz-coverage.sh
-  - scripts/parser-fuzz-baseline.txt
-  - scripts/verify-go-mutation.sh
+  - scripts/baselines/parser-fuzz-baseline.txt
+  - scripts/verify/go-mutation.sh
   - scripts/tests/test-verify-go-mutation.sh
-  - scripts/lib/go-mutation-report.sh
+  - scripts/lib/common/go-mutation-report.sh
   - scripts/tests/test-verify-go-mutation-shard-cases.sh
   - specs/baselines/go-mutation-baseline.v1.txt
-  - scripts/lib/gate-fix-hint.sh
+  - scripts/lib/common/gate-fix-hint.sh
   - scripts/ci/go-mod-download-retry.sh
   - scripts/ci/go-install-retry.sh
   - scripts/ci/install-apt-packages.sh

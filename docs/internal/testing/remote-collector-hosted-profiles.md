@@ -40,13 +40,13 @@ docker compose --env-file "${ESHU_REMOTE_E2E_ENV_FILE}" \
   config --services
 ```
 
-When running `scripts/verify_remote_e2e_runtime_state.sh` for that stack, keep
+When running `scripts/verify/remote-e2e-runtime-state.sh` for that stack, keep
 the same Compose files and profile set:
 
 ```bash
 export ESHU_REMOTE_E2E_COMPOSE_FILES="${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml:${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.observability.yaml"
 export ESHU_REMOTE_E2E_COMPOSE_PROFILES="jira,pagerduty,grafana,prometheus-mimir,loki,tempo"
-scripts/verify_remote_e2e_runtime_state.sh
+scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 The private env file sets only generic runtime knobs in public evidence and

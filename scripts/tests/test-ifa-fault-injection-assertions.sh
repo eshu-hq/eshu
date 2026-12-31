@@ -206,7 +206,7 @@ assert_libs_parse() {
 		# directories rather than scripts" -- that is not true of this file: every
 		# *_lib variable resolves to an existing script. What the skip actually did
 		# was hide a deletion: ${fixtures_lib} is the one *_lib not also named in
-		# the existence loop above, so renaming scripts/lib/ifa_family_fixtures.sh
+		# the existence loop above, so renaming scripts/lib/ifa/family-fixtures.sh
 		# would have left this mirror green, where before the loop existed
 		# `bash -n "${fixtures_lib}"` failed loudly on it.
 		[[ -f "${lib_path}" ]] \
@@ -264,7 +264,7 @@ assert_no_private_data() {
 	# branch adds most of, and NONE of them is bound to a *_lib variable, so the
 	# derivation above cannot see them. Globbed explicitly rather than named, so
 	# a seventh row file is covered the day it lands.
-	for f in "${repo_root}"/scripts/lib/ifa_family_registry.sh \
+	for f in "${repo_root}"/scripts/lib/ifa/family-registry.sh \
 		"${repo_root}"/scripts/lib/ifa_family_registry/rows/*.sh \
 		"${repo_root}"/scripts/lib/ifa_family_registry_pins/*.sh; do
 		[[ -e "${f}" ]] && targets+=("${f}")

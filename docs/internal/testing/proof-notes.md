@@ -2,14 +2,14 @@
 
 ## Performance Evidence Gate
 
-`scripts/verify-performance-evidence.sh` blocks a PR in CI that touches hot Cypher,
+`scripts/verify/performance-evidence.sh` blocks a PR in CI that touches hot Cypher,
 graph writes, queues, workers, leases, batching, or runtime knobs unless the
 PR description carries a `Performance Evidence:` (or `Benchmark Evidence:`/
 `No-Regression Evidence:`) line plus an `Observability Evidence:`/
 `No-Observability-Change:` line. See
 [Performance Evidence Gate](performance-evidence-gate.md) for the exact PR-body
 contract. Do not commit ephemeral evidence files or append PR markers to
-`go/**/*.md` (`scripts/verify-no-ephemeral-docs.sh`).
+`go/**/*.md` (`scripts/verify/no-ephemeral-docs.sh`).
 
 ## Tagged Build Sweep
 
@@ -21,14 +21,14 @@ is not theoretical: a live NornicDB proof in `eshu-api`'s internal/query lost a 
 an unrelated refactor and stayed uncompilable through a `make pre-pr` run, a
 push, a full CI run, and eight review rounds.
 
-`scripts/verify-tagged-builds.sh` closes that with one `go vet` per distinct
+`scripts/verify/tagged-builds.sh` closes that with one `go vet` per distinct
 build constraint. It reads the constraints out of the files rather than from a
 list, so a tag added later is swept without anyone remembering to add it:
 
 ```bash
-bash scripts/verify-tagged-builds.sh                  # ./internal/query
-bash scripts/verify-tagged-builds.sh --all            # every tagged package
-bash scripts/verify-tagged-builds.sh ./internal/query ./cmd/reducer
+bash scripts/verify/tagged-builds.sh                  # ./internal/query
+bash scripts/verify/tagged-builds.sh --all            # every tagged package
+bash scripts/verify/tagged-builds.sh ./internal/query ./cmd/reducer
 ```
 
 `make pre-pr` runs `--all` whenever the diff touches Go, through the selected
@@ -95,7 +95,7 @@ provisions two teams' scoped tokens through a mounted read-only Secret, and test
 through the live API and MCP. Each team sees only its own repositories; the other team's repository is
 absent; out-of-grant selectors return matching non-disclosing `403 permission_denied` or
 `404 not_found` responses; unauthenticated requests return 401; and restricted NetworkPolicy egress is
-applied. Cleanup runs on success and failure. `scripts/verify-hosted-governance-proof.sh` runs the good
+applied. Cleanup runs on success and failure. `scripts/verify/hosted-governance-proof.sh` runs the good
 and hostile fixture self-tests as part of the aggregate gate.
 
 The chart hooks that enable this proof — `api.extraVolumes` /
@@ -113,7 +113,7 @@ a stable API contract.
 
 ## Demo Compose Stack Proof
 
-Use `scripts/verify-demo-compose-answers.sh` to prove the credential-free demo
+Use `scripts/verify/demo-compose-answers.sh` to prove the credential-free demo
 stack (`${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.demo.yaml`, moved to
 eshu-deploy under #8871) converges the corpus and answers the five
 `specs/demo-first-answers.v1.yaml` questions over HTTP. It is failing-test-first

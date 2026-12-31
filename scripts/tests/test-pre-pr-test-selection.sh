@@ -4,7 +4,7 @@
 set -uo pipefail
 
 suite_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-selection_lib="${suite_root}/scripts/lib/pre-pr-test-selection.sh"
+selection_lib="${suite_root}/scripts/lib/common/pre-pr-test-selection.sh"
 
 if [[ ! -f "${selection_lib}" ]]; then
 	echo "test-pre-pr-test-selection: missing library at ${selection_lib}" >&2

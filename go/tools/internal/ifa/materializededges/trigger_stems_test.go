@@ -122,71 +122,71 @@ var materializedEdgeFamilyTriggerStems = map[string]string{
 	"grants_secret_read": "grants_secret_read",
 	// built_from joins them with the #6228 slice C live leaf: same stem
 	// shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_built_from_cells.sh), the fault
+	// (scripts/lib/ifa/fault-injection-built-from-cells.sh), the fault
 	// cases file, and the Odù the triggers name.
 	"built_from": "built_from",
 	// cloud_resource_container_image joins them with the #6228 slice D
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_cloud_resource_container_image_cells.sh),
+	// (scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"cloud_resource_container_image": "cloud_resource_container_image",
 	// crossplane_satisfied_by joins them with the #6228 crossplane live
 	// leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh),
+	// (scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"crossplane_satisfied_by": "crossplane_satisfied_by",
 	// derived_from joins them with the #6228 derived_from live leaf: same
 	// stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_derived_from_cells.sh), the fault
+	// (scripts/lib/ifa/fault-injection-derived-from-cells.sh), the fault
 	// cases file, and the Odù the triggers name.
 	"derived_from": "derived_from",
 	// code_interproc_evidence joins them with the #6228 code_interproc
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh),
+	// (scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"code_interproc_evidence": "code_interproc_evidence",
 	// code_taint_evidence joins them with the #6228 code_taint_evidence
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh),
+	// (scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"code_taint_evidence": "code_taint_evidence",
 	// observability_coverage joins them with the #6228 observability_coverage
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_observability_coverage_cells.sh),
+	// (scripts/lib/ifa/fault-injection-observability-coverage-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"observability_coverage": "observability_coverage",
 	// incident_routing_evidence joins them with the #6228
 	// incident_routing_evidence live leaf: same stem shape, read off the
 	// fault cells file
-	// (scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh),
+	// (scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"incident_routing_evidence": "incident_routing_evidence",
 	// publishes joins them with the #6228 publishes
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_publishes_cells.sh),
+	// (scripts/lib/ifa/fault-injection-publishes-cells.sh),
 	"publishes": "publishes",
 	// cloud_resource joins them with the #6228 cloud_resource live
 	// leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_cloud_resource_cells.sh), the
+	// (scripts/lib/ifa/fault-injection-cloud-resource-cells.sh), the
 	// determinism drive/assert file, and the Odù the triggers name.
 	"cloud_resource": "cloud_resource",
 	// semantic_entity_containment joins them with the #6228
 	// semantic_entity_containment live drive: same stem shape, read off
 	// the fault cells file
-	// (scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh),
+	// (scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"semantic_entity_containment": "semantic_entity_containment",
 	// security_group_sg_rule joins them with the #6228
 	// security_group_sg_rule live leaf: the family-name stem, read off
 	// the per-family fault cells file
-	// (scripts/lib/ifa_fault_injection_security_group_sg_rule_cells.sh)
+	// (scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh)
 	// named in both gate blocks, alongside the shared reachability Odù
 	// and the shared securitygroup cassette.
 	"security_group_sg_rule": "security_group_sg_rule",
 	// security_group_rule_endpoint joins them with the #6228
 	// security_group_rule_endpoint live leaf: the family-name stem, read
 	// off the per-family fault cells file
-	// (scripts/lib/ifa_fault_injection_security_group_rule_endpoint_cells.sh)
+	// (scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh)
 	// named in both gate blocks, alongside the shared reachability Odù
 	// and the shared securitygroup cassette.
 	"security_group_rule_endpoint": "security_group_rule_endpoint",
@@ -195,37 +195,37 @@ var materializedEdgeFamilyTriggerStems = map[string]string{
 	// off the family Odù
 	// (go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go)
 	// and the per-family fault cells file
-	// (scripts/lib/ifa_fault_injection_s3_external_principal_grant_cells.sh),
+	// (scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh),
 	// both named in both gate blocks.
 	"s3_external_principal_grant": "s3_external_principal_grant",
 	// kubernetes_correlation joins them with the #6228
 	// fault trio: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh),
+	// (scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"kubernetes_correlation": "kubernetes_correlation",
 	// workload_cloud_relationship joins them with the #6228
 	// fault trio: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_workload_cloud_relationship_cells.sh),
+	// (scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"workload_cloud_relationship": "workload_cloud_relationship",
 	// assumes_iam_role joins them with the #6228 assumes_iam_role live
 	// leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh),
+	// (scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"assumes_iam_role": "assumes_iam_role",
 	// runtime_declaration joins them with the #6228 runtime_declaration
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh),
+	// (scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"runtime_declaration": "runtime_declaration",
 	// uses_service_account joins them with the #6228 uses_service_account
 	// live leaf: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_uses_service_account_cells.sh),
+	// (scripts/lib/ifa/fault-injection-uses-service-account-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"uses_service_account": "uses_service_account",
 	// advisory_group joins them with the #10466 advisory_group Odù
 	// lift: same stem shape, read off the fault cells file
-	// (scripts/lib/ifa_fault_injection_advisory_group_cells.sh),
+	// (scripts/lib/ifa/fault-injection-advisory-group-cells.sh),
 	// the fault cases file, and the Odù the triggers name.
 	"advisory_group": "advisory_group",
 }
@@ -245,6 +245,7 @@ func triggerMatchesFamilyStem(trigger, stem string, allStems map[string]struct{}
 	if strings.TrimSpace(stem) == "" {
 		return false
 	}
+	trigger = strings.ReplaceAll(trigger, "-", "_")
 	for start := 0; start+len(stem) <= len(trigger); {
 		rel := strings.Index(trigger[start:], stem)
 		if rel < 0 {

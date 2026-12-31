@@ -149,7 +149,7 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.yaml"
             env = {**os.environ, "REPO_ROOT": str(ROOT), "LEDGER_PATH": str(path)}
-            script = ROOT / "scripts/verify-live-tests-ledger.sh"
+            script = ROOT / "scripts/verify/live-tests-ledger.sh"
             path.write_text(source)
             clean = subprocess.run([str(script)], env=env, capture_output=True, text=True)
             self.assertEqual(clean.returncode, 0, clean.stderr)

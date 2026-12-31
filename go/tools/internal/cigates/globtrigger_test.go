@@ -406,7 +406,7 @@ func TestValidate_CommittedRegistryGlobTriggersAllResolve(t *testing.T) {
 	// exists to remove, sitting inside the test written to catch it. Asserting
 	// on the whole error set instead cannot drift when a message is reworded:
 	// the committed registry is expected to validate completely clean, which
-	// is the same thing scripts/verify-ci-gates-registry.sh asserts.
+	// is the same thing scripts/verify/ci-gates-registry.sh asserts.
 	if errs := reg.Validate(repoRoot); len(errs) != 0 {
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {

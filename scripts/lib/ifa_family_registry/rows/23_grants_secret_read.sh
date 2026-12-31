@@ -8,9 +8,9 @@
 # which blocker kinds are unavailable to one.
 #
 # FAULT CELLS LANDED (#6228 remainder full build, plus the per-statement
-# hold kill cell from the #8539 seam lane). scripts/verify-ifa-fault-injection.sh
+# hold kill cell from the #8539 seam lane). scripts/verify/ifa-fault-injection.sh
 # drives and asserts this row through
-# scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh
+# scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh
 # (baseline/failgraphwrite/kill trio, dispatched in shard order with a
 # co-location atomic group). cell_kind=custom below records the hand-written
 # dispatch; specs/ci-gates.v1.yaml gives this family ifa-fault-injection
@@ -105,7 +105,7 @@ IFA_FAMILY_ANCHOR[grants_secret_read]="MERGE (p)-[rel:SECRETS_IAM_GRANTS_SECRET_
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[grants_secret_read]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

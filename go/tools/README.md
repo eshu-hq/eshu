@@ -53,7 +53,7 @@ cd go/tools && go test ./...
 | `payload-usage-manifest` | Generate and verify the payload-usage manifest |
 | `read-api-latency-gate` | Backend-backed p95 latency gate for no-arg GET read routes |
 | `replay-coverage-gate` | Replay coverage manifest and lockstep gate |
-| `tagged-vet-cache` | Stdlib-only `-vettool` cache wrapper for `scripts/verify-tagged-builds.sh` |
+| `tagged-vet-cache` | Stdlib-only `-vettool` cache wrapper for `scripts/verify/tagged-builds.sh` |
 | `token-diff` | Token-level Go equivalence checker for parser and relationship kit exemptions |
 | `mock-openai-compatible` | Credential-free OpenAI-compatible provider for Ask Eshu gate runs |
 | `mock-prometheus-mimir` | Deterministic Prometheus `query_range` stand-in for golden-corpus runs |
@@ -67,7 +67,7 @@ cd go/tools && go test ./...
 | `scripts/` | Shell and Python | Installers, hooks, Compose and image helpers, and thin wrappers that call the binaries above |
 
 Many `scripts/` entries are wrappers around a command here. For example,
-`scripts/generate-fact-kind-registry.sh` runs `fact-kind-registry` from this
+`scripts/generate/fact-kind-registry.sh` runs `fact-kind-registry` from this
 module. New static-analysis gates belong in `internal/devcmd/` as Go commands
 with tests, not as multi-file shell scripts. See
 [scripts/README.md](../../scripts/README.md) for that policy.

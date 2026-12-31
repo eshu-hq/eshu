@@ -18,7 +18,7 @@ var safeName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 const (
 	// PageLineCap is the repository's Markdown file cap
-	// (scripts/verify-markdown-line-cap.sh). RenderPages refuses to produce a
+	// (scripts/verify/markdown-line-cap.sh). RenderPages refuses to produce a
 	// page over it, so the line-cap gate is never the first place an oversized
 	// reference page is noticed.
 	PageLineCap = 500
@@ -98,7 +98,7 @@ var pageLayout = []pageSpec{
 }
 
 const generatedMarker = "<!-- Generated from go/internal/env/registry. Do not edit by hand; " +
-	"regenerate with `bash scripts/generate-env-registry-doc.sh`. -->\n\n"
+	"regenerate with `bash scripts/generate/env-registry-doc.sh`. -->\n\n"
 
 // RenderPages renders the committed reference: the index page first, then one
 // page per pageLayout entry in layout order. Output is deterministic. It

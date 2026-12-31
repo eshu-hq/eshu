@@ -10,8 +10,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="${GO_RACE_REPO_ROOT:-$(cd "${script_dir}/../.." && pwd)}"
 
 if [[ -z "${ESHU_PAGINATION_LEDGER_BASE:-}" && "${event_name}" == "pull_request" ]]; then
-	# shellcheck source=scripts/lib/gate-diff-base.sh
-	. "${script_dir}/../lib/gate-diff-base.sh"
+	# shellcheck source=scripts/lib/common/gate-diff-base.sh
+	. "${script_dir}/../lib/common/gate-diff-base.sh"
 	ledger_base="$(eshu_gate_merge_ref_parent "${repo_root}")"
 	if [[ -z "${ledger_base}" ]]; then
 		eshu_gate_resolve_diff_base "go-race-pagination-ledger" "${repo_root}" ""

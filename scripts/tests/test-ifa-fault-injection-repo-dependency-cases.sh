@@ -208,16 +208,16 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	local graph_lifecycle_lines lifecycle_line omitted_graph_body misordered_graph_body repo_batch_anchor anchor_count production_go_files production_go_count scan_lines mutated_scan_lines
 	local drive_line repo_drive_line omitted_drive_body misordered_drive_body
 	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-	script="${root}/scripts/verify-ifa-fault-injection.sh"
-	shard="${root}/scripts/lib/ifa_fault_shard_cells.sh"
-	cells="${IFA_REPO_DEPENDENCY_CELLS_UNDER_TEST:-${root}/scripts/lib/ifa_fault_injection_repo_dependency_cells.sh}"
-	live="${IFA_REPO_DEPENDENCY_LIVE_UNDER_TEST:-${root}/scripts/lib/ifa_repo_dependency_live.sh}"
+	script="${root}/scripts/verify/ifa-fault-injection.sh"
+	shard="${root}/scripts/lib/ifa/fault-shard-cells.sh"
+	cells="${IFA_REPO_DEPENDENCY_CELLS_UNDER_TEST:-${root}/scripts/lib/ifa/fault-injection-repo-dependency-cells.sh}"
+	live="${IFA_REPO_DEPENDENCY_LIVE_UNDER_TEST:-${root}/scripts/lib/ifa/repo-dependency-live.sh}"
 	lease_lib="${IFA_REPO_DEPENDENCY_LEASE_UNDER_TEST:-${cells}}"
-	fault_lib="${root}/scripts/lib/ifa_fault_injection_common.sh"
-	fixtures="${root}/scripts/lib/ifa_family_fixtures.sh"
+	fault_lib="${root}/scripts/lib/ifa/fault-injection-common.sh"
+	fixtures="${root}/scripts/lib/ifa/family-fixtures.sh"
 	expected_cassette="${root}/testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
 	expected_edges="${root}/go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
-	# shellcheck source=scripts/lib/ifa_family_fixtures.sh
+	# shellcheck source=scripts/lib/ifa/family-fixtures.sh
 	source "${fixtures}"
 	[[ "${repo_dependency_cassette}" == "${expected_cassette}" && -f "${repo_dependency_cassette}" ]] || return 1
 	[[ "${repo_dependency_expected_edges}" == "${expected_edges}" && -f "${repo_dependency_expected_edges}" ]] || return 1
@@ -230,11 +230,11 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	' "${expected_cassette}" >/dev/null || return 1
 	[[ -f "${cells}" ]] || { printf 'repo_dependency cells missing: %s\n' "${cells}" >&2; return 1; }
 	[[ -f "${lease_lib}" ]] || { printf 'repo_dependency lease helper missing: %s\n' "${lease_lib}" >&2; return 1; }
-	# shellcheck source=scripts/lib/ifa_repo_dependency_live.sh
+	# shellcheck source=scripts/lib/ifa/repo-dependency-live.sh
 	source "${live}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_repo_dependency_cells.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-repo-dependency-cells.sh
 	source "${lease_lib}"
-	# shellcheck source=scripts/lib/ifa_fault_injection_common.sh
+	# shellcheck source=scripts/lib/ifa/fault-injection-common.sh
 	source "${fault_lib}"
 	for cell in cell_baseline_repo_dependency cell_killworker_repo_dependency cell_failgraphwrite_repo_dependency; do
 		rg --line-regexp --quiet -- "ifa_fault_shard_run ${cell}" "${script}" || return 1
@@ -386,7 +386,7 @@ run_ifa_fault_injection_repo_dependency_cases() {
 	run_ifa_repo_dependency_graph_terminal_owner_controls || return 1
 	run_ifa_repo_dependency_quarantine_telemetry_controls || return 1
 	# 134 = 1 shared cell_baseline + 132 IFA_FAULT_ALL_CELLS entries + cell_impact_family
-	# (scripts/lib/ifa_fault_shard_cells.sh). #5995/#6000/#5997 added the shared
+	# (scripts/lib/ifa/fault-shard-cells.sh). #5995/#6000/#5997 added the shared
 	# symbol-runtime baseline and three graph-write cells; #6208 adds the
 	# trio's three runner-lease kill/reclaim cells; #6309 adds the two
 	# direct-family trios (kubernetes_namespace_environment,

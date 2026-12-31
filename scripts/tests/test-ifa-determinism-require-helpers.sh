@@ -107,7 +107,7 @@ require_submodule_pin_lib() {
 
 # One helper for all three trio families (handles_route/runs_in/
 # invokes_cloud_action, #5995/#6000/#5997): their drive/assert callbacks
-# live in the SAME shared lib file, scripts/lib/ifa_symbol_runtime_live.sh,
+# live in the SAME shared lib file, scripts/lib/ifa/symbol-runtime-live.sh,
 # since all three share one cassette and one builder pass.
 require_symbol_runtime_lib() {
 	local label="$1" needle="$2"

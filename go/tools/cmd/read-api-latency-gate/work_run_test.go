@@ -74,7 +74,7 @@ func TestReportWorkResultsTellsADeveloperHowToGiveAnUnnamedRouteItsOwnBudget(t *
 	for _, want := range []string{
 		"no named work budget",
 		"testdata/benchmarks/read-api-route-budgets.txt",
-		"scripts/refresh-read-api-work-budgets.sh",
+		"scripts/generate/refresh-read-api-work-budgets.sh",
 		"-work-report",
 	} {
 		if !strings.Contains(out, want) {

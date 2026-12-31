@@ -56,7 +56,7 @@ Deploy assets (chart, Compose overlays, proof scripts) live in the eshu-deploy c
 
 ```bash
 scripts/tests/test-verify-hosted-governance-proof.sh
-scripts/verify-hosted-governance-proof.sh
+scripts/verify/hosted-governance-proof.sh
 ```
 
 The local gate composes focused API/MCP scoped-token governance tests, redaction
@@ -273,7 +273,7 @@ from the private proof environment:
 
 ```bash
 scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh
-scripts/verify-hosted-governance-negative-leakage-proof.sh \
+scripts/verify/hosted-governance-negative-leakage-proof.sh \
   --manifest leakage-proof.json \
   --output-json leakage-proof.summary.json \
   --output-markdown leakage-proof.summary.md
@@ -291,7 +291,7 @@ the private audit sink and revocation checks:
 
 ```bash
 scripts/tests/test-verify-hosted-auth-audit-proof.sh
-scripts/verify-hosted-auth-audit-proof.sh \
+scripts/verify/hosted-auth-audit-proof.sh \
   --input auth-audit-proof.json \
   --output-json auth-audit-proof.summary.json \
   --output-markdown auth-audit-proof.summary.md
@@ -537,10 +537,10 @@ scripts/tests/test-verify-two-team-governance-proof.sh
 # Live proof: build + run the stack, seed two scoped tokens, assert the
 # cross-scope denial matrix, then verify. Uses a unique compose project name and
 # remapped host ports so it does not collide with other local stacks.
-scripts/run-two-team-governance-proof.sh
+scripts/run/two-team-governance-proof.sh
 ```
 
-The driver lives at `scripts/run-two-team-governance-proof.sh`; the overlay moved to the eshu-deploy checkout (`$ESHU_DEPLOY_CHECKOUT/compose/fragments/docker-compose.governance-two-team.yaml`). The live run asserts, on both the
+The driver lives at `scripts/run/two-team-governance-proof.sh`; the overlay moved to the eshu-deploy checkout (`$ESHU_DEPLOY_CHECKOUT/compose/fragments/docker-compose.governance-two-team.yaml`). The live run asserts, on both the
 API and the MCP tool-dispatch path:
 
 - the shared operator key (`ESHU_API_KEY`, presented before the scoped-token
@@ -557,8 +557,8 @@ The captured proof artifacts record counts and HTTP states only — never respon
 bodies, raw tokens, or token hashes — so the redaction canary holds by
 construction. The live driver is operator-gated; CI and the local governance
 gate run the verifier self-test through
-`scripts/verify-hosted-governance-proof.sh`, and `--runtime` on
-`scripts/verify-hosted-governance-remote-compose-proof.sh` runs the live driver
+`scripts/verify/hosted-governance-proof.sh`, and `--runtime` on
+`scripts/verify/hosted-governance-remote-compose-proof.sh` runs the live driver
 from a private operator environment.
 
 #### Live Kubernetes/Helm Cross-Scope Denial Proof
@@ -592,7 +592,7 @@ sets `ESHU_SCOPED_TOKENS_FILE` to flip both surfaces into fail-closed
 scoped-token enforcement. Captured artifacts record counts and HTTP states only.
 The driver always cleans up its release and namespace, including on failure via a
 trap. Its verifier self-test runs in the local governance gate through
-`scripts/verify-hosted-governance-proof.sh`.
+`scripts/verify/hosted-governance-proof.sh`.
 
 ### Tenant Offboarding
 
@@ -638,14 +638,14 @@ Use these gates for hosted governance-related changes:
 | Public docs or navigation | Strict MkDocs build and `git diff --check`. |
 | Hosted API/MCP auth, Secret refs, pprof, or docs exposure posture | `$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh`, `$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh -f values.eshu.yaml`, and `helm lint $ESHU_DEPLOY_CHECKOUT/helm/eshu -f values.eshu.yaml`. |
 | Hosted NetworkPolicy egress posture | `$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-network-policy-egress.sh`, `$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-network-policy-egress.sh -f values.eshu.yaml`, and `helm lint $ESHU_DEPLOY_CHECKOUT/helm/eshu -f values.eshu.yaml`. |
-| Hosted governance local proof posture | `scripts/tests/test-verify-hosted-governance-proof.sh`, `scripts/verify-hosted-governance-proof.sh`, strict MkDocs build, and `git diff --check`. |
-| Hosted governance remote Compose proof | `scripts/tests/test-verify-hosted-governance-remote-compose-proof.sh`, `scripts/verify-hosted-governance-remote-compose-proof.sh`, and `scripts/verify-hosted-governance-remote-compose-proof.sh --runtime` from the private remote Compose operator environment. |
-| Two-team scoped cross-scope denial proof | `scripts/tests/test-verify-two-team-governance-proof.sh` (source-only verifier self-test), and `scripts/run-two-team-governance-proof.sh` for the live API/MCP cross-scope denial proof from a Docker Compose operator environment. |
+| Hosted governance local proof posture | `scripts/tests/test-verify-hosted-governance-proof.sh`, `scripts/verify/hosted-governance-proof.sh`, strict MkDocs build, and `git diff --check`. |
+| Hosted governance remote Compose proof | `scripts/tests/test-verify-hosted-governance-remote-compose-proof.sh`, `scripts/verify/hosted-governance-remote-compose-proof.sh`, and `scripts/verify/hosted-governance-remote-compose-proof.sh --runtime` from the private remote Compose operator environment. |
+| Two-team scoped cross-scope denial proof | `scripts/tests/test-verify-two-team-governance-proof.sh` (source-only verifier self-test), and `scripts/run/two-team-governance-proof.sh` for the live API/MCP cross-scope denial proof from a Docker Compose operator environment. |
 | Live Kubernetes/Helm two-team cross-scope denial proof | `scripts/tests/test-verify-k8s-two-team-governance-proof.sh` (source-only verifier self-test), and `$ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh` for the live in-cluster API/MCP cross-scope denial proof plus in-cluster NetworkPolicy applied-state, on a Kubernetes cluster (for example single-node OrbStack). |
-| Hosted governance proof artifact | `scripts/tests/test-verify-hosted-governance-proof-artifact.sh`, `scripts/verify-hosted-governance-proof-artifact.sh --input governance-proof.json --output-json governance-proof.summary.json --output-markdown governance-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
+| Hosted governance proof artifact | `scripts/tests/test-verify-hosted-governance-proof-artifact.sh`, `scripts/verify/hosted-governance-proof-artifact.sh --input governance-proof.json --output-json governance-proof.summary.json --output-markdown governance-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
 | Hosted governance Helm proof | `$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-governance-helm-proof.sh`, `$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-governance-helm-proof.sh --out-dir .proof/governance-helm --values values.eshu.yaml`, `helm lint $ESHU_DEPLOY_CHECKOUT/helm/eshu -f values.eshu.yaml`, strict MkDocs build, and `git diff --check`. |
-| Hosted governance negative leakage proof | `scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh`, `scripts/verify-hosted-governance-negative-leakage-proof.sh --manifest leakage-proof.json --output-json leakage-proof.summary.json --output-markdown leakage-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
-| Hosted auth audit and revocation proof | `scripts/tests/test-verify-hosted-auth-audit-proof.sh`, `scripts/verify-hosted-auth-audit-proof.sh --input auth-audit-proof.json --output-json auth-audit-proof.summary.json --output-markdown auth-audit-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
+| Hosted governance negative leakage proof | `scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh`, `scripts/verify/hosted-governance-negative-leakage-proof.sh --manifest leakage-proof.json --output-json leakage-proof.summary.json --output-markdown leakage-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
+| Hosted auth audit and revocation proof | `scripts/tests/test-verify-hosted-auth-audit-proof.sh`, `scripts/verify/hosted-auth-audit-proof.sh --input auth-audit-proof.json --output-json auth-audit-proof.summary.json --output-markdown auth-audit-proof.summary.md`, strict MkDocs build, and `git diff --check`. |
 | Hosted retention or deletion policy docs | Strict MkDocs build and `git diff --check`; runtime implementation must add focused deletion, tombstone, stale-read, and graph-rebuild tests. |
 | Hosted governance audit events or readbacks | `go test ./internal/governanceaudit ./internal/storage/postgres ./internal/query ./cmd/ingester -count=1`, package-doc gates, performance-evidence gate, and strict MkDocs build. |
 | Hosted extension egress claim gate | `go test ./internal/coordinator/... -run 'Test(ParseExtensionEgressPolicyJSON|ExtensionEgressPolicy|LoadConfigParsesExtensionEgressPolicy|ServiceRun.*ComponentExtension|ServiceComponentExtension)' -count=1`, package-doc gates, performance-evidence gate, and strict MkDocs build. |

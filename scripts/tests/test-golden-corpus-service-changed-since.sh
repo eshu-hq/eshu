@@ -5,8 +5,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/golden-corpus-service-changed-since.sh
-source "${repo_root}/scripts/lib/golden-corpus-service-changed-since.sh"
+# shellcheck source=scripts/lib/golden/corpus-service-changed-since.sh
+source "${repo_root}/scripts/lib/golden/corpus-service-changed-since.sh"
 
 fail() { printf 'test-golden-corpus-service-changed-since: %s\n' "$*" >&2; exit 1; }
 die() { fail "$@"; }

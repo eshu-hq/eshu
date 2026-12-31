@@ -17,7 +17,7 @@ import (
 // payload. Both kinds make sdk/go/factschema's decode seam classify the fact
 // ClassificationInputInvalid, but the surrounding runtime treats them very
 // differently — proven empirically with
-// scripts/verify-ifa-dead-letter-determinism.sh against a real Postgres +
+// scripts/verify/ifa-dead-letter-determinism.sh against a real Postgres +
 // graph stack, not just by reading the decode seam:
 //
 //   - A missing required field passes every earlier admission gate (its

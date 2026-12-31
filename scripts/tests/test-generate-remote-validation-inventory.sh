@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-remote-validation-inventory.sh"
+generator="${repo_root}/scripts/generate/remote-validation-inventory.sh"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 

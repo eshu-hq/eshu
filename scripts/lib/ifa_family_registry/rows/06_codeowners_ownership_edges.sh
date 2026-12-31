@@ -18,7 +18,7 @@
 # "fix" the cell to match. Both were true of a shape that #5992 removed and
 # #6160 replaced: that function name exists nowhere in scripts/ today, and
 # the only mentions of shared_projection_intents in
-# scripts/lib/ifa_fault_injection_codeowners_cells.sh are comments recording why
+# scripts/lib/ifa/fault-injection-codeowners-cells.sh are comments recording why
 # this family does not touch that table. The instruction was the dangerous part -- following it meant
 # reintroducing the vacuous lock the fix removed.
 #
@@ -49,7 +49,7 @@ IFA_FAMILY_WAIT_KEY[codeowners_ownership_edges]="codeowners_ownership"
 # Driven in the determinism gate's shared N={1,2,4} cell as of #6160, which
 # landed this family's cassette + expected-edge entries in
 # ifa_family_fixtures.sh and its drive/assert helpers in
-# scripts/lib/ifa_codeowners_live.sh. Before that this row read 0 with a
+# scripts/lib/ifa/codeowners-live.sh. Before that this row read 0 with a
 # "NOT YET WIRED" note, which was accurate when written and is not now --
 # the rebase onto #6160 is what changed it.
 #
@@ -61,14 +61,14 @@ IFA_FAMILY_SHARED_CELL[codeowners_ownership_edges]=1
 # Dispatch metadata for the determinism drive/assert loop. Signatures follow
 # the majority labeled shape -- ifa_codeowners_drive(label, bin_dir, cassette,
 # n, log_dir) and ifa_codeowners_assert(label, bin_dir, expected) -- verified
-# against scripts/lib/ifa_codeowners_live.sh:15,55, so no irregularity shim is
+# against scripts/lib/ifa/codeowners-live.sh:15,55, so no irregularity shim is
 # needed the way sql_relationships' grandfathered signature requires one.
 IFA_FAMILY_DRIVE_FN[codeowners_ownership_edges]="ifa_codeowners_drive"
 IFA_FAMILY_ASSERT_FN[codeowners_ownership_edges]="ifa_codeowners_assert"
 IFA_FAMILY_CASSETTE_VAR[codeowners_ownership_edges]="codeowners_cassette"
 IFA_FAMILY_EXPECTED_VAR[codeowners_ownership_edges]="codeowners_expected_edges"
 # The live cell reads codeowners_edge_operation_match
-# (scripts/verify-ifa-fault-injection.sh's codeowners_edge_operation_match), not this field -- this family is
+# (scripts/verify/ifa-fault-injection.sh's codeowners_edge_operation_match), not this field -- this family is
 # cell_kind=custom, so the generic dispatcher never calls ifa_family_anchor for
 # it. Both strings are byte-exact substrings of the real Cypher statement,
 # go/internal/storage/cypher/canonical_codeowners_edges.go:35, but they are not

@@ -17,7 +17,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-sgsg_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_security_group_sg_rule_cells.sh"
+sgsg_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh"
 [[ -f "${sgsg_cells_lib}" ]] || fail "missing ${sgsg_cells_lib}"
 bash -n "${sgsg_cells_lib}" || fail "ifa_fault_injection_security_group_sg_rule_cells.sh has a syntax error"
 

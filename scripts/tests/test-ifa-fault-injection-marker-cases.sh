@@ -7,7 +7,7 @@
 # (mirroring the deployable-unit and review-cases splits) so that structural
 # verifier stays under the repository's 500-line cap. The parent verifier
 # owns strict mode, fail(), repo_root, and fault_lib
-# (scripts/lib/ifa_fault_injection_common.sh); this module sources fault_lib
+# (scripts/lib/ifa/fault-injection-common.sh); this module sources fault_lib
 # itself since it is the first thing in the parent that needs the real
 # ifa_fault_wait_for_claimed / ifa_fault_assert_once_fault_marker
 # implementations rather than just grepping their text.

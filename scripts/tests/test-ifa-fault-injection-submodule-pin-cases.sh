@@ -16,7 +16,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-submodule_pin_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_submodule_pin_cells.sh"
+submodule_pin_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-submodule-pin-cells.sh"
 [[ -f "${submodule_pin_cells_lib}" ]] || fail "missing ${submodule_pin_cells_lib}"
 bash -n "${submodule_pin_cells_lib}" || fail "ifa_fault_injection_submodule_pin_cells.sh has a syntax error"
 

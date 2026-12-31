@@ -130,7 +130,7 @@ func TestRunGateStillFailsOnUnknownProofGate(t *testing.T) {
 
 // Case 3: an enabled blocking proof gate still covers the surface.
 func TestRunGateCoversSurfaceWithEnabledBlockingProofGate(t *testing.T) {
-	gate := replayProofGate("golden-corpus-gate", "bash scripts/verify-golden-corpus-gate.sh", "golden-corpus-gate.yml")
+	gate := replayProofGate("golden-corpus-gate", "bash scripts/verify/golden-corpus-gate.sh", "golden-corpus-gate.yml")
 	cov, rep, gr := RunGate(proofOffInputs("golden-corpus-gate", gate))
 	if gr.Failed() {
 		t.Fatalf("an enabled blocking proof gate must pass: %+v", gr)

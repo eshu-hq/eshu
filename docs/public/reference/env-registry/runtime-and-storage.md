@@ -1,6 +1,6 @@
 # Environment Variables: Runtime and storage
 
-<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate/env-registry-doc.sh`. -->
 
 Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. This page is part of the [Environment Variable Reference](../env-registry.md), which lists every page. Run `eshu config validate` to check the current environment against the registry.
 
@@ -13,7 +13,7 @@ Shared runtime settings, Postgres, the graph backend, and backend conformance te
 | `ESHU_FLEET_GATE_PROOF_DISPOSABLE` | string | — | Set to 1 to confirm ESHU_FLEET_GATE_PROOF_DSN names a disposable server the fleet acceptance gate may create and drop databases on; the tests fail closed without it. |
 | `ESHU_FLEET_GATE_PROOF_DSN` | string | — | Administrative DSN (database postgres) of a disposable PostgreSQL 18 server for the fleet acceptance gate live tests (go/internal/storage/postgres); each test creates and drops its own database, and the tests skip when unset. |
 | `ESHU_MODULE_IMPORT_KEY_MIGRATION_LIVE` | string | — | Set to 1 to run the Module import_key migration live test (go/cmd/bootstrap-data-plane) against a disposable Neo4j named by the live-test Bolt DSN; the migration rewrites every canonical Module in that database, so never point it at a shared backend. The live-backend CI runner enables the test on its fresh per-file Neo4j backend without this variable. |
-| `ESHU_PRIVATE_IDENTIFIERS_FILE` | string | — | Path to a file outside git listing organisation and product identifiers, one per line, that the cassette private-data gate (scripts/verify-cassette-author.sh) must not find in testdata/cassettes; unset scans for the committed canary only and says so on stderr. In CI, same-repo PRs load this file from the private-identifiers repository secret. |
+| `ESHU_PRIVATE_IDENTIFIERS_FILE` | string | — | Path to a file outside git listing organisation and product identifiers, one per line, that the cassette private-data gate (scripts/verify/cassette-author.sh) must not find in testdata/cassettes; unset scans for the committed canary only and says so on stderr. In CI, same-repo PRs load this file from the private-identifiers repository secret. |
 | `ESHU_PRIVATE_IDENTIFIERS_REQUIRED` | string | — | Set to 1 to make the cassette private-data gate fail when ESHU_PRIVATE_IDENTIFIERS_FILE is unset, instead of running the identifier check with the canary only. CI sets this for the cassette-author gate on same-repo PRs. |
 | `ESHU_RECORD_PSEUDONYM_KEY` | string | — | Recording key for collector -mode=record pseudonymization: at least 32 bytes, generated with `openssl rand -hex 32`, one key per cassette corpus so cross-cassette joins survive, kept with the corpus's other secrets and never committed; only its 8-hex fingerprint is written to the cassette and logged. |
 | `ESHU_REPOS_DIR` | string | — | Repository checkout directory override shared by collectors, CLI supervision, and gate scripts; each reader falls back to its own default when unset. |

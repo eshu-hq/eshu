@@ -25,7 +25,7 @@
 #
 # #6147 PR-0 family-registry extraction: the gate no longer hand-lists
 # sql_relationships/code_calls/documentation_edges/rationale_edges inline --
-# it iterates scripts/lib/ifa_family_registry.sh's shared_cell=1 rows and
+# it iterates scripts/lib/ifa/family-registry.sh's shared_cell=1 rows and
 # dispatches through ifa_family_registry_drive/ifa_family_registry_assert.
 # The trailing "shared-cell family-registry dispatch loop" section proves the
 # loop shape, totality against this module's own hand-authored family list
@@ -237,7 +237,7 @@ loop_header_count="$(rg --count --fixed-strings -- 'done < <(ifa_family_registry
 # verify it actually appears in one of this module's own target lib files,
 # so a bare entry can no longer pass.
 # codeowners_ownership_edges (#5992, wired into the shared determinism cell by
-# #6160). Its drive/assert helpers live in scripts/lib/ifa_codeowners_live.sh
+# #6160). Its drive/assert helpers live in scripts/lib/ifa/codeowners-live.sh
 # and follow the majority labeled signature, so the registry loop dispatches
 # them with no shim. The exact-set assert is what makes the coverage real: the
 # MERGE key for this family deliberately includes pattern and source_path, so
@@ -249,7 +249,7 @@ require_codeowners_lib "codeowners assert is exact-set, not a digest" '-expected
 # submodule_pin_edges (#6002), wired into the shared determinism cell from
 # the start -- unlike codeowners_ownership_edges there is no interim
 # shared_cell=0 state to have recorded. Its drive/assert helpers live in
-# scripts/lib/ifa_submodule_pin_live.sh and follow the same majority labeled
+# scripts/lib/ifa/submodule-pin-live.sh and follow the same majority labeled
 # signature, so the registry loop dispatches them with no shim. The
 # exact-set assert is what makes the coverage real: the MERGE key for this
 # family deliberately includes path, so two distinct submodule paths (or
@@ -268,8 +268,8 @@ require_shell_exec_lib "shell-exec assert is exact-set, not a digest" '-expected
 # kubernetes_namespace_environment, iam_instance_profile_role, iam_can_assume,
 # iam_can_perform, workload_cloud_relationship, and iam_escalation (#6228):
 # the DIRECT-materialization families in the shared cell. They share ONE lib
-# file (scripts/lib/ifa_direct_family_live.sh, plus the cloud_resource sibling
-# scripts/lib/ifa_direct_family_live_cloud_resource.sh split out under the
+# file (scripts/lib/ifa/direct-family-live.sh, plus the cloud_resource sibling
+# scripts/lib/ifa/direct-family-live-cloud-resource.sh split out under the
 # 500-line cap) because their drive and assert bodies differ only in a
 # cassette path and a domain, but each needle below names its OWN domain, so
 # the shared file cannot let one family's wiring pass for another's.
@@ -335,8 +335,8 @@ require_direct_family_lib "workload-cloud-relationship seed keys the Odùs own p
 # Pin the agreement where the failure names the drift: the cassette still
 # carries the bare anchor the ladder resolves, and the live expected-edge set
 # carries the scoped instance id the writer MATCHes.
-workload_cassette_path="$(cd "$(dirname "${script}")/.." && pwd)/testdata/cassettes/workloadcloudrelationship/ifa-workload-cloud-relationship-family.json"
-workload_live_expected_path="$(cd "$(dirname "${script}")/.." && pwd)/go/tools/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
+workload_cassette_path="$(cd "$(dirname "${script}")/../.." && pwd)/testdata/cassettes/workloadcloudrelationship/ifa-workload-cloud-relationship-family.json"
+workload_live_expected_path="$(cd "$(dirname "${script}")/../.." && pwd)/go/tools/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
 rg --fixed-strings --quiet -- '"workload_id": "workload:orders-api"' "${workload_cassette_path}" \
 	|| fail "workload-cloud-relationship seed keys the resolved repo-orders anchor but the committed cassette carries no bare orders-api anchor for the ladder to resolve -- seed and Odù have drifted"
 rg --fixed-strings --quiet -- '"environment": "prod"' "${workload_cassette_path}" \
@@ -415,7 +415,7 @@ for family in "${!ifa_det_family_cases_hand_authored[@]}"; do
 		 "${direct_family_lib}" "${direct_family_cloud_lib}" "${direct_family_built_from_lib}" "${direct_family_crc_image_lib}" "${direct_family_xplane_lib}" "${direct_family_derived_from_lib}" "${direct_family_ciproc_lib}" "${direct_family_ctaint_lib}" "${direct_family_obscov_lib}" "${direct_family_incident_lib}" "${direct_family_pub_lib}" "${direct_family_rdecl_lib}" "${direct_family_secgroup_lib}" "${direct_family_s3grant_lib}" "${vault_family_lib}" \
 		|| fail "family registry totality: '${family}' is hand-authored in ifa_det_family_cases_hand_authored with expected needle '${domain_needle}' but it does not appear in any of this module's target lib files -- add fixtures + a require_*_lib drive/assert-shape needle for it, a bare map-key acknowledgement is not acceptable"
 done
-# shellcheck source=scripts/lib/ifa_family_registry.sh
+# shellcheck source=scripts/lib/ifa/family-registry.sh
 source "${registry_family_lib}"
 declare -F ifa_family_registry_names >/dev/null \
 	|| fail "${registry_family_lib} does not define ifa_family_registry_names -- its accessor API changed"

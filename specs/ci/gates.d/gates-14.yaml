@@ -29,17 +29,17 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "scripts/verify_backend_conformance_live.sh"
-      - "scripts/lib/verify-live-tests-ledger.py"
+      - "scripts/verify/backend-conformance-live.sh"
+      - "scripts/verify/live-tests-ledger.py"
       - "specs/live-tests.v1.yaml"
       - "specs/ci/live-tests.d/**"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/compose.sh"
-      - "scripts/lib/ci-image-compose.sh"
+      - "scripts/lib/common/ci-image-compose.sh"
       - "scripts/lib/ci_image_compose.py"
       - "specs/ci/images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
-      - "scripts/generate-parser-admission-doc.sh"
+      - "scripts/generate/parser-admission-doc.sh"
       - "scripts/tests/test-generate-parser-admission-doc.sh"
     ci:
       workflow: e2e-tests.yml
@@ -194,9 +194,9 @@ gates:
       - ".github/workflows/docker-publish-pr.yml"
       - "scripts/ci/select-docker-publish-lanes.sh"
       - "scripts/ci/go-install-retry.sh"
-      - "scripts/verify-scanner-digest-pins.sh"
+      - "scripts/verify/scanner-digest-pins.sh"
       - "scripts/tests/test-verify-scanner-digest-pins.sh"
-      - "scripts/check-scanner-freshness.sh"
+      - "scripts/verify/check-scanner-freshness.sh"
       - "scripts/tests/test-check-scanner-freshness.sh"
       - "specs/ci/images.v1.json"
       - "go/go.mod"

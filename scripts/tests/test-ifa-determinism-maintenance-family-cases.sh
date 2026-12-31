@@ -29,7 +29,7 @@ require_fixture "repo-dependency expected-edge set existence guard" "repo-depend
 # Bind and validate the live variables, not only their source text. A
 # wrong-but-existing sibling fixture is just as unsafe as a missing path: both
 # make the static mirror certify a different artifact than the live cell reads.
-# shellcheck source=scripts/lib/ifa_family_fixtures.sh
+# shellcheck source=scripts/lib/ifa/family-fixtures.sh
 source "${fixtures_lib}"
 repo_dependency_expected_cassette_path="${repo_root}/testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
 repo_dependency_expected_edges_path="${repo_root}/go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
@@ -37,7 +37,7 @@ repo_dependency_expected_edges_path="${repo_root}/go/tools/internal/ifa/testdata
 	|| fail "repo_dependency cassette binding is not the committed family cassette: ${repo_dependency_cassette}"
 [[ "${repo_dependency_expected_edges}" == "${repo_dependency_expected_edges_path}" && -f "${repo_dependency_expected_edges}" ]] \
 	|| fail "repo_dependency expected-edge binding is not the committed seven-edge oracle: ${repo_dependency_expected_edges}"
-repo_dependency_live_lib="${repo_root}/scripts/lib/ifa_repo_dependency_live.sh"
+repo_dependency_live_lib="${repo_root}/scripts/lib/ifa/repo-dependency-live.sh"
 [[ -f "${repo_dependency_live_lib}" ]] || fail "missing repo_dependency live helper"
 for repo_needle in 'ifa_repo_dependency_live_run_standalone_cell()' 'ifa_repo_dependency_live_drive' \
 	'ifa_repo_dependency_live_drain pre' 'ifa_repo_dependency_live_assert_gated' \
@@ -102,7 +102,7 @@ require_fixture "workload-dependency repo-prerequisite expected-edge set path" "
 require_fixture "workload-dependency cassette existence guard" "workload-dependency cassette not found"
 require_fixture "workload-dependency expected-edge existence guard" "workload-dependency expected-edge set not found"
 require_fixture "workload-dependency repo-prerequisite existence guard" "workload-dependency repo-prerequisite expected-edge set not found"
-workload_dependency_live_lib="${repo_root}/scripts/lib/ifa_workload_dependency_live.sh"
+workload_dependency_live_lib="${repo_root}/scripts/lib/ifa/workload-dependency-live.sh"
 [[ -f "${workload_dependency_live_lib}" ]] || fail "missing workload_dependency live helper"
 for workload_needle in 'ifa_workload_dependency_live_run_matrix_cell()' \
 	'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"' \
@@ -183,7 +183,7 @@ require_fixture "advisory-group cassette path" "testdata/cassettes/advisorygroup
 require_fixture "advisory-group expected-edge set path" "go/tools/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json"
 require_fixture "advisory-group cassette existence guard" "advisory-group cassette not found"
 require_fixture "advisory-group expected-edge existence guard" "advisory-group expected-edge set not found"
-advisory_group_live_lib="${repo_root}/scripts/lib/ifa_advisory_group_live.sh"
+advisory_group_live_lib="${repo_root}/scripts/lib/ifa/advisory-group-live.sh"
 [[ -f "${advisory_group_live_lib}" ]] || fail "missing advisory_group live helper"
 for advisory_needle in 'ifa_advisory_group_live_run_matrix_cell()' \
 	'eshu-ifa" drive -cassette "${drive_cassette}" -workers "${workers}"' \
@@ -257,13 +257,13 @@ done
 # explicit `|| return 1` / `|| exit 1` because Bash disables `set -e` inside a
 # subshell guarded by `|| fail`.
 (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${lib}" || exit 1
-	# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+	# shellcheck source=scripts/lib/ifa/deployable-unit-live-converge.sh
 	source "${deployable_unit_converge_lib}" || exit 1
-	# shellcheck source=scripts/lib/ifa_repo_dependency_live.sh
+	# shellcheck source=scripts/lib/ifa/repo-dependency-live.sh
 	source "${repo_dependency_live_lib}" || exit 1
-	# shellcheck source=scripts/lib/ifa_workload_dependency_live.sh
+	# shellcheck source=scripts/lib/ifa/workload-dependency-live.sh
 	source "${workload_dependency_live_lib}" || exit 1
 
 	probe_dir="$(mktemp -d -t ifa-det-pre-maint-probe.XXXXXX)" || exit 1
@@ -406,9 +406,9 @@ done
 # trimmed cleanly, and non-zero ifa_det_pg exit fails closed under `||` even with
 # stdout="1".
 (
-	# shellcheck source=scripts/lib/ifa_determinism_common.sh
+	# shellcheck source=scripts/lib/ifa/determinism-common.sh
 	source "${lib}" || exit 1
-	# shellcheck source=scripts/lib/ifa_deployable_unit_live_converge.sh
+	# shellcheck source=scripts/lib/ifa/deployable-unit-live-converge.sh
 	source "${deployable_unit_converge_lib}" || exit 1
 
 	probe_dir="$(mktemp -d -t ifa-det-inc-default-probe.XXXXXX)" || exit 1

@@ -190,7 +190,7 @@ Declared limits of the pilot:
 - Keep-class free text (an environment name, an engine or status string)
   is written verbatim when it is not also learned from a classified field,
   and the recorder's belt carries no organisation identifiers. Run
-  `scripts/verify-cassette-author.sh` with `ESHU_PRIVATE_IDENTIFIERS_FILE`
+  `scripts/verify/cassette-author.sh` with `ESHU_PRIVATE_IDENTIFIERS_FILE`
   set before committing a recording: that alternative is the check for
   this residual. Container image tags are not in this class: a
   customer-chosen tag is pseudonymized, and only `latest`, pure semver
@@ -225,7 +225,7 @@ Before committing a refreshed cassette:
   small and readable
 - confirm volatile fields normalized instead of churning the whole file
 - confirm secrets, tokens, private URLs, hostnames, IP addresses, and real
-  account identifiers are absent, and run `scripts/verify-cassette-author.sh`,
+  account identifiers are absent, and run `scripts/verify/cassette-author.sh`,
   whose private-data scan is the gate behind that rule (see
   [Private-Data Gate](#private-data-gate))
 - run the proof gate named by the manifest entry
@@ -263,7 +263,7 @@ hand-authored cassettes.
 ## Private-Data Gate
 
 Cassettes carry synthetic or redacted values only, and the `cassette-author`
-gate (`scripts/verify-cassette-author.sh`, blocking, in the pre-push floor)
+gate (`scripts/verify/cassette-author.sh`, blocking, in the pre-push floor)
 enforces it over every file under `testdata/cassettes/`. Seven alternatives are
 scanned; a match is a candidate, and it passes only when it matches that
 alternative's committed allowlist, so an unlisted value fails rather than
@@ -297,7 +297,7 @@ independent re-validation before they are committed.
 A finding is reported as `file:line:alternative`; the value is never printed.
 The alternatives, the allowlist, and the controls that prove each still
 detects its planted sample and still admits each allowed form live in
-`scripts/lib/cassette_private_data_pattern.sh`. Widening the allowlist is a
+`scripts/lib/common/cassette-private-data-pattern.sh`. Widening the allowlist is a
 reviewed edit to that file with a new negative-control sample.
 
 Organisation and product identifiers never live in git. Point
@@ -317,7 +317,7 @@ cd "$(git rev-parse --show-toplevel)"
 (cd go && go test ./internal/replay/... -count=1)
 (cd go/tools && go test ./cmd/replay-coverage-gate -count=1) and (cd go && go test ./internal/replaycoverage -count=1)
 bash scripts/tests/test-verify-replay-coverage-gate.sh
-bash scripts/verify-replay-coverage-gate.sh --blocking
+bash scripts/verify/replay-coverage-gate.sh --blocking
 make pre-pr
 ```
 
@@ -340,7 +340,7 @@ Replay coverage has two modes:
   command. Use this for local exploration while designing a new surface.
 - **Blocking** fails on uncovered, unresolved, or stale rows. CI uses blocking
   mode for supported surfaces, and local merge proof should use
-  `bash scripts/verify-replay-coverage-gate.sh --blocking`.
+  `bash scripts/verify/replay-coverage-gate.sh --blocking`.
 
 Blocking coverage means the coverage map is complete and the named sibling gates
 exist and are registered as enforceable proof gates. It does not mean every

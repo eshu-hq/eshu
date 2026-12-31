@@ -2,7 +2,7 @@
 # Source of truth: typed fact-family declarations in Go source
 # (contract.Declare beside fact definitions, contract.Bind beside
 # reducer implementations). Regenerate with
-# scripts/generate-fact-kind-registry.sh. Producer, disposition,
+# scripts/generate/fact-kind-registry.sh. Producer, disposition,
 # evidence, and reducer-binding metadata lives in the generated
 # shards under specs/generated/fact-kind-registry-contracts.d/. This file keeps
 # the legacy v1.1 family, kind, schema, admission, and reducer_dir

@@ -3,7 +3,7 @@
 # test-ci-install-apt-packages-fixtures.sh -- fixture and assertion helpers
 # for scripts/tests/test-ci-install-apt-packages.sh. Split out to keep that mirror
 # under the repo's 500-line file cap (the same split shape as
-# scripts/lib/golden-corpus-fixtures.sh and
+# scripts/lib/golden/corpus-fixtures.sh and
 # scripts/lib/telemetry-coverage-row-check.sh).
 #
 # Sourced by scripts/tests/test-ci-install-apt-packages.sh; not meant to run
@@ -134,7 +134,7 @@ test_mirror_is_wired_into_ci() {
 
 # sha256_of prints the sha256 of $1 as a bare lowercase hex digest, using
 # whichever of sha256sum/shasum is on PATH -- the same detection order as
-# scripts/run-two-team-governance-proof.sh.
+# scripts/run/two-team-governance-proof.sh.
 sha256_of() {
 	local file="$1"
 	if command -v sha256sum >/dev/null 2>&1; then

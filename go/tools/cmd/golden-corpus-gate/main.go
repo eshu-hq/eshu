@@ -19,7 +19,7 @@
 //	(d) timing  — pipeline wall time stays within a budget multiplier.
 //
 // The orchestration that runs the pipeline (bootstrap, cassette collectors,
-// reducer drain) lives in scripts/verify-golden-corpus-gate.sh; this command is
+// reducer drain) lives in scripts/verify/golden-corpus-gate.sh; this command is
 // the typed, unit-tested assertion step that script invokes.
 package main
 

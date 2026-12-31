@@ -41,12 +41,12 @@ a temporary out-of-tree path, runs the package tests, verifies the manifest,
 runs fixture conformance, and validates the draft community index:
 
 ```bash
-scripts/verify-pagerduty-marketplace-readiness.sh
+scripts/verify/pagerduty-marketplace-readiness.sh
 ```
 
 The reference component output matches the core PagerDuty fact contract;
 that parity is proven by the satellite's own CI and extraction verification
-records. Core holds the contract via `scripts/verify-fact-kind-registry.sh`
+records. Core holds the contract via `scripts/verify/fact-kind-registry.sh`
 and reducer unit tests (`go test ./internal/reducer/... -count=1`).
 
 ## Remote Compose Proof Harness
@@ -65,8 +65,8 @@ scripts/tests/test-verify-remote-e2e-pagerduty-component-extension.sh
 To inspect or verify a captured run:
 
 ```bash
-scripts/verify-remote-e2e-pagerduty-component-extension.sh --list
-scripts/verify-remote-e2e-pagerduty-component-extension.sh --artifacts <run-dir>
+scripts/verify/remote-e2e-pagerduty-component-extension.sh --list
+scripts/verify/remote-e2e-pagerduty-component-extension.sh --artifacts <run-dir>
 ```
 
 To capture proof artifacts from a live stack where the component host is
@@ -78,7 +78,7 @@ docker compose -p pd-ce-proof \
   -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.yaml" \
   -f "${ESHU_DEPLOY_CHECKOUT}/compose/fragments/docker-compose.component-extension-pagerduty.yaml" \
   --profile component-extension-collector up -d --build
-scripts/run-remote-e2e-pagerduty-component-extension.sh --artifacts <run-dir>
+scripts/run/remote-e2e-pagerduty-component-extension.sh --artifacts <run-dir>
 ```
 
 The overlay builds the `examples/collector-extensions/pagerduty/Dockerfile`

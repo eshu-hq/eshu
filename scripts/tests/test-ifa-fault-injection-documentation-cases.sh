@@ -57,7 +57,7 @@ run_ifa_documentation_live_static_cases() {
 	require_driver "documentation drive in every cell" "ifa_documentation_drive"
 	require_cells "documentation exact assertion in baseline" "ifa_documentation_assert"
 	require_cells "documentation fault-free retry baseline" '"documentation_materialization"'
-	# Needles carry the ifa_fault_shard_run prefix (scripts/lib/ifa_fault_shard.sh):
+	# Needles carry the ifa_fault_shard_run prefix (scripts/lib/ifa/fault-shard.sh):
 	# every dispatch line routes through that wrapper for --shard skip support,
 	# and the check is strictly stronger for it -- an unwrapped cell would
 	# silently ignore --shard and run in every shard instead of just its own.

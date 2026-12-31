@@ -11,7 +11,7 @@ Never promote a deployment on green pods alone; require process health, dependen
 
 ## Minimum Hosted Rollout Checklist
 
-1. **Prove Compose shape and live governance:** Render and run remote Compose proof from a private operator environment (`docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config`, `scripts/tests/test-remote-e2e-hosted-compose-render.sh`, `scripts/verify-hosted-governance-remote-compose-proof.sh --runtime`). Record only aggregate evidence (commit, profiles, health, workflow terminal states, queue counts/dead letters, fact counts, backend/schema state).
+1. **Prove Compose shape and live governance:** Render and run remote Compose proof from a private operator environment (`docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config`, `scripts/tests/test-remote-e2e-hosted-compose-render.sh`, `scripts/verify/hosted-governance-remote-compose-proof.sh --runtime`). Record only aggregate evidence (commit, profiles, health, workflow terminal states, queue counts/dead letters, fact counts, backend/schema state).
 2. **Prove API and MCP usability:** Verify `/healthz`, `/readyz`, `/admin/status` (no unexpected retries/failures/dead letters), `/api/v0/index-status`, and one bounded MCP read against the MCP endpoint (not the API endpoint; see [Connect MCP](../mcp/index.md)):
    ```bash
    curl -fsS "$ESHU_SERVICE_URL/healthz"
@@ -43,7 +43,7 @@ eshu hosted-onboard --team payments \
 
 ## Steady-State Checklist and Incident Signal Order
 
-Daily / post-upgrade checks: runtime `/healthz`, `/readyz`, `/admin/status`, `/metrics`; `/api/v0/index-status` completeness; queue depth/oldest age/retries/dead letters; Neo4j reachability and schema state; Postgres backups, restore proof (`scripts/verify-hosted-backup-restore-proof.sh`), and connection budgets; narrow repo sync rules; governance posture; MCP client end-to-end check; dashboards filtered by `service_name` and `service_namespace`.
+Daily / post-upgrade checks: runtime `/healthz`, `/readyz`, `/admin/status`, `/metrics`; `/api/v0/index-status` completeness; queue depth/oldest age/retries/dead letters; Neo4j reachability and schema state; Postgres backups, restore proof (`scripts/verify/hosted-backup-restore-proof.sh`), and connection budgets; narrow repo sync rules; governance posture; MCP client end-to-end check; dashboards filtered by `service_name` and `service_namespace`.
 
 Incident triage order (never restart broadly, widen scope, lower workers, or switch graph backends before classifying failure):
 1. Process health & dependency readiness (`/healthz`, `/readyz`)

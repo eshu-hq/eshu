@@ -3,7 +3,7 @@
 ## Purpose
 
 `tagged-vet-cache` is a stdlib-only `-vettool` wrapper invoked by
-`scripts/verify-tagged-builds.sh`. It caches `VetxOnly == true` transitive
+`scripts/verify/tagged-builds.sh`. It caches `VetxOnly == true` transitive
 dependency `.vetx` fact files across distinct `-tags` invocations of `go vet`
 so unchanged dependencies are not re-analyzed on every tag set.
 
@@ -11,7 +11,7 @@ so unchanged dependencies are not re-analyzed on every tag set.
 
 Owns only `.vetx` caching for `VetxOnly == true` invocations of `go tool vet`.
 Does not discover build tags, expand build constraints, or schedule packages
-— that belongs to `scripts/verify-tagged-builds.sh`. Target packages
+— that belongs to `scripts/verify/tagged-builds.sh`. Target packages
 (`VetxOnly == false`) always execute the real `go tool vet` binary directly.
 
 ## Exported surface
@@ -52,6 +52,6 @@ by `go vet -vettool=...`; diagnostics come straight from the underlying
 
 ## Related docs
 
-- `scripts/verify-tagged-builds.sh`
+- `scripts/verify/tagged-builds.sh`
 - `scripts/tests/test-verify-tagged-builds.sh`
 - `docs/internal/testing/proof-notes.md`

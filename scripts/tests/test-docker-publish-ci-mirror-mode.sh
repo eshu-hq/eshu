@@ -248,7 +248,7 @@ done
 # block scalar holding a decoy job header cannot mask a mutated mirror job.
 jobs_json="$(yq -o=json -I=0 'explode(.) | .jobs' "${workflow}")" ||
   fail 'workflow jobs cannot be parsed'
-mirror_violations="$(jq -r -f "${repo_root}/scripts/lib/docker-publish-mirror-job-check.jq" <<< "${jobs_json}")" ||
+mirror_violations="$(jq -r -f "${repo_root}/scripts/lib/common/docker-publish-mirror-job-check.jq" <<< "${jobs_json}")" ||
   fail 'mirror-job semantic check failed'
 [[ -z "${mirror_violations}" ]] ||
   fail "${mirror_violations//$'\n'/; }"
@@ -388,7 +388,7 @@ for job in "${expected_pr_jobs[@]}"; do
     fail "PR ${job} has an actions/checkout step without persist-credentials: false"
 done
 
-pr_readonly_violations="$(jq -rs -f "${repo_root}/scripts/lib/docker-publish-pr-readonly.jq" <<< "${pr_jobs_json}")" ||
+pr_readonly_violations="$(jq -rs -f "${repo_root}/scripts/lib/common/docker-publish-pr-readonly.jq" <<< "${pr_jobs_json}")" ||
   fail 'PR workflow read-only check failed'
 [[ -z "${pr_readonly_violations}" ]] ||
   fail "PR workflow read-only invariant violated: ${pr_readonly_violations//$'\n'/; }"

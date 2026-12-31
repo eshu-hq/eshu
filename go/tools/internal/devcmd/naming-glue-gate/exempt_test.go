@@ -80,7 +80,7 @@ func TestFilterExemptEmptyLedgerKeepsAll(t *testing.T) {
 
 func TestRunExemptCandidateSkipsClassifierAndPasses(t *testing.T) {
 	root := t.TempDir()
-	ledgerDir := filepath.Join(root, "scripts", "lib")
+	ledgerDir := filepath.Join(root, "scripts", "lib", "common")
 	if err := os.MkdirAll(ledgerDir, 0o755); err != nil {
 		t.Fatalf("creating ledger dir: %v", err)
 	}

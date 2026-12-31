@@ -31,7 +31,7 @@ by this repository.
 
 Moving to advanced CodeQL requires a single PR that first changes the repository
 security setting away from default setup, then updates this CI contract,
-`scripts/verify-codeql-setup.sh`, and the local testing reference. That PR must
+`scripts/verify/codeql-setup.sh`, and the local testing reference. That PR must
 prove the intended Go scope on this repository shape without treating fixture
 modules or generated collector code as first-class application packages. GitHub
 documents that [Go CodeQL uses compiled-language build and extraction
@@ -42,7 +42,7 @@ The CI guard is:
 
 ```bash
 scripts/tests/test-verify-codeql-setup.sh
-scripts/verify-codeql-setup.sh
+scripts/verify/codeql-setup.sh
 ```
 
 ## GitHub Actions example

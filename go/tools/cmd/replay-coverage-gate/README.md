@@ -71,7 +71,7 @@ render both in blocking mode and compare against the committed bytes;
 regenerate them after a coverage-moving change with
 `go test ./cmd/replay-coverage-gate/ -update-dashboard` and
 `go test ./cmd/replay-coverage-gate/ -update-report`. The verifier script
-(`scripts/verify-replay-coverage-gate.sh`) runs those tests before its
+(`scripts/verify/replay-coverage-gate.sh`) runs those tests before its
 in-place refresh, writes the committed report only in `--blocking` mode (or
 when `RCOV_REPORT_OUT` is set explicitly), and routes advisory reports to a
 temp file removed on exit (set `RCOV_REPORT_OUT=/path/to/report.json` to

@@ -28,7 +28,7 @@ preserves `.github/workflows`.
 - Unit test suite: `eshu-parser:yaml/gitlab_ci_test.go`
 - Integration validation: B-7 golden-corpus gate asserts the `GitlabPipeline`
   and `GitlabJob` nodes (required node labels) plus the `DEFINES_JOB` (`rc-27`)
-  and `NEEDS` (`rc-28`) edges (`scripts/verify-golden-corpus-gate.sh`).
+  and `NEEDS` (`rc-28`) edges (`scripts/verify/golden-corpus-gate.sh`).
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |

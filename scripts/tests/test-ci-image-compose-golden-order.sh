@@ -12,8 +12,8 @@ compose_args=(-p eshu-golden -f docker-compose.yaml)
 log() { :; }
 die() { printf 'die: %s\n' "$*" >&2; exit 1; }
 release_live_gate_lock() { :; }
-. "${repo_root}/scripts/lib/golden-corpus-ci-compose.sh"
-. "${repo_root}/scripts/lib/golden-corpus-readiness.sh"
+. "${repo_root}/scripts/lib/golden/corpus-ci-compose.sh"
+. "${repo_root}/scripts/lib/golden/corpus-readiness.sh"
 host_tcp_port_open() { return 0; }
 golden_corpus_preflight_ci_overlay
 export ESHU_HOME="${TEST_HOME}" ESHU_API_KEY=golden-key ESHU_EMIT_DATAFLOW=true

@@ -22,7 +22,7 @@ import (
 const (
 	remoteValidationTierDeployed = "deployed_services"
 	remoteValidationExitSuccess  = 0
-	goldenCorpusEvidenceSource   = "scripts/verify-golden-corpus-gate.sh"
+	goldenCorpusEvidenceSource   = "scripts/verify/golden-corpus-gate.sh"
 )
 
 var (
@@ -419,13 +419,14 @@ func validateRemoteValidationSource(repoRoot, kind, source string) error {
 	switch kind {
 	case "compose_e2e":
 		base := filepath.Base(source)
-		allowed = strings.HasPrefix(source, "scripts/") && strings.HasSuffix(base, ".sh") &&
-			(strings.HasPrefix(base, "run-remote-e2e-") || strings.HasPrefix(base, "verify-remote-e2e-") ||
-				strings.Contains(base, "compose") || base == "verify-golden-corpus-gate.sh")
+		allowed = strings.HasSuffix(base, ".sh") &&
+			((strings.HasPrefix(source, "scripts/run/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose"))) ||
+				(strings.HasPrefix(source, "scripts/verify/") && (strings.HasPrefix(base, "remote-e2e-") || strings.Contains(base, "compose") || base == "golden-corpus-gate.sh")))
 	case "deployed_e2e":
 		base := filepath.Base(source)
-		allowed = strings.HasPrefix(source, "scripts/") && strings.HasSuffix(base, ".sh") &&
-			(strings.HasPrefix(base, "run-k8s-") || strings.HasPrefix(base, "verify-hosted-") || strings.Contains(base, "e2e"))
+		allowed = strings.HasSuffix(base, ".sh") &&
+			((strings.HasPrefix(source, "scripts/run/") && (strings.HasPrefix(base, "k8s-") || strings.Contains(base, "e2e"))) ||
+				(strings.HasPrefix(source, "scripts/verify/") && (strings.HasPrefix(base, "hosted-") || strings.Contains(base, "e2e"))))
 	default:
 		return fmt.Errorf("kind is %q, want compose_e2e or deployed_e2e", kind)
 	}

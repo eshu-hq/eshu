@@ -2,7 +2,7 @@
 # Exercise owned-child shutdown and artifact validation ordering.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-. "${repo_root}/scripts/lib/status-diagnostic-runner.sh"
+. "${repo_root}/scripts/lib/common/status-diagnostic-runner.sh"
 work="$(mktemp -d)"
 child=""
 cleanup() {

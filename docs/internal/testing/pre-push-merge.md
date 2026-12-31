@@ -4,7 +4,7 @@
 merged with `origin/main`, and main moves between the two.
 A head can compile on its own and still fail on the main it lands on: #7053
 vetted clean at its head and failed CI because main had moved a package one of
-its tests imported. The merge step (`scripts/lib/pre-push-merge.sh`) runs that
+its tests imported. The merge step (`scripts/lib/common/pre-push-merge.sh`) runs that
 check locally before a push or CI cycle is spent.
 
 ## What it runs

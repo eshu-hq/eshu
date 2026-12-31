@@ -33,7 +33,7 @@ IFA_FAMILY_EXPECTED_VAR[invokes_cloud_action]="invokes_cloud_action_expected_edg
 IFA_FAMILY_ANCHOR[invokes_cloud_action]="MERGE (func)-[rel:INVOKES_CLOUD_ACTION]->(action)"
 # custom: its baseline, graph-write-failure cell, and runner-lease
 # kill/reclaim cell are hand-written in
-# scripts/lib/ifa_fault_injection_symbol_runtime_cells.sh.
+# scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh.
 IFA_FAMILY_CELL_KIND[invokes_cloud_action]="custom"
 
 # NOT in drive_all_cassettes -- driven by this family's own cells via

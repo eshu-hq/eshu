@@ -59,7 +59,7 @@ run_ifa_determinism_private_data_cases() {
 	# The registry, its rows and its hand-derived pins are not bound to *_lib vars,
 	# so the derivation cannot see them. Globbed, so a seventh row is covered the
 	# day it lands.
-	for private_target in "${repo_root}"/scripts/lib/ifa_family_registry.sh \
+	for private_target in "${repo_root}"/scripts/lib/ifa/family-registry.sh \
 		"${repo_root}"/scripts/lib/ifa_family_registry/rows/*.sh \
 		"${repo_root}"/scripts/lib/ifa_family_registry_pins/*.sh; do
 		[[ -e "${private_target}" ]] && private_targets+=("${private_target}")

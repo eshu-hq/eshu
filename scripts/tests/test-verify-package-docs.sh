@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-package-docs.sh"
+verifier="${repo_root}/scripts/verify/package-docs.sh"
 
 tmp_root="$(mktemp -d)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.
@@ -116,13 +116,13 @@ expect_pass "${deleted_repo}"
 # the fixture's scripts/ with GIT_DIR set and ESHU_PACKAGE_DOCS_REPO_ROOT unset;
 # it must still resolve the fixture root and PASS.
 gitdir_repo="$(init_repo gitdir)"
-mkdir -p "${gitdir_repo}/scripts" "${gitdir_repo}/scripts/lib" "${gitdir_repo}/go/internal/collector/gitdircase"
-cp "${verifier}" "${gitdir_repo}/scripts/verify-package-docs.sh"
+mkdir -p "${gitdir_repo}/scripts/verify" "${gitdir_repo}/scripts/lib/common" "${gitdir_repo}/go/internal/collector/gitdircase"
+cp "${verifier}" "${gitdir_repo}/scripts/verify/package-docs.sh"
 # The verifier sources its base-fetch helper relative to its own location
 # (#8078), so the fixture needs that sibling file too.
-cp "${repo_root}/scripts/lib/gate-diff-base.sh" "${gitdir_repo}/scripts/lib/gate-diff-base.sh"
+cp "${repo_root}/scripts/lib/common/gate-diff-base.sh" "${gitdir_repo}/scripts/lib/common/gate-diff-base.sh"
 # The verifier sources its FIX: hint helper the same way (eshu-hq/eshu#12390).
-cp "${repo_root}/scripts/lib/gate-fix-hint.sh" "${gitdir_repo}/scripts/lib/gate-fix-hint.sh"
+cp "${repo_root}/scripts/lib/common/gate-fix-hint.sh" "${gitdir_repo}/scripts/lib/common/gate-fix-hint.sh"
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/source.go"
 printf 'package gitdircase\n' >"${gitdir_repo}/go/internal/collector/gitdircase/doc.go"
 printf '# Gitdir Case\n' >"${gitdir_repo}/go/internal/collector/gitdircase/README.md"
@@ -130,7 +130,7 @@ git -C "${gitdir_repo}" add .
 git -C "${gitdir_repo}" commit -q -m 'new package with docs (gitdir fixture)'
 if env -u ESHU_PACKAGE_DOCS_REPO_ROOT -u GITHUB_BASE_REF \
     GIT_DIR="${gitdir_repo}/.git" ESHU_PACKAGE_DOCS_BASE=HEAD~1 \
-    "${gitdir_repo}/scripts/verify-package-docs.sh" \
+    "${gitdir_repo}/scripts/verify/package-docs.sh" \
     >/tmp/eshu-package-docs.out 2>/tmp/eshu-package-docs.err; then
   :
 else

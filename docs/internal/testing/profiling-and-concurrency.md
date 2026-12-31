@@ -180,7 +180,7 @@ cost. Do not add the overlay to normal Compose, Helm, or Kubernetes defaults.
 
 For perf investigations that need a CPU profile from the ingester, or matched
 profiles from both the ingester and a co-running second Go service,
-`scripts/capture-cpu-profile.sh` takes a run directory, the ingester pprof
+`scripts/run/capture-cpu-profile.sh` takes a run directory, the ingester pprof
 endpoint, and an optional auxiliary service pprof endpoint.
 
 ```bash
@@ -194,7 +194,7 @@ INGESTER_PPROF=$(rg -o '"pprof server listening","addr":"[^"]+","service_name":"
 # (another binary started with ESHU_PPROF_ADDR set).
 
 PPROF_CPU_S=20 PPROF_SLEEP_S=5 \
-  scripts/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" "$AUX_PPROF"
+  scripts/run/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" "$AUX_PPROF"
 ```
 
 For ingester-only parser profiling, omit the third argument or pass `-` and
@@ -202,7 +202,7 @@ trigger from the stage before the parse window:
 
 ```bash
 PPROF_LOG_MARKER='"stage":"pre_scan"' PPROF_CPU_S=30 PPROF_SLEEP_S=0 \
-  scripts/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" -
+  scripts/run/capture-cpu-profile.sh /tmp/run-X "$INGESTER_PPROF" -
 ```
 
 Profiles land in `$RUN_DIR/profiles/`:

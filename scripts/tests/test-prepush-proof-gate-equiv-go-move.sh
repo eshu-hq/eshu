@@ -434,6 +434,30 @@ expect_fail "${dir}" "${out}" \
 EOF
   commit_all "${dir}" "backslash continuation arg spoof"
   expect_fail "${dir}" "${out}" "continuation-line script arg fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 10: quoted separator inside echo diagnostic text fails closed.
+  dir="${tmp_root}/scripts-ref-quoted-sep-fail" out="${tmp_root}/scripts-ref-quoted-sep-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'echo "see; bash scripts/lib/demo-helper.sh "\n' >"${dir}/scripts/tests/test-quoted-sep.sh"
+  commit_all "${dir}" "quoted separator inside echo spoof"
+  expect_fail "${dir}" "${out}" "quoted separator in echo fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 11: later unexecuted reassignment does not cover reassigned target or drop earlier executed one.
+  dir="${tmp_root}/scripts-ref-reassign-fail" out="${tmp_root}/scripts-ref-reassign-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'echo a\n' >"${dir}/scripts/lib/exec-a.sh"
+  printf 'echo b\n' >"${dir}/scripts/lib/unexec-b.sh"
+  cat >"${dir}/scripts/tests/test-reassign.sh" <<'EOF'
+target="${repo_root}/scripts/lib/exec-a.sh"
+bash "${target}"
+target="${repo_root}/scripts/lib/unexec-b.sh"
+EOF
+  commit_all "${dir}" "unexecuted variable reassignment spoof"
+  expect_fail "${dir}" "${out}" "unexecuted reassignment fails closed" "[FAIL] focused-tests" "scripts/lib/unexec-b.sh"
+  ! rg -q --fixed-strings "scripts/lib/exec-a.sh" "${out}" || fail "earlier executed target should stay covered"
 }
 
 test_equiv_go_doc_only_namespace() {

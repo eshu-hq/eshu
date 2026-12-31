@@ -420,7 +420,7 @@ test_green_generated_readiness_inventory_lib_exempt() {
     >"${dir}/scripts/lib/live_postgres_readiness_inventory_gen_internal_query_supply_chain_impact.py"
   printf 'PACKAGES = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_generated.py"
   printf 'HELPER_PROOFS = {}\n' >"${dir}/scripts/lib/live_postgres_readiness_inventory_helpers.py"
-  printf 'READINESS_DSN_VARS=()\n' >"${dir}/scripts/lib/live_postgres_readiness_env.sh"
+  mkdir -p "${dir}/scripts/lib/common" && printf 'READINESS_DSN_VARS=()\n' >"${dir}/scripts/lib/common/live-postgres-readiness-env.sh"
   commit_all "${dir}" "regenerate readiness inventory outputs"
   run_gate "${dir}" "${out}"
   assert_contains "prepush-proof-gate: PASS" "${out}"
@@ -448,7 +448,7 @@ test_green_readiness_exemption_matches_generator_plan() {
 import importlib.util as u, pathlib, subprocess, sys
 r, gp = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 ld = lambda n, p: (s := u.spec_from_file_location(n, p), m := u.module_from_spec(s), s.loader.exec_module(m), m)[3]
-gen, gate = ld("gen_readiness", r / "scripts/generate-live-postgres-readiness.py"), ld("prepush_gate", gp)
+gen, gate = ld("gen_readiness", r / "scripts/generate/live-postgres-readiness.py"), ld("prepush_gate", gp)
 planned = {p for p, _ in gen.plan(r) if p.startswith("scripts/lib/")}
 matched = {p for p in subprocess.check_output(["git", "-C", str(r), "ls-files", "scripts/lib/"], text=True).splitlines() if gate.RE_GEN_READINESS_LIB.fullmatch(p)}
 assert planned and planned == matched, f"drift: missing={sorted(planned - matched)} extra={sorted(matched - planned)}"

@@ -12,9 +12,9 @@ gates:
     triggers:
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/tests/test-run-go-fuzz.sh"
-      - "scripts/verify-parser-fuzz-coverage.sh"
+      - "scripts/verify/parser-fuzz-coverage.sh"
       - "scripts/tests/test-verify-parser-fuzz-coverage.sh"
-      - "scripts/parser-fuzz-baseline.txt"
+      - "scripts/baselines/parser-fuzz-baseline.txt"
       - "scripts/tests/testdata/run-go-fuzz-ast-census.go"
       - ".github/workflows/go-quality.yml"
       - "specs/ci/pr-workflows.d/go-quality.yml"
@@ -62,8 +62,8 @@ gates:
     blocking: true
     triggers:
       - "specs/formal/**"
-      - "scripts/verify-formal-specs.sh"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/verify/formal-specs.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
       - "scripts/lib/tla_trace_convert.py"
       - "scripts/ci/install-tla-toolchain.sh"
       - "go/internal/storage/postgres/queue/reducer/leases.go"
@@ -157,7 +157,7 @@ gates:
       - ".github/workflows/formal-tlc.yml"
       - "specs/ci/pr-workflows.d/formal-tlc.yml"
     local:
-      command: "bash scripts/verify-formal-specs.sh"
+      command: "bash scripts/verify/formal-specs.sh"
       test_command: ""
     ci:
       workflow: formal-tlc.yml
@@ -179,8 +179,8 @@ gates:
     blocking: true
     triggers:
       - "specs/formal/**"
-      - "scripts/verify-formal-specs.sh"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/verify/formal-specs.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
       - "scripts/lib/tla_trace_convert.py"
       - "scripts/tests/test-tla-trace-convert.sh"
       - "scripts/tests/test-verify-formal-specs.sh"

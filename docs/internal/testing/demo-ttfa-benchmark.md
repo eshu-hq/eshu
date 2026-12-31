@@ -64,11 +64,11 @@ cd go && go build -o bin/eshu ./cmd/eshu
 ```
 
 ```bash
-scripts/measure-demo-ttfa.sh --mode warm --runs 3
+scripts/run/measure-demo-ttfa.sh --mode warm --runs 3
 ```
 
 ```bash
-scripts/measure-demo-ttfa.sh --mode cold --runs 3 --prune-build-cache
+scripts/run/measure-demo-ttfa.sh --mode cold --runs 3 --prune-build-cache
 ```
 
 `--prune-build-cache` is what makes a cold run a first install rather than a
@@ -93,7 +93,7 @@ eshu demo-benchmark --envelope /tmp/demo.json --mode warm --images present
 ## Measured Basis And Targets
 
 All numbers below are medians of three runs, measured with
-`scripts/measure-demo-ttfa.sh` on one recorded basis. Per the evidence rules a
+`scripts/run/measure-demo-ttfa.sh` on one recorded basis. Per the evidence rules a
 number without its basis is not comparable to the next one and cannot support a
 regression claim.
 
@@ -186,7 +186,7 @@ cd go && go test ./cmd/eshu -count=1
 ```
 
 ```bash
-scripts/measure-demo-ttfa.sh --mode warm --runs 3
+scripts/run/measure-demo-ttfa.sh --mode warm --runs 3
 ```
 
 The scorer is a pure function over the envelope, so every rejection above —

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-visible_scanner="${repo_root}/scripts/lib/context-stories-markdown-visible.awk"
+visible_scanner="${repo_root}/scripts/lib/common/context-stories-markdown-visible.awk"
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
 
@@ -15,7 +15,7 @@ fail() {
 }
 
 [ -f "$visible_scanner" ] || {
-  fail "missing scripts/lib/context-stories-markdown-visible.awk"
+  fail "missing scripts/lib/common/context-stories-markdown-visible.awk"
   exit 1
 }
 

@@ -26,7 +26,7 @@ YAML
 ESHU_CONTRACTTEST_REPO_ROOT="$tmp_root" \
   ESHU_CONTRACTTEST_GO_DIR="${repo_root}/go" \
   ESHU_CONTRACTTEST_SPEC="$spec" \
-  "${repo_root}/scripts/generate-contracttest.sh" >/tmp/eshu-contracttest-generate.out
+  "${repo_root}/scripts/generate/contracttest.sh" >/tmp/eshu-contracttest-generate.out
 
 gen_file="${tmp_root}/go/internal/collector/conformance/contract/data.go"
 if [ ! -f "$gen_file" ]; then
@@ -65,7 +65,7 @@ cp "$gen_file" "${gen_file}.bak"
 ESHU_CONTRACTTEST_REPO_ROOT="$tmp_root" \
   ESHU_CONTRACTTEST_GO_DIR="${repo_root}/go" \
   ESHU_CONTRACTTEST_SPEC="$spec" \
-  "${repo_root}/scripts/generate-contracttest.sh" >/tmp/eshu-contracttest-generate-2.out
+  "${repo_root}/scripts/generate/contracttest.sh" >/tmp/eshu-contracttest-generate-2.out
 
 if ! cmp -s "$gen_file" "${gen_file}.bak"; then
   printf 'generate-contracttest is not idempotent on a clean re-run\n' >&2
@@ -77,14 +77,14 @@ fi
 ESHU_CONTRACTTEST_REPO_ROOT="$tmp_root" \
   ESHU_CONTRACTTEST_GO_DIR="${repo_root}/go" \
   ESHU_CONTRACTTEST_SPEC="$spec" \
-  "${repo_root}/scripts/verify-contracttest.sh" >/tmp/eshu-contracttest-verify.out
+  "${repo_root}/scripts/verify/contracttest.sh" >/tmp/eshu-contracttest-verify.out
 
 # Corrupt output and verify -check fails.
 printf 'package contracttest\n' >"$gen_file"
 if ESHU_CONTRACTTEST_REPO_ROOT="$tmp_root" \
   ESHU_CONTRACTTEST_GO_DIR="${repo_root}/go" \
   ESHU_CONTRACTTEST_SPEC="$spec" \
-  "${repo_root}/scripts/verify-contracttest.sh" >/tmp/eshu-contracttest-stale.out 2>/tmp/eshu-contracttest-stale.err; then
+  "${repo_root}/scripts/verify/contracttest.sh" >/tmp/eshu-contracttest-stale.out 2>/tmp/eshu-contracttest-stale.err; then
   printf 'expected stale generated contracttest check to fail\n' >&2
   exit 1
 fi

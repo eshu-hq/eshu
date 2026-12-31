@@ -52,11 +52,11 @@ Run the offline author-time gate over every committed cassette — no Docker, no
 graph, milliseconds:
 
 ```bash
-scripts/verify-cassette-author.sh
+scripts/verify/cassette-author.sh
 ```
 
 It first runs the private-data scan from
-`scripts/lib/cassette_private_data_pattern.sh` over every file under
+`scripts/lib/common/cassette-private-data-pattern.sh` over every file under
 `testdata/cassettes` (IP literals, account ids, ARNs, hostnames, and
 organisation identifiers against a fail-closed allowlist; see
 [Cassette Replay](../../../../docs/internal/gates/cassette-replay.md)),

@@ -52,8 +52,8 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 	for _, path := range []string{
 		// The #12608 shape: one shell script and no Go package.
 		"scripts/tests/test-verify-go-deadcode.sh",
-		"scripts/lib/gate-fix-hint.sh",
-		"scripts/heredoc-budget-baseline.txt",
+		"scripts/lib/common/gate-fix-hint.sh",
+		"scripts/baselines/heredoc-budget-baseline.txt",
 		"go/tools/internal/devcmd/heredoc-budget/main.go",
 	} {
 		jobSelected, gateSelected := selected(t, path)
@@ -76,7 +76,7 @@ func TestHeredocBudgetGateIsSelectedOnScriptsOnlyPRs(t *testing.T) {
 // literal rather than read from the registry, so a matching edit to both the
 // row and the workflow step (adding -update, or raising -budget) cannot turn
 // the gate into a no-op while this test stays green.
-const heredocBudgetCommand = "cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt"
+const heredocBudgetCommand = "cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt"
 
 // TestHeredocBudgetStepRunsInStaticContractWorkflow pins the CI half of
 // #12612: selecting the gate is not enough, the planned static-contract

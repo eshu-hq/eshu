@@ -161,7 +161,7 @@ open, update, duplicate-close, close, and status paths.
 
 Nothing is listed in the script. The required workflows come from
 `env.MAIN_HEALTH_WORKFLOWS` in `.github/workflows/health-alarms.yml`, read by
-`required_workflows` in `scripts/lib/main-health-policy.sh`.
+`required_workflows` in `scripts/lib/common/main-health-policy.sh`.
 (`on.workflow_run.workflows` lists only `Build Test` to trigger the sibling
 `alarm` job (`dirgate-main-alarm`); `watch` runs on the `*/15 * * * *` schedule and
 manual dispatch.) The mirror below fails when that list differs from the list

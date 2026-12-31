@@ -6,7 +6,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-script="${repo_root}/scripts/verify-live-tests-ledger.sh"
+script="${repo_root}/scripts/verify/live-tests-ledger.sh"
 ledger="${repo_root}/specs/live-tests.v1.yaml"
 flat_ledger="$(mktemp)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.
@@ -372,7 +372,7 @@ printf '%s\n' "${rogue_nornic_out}" | rg --fixed-strings --quiet "enrolled histo
 
 # #10309: verify-live-tests-ledger.py pins the live sha256 of replay_tier_routes.py.
 routes_sha="$(sha256sum "${repo_root}/scripts/lib/replay_tier_routes.py" | awk '{print $1}')"
-rg --fixed-strings --quiet "${routes_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
+rg --fixed-strings --quiet "${routes_sha}" "${repo_root}/scripts/verify/live-tests-ledger.py" ||
 	fail "verify-live-tests-ledger.py does not pin current replay_tier_routes.py sha256 ${routes_sha}"
 
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'

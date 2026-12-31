@@ -10,15 +10,15 @@
 # blocker kinds are unavailable to one. This row carries its fault cells:
 # the determinism gate drives it through the shared N={1,2,4} cell below,
 # and the fault trio runs from
-# scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh
+# scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh
 # via custom dispatch (cell_kind=custom is rejected by the generic
 # dispatchers, so the fault gate dispatches this family only through
 # its own cells file).
 #
 # Shared cell, not dedicated, by the verdict: ruling (a) is one registry row
 # with SHARED_CELL=1 and CELL_KIND=custom, drive/assert in
-# scripts/lib/ifa_direct_family_live.sh, cassette/expected vars in
-# scripts/lib/ifa_family_fixtures.sh -- identical in kind to rows 12-20.
+# scripts/lib/ifa/direct-family-live.sh, cassette/expected vars in
+# scripts/lib/ifa/family-fixtures.sh -- identical in kind to rows 12-20.
 # Rejected there: sibling subtraction (destroys exactness, couples to
 # sibling cassettes), a dedicated cell (pays wall time, forfeits
 # shared-digest coverage), a graph-wide unscoped assert (one sibling edit
@@ -69,7 +69,7 @@ IFA_FAMILY_EXPECTED_VAR[semantic_entity_containment]="semantic_entity_containmen
 # off the template, never derived from the port or family name.
 IFA_FAMILY_ANCHOR[semantic_entity_containment]="MERGE (f)-[rel:CONTAINS]->(n)"
 # custom, landed: the fault trio runs from
-# scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh, and the
+# scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh, and the
 # generic public dispatchers reject `cell_kind=custom`, so the fault gate
 # dispatches this family only through its own cells file. Never flip to
 # generic without the lifecycle the generic header demands.

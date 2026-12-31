@@ -24,7 +24,7 @@ ADDITIONAL_TIER_TESTS = {
     REDUCER_PACKAGE: {"TestReducerProvenanceReplayTombstoneGraphTruth"},
 }
 SOURCE_PATH = "go/tools/internal/replay/offlinetier/"
-RUNNER_PATH = "scripts/verify-replay-tier.sh"
+RUNNER_PATH = "scripts/verify/replay-tier.sh"
 ENROLLMENT_PATH = "scripts/lib/replay_tier_enrollment.py"
 ROUTES_PATH = "scripts/lib/replay_tier_routes.py"
 ROUTES_TEMPLATES_PATH = "scripts/lib/replay_tier_routes_templates.py"

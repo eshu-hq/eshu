@@ -16,7 +16,7 @@ import live_postgres_readiness_refresh_v2_provenance as provenance
 import live_postgres_readiness_v2 as v2
 import live_postgres_readiness_weights as weights
 
-START_RE = re.compile(r'^\ufeff?(\S+Z) ##\[group\]Run bash scripts/run-live-postgres-readiness-tests\.sh --shard "(\d+)/(\d+)" --report readiness-shard-report\.json$')
+START_RE = re.compile(r'^\ufeff?(\S+Z) ##\[group\]Run bash scripts/run/live-postgres-readiness-tests\.sh --shard "(\d+)/(\d+)" --report readiness-shard-report\.json$')
 TEST_RE = re.compile(r"^\ufeff?(\S+Z) (Test[A-Za-z0-9_]+): PASS elapsed=([0-9.]+)s$")
 PACKAGE_RE = re.compile(r"^\ufeff?(\S+Z) live-postgres-readiness: (\./\S+) (\d+)/(\d+) PASS$")
 SUMMARY_RE = re.compile(r"^\ufeff?\S+Z readiness shard (\d+)/(\d+): (\d+)/(\d+) passing runs, ok=True$")

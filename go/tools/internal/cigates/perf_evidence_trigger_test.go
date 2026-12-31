@@ -13,7 +13,7 @@ import (
 // TestPerfEvidenceSelectsSingleFileReducerCommandChange proves the
 // perf-evidence gate selects a PR that touches only one hot-path file under
 // go/cmd/reducer. The verifier already classifies that tree as hot by
-// location (is_hot_path_by_location in scripts/verify-performance-evidence.sh),
+// location (is_hot_path_by_location in scripts/verify/performance-evidence.sh),
 // so a registry without the trigger would print "no trigger matched changed
 // paths" and run nothing locally while CI's verify-contracts step still
 // flags the change. Seed a defect by deleting the go/cmd/reducer/** trigger

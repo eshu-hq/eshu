@@ -39,7 +39,7 @@ refactored today.
    names that read well at the call site. The same no-stutter principle
    applies to file names per rule 2.
    Rules 2 and 3 are enforced for new paths by
-   `scripts/verify-filename-stutter.sh` (pre-commit `filename-stutter` hook
+   `scripts/verify/filename-stutter.sh` (pre-commit `filename-stutter` hook
    and the Agent hygiene gate in CI). It checks only Added and Renamed paths,
    so legacy names never block unrelated work.
 

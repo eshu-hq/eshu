@@ -15,7 +15,7 @@
 # and a teardown signalling a PID it no longer owns -- not that the cells
 # recover a real graph, which only the live fault matrix can show.
 
-workload_cloud_relationship_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_workload_cloud_relationship_cells.sh"
+workload_cloud_relationship_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh"
 [[ -f "${workload_cloud_relationship_cells_lib}" ]] || fail "missing ${workload_cloud_relationship_cells_lib}"
 bash -n "${workload_cloud_relationship_cells_lib}" || fail "ifa_fault_injection_workload_cloud_relationship_cells.sh has a syntax error"
 

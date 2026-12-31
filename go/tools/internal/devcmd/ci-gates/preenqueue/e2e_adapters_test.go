@@ -73,7 +73,7 @@ func setupE2ERepoClone(t *testing.T) (clone, headSHA, tipSHA string) {
 	runRealGit(t, "", "init", "-q", "-b", "main", seed)
 
 	// Install minimal pattern scripts matching the repo's scripts/lib layout.
-	libDir := filepath.Join(seed, "scripts", "lib")
+	libDir := filepath.Join(seed, "scripts", "lib", "common")
 	if err := os.MkdirAll(libDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

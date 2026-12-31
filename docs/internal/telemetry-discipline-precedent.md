@@ -112,11 +112,11 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
    failure means the doc, the code, or both drifted; the drift report is in
    that job's log.
 8. **If the new metric should appear on the operator overview dashboard**, add
-   the metric name to `scripts/lib/operator-dashboard-metrics.sh` (and, if it
+   the metric name to `scripts/lib/common/operator-dashboard-metrics.sh` (and, if it
    is substituted into a template, its variable name to that file's
    `OPERATOR_DASHBOARD_METRIC_VARS` allowlist) and either edit the panel body
    in `scripts/lib/operator-dashboard-panels-{1,2}.json.tmpl` or re-run
-   `scripts/generate-operator-dashboard.sh` to update the committed artifact.
+   `scripts/generate/operator-dashboard.sh` to update the committed artifact.
    The panel bodies are template DATA FILES, not sourced shell functions,
    because bash >= 5.1 deadlocks writing a heredoc body over roughly 512
    bytes to its reader through macOS's small pipe buffer (issue #5019); the

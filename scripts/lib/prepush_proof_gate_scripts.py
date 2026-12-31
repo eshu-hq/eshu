@@ -4,9 +4,10 @@
 #
 # Static companion-test reachability for scripts/ under scripts/tests/.
 # Reads only committed HEAD blobs via git ls-tree + batch_cat_file, joins
-# backslash-continued shell lines, extracts only genuine source/exec/import/
-# path-join edges (ignoring comments, heredocs, diagnostic echo/printf/fail
-# text, unexecuted path assignments, and non-path Python strings), prevents
+# backslash-continued shell lines, splits commands quote-awarely, extracts
+# only genuine source/exec/import/path-join edges (ignoring comments, heredocs,
+# diagnostic echo/printf/fail text, unexecuted path assignments, and non-path
+# Python strings), resolves variable bindings in statement order, prevents
 # cross-test bleed, and fails closed on git or parse errors.
 
 import ast
@@ -20,7 +21,7 @@ RE_SH_SOURCE = re.compile(r"^(?:source|\.)\s+(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|
 RE_SH_SOURCE_DIRNAME = re.compile(r"^(?:source|\.)\s+\"\$\(dirname\s+[^)]+\)(/[^\s\"#;&|]+)\"(?:\s|\)|$)")
 RE_SH_VAR_ONLY = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
 RE_SH_ENV_PREFIX = (
-    r"(?:env\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
+    r"(?:env\s+(?:-u\s+[A-Za-z_][A-Za-z0-9_]*\s+|-[A-TV-Za-tv-z][A-Za-z]*\s+|-u[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
     r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)+)?"
 )
 RE_SH_EXEC = re.compile(
@@ -77,6 +78,84 @@ def _clean_sh_token(raw):
     return tok
 
 
+def _split_sh_segments(code):
+    """Split shell command segments on ;, &&, ||, | outside quotes, descending into $(...)."""
+    parts = []
+    buf = []
+    # Stack frames: ("q", "'" or '"') or ("cmd", paren_depth)
+    stack = []
+    i = 0
+    n = len(code)
+    while i < n:
+        ch = code[i]
+        top = stack[-1] if stack else None
+        if top and top[0] == "q":
+            quote = top[1]
+            if quote == '"':
+                if ch == "\\" and i + 1 < n:
+                    buf.append(code[i : i + 2])
+                    i += 2
+                    continue
+                if ch == "$" and i + 1 < n and code[i + 1] == "(":
+                    stack.append(("cmd", 1))
+                    buf.append("$(")
+                    i += 2
+                    continue
+            if ch == quote:
+                stack.pop()
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(code[i : i + 2])
+            i += 2
+            continue
+        if ch in ("'", '"'):
+            stack.append(("q", ch))
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and code[i + 1] == "(":
+            stack.append(("cmd", 1))
+            buf.append("$(")
+            i += 2
+            continue
+        if top and top[0] == "cmd":
+            if ch == "(":
+                stack[-1] = ("cmd", top[1] + 1)
+                buf.append(ch)
+                i += 1
+                continue
+            if ch == ")":
+                if top[1] == 1:
+                    stack.pop()
+                else:
+                    stack[-1] = ("cmd", top[1] - 1)
+                buf.append(ch)
+                i += 1
+                continue
+        if ch == ";":
+            parts.append("".join(buf))
+            buf.clear()
+            i += 1
+            continue
+        if ch == "&" and i + 1 < n and code[i + 1] == "&":
+            parts.append("".join(buf))
+            buf.clear()
+            i += 2
+            continue
+        if ch == "|":
+            parts.append("".join(buf))
+            buf.clear()
+            i += 2 if (i + 1 < n and code[i + 1] == "|") else 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        parts.append("".join(buf))
+    return parts
+
+
 def _logical_sh_lines(text):
     heredoc_end = None
     buf = []
@@ -111,9 +190,10 @@ def _logical_sh_lines(text):
 def _sh_refs(text, inherited_assigned=None):
     sourced, other = set(), set()
     assigned = dict(inherited_assigned or {})
-    sourced_vars, exec_vars = set(), set()
+    first_assigned = dict(inherited_assigned or {})
+    deferred_sourced_vars, deferred_exec_vars = set(), set()
     for code in _logical_sh_lines(text):
-        for raw_part in re.split(r";|&&|\|\||\|", code):
+        for raw_part in _split_sh_segments(code):
             part = RE_SH_CMD_SUBST_PREFIX.sub("", raw_part.strip()).strip()
             if not part:
                 continue
@@ -127,7 +207,11 @@ def _sh_refs(text, inherited_assigned=None):
             if m:
                 vm = RE_SH_VAR_ONLY.match(m.group(2))
                 if vm:
-                    sourced_vars.add(vm.group(1))
+                    var = vm.group(1)
+                    if var in assigned:
+                        sourced.add(assigned[var])
+                    else:
+                        deferred_sourced_vars.add(var)
                 else:
                     tok = _clean_sh_token(m.group(2))
                     if tok:
@@ -139,7 +223,11 @@ def _sh_refs(text, inherited_assigned=None):
                 if not re.search(r"\s-[A-Za-z]*n\b", prefix):
                     vm = RE_SH_VAR_ONLY.match(m.group(2))
                     if vm:
-                        sourced_vars.add(vm.group(1))
+                        var = vm.group(1)
+                        if var in assigned:
+                            sourced.add(assigned[var])
+                        else:
+                            deferred_sourced_vars.add(var)
                     else:
                         tok = _clean_sh_token(m.group(2))
                         if tok:
@@ -152,7 +240,11 @@ def _sh_refs(text, inherited_assigned=None):
                     continue
                 vm = RE_SH_VAR_ONLY.match(m.group(2))
                 if vm:
-                    exec_vars.add(vm.group(1))
+                    var = vm.group(1)
+                    if var in assigned:
+                        other.add(assigned[var])
+                    else:
+                        deferred_exec_vars.add(var)
                 else:
                     tok = _clean_sh_token(m.group(2))
                     if tok:
@@ -163,6 +255,7 @@ def _sh_refs(text, inherited_assigned=None):
                 tok = _clean_sh_token(m.group(3))
                 if tok:
                     assigned[m.group(1)] = tok
+                    first_assigned.setdefault(m.group(1), tok)
                 continue
             m = RE_SH_DIRECT.match(part)
             if m:
@@ -172,13 +265,17 @@ def _sh_refs(text, inherited_assigned=None):
                 continue
             m = RE_SH_DIRECT_VAR.match(part)
             if m:
-                exec_vars.add(m.group(2))
-    for var in sourced_vars:
-        if var in assigned:
-            sourced.add(assigned[var])
-    for var in exec_vars:
-        if var in assigned:
-            other.add(assigned[var])
+                var = m.group(2)
+                if var in assigned:
+                    other.add(assigned[var])
+                else:
+                    deferred_exec_vars.add(var)
+    for var in deferred_sourced_vars:
+        if var in first_assigned:
+            sourced.add(first_assigned[var])
+    for var in deferred_exec_vars:
+        if var in first_assigned:
+            other.add(first_assigned[var])
     return sourced, other, assigned
 
 

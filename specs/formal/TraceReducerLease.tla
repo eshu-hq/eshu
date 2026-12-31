@@ -37,7 +37,7 @@
 (***************************************************************************)
 EXTENDS ReducerLease, Sequences
 
-\* The committed example execution. scripts/verify-formal-specs.sh
+\* The committed example execution. scripts/verify/formal-specs.sh
 \* --trace-validate runs TLC on a temp copy of this module with this
 \* single-line definition replaced by the recorded trace (a TLC cfg
 \* cannot carry a sequence-of-records constant).

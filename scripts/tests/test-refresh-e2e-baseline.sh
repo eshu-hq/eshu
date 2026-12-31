@@ -7,7 +7,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/refresh-e2e-baseline.sh"
+script="${repo_root}/scripts/generate/refresh-e2e-baseline.sh"
 baseline="${repo_root}/testdata/golden/e2e-baseline.json"
 
 fail() { printf 'test-refresh-e2e-baseline: %s\n' "$*" >&2; exit 1; }
@@ -23,7 +23,7 @@ require() {
 	rg --fixed-strings --quiet -- "$2" "${script}" || fail "missing $1: $2"
 }
 require "strict mode" "set -euo pipefail"
-require "runs the gate" "verify-golden-corpus-gate.sh"
+require "runs the gate" "scripts/verify/golden-corpus-gate.sh"
 require "parses the timings line" "per-phase timings:"
 require "preserves non-timing fields" "baseline_seconds ="
 require "writes the baseline" "e2e-baseline.json"

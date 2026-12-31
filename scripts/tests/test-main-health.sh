@@ -248,7 +248,7 @@ check "real repo: derived list covers the watcher's judged list" "$([ "$(printf 
 # the watcher then never read Security Scan's workflow_run image scan).
 wr_files="$(repo_root="${repo_root}" watcher_yml="${repo_root}/.github/workflows/health-alarms.yml" \
 	registry_yml="${repo_root}/specs/ci-gates.v1.yaml" \
-	bash -c '. "${repo_root}/scripts/lib/main-health-policy.sh"; workflow_run_files' 2>/dev/null || true)"
+	bash -c '. "${repo_root}/scripts/lib/common/main-health-policy.sh"; workflow_run_files' 2>/dev/null || true)"
 check "real repo: workflow_run files include security-scan.yml" "$(printf '%s\n' "${wr_files}" | rg -qx 'security-scan.yml' && echo 0 || echo 1)"
 
 # 20. F1: the ruleset probe asks for bounded pages (10 runs per allowlisted

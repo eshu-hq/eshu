@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-verify-apk-floors.sh - hermetic tests for scripts/verify-apk-floors.sh
+# test-verify-apk-floors.sh - hermetic tests for scripts/verify/apk-floors.sh
 # (#7571). No network and no Docker: the verifier is pointed at a file://
 # mirror built under mktemp, holding real APKINDEX.tar.gz archives.
 #
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-apk-floors.sh"
+verifier="${repo_root}/scripts/verify/apk-floors.sh"
 red_dockerfile="${repo_root}/scripts/tests/fixtures/apk-floors/r1-floors.stage"
 repo_dockerfile="${repo_root}/Dockerfile"
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Signal proof for scripts/verify-go-deadcode.sh (#12605). Runs a fake
+# Signal proof for scripts/verify/go-deadcode.sh (#12605). Runs a fake
 # deadcode (a loop that spawns one grandchild sleeper) through the same
 # MEMINFO and TIME_BIN seams as scripts/tests/test-verify-go-deadcode.sh, sends
 # SIGTERM, SIGHUP, and SIGINT to the verifier process only, and asserts
@@ -35,7 +35,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-go-deadcode.sh"
+verifier="${repo_root}/scripts/verify/go-deadcode.sh"
 pass=0
 fail=0
 skips=0
@@ -51,8 +51,8 @@ dump_out() { sed 's/^/    | /' "$1" >&2; }
 # --- Static shape: the banned helpers stay out of every script ---------------
 banned_proc='pg''rep'
 banned_lang='py''thon3'
-proc_lib="${repo_root}/scripts/lib/deadcode-proc.sh"
-testutil_lib="${repo_root}/scripts/lib/deadcode-testutil.sh"
+proc_lib="${repo_root}/scripts/lib/common/deadcode-proc.sh"
+testutil_lib="${repo_root}/scripts/lib/common/deadcode-testutil.sh"
 testutil_suite="${repo_root}/scripts/tests/test-verify-go-deadcode-testutil.sh"
 ok=0
 rg -q -e "${banned_proc}" "${verifier}" "${proc_lib}" "${testutil_lib}" "${testutil_suite}" "${BASH_SOURCE[0]}" && ok=1
@@ -61,7 +61,7 @@ ok=0
 rg -q -e "${banned_lang}" "${verifier}" "${proc_lib}" "${testutil_lib}" "${testutil_suite}" "${BASH_SOURCE[0]}" && ok=1
 verdict "no script depends on a scripting-language launcher" "${ok}"
 ok=1
-if rg -q -e 'run: exec bash scripts/verify-go-deadcode\.sh' "${repo_root}/.github/workflows/go-quality.yml"; then ok=0; fi
+if rg -q -e 'run: exec bash scripts/verify/go-deadcode\.sh' "${repo_root}/.github/workflows/go-quality.yml"; then ok=0; fi
 verdict "the workflow step execs the verifier so cancel signals reach it" "${ok}"
 
 tmp_root="$(mktemp -d)"

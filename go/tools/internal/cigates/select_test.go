@@ -246,7 +246,7 @@ func TestSelect_DocOnlyChangeSelectsOnlyDocsGate(t *testing.T) {
 	t.Parallel()
 	reg := buildRegistry([]cigates.Gate{
 		gate("docs-build-changed", cigates.TierPrePush, cigates.CategoryDocs,
-			[]string{"docs/**"}, localCmd("bash scripts/verify-docs-build-changed.sh"), ""),
+			[]string{"docs/**"}, localCmd("bash scripts/verify/docs-build-changed.sh"), ""),
 		gate("go-lint", cigates.TierPreCommit, cigates.CategoryHygiene,
 			[]string{"go/**"}, localCmd("bash scripts/dev/precommit-go.sh lint"), ""),
 	})
@@ -273,7 +273,7 @@ func TestSelect_GoChangeSelectsGoGate(t *testing.T) {
 		gate("go-lint", cigates.TierPreCommit, cigates.CategoryHygiene,
 			[]string{"go/**"}, localCmd("bash scripts/dev/precommit-go.sh lint"), ""),
 		gate("docs-build-changed", cigates.TierPrePush, cigates.CategoryDocs,
-			[]string{"docs/**"}, localCmd("bash scripts/verify-docs-build-changed.sh"), ""),
+			[]string{"docs/**"}, localCmd("bash scripts/verify/docs-build-changed.sh"), ""),
 	})
 	changed := []string{"go/internal/query/handler.go"}
 	sels := reg.Select(changed, cigates.TierPrePR)

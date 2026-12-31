@@ -4,7 +4,7 @@
 # codeowners_ownership_edges hand-derived pin (#6147 PR-0 family registry).
 # Sourced by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh,
 # which owns the hand-authored-literal rule, the totality diff, and the
-# comparison against scripts/lib/ifa_family_registry.sh -- read that file's
+# comparison against scripts/lib/ifa/family-registry.sh -- read that file's
 # header before touching this one. Every value below is HAND-TYPED literal
 # text, derived by reading the citations inline; it is never sourced,
 # generated, or read back out of the registry.
@@ -32,7 +32,7 @@
 # *** RE-DERIVED, NOT JUST RE-CITED: the vacuous-lock discrepancy this
 # section used to report is FIXED on the landed cell; a different question
 # now stands in its place -- see the last paragraph below. ***
-# The LANDED cell (scripts/lib/ifa_fault_injection_codeowners_cells.sh) no
+# The LANDED cell (scripts/lib/ifa/fault-injection-codeowners-cells.sh) no
 # longer calls ifa_codeowners_start_intent_lock at all -- that function does
 # not exist in the file any more. It now calls
 # ifa_codeowners_start_fact_records_lock, which takes `LOCK TABLE
@@ -82,7 +82,7 @@ IFA_FAMILY_PIN_WAIT_KEY="codeowners_ownership"
 # custom cell takes, not the generic dispatcher.
 #
 # A superseded shared_cell derivation used to sit in this paragraph, claiming
-# `rg -c codeowners scripts/lib/ifa_family_fixtures.sh` returns nothing and that
+# `rg -c codeowners scripts/lib/ifa/family-fixtures.sh` returns nothing and that
 # shared_cell=0 was therefore "architecturally forced". That command returns 6:
 # codeowners_cassette and codeowners_expected_edges are at
 # ifa_family_fixtures.sh:73-74, guarded at :96-97. #6160 added them, and the
@@ -90,8 +90,8 @@ IFA_FAMILY_PIN_WAIT_KEY="codeowners_ownership"
 # one -- a pin file with two readings has lost the property it exists for.
 IFA_FAMILY_PIN_ANCHOR="MERGE (repo)-[rel:DECLARES_CODEOWNER {pattern: row.pattern, source_path: row.source_path}]->(team)"
 # shared_cell: 1, re-derived after #6160 merged. That PR added this family's
-# cassette and expected-edge entries to scripts/lib/ifa_family_fixtures.sh and
-# its drive/assert helpers to scripts/lib/ifa_codeowners_live.sh, and drove it
+# cassette and expected-edge entries to scripts/lib/ifa/family-fixtures.sh and
+# its drive/assert helpers to scripts/lib/ifa/codeowners-live.sh, and drove it
 # in the determinism gate's shared N={1,2,4} cell. This pin read 0 before that,
 # which was correct then: the family had no shared-cell drive at all.
 # Derived from the gate, not from the registry row: verify-ifa-determinism.sh

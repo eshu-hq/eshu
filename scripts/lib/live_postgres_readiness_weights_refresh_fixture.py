@@ -34,7 +34,7 @@ def shard_log(shard: int, rows: list[tuple[str, str, int]], run_id: int,
         "2026-10-26T00:00:00Z Version: 20261012.334.1",
         "2026-10-26T00:00:00Z Setup go version spec 1.26.10",
         "2026-10-26T00:00:00Z ESHU_LIVE_POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:" + "c" * 64,
-        f'2026-10-26T00:00:00Z ##[group]Run bash scripts/run-live-postgres-readiness-tests.sh --shard "{shard}/{total}" --report readiness-shard-report.json',
+        f'2026-10-26T00:00:00Z ##[group]Run bash scripts/run/live-postgres-readiness-tests.sh --shard "{shard}/{total}" --report readiness-shard-report.json',
     ]
     second = 0
     for package, test, residual in rows:

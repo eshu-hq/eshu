@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 
-HELPER = Path(__file__).resolve().parents[1] / "lib/verify-demo-compose-answers-call-mcp-tool.py"
-WRAPPER = Path(__file__).resolve().parents[1] / "verify-demo-compose-answers.sh"
+HELPER = Path(__file__).resolve().parents[1] / "verify/demo-compose-answers-call-mcp-tool.py"
+WRAPPER = Path(__file__).resolve().parents[1] / "verify/demo-compose-answers.sh"
 
 
 class MCPAnswerExtractionTest(unittest.TestCase):
@@ -130,7 +130,7 @@ class MCPAnswerExtractionTest(unittest.TestCase):
             fixture.write_text("{invalid:" + sentinel, encoding="utf-8")
             environment = os.environ.copy()
             environment["ESHU_MCP_FIXTURE"] = str(fixture)
-            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[1])
+            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[2])
             completed = subprocess.run(
                 [
                     "bash",
@@ -186,7 +186,7 @@ class MCPAnswerExtractionTest(unittest.TestCase):
             fixture.write_text(json.dumps(document), encoding="utf-8")
             environment = os.environ.copy()
             environment["ESHU_MCP_FIXTURE"] = str(fixture)
-            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[1])
+            environment["ESHU_REPO_ROOT"] = str(WRAPPER.parents[2])
             completed = subprocess.run(
                 [
                     "bash",

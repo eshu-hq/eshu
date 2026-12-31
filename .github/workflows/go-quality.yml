@@ -24,9 +24,9 @@ on:
     paths:
       - "go/**"
       - "tools/go-mutate/**"
-      - "scripts/verify-go-deadcode.sh"
-      - "scripts/lib/deadcode-proc.sh"
-      - "scripts/lib/deadcode-testutil.sh"
+      - "scripts/verify/go-deadcode.sh"
+      - "scripts/lib/common/deadcode-proc.sh"
+      - "scripts/lib/common/deadcode-testutil.sh"
       - "scripts/tests/test-verify-go-deadcode.sh"
       - "scripts/tests/test-verify-go-deadcode-toolsmodule-cases.sh"
       - "scripts/tests/test-verify-go-deadcode-signals.sh"
@@ -34,16 +34,16 @@ on:
       - "specs/baselines/go-deadcode-baseline.v1.txt"
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/tests/test-run-go-fuzz.sh"
-      - "scripts/verify-parser-fuzz-coverage.sh"
+      - "scripts/verify/parser-fuzz-coverage.sh"
       - "scripts/tests/test-verify-parser-fuzz-coverage.sh"
-      - "scripts/parser-fuzz-baseline.txt"
+      - "scripts/baselines/parser-fuzz-baseline.txt"
       - "scripts/tests/testdata/run-go-fuzz-ast-census.go"
-      - "scripts/verify-go-mutation.sh"
+      - "scripts/verify/go-mutation.sh"
       - "scripts/tests/test-verify-go-mutation.sh"
-      - "scripts/lib/go-mutation-report.sh"
+      - "scripts/lib/common/go-mutation-report.sh"
       - "scripts/tests/test-verify-go-mutation-shard-cases.sh"
       - "specs/baselines/go-mutation-baseline.v1.txt"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
@@ -90,7 +90,7 @@ permissions:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -121,9 +121,9 @@ jobs:
           filters: |
             deadcode:
               - 'go/**'
-              - 'scripts/verify-go-deadcode.sh'
-              - 'scripts/lib/deadcode-proc.sh'
-              - 'scripts/lib/deadcode-testutil.sh'
+              - 'scripts/verify/go-deadcode.sh'
+              - 'scripts/lib/common/deadcode-proc.sh'
+              - 'scripts/lib/common/deadcode-testutil.sh'
               - 'scripts/tests/test-verify-go-deadcode.sh'
               - 'scripts/tests/test-verify-go-deadcode-toolsmodule-cases.sh'
               - 'scripts/tests/test-verify-go-deadcode-signals.sh'
@@ -138,9 +138,9 @@ jobs:
               - 'go/**'
               - 'scripts/ci/run-go-fuzz.sh'
               - 'scripts/tests/test-run-go-fuzz.sh'
-              - 'scripts/verify-parser-fuzz-coverage.sh'
+              - 'scripts/verify/parser-fuzz-coverage.sh'
               - 'scripts/tests/test-verify-parser-fuzz-coverage.sh'
-              - 'scripts/parser-fuzz-baseline.txt'
+              - 'scripts/baselines/parser-fuzz-baseline.txt'
               - 'scripts/tests/testdata/run-go-fuzz-ast-census.go'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/go-quality.yml'
@@ -148,13 +148,13 @@ jobs:
             mutation:
               - 'go/**'
               - 'tools/go-mutate/**'
-              - 'scripts/verify-go-mutation.sh'
+              - 'scripts/verify/go-mutation.sh'
               - 'scripts/tests/test-verify-go-mutation.sh'
-              - 'scripts/lib/go-mutation-report.sh'
+              - 'scripts/lib/common/go-mutation-report.sh'
               - 'scripts/tests/test-verify-go-mutation-shard-cases.sh'
               - 'specs/baselines/go-mutation-baseline.v1.txt'
               - 'scripts/ci/go-mod-download-retry.sh'
-              - 'scripts/lib/gate-fix-hint.sh'
+              - 'scripts/lib/common/gate-fix-hint.sh'
               - '.github/actions/retry-upload-artifact/**'
               - '.github/workflows/go-quality.yml'
               - 'specs/ci/pr-workflows.d/go-quality.yml'
@@ -235,7 +235,7 @@ jobs:
       # the cancel SIGINT/SIGTERM reaches the verifier's traps instead
       # of dying with a wrapper that forwards nothing (#12605).
       - name: Run the deadcode ratchet
-        run: exec bash scripts/verify-go-deadcode.sh
+        run: exec bash scripts/verify/go-deadcode.sh
 
   fuzz-self-test:
     if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz'))) }}
@@ -265,7 +265,7 @@ jobs:
         run: bash scripts/tests/test-run-go-fuzz.sh
 
       - name: Run the parser fuzz coverage ratchet
-        run: bash scripts/verify-parser-fuzz-coverage.sh
+        run: bash scripts/verify/parser-fuzz-coverage.sh
 
       - name: Run the parser fuzz coverage ratchet self-test
         run: bash scripts/tests/test-verify-parser-fuzz-coverage.sh
@@ -450,7 +450,7 @@ jobs:
         env:
           ESHU_MUTATION_SHARD: ${{ matrix.shard }}/4
           ESHU_MUTATION_RESULTS: mutation-shard-${{ matrix.shard }}.txt
-        run: bash scripts/verify-go-mutation.sh
+        run: bash scripts/verify/go-mutation.sh
 
       # always(): a timed-out shard still hands its finished verdicts to
       # the merge. overwrite: a re-run replaces the earlier attempt.
@@ -488,7 +488,7 @@ jobs:
       - name: Merge shards and apply the mutation ratchet
         env:
           ESHU_MUTATION_MERGE_DIR: mutation-shards
-        run: bash scripts/verify-go-mutation.sh
+        run: bash scripts/verify/go-mutation.sh
 
       # After the merge, so finished verdicts print first. A shard job
       # that did not succeed never reads as green.

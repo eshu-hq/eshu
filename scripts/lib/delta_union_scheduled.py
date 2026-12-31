@@ -10,7 +10,7 @@ import sys
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
 WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "29cd9c25165235452eddb284074a27f36bb7828ea250a137d42440232d18765b"
+WORKFLOW_SHA256 = "eac7869d75973437c25da1526df34bede07173795059d62ec7a03845afd93462"
 SOURCE = Path("go/cmd/ingester/delta_union_live_test.go")
 PACKAGE = "github.com/eshu-hq/eshu/go/cmd/ingester"
 TESTS = (
@@ -27,7 +27,7 @@ PR_PATHS = (
     "scripts/lib/live_tests_proof_enum.py",
     "scripts/tests/test-delta-union-scheduled.py",
     "scripts/lib/reducer_contention_events.py",
-    "scripts/lib/verify-live-tests-ledger.py", "scripts/verify-live-tests-ledger.sh",
+    "scripts/verify/live-tests-ledger.py", "scripts/verify/live-tests-ledger.sh",
     "specs/live-tests.v1.yaml", "specs/ci/live-tests.d/**",
     "specs/ci-gates.v1.yaml", "specs/ci/gates.d/**",
 )
@@ -134,7 +134,7 @@ def verify(root: Path, workflow: str | None = None) -> None:
         "Verify delta union contract": (
             "          python3 scripts/tests/test-delta-union-scheduled.py\n"
             "          python3 scripts/lib/delta_union_scheduled.py\n"
-            "          bash scripts/verify-live-tests-ledger.sh\n"
+            "          bash scripts/verify/live-tests-ledger.sh\n"
         ),
         "Record backend and checkout metadata": (
             '          set -euo pipefail\n'

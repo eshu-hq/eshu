@@ -3,7 +3,7 @@
 This document records the Eshu Go data plane's committed `golangci-lint`
 configuration (issue eshu-hq/eshu#3761, parent Epic O eshu-hq/eshu#3733).
 It is the tracked evidence file for the gate
-`scripts/verify-performance-evidence.sh`; the marker headings below are
+`scripts/verify/performance-evidence.sh`; the marker headings below are
 parsed by the gate and must remain present.
 
 ## Version pin

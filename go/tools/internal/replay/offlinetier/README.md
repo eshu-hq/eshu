@@ -48,7 +48,7 @@ Neo4j Community CI image by digest, starts one lean container with plain
 suite, prints wall-clock time, and always tears the container down:
 
 ```bash
-scripts/verify-replay-tier.sh
+scripts/verify/replay-tier.sh
 ```
 
 CI runs exactly this script in `.github/workflows/replay.yml` on
@@ -70,7 +70,7 @@ go test ./internal/replay/offlinetier/ -run TestOfflineReplayTierGraphTruth -cou
 ## Relationship to the Compose B-7 gate
 
 This tier is the fast, credential-free, single-container backend check. The full
-Compose B-7 golden-corpus gate (`scripts/verify-golden-corpus-gate.sh`) is
+Compose B-7 golden-corpus gate (`scripts/verify/golden-corpus-gate.sh`) is
 unchanged and remains the belt-and-suspenders full-corpus assertion.
 
 ## Delta / multi-generation / tombstone (R-17)

@@ -39,7 +39,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (img)-[rel:BUILT_FROM"
 # driven in the determinism gate's shared N={1,2,4} cell.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_built_from_cells.sh,
+# scripts/lib/ifa/fault-injection-built-from-cells.sh,
 # dispatched by name (#6228 slice C live leaf). Custom rather than generic
 # for the reason recorded in the sibling iam_instance_profile_role pin.
 IFA_FAMILY_PIN_CELL_KIND="custom"

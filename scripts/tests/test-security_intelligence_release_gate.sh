@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test harness for scripts/security_intelligence_release_gate.sh.
+# Test harness for scripts/verify/security-intelligence-release-gate.sh.
 #
 # Exercises the offline phases (state, focused, fixtures, provider) against a
 # synthesized repo so the harness itself is verified without standing up the
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-gate="${repo_root}/scripts/security_intelligence_release_gate.sh"
+gate="${repo_root}/scripts/verify/security-intelligence-release-gate.sh"
 
 if [ ! -x "${gate}" ]; then
     printf 'gate script missing or not executable: %s\n' "${gate}" >&2
@@ -79,12 +79,12 @@ YAML
     # Stub the parity verifier so the fixtures phase has something to call. The
     # real verifier needs the fixtures tree; for the synthesized repo we just
     # need an executable that exits 0.
-    mkdir -p "${dir}/scripts"
-    cat >"${dir}/scripts/verify_vulnerability_parity_fixtures.sh" <<'STUB'
+    mkdir -p "${dir}/scripts/verify"
+    cat >"${dir}/scripts/verify/vulnerability-parity-fixtures.sh" <<'STUB'
 #!/usr/bin/env bash
 exit 0
 STUB
-    chmod +x "${dir}/scripts/verify_vulnerability_parity_fixtures.sh"
+    chmod +x "${dir}/scripts/verify/vulnerability-parity-fixtures.sh"
 
     if [ "${with_private}" -eq 1 ]; then
         printf '%s\n' '{"aggregate_class":"matched","count":12,"package_name":"private-pkg-name","alert_url":"https://github.com/myorg/myrepo/security/dependabot/1"}' >"${dir}/private-compare.json"
@@ -240,11 +240,11 @@ rg --fixed-strings --quiet -- "runtime phase requires" "${repo6}/_gate.err" \
 # sanitized relative readback references under runtime-readback/.
 repo7="$(init_fake_repo case7 --scanner-worker)"
 mkdir -p "${repo7}/scripts"
-cat >"${repo7}/scripts/verify_remote_e2e_runtime_state.sh" <<'SH'
+cat >"${repo7}/scripts/verify/remote-e2e-runtime-state.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-chmod +x "${repo7}/scripts/verify_remote_e2e_runtime_state.sh"
+chmod +x "${repo7}/scripts/verify/remote-e2e-runtime-state.sh"
 expect_fail "${repo7}" \
     --phases state,runtime \
     --runtime-run-kind clean \
@@ -279,7 +279,7 @@ jq -e '.runtime.readback["/api/v0/index-status"].body == "runtime-readback/_api_
 
 # --- Test 8: missing verify_remote_e2e_runtime_state.sh is recorded as a runtime failure.
 repo8="$(init_fake_repo case8 --scanner-worker)"
-# Intentionally do not create scripts/verify_remote_e2e_runtime_state.sh
+# Intentionally do not create scripts/verify/remote-e2e-runtime-state.sh
 expect_fail "${repo8}" \
     --phases state,runtime \
     --runtime-run-kind clean \
@@ -316,11 +316,11 @@ jq -e '.pass == false' "${ev9}" >/dev/null \
 # --- Test 10: pprof-base-url is probed when provided.
 repo10="$(init_fake_repo case10 --scanner-worker)"
 mkdir -p "${repo10}/scripts"
-cat >"${repo10}/scripts/verify_remote_e2e_runtime_state.sh" <<'SH'
+cat >"${repo10}/scripts/verify/remote-e2e-runtime-state.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-chmod +x "${repo10}/scripts/verify_remote_e2e_runtime_state.sh"
+chmod +x "${repo10}/scripts/verify/remote-e2e-runtime-state.sh"
 expect_fail "${repo10}" \
     --phases state,runtime \
     --runtime-run-kind clean \
@@ -335,11 +335,11 @@ jq -e '.runtime.pprof_status == "not_reachable"' "${ev10}" >/dev/null \
 # double-prefix the documented supply-chain endpoints.
 repo11="$(init_fake_repo case11 --scanner-worker)"
 mkdir -p "${repo11}/scripts"
-cat >"${repo11}/scripts/verify_remote_e2e_runtime_state.sh" <<'SH'
+cat >"${repo11}/scripts/verify/remote-e2e-runtime-state.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-chmod +x "${repo11}/scripts/verify_remote_e2e_runtime_state.sh"
+chmod +x "${repo11}/scripts/verify/remote-e2e-runtime-state.sh"
 ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
     ESHU_DEPLOY_CHECKOUT="${repo11}/dest" \
     "${gate}" \
@@ -364,7 +364,7 @@ jq -e '.runtime.readback | keys | all(. | test("^/api/v0/api/v0") | not)' "${ev1
 repo12="$(init_fake_repo case12 --scanner-worker)"
 # init_fake_repo seeds a no-op parity verifier; remove it so we exercise the
 # missing-shell-verifier branch.
-rm "${repo12}/scripts/verify_vulnerability_parity_fixtures.sh"
+rm "${repo12}/scripts/verify/vulnerability-parity-fixtures.sh"
 ESHU_RELEASE_GATE_REPO_ROOT="${repo12}" \
     ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
     ESHU_RELEASE_GATE_FORCE_FIXTURES_GO_OK=1 \

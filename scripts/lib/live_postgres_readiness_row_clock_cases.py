@@ -23,7 +23,7 @@ import live_postgres_readiness_v2 as v2
 import live_postgres_readiness_weights as wt
 from live_postgres_readiness_weights_budget_cases import skip_unless_v2
 
-RUNNER = Path(__file__).parents[1] / "run-live-postgres-readiness-tests.sh"
+RUNNER = Path(__file__).parents[1] / "run/live-postgres-readiness-tests.sh"
 GUARD = "./internal/storage/postgres/queue/projector|TestProjectorClaimMarkedGuardContention"
 
 

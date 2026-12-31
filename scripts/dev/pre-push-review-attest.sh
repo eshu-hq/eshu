@@ -47,7 +47,7 @@
 #      at once and never waits on a network that may not answer. If it builds, Go
 #      decides.
 #   2. If stage 1 fails, a shell ancestry walk
-#      (scripts/lib/review-attest-fallback.sh, the same basename list Go embeds in
+#      (scripts/lib/common/review-attest-fallback.sh, the same basename list Go embeds in
 #      go/tools/internal/review/attestation/agent-executables.txt) classifies the push.
 #      No agent ancestor: the push passes, with the stage 1 cause in the log and
 #      no network call. An agent ancestor: a normal networked build with no timer
@@ -112,8 +112,8 @@ else
 	fail "usage: pre-push-review-attest.sh <remote-name> <remote-url>  (git pre-push stdin), or no arguments under pre-commit"
 fi
 
-# shellcheck source=../lib/review-attest-fallback.sh
-. "${script_root}/scripts/lib/review-attest-fallback.sh"
+# shellcheck source=../lib/common/review-attest-fallback.sh
+. "${script_root}/scripts/lib/common/review-attest-fallback.sh"
 git_common="$(git rev-parse --path-format=absolute --git-common-dir)"
 
 # degraded_decision <result> <cause>: the Go hook cannot run for this push, so the
@@ -188,12 +188,12 @@ build_hook() {
 		build_cause="go is not on PATH"
 		return 1
 	}
-	[ -r "${script_root}/scripts/lib/go-toolchain.sh" ] || {
-		build_cause="scripts/lib/go-toolchain.sh is missing"
+	[ -r "${script_root}/scripts/lib/common/go-toolchain.sh" ] || {
+		build_cause="scripts/lib/common/go-toolchain.sh is missing"
 		return 1
 	}
-	# shellcheck source=../lib/go-toolchain.sh
-	. "${script_root}/scripts/lib/go-toolchain.sh"
+	# shellcheck source=../lib/common/go-toolchain.sh
+	. "${script_root}/scripts/lib/common/go-toolchain.sh"
 	eshu_export_go_toolchain "${script_root}"
 	local cache_dir="${git_common}/eshu-precommit"
 	mkdir -p "${cache_dir}" || {

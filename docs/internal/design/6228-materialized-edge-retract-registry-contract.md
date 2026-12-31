@@ -149,7 +149,7 @@ merge of the per-family leaves if the retracts change:
 
 ```bash
 docker compose -f docker-compose.live-backend-neo4j.yml up -d
-# coordinate with scripts/lib/live-gate-lock.sh — never alongside another live gate
+# coordinate with scripts/lib/common/live-gate-lock.sh — never alongside another live gate
 # NOTE: ESHU_CYPHER_BOLT_DATABASE=neo4j is required — the runner defaults to
 # `nornic`, which stock Neo4j does not have, so the command fails as written
 # without it.

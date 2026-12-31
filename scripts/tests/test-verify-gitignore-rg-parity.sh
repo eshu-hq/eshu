@@ -10,7 +10,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-gate="${script_dir}/../verify-gitignore-rg-parity.sh"
+gate="${script_dir}/../verify/gitignore-rg-parity.sh"
 failures=0
 
 tmp_list="$(mktemp)"

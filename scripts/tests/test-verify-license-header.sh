@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Test mirror for scripts/verify-license-header.sh and
-# scripts/add-license-header.sh. Creates isolated scratch repos, runs the
+# Test mirror for scripts/verify/license-header.sh and
+# scripts/dev/add-license-header.sh. Creates isolated scratch repos, runs the
 # verifier/generator against them, and asserts the expected pass/fail
 # outcome for each scenario. Pattern mirrors scripts/tests/test-verify-package-docs.sh.
 #
@@ -18,8 +18,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-license-header.sh"
-generator="${repo_root}/scripts/add-license-header.sh"
+verifier="${repo_root}/scripts/verify/license-header.sh"
+generator="${repo_root}/scripts/dev/add-license-header.sh"
 
 if [ ! -x "${verifier}" ]; then
   printf 'test-verify-license-header: verifier missing or not executable: %s\n' "${verifier}" >&2

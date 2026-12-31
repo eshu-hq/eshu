@@ -155,7 +155,7 @@ gates:
     triggers: ["go/**"]
     local:
       command: ""
-      test_command: "bash scripts/verify-license-header.sh"
+      test_command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: ""
       job: ""

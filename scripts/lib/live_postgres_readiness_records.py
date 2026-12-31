@@ -2,7 +2,7 @@
 """Derived views and checks over the live PostgreSQL readiness inventory.
 
 PACKAGES is generated from enrollment markers in the test files by
-scripts/generate-live-postgres-readiness.py (see
+scripts/generate/live-postgres-readiness.py (see
 live_postgres_readiness_inventory_generated.py); this module derives
 EXPECTED and TOTAL_TESTS from it and owns the fail-closed checks the
 runner relies on. It is the one import site for callers.

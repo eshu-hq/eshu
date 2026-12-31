@@ -27,14 +27,14 @@ jobs:
     defaults: {run: {shell: bash}}
     steps:
       - name: Verify docs CLI/env refs gate
-        run: bash scripts/verify-docs-cli-env-refs.sh
+        run: bash scripts/verify/docs-cli-env-refs.sh
       - name: Save static-contract cache
         if: ${{ github.event_name == 'push' }}
         run: echo ok
 `
 
 const (
-	docsCLIRunLine       = "        run: bash scripts/verify-docs-cli-env-refs.sh\n"
+	docsCLIRunLine       = "        run: bash scripts/verify/docs-cli-env-refs.sh\n"
 	docsCLIJobIf         = "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'gate') }}\n"
 	docsCLIJobName       = "    name: Product Contract Gates\n"
 	docsCLIJobDefaults   = "    defaults: {run: {shell: bash}}\n"
@@ -127,7 +127,7 @@ func TestCheckDocsCLIEnvRefsStepDecoded(t *testing.T) {
 		{name: "step if unicode-escaped key", workflow: afterRun("        \"\\u0069f\": ${{ false }}\n"), wantErr: true},
 		{name: "step if quoted key", workflow: afterRun("        'if': ${{ false }}\n"), wantErr: true},
 		{name: "step flow mapping with continue-on-error", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIStepHead,
-			"      - {name: \"Verify docs CLI/env refs gate\", run: \"bash scripts/verify-docs-cli-env-refs.sh\", continue-on-error: true}\n", 1), wantErr: true},
+			"      - {name: \"Verify docs CLI/env refs gate\", run: \"bash scripts/verify/docs-cli-env-refs.sh\", continue-on-error: true}\n", 1), wantErr: true},
 		{name: "step duplicate run key", workflow: afterRun("        run: echo neutered\n"), wantErr: true},
 		{name: "step removed", workflow: strings.Replace(docsCLIWorkflowClean, docsCLIStepHead, "", 1), wantErr: true},
 		{name: "step renamed", workflow: strings.Replace(docsCLIWorkflowClean,
@@ -208,7 +208,7 @@ func TestCheckDocsCLIEnvRefsStepSkipsWithoutGate(t *testing.T) {
 }
 
 // TestCheckDocsCLIEnvRefsStepEnvKnobs proves every env knob the gate script
-// reads (scripts/verify-docs-cli-env-refs.sh) is rejected on the gate step:
+// reads (scripts/verify/docs-cli-env-refs.sh) is rejected on the gate step:
 // each maps to a checker flag, a built binary, or the build cache, so any one
 // of them can make the gate check nothing or run a stand-in binary.
 func TestCheckDocsCLIEnvRefsStepEnvKnobs(t *testing.T) {

@@ -31,7 +31,7 @@ func TestTriggerStemAnchoringRejectsSiblingTriggers(t *testing.T) {
 
 	siblingTriggers := []string{
 		"go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go",
-		"scripts/lib/ifa_fault_injection_cloud_resource_container_image_cells.sh",
+		"scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh",
 	}
 	for _, trigger := range siblingTriggers {
 		if triggerMatchesFamilyStem(trigger, "cloud_resource", stemSet) {
@@ -44,8 +44,8 @@ func TestTriggerStemAnchoringRejectsSiblingTriggers(t *testing.T) {
 
 	ownTriggers := []string{
 		"go/tools/internal/ifa/familyodu/cloud_resource_family_odu.go",
-		"scripts/lib/ifa_fault_injection_cloud_resource_cells.sh",
-		"scripts/lib/ifa_direct_family_live_cloud_resource.sh",
+		"scripts/lib/ifa/fault-injection-cloud-resource-cells.sh",
+		"scripts/lib/ifa/direct-family-live-cloud-resource.sh",
 		"go/internal/storage/cypher/cloud/gcp/relationship/gcp_cloud_resource_edge_writer.go",
 		"go/internal/storage/cypher/cloud/azure/relationship/azure_cloud_resource_edge_writer.go",
 	}
@@ -59,7 +59,7 @@ func TestTriggerStemAnchoringRejectsSiblingTriggers(t *testing.T) {
 	// cassette and one handler-side seam under the symbol_runtime name.
 	sharedTriggers := []string{
 		"go/tools/internal/ifa/familyodu/symbol_runtime_family_odu.go",
-		"scripts/lib/ifa_fault_injection_inheritance_cells.sh",
+		"scripts/lib/ifa/fault-injection-inheritance-cells.sh",
 	}
 	if !triggerMatchesFamilyStem(sharedTriggers[0], "symbol_runtime", stemSet) {
 		t.Errorf("shared trigger %q no longer satisfies stem %q", sharedTriggers[0], "symbol_runtime")

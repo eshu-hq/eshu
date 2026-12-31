@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-verify-formal-specs.sh - seeded RED/GREEN mirror for
-# scripts/verify-formal-specs.sh (#12040).
+# scripts/verify/formal-specs.sh (#12040).
 #
 #   GREEN  the committed ProjectorRefinalize model passes at its own budgets,
 #          and the real README carries every spec's Mermaid stateDiagram-v2.
@@ -24,7 +24,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-gate="${repo_root}/scripts/verify-formal-specs.sh"
+gate="${repo_root}/scripts/verify/formal-specs.sh"
 installer="${repo_root}/scripts/ci/install-tla-toolchain.sh"
 formal_dir="${repo_root}/specs/formal"
 work="$(mktemp -d)"
@@ -324,7 +324,7 @@ rg -q 'sha256 mismatch' "${work}/sha.log" || fail "the tampered-jar run did not 
 [[ ! -e "${cache}/tla2tools-v1.7.4.jar" ]] || fail "the tampered jar was left in the cache"
 
 # --- RED: every failure class names its specific fix (#12390) -------------------
-# AC #2: scripts/verify-formal-specs.sh must emit a failure-specific FIX: hint
+# AC #2: scripts/verify/formal-specs.sh must emit a failure-specific FIX: hint
 # on every failure path, not a generic summary line that masks missing hints.
 # All logs below already exist from the runs above (zero extra TLC invocations).
 assert_fix_hint() { # log-basename regex

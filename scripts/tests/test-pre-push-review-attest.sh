@@ -315,8 +315,8 @@ else
 		fail "no runnable bash to copy as claude"
 		agent_copy=/bin/false
 	}
-	# shellcheck source=lib/review-attest-fallback.sh
-	. "${repo_root}/scripts/lib/review-attest-fallback.sh"
+	# shellcheck source=scripts/lib/common/review-attest-fallback.sh
+	. "${repo_root}/scripts/lib/common/review-attest-fallback.sh"
 	harness_class="$(ESHU_REVIEW_ATTEST_FORCE_AGENT='' review_attest_classify "$(review_attest_ps_path)" "$$" \
 		"${repo_root}/go/tools/internal/review/attestation/agent-executables.txt")"
 	git -C "${wt}" commit -q --allow-empty -m "nogo"
@@ -380,8 +380,8 @@ fi
 # on PATH and give every push a throwaway GOPATH and module cache. GOPROXY below is
 # only what stage 2 would use; stage 1 never reads it.
 note "two-stage build: go on PATH, cold Go caches"
-# shellcheck source=lib/review-attest-fallback.sh
-. "${repo_root}/scripts/lib/review-attest-fallback.sh"
+# shellcheck source=scripts/lib/common/review-attest-fallback.sh
+. "${repo_root}/scripts/lib/common/review-attest-fallback.sh"
 cold_env() { # cold_env <name> prints the env assignments of a cold Go cache named <name>
 	printf 'GOPATH=%s GOMODCACHE=%s GOFLAGS=-modcacherw' "${real_work}/cold-$1/gp" "${real_work}/cold-$1/mod"
 }
@@ -440,8 +440,8 @@ check "cold forced agent: logged as a forced shell-fallback refusal" last_log_ha
 # Forced agent, cold cache, stage 2 able to build without the internet: GOPROXY is a
 # file:// view of the existing module download cache (read, never written, and no
 # network call). Go then decides: RED with no receipt, GREEN with a matching one.
-# shellcheck source=lib/go-toolchain.sh
-. "${repo_root}/scripts/lib/go-toolchain.sh"
+# shellcheck source=scripts/lib/common/go-toolchain.sh
+. "${repo_root}/scripts/lib/common/go-toolchain.sh"
 pinned_toolchain="$(eshu_go_toolchain "${repo_root}")"
 download_cache="${GOMODCACHE}/cache/download"
 toolchain_zip_ok=1

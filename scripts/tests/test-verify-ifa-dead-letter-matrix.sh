@@ -15,11 +15,11 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-ifa-dead-letter-matrix.sh"
-lib="${repo_root}/scripts/lib/ifa_determinism_common.sh"
-pins_lib="${repo_root}/scripts/lib/ifa_mirror_pins.sh"
-private_data_pattern_lib="${repo_root}/scripts/lib/ifa_private_data_pattern.sh"
-dead_command_lib="${repo_root}/scripts/lib/ifa_dead_command_line.sh"
+script="${repo_root}/scripts/verify/ifa-dead-letter-matrix.sh"
+lib="${repo_root}/scripts/lib/ifa/determinism-common.sh"
+pins_lib="${repo_root}/scripts/lib/ifa/mirror-pins.sh"
+private_data_pattern_lib="${repo_root}/scripts/lib/ifa/private-data-pattern.sh"
+dead_command_lib="${repo_root}/scripts/lib/ifa/dead-command-line.sh"
 
 fail() { printf 'test-verify-ifa-dead-letter-matrix: %s\n' "$*" >&2; exit 1; }
 
@@ -40,11 +40,11 @@ bash -n "${script}" || fail "verify-ifa-dead-letter-matrix.sh has a syntax error
 # whole-file match this used to be was satisfied by a comment, which is #6161.
 # The null-command rule the shared matcher below uses to decide a line
 # executes nothing. Sourced BEFORE the pins lib, which calls it (#6194).
-# shellcheck source=scripts/lib/ifa_dead_command_line.sh
+# shellcheck source=scripts/lib/ifa/dead-command-line.sh
 source "${dead_command_lib}"
-# shellcheck source=scripts/lib/ifa_mirror_pins.sh
+# shellcheck source=scripts/lib/ifa/mirror-pins.sh
 source "${pins_lib}"
-# shellcheck source=scripts/lib/ifa_private_data_pattern.sh
+# shellcheck source=scripts/lib/ifa/private-data-pattern.sh
 source "${private_data_pattern_lib}"
 
 # Strict mode and self-cleanup, shared with every sibling verify-ifa-*.sh.
@@ -58,10 +58,10 @@ require "bash>=4.4 guard (masking-safe)" "requires bash >= 4.4"
 # sibling this matrix reuses (its mutation + terminal-condition SQL). It has no
 # test mirror of its own but shares the same masking-capable set -u + EXIT-trap
 # pattern, so assert its bash>=4 guard here too.
-dld_sibling="${repo_root}/scripts/verify-ifa-dead-letter-determinism.sh"
+dld_sibling="${repo_root}/scripts/verify/ifa-dead-letter-determinism.sh"
 rg --fixed-strings --quiet -- 'requires bash >= 4.4' "${dld_sibling}" \
 	|| fail "verify-ifa-dead-letter-determinism.sh missing the bash>=4 guard"
-require "sources shared lib" "scripts/lib/ifa_determinism_common.sh"
+require "sources shared lib" "scripts/lib/ifa/determinism-common.sh"
 require "failure log dump" "host binary logs (failure)"
 # Bind the PARSER cases, not the flag names: both names also appear in the usage
 # text, so the parser could be deleted and the flags become silently inert. This
@@ -226,9 +226,9 @@ assert_prewarm_before_run dead-letter-matrix \
 	'  dead-letter-matrix:' '  fault-injection:' \
 	'name: Run Ifa dead-letter-set determinism matrix'
 
-rg --fixed-strings --quiet -- 'run: bash scripts/verify-ifa-determinism.sh --keep' "${workflow}" \
+rg --fixed-strings --quiet -- 'run: bash scripts/verify/ifa-determinism.sh --keep' "${workflow}" \
 	|| fail "determinism-matrix invocation does not pass --keep; a failing cell's work dir is gone before any upload can run"
-rg --fixed-strings --quiet -- 'run: bash scripts/verify-ifa-dead-letter-matrix.sh --keep' "${workflow}" \
+rg --fixed-strings --quiet -- 'run: bash scripts/verify/ifa-dead-letter-matrix.sh --keep' "${workflow}" \
 	|| fail "dead-letter-matrix invocation does not pass --keep; a failing cell's work dir is gone before any upload can run"
 
 for needle in \

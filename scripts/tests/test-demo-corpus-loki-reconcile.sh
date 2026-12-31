@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# Focused test for scripts/demo-corpus-loki-reconcile.sh.
+# Focused test for scripts/run/demo-corpus-loki-reconcile.sh.
 #
 # Hermetic: no Docker, no network, no /usr/local/bin/eshu. Static checks pin
 # the release contract (component_version and the five granted emitted kinds);
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-target="$script_dir/../demo-corpus-loki-reconcile.sh"
+target="$script_dir/../run/demo-corpus-loki-reconcile.sh"
 
 fail() {
   echo "FAIL: $*" >&2

@@ -39,7 +39,7 @@ const submodulePinCostEvidenceSource = "reducer/submodule"
 // write route). The submodule_path value reuses the real golden-corpus
 // fixture's declared path at tests/fixtures/ecosystems/deployable-config/.gitmodules
 // (issue #5420 Phase 5, registered as a git gitlink by
-// scripts/verify-golden-corpus-gate.sh) instead of inventing an unrelated one.
+// scripts/verify/golden-corpus-gate.sh) instead of inventing an unrelated one.
 func submodulePinEdgeFixtureRows() []model.Row {
 	rows := []map[string]any{
 		{

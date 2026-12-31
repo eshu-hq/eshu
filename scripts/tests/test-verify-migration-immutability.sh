@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-migration-immutability.sh"
+verifier="${repo_root}/scripts/verify/migration-immutability.sh"
 migrations_dir="go/internal/storage/postgres/migrations"
 
 # The real, restored 093 content hashes to the exact c95cae27... checksum
@@ -188,14 +188,14 @@ expect_fail "${wrong_fix_repo}" "093_cross_scope_completion_queue.sql was modifi
 # ESHU_MIGRATION_IMMUTABILITY_REPO_ROOT unset; it must still resolve the
 # fixture root and correctly flag the edited file.
 gitdir_repo="$(init_repo gitdir)"
-mkdir -p "${gitdir_repo}/scripts"
-cp "${verifier}" "${gitdir_repo}/scripts/verify-migration-immutability.sh"
+mkdir -p "${gitdir_repo}/scripts/verify"
+cp "${verifier}" "${gitdir_repo}/scripts/verify/migration-immutability.sh"
 printf -- '-- edited after shipping\n' >>"${gitdir_repo}/${migrations_dir}/001_widgets.sql"
 git -C "${gitdir_repo}" add .
 git -C "${gitdir_repo}" commit -q -m 'edit 001 in place (gitdir fixture)'
 if env -u ESHU_MIGRATION_IMMUTABILITY_REPO_ROOT -u GITHUB_BASE_REF \
     GIT_DIR="${gitdir_repo}/.git" ESHU_MIGRATION_IMMUTABILITY_BASE=HEAD~1 \
-    "${gitdir_repo}/scripts/verify-migration-immutability.sh" \
+    "${gitdir_repo}/scripts/verify/migration-immutability.sh" \
     >"${out_file}" 2>"${err_file}"; then
   printf 'expected verifier to resolve repo_root under GIT_DIR and fail\n' >&2
   exit 1

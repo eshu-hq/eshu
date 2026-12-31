@@ -180,7 +180,7 @@ coverage:
 
   # C-4 (#4176): correlation-backed capability claims. These map only the
   # capabilities whose claim is directly exercised by a B-12 required
-  # correlation already promoted in scripts/verify-golden-corpus-gate.sh. Shared
+  # correlation already promoted in scripts/verify/golden-corpus-gate.sh. Shared
   # verbs stay pinned to evidence/source-tool narrowed rc-* rows in the snapshot
   # rather than a bare edge count.
   - {surface: "capability:call_graph.call_chain_path", scenario: correlation, scenario_type: baseline, ref: "rc-11", proof_gate: golden-corpus-gate-neo4j}
@@ -604,7 +604,7 @@ coverage:
   # Provenance edges (#5712, #6258): a two-generation cassette drives the real
   # decision builders and package-private retract-first projectors through the
   # production ProvenanceEdgeWriter against the replay tier's immutable
-  # NornicDB v1.3.3 pin in scripts/verify-replay-tier.sh. Generation 2 keeps
+  # NornicDB v1.3.3 pin in scripts/verify/replay-tier.sh. Generation 2 keeps
   # every endpoint but drops the producing evidence. PUBLISHES and BUILT_FROM
   # use distinct endpoint pairs for their out-of-scope survivor controls;
   # DERIVED_FROM reuses its canonical pair under another scope to prove
@@ -1114,7 +1114,7 @@ exemptions:
 # parser:<language> baseline parser_fixture manifest row is rendered as uncovered
 # on the scoreboard — the C-12 (#4365) parser-fixture backfill worklist. Add a
 # language exemption only when its files genuinely appear in the staged corpus
-# (scripts/verify-golden-corpus-gate.sh corpus_fixtures), never to silence a gap.
+# (scripts/verify/golden-corpus-gate.sh corpus_fixtures), never to silence a gap.
 language_exemptions:
   - surface: language:argocd
     reason: >-

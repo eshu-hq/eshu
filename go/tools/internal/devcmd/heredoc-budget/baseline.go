@@ -33,7 +33,7 @@ const baselineHeader = `# heredoc-budget-baseline.txt
 # (#5085). A quoted heredoc never expands and keeps the full 512-byte budget.
 #
 # Regenerate with:
-#   cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/heredoc-budget-baseline.txt -update
+#   cd go/tools && go run ./internal/devcmd/heredoc-budget -baseline ../../scripts/baselines/heredoc-budget-baseline.txt -update
 #
 # <relative/path> <count-of-heredocs-over-budget>
 `

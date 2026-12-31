@@ -19,8 +19,8 @@
 #      `ifa-dead-letter-matrix` gate ids IS the hermetic mirror already run
 #      in step 1 — not the real Docker matrix — so this script never runs
 #      `ci-gates run` for this layer; it invokes
-#      scripts/verify-ifa-determinism.sh and
-#      scripts/verify-ifa-dead-letter-matrix.sh directly, only when the
+#      scripts/verify/ifa-determinism.sh and
+#      scripts/verify/ifa-dead-letter-matrix.sh directly, only when the
 #      changed paths select the corresponding gate id AND Docker is present.
 #      When Docker is absent, it prints operator guidance and defers
 #      non-fatally (mirroring scripts/dev/trivy-fs-local.sh's loud-defer
@@ -29,7 +29,7 @@
 #   composition over gates that already exist there, not a new one.
 #
 # Flake policy — NO retry-to-green, ever
-# (scripts/verify-ifa-determinism.sh, "Per this platform's flake policy...
+# (scripts/verify/ifa-determinism.sh, "Per this platform's flake policy...
 # a real divergence here must be root-caused, never normalized away by
 # lowering N, retrying, or reducing worker counts", ~line 45). A
 # nondeterministic failure IS a determinism defect, the exact class this
@@ -54,9 +54,9 @@ set -uo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 go_dir="${repo_root}/go"
-# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/cgo-cflags.sh.
-# shellcheck source=../lib/cgo-cflags.sh
-source "${repo_root}/scripts/lib/cgo-cflags.sh"
+# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/common/cgo-cflags.sh.
+# shellcheck source=../lib/common/cgo-cflags.sh
+source "${repo_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 envelope_doc="${repo_root}/docs/public/reference/local-performance-envelope.md"
@@ -157,8 +157,8 @@ gate_selected() {
 	return "${rg_status}"
 }
 
-# safe_bash resolves a bash binary new enough for scripts/verify-ifa-*.sh and
-# scripts/lib/ifa_determinism_common.sh, which use bash-4+-only constructs
+# safe_bash resolves a bash binary new enough for scripts/verify/ifa-*.sh and
+# scripts/lib/ifa/determinism-common.sh, which use bash-4+-only constructs
 # (associative arrays, and bash 4.4's fix for expanding an empty array under
 # `set -u`). Plain PATH-resolved "bash" is NOT safe to assume: macOS ships
 # /bin/bash 3.2 as the system default, and running these scripts under it
@@ -201,7 +201,7 @@ run_layer2() {
 	local bash_bin
 	if ! bash_bin="$(safe_bash)"; then
 		printf 'prove: no bash >= 4 found — deferring %s.\n' "${label}"
-		printf 'prove: %s (and scripts/lib/ifa_determinism_common.sh) needs bash 4+; the\n' "${script_rel}"
+		printf 'prove: %s (and scripts/lib/ifa/determinism-common.sh) needs bash 4+; the\n' "${script_rel}"
 		printf 'prove: "bash" this PATH resolves to is too old to run it safely.\n'
 		printf 'prove: install a newer bash (e.g. `brew install bash`) and put it earlier on PATH,\n'
 		printf 'prove: or run it directly with that bash: /opt/homebrew/bin/bash %s\n' "${script_rel}"
@@ -222,8 +222,8 @@ run_layer2() {
 # hard FAIL (not SKIP) and run_layer2 is not called — we cannot honestly claim
 # either matrix was "not selected" when selection itself never produced output.
 if [[ "${select_ok}" -eq 1 ]]; then
-	run_layer2 "ifa-determinism" "docker matrix: graph-determinism (Layer 2)" "scripts/verify-ifa-determinism.sh"
-	run_layer2 "ifa-dead-letter-matrix" "docker matrix: dead-letter-set determinism (Layer 2)" "scripts/verify-ifa-dead-letter-matrix.sh"
+	run_layer2 "ifa-determinism" "docker matrix: graph-determinism (Layer 2)" "scripts/verify/ifa-determinism.sh"
+	run_layer2 "ifa-dead-letter-matrix" "docker matrix: dead-letter-set determinism (Layer 2)" "scripts/verify/ifa-dead-letter-matrix.sh"
 else
 	record_status "docker matrix: graph-determinism (Layer 2)" "FAIL (ci-gates select errored)"
 	record_status "docker matrix: dead-letter-set determinism (Layer 2)" "FAIL (ci-gates select errored)"

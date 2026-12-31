@@ -346,7 +346,7 @@ func TestReducerQueueExpiryInterleaveLive(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			helper := filepath.Join(cwd, "../../../../scripts/lib/ifa_fault_reclaim_assert.sh")
+			helper := filepath.Join(cwd, "../../../../../../scripts/lib/ifa/fault-reclaim-assert.sh")
 			command := exec.CommandContext(ctx, "bash", "-c", `source "$1"; ifa_det_pg() { psql "$3" -v ON_ERROR_STOP=1 -Atc "$4"; }; ifa_fault_expire_reducer_claims proof 0 "$2" unused`, "proof", helper, reducerAckReclaimDisposableDSN(t, ctx, os.Getenv("ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN"), db))
 			command.Env = append(os.Environ(), "PGOPTIONS=-c search_path="+schema)
 			output, err := command.CombinedOutput()

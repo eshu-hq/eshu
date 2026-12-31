@@ -24,11 +24,11 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"scripts/tests/test-precommit-go-filecap-cases.sh",
 		},
 		"license-header": {
-			"scripts/add-license-header.sh",
+			"scripts/dev/add-license-header.sh",
 		},
 		"agent-canon": {
 			".pre-commit-config.yaml",
-			"scripts/verify-no-ai-attribution.sh",
+			"scripts/verify/no-ai-attribution.sh",
 			"specs/ci-gates.v1.yaml",
 		},
 		"edge-source-tool-coverage": {
@@ -47,7 +47,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"docs/internal/testing/verification-gates.md",
 			"docs/internal/gates/registry.md",
 			"scripts/dev/precommit-go.sh",
-			"scripts/lib/pre-pr-fixture-consumers.sh",
+			"scripts/lib/common/pre-pr-fixture-consumers.sh",
 			"scripts/tests/test-pre-pr-fixture-consumers.sh",
 			"specs/product-claims.v1.yaml",
 			"tests/run_tests.sh",
@@ -57,33 +57,33 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 		},
 		"docs-build-changed": {
 			"docs/public/index.md",
-			"scripts/verify-docs-build-changed.sh",
+			"scripts/verify/docs-build-changed.sh",
 			"scripts/tests/test-verify-docs-build-changed.sh",
 			"scripts/tests/test-verify-docs-build-changed-fake-uv.sh",
-			"scripts/lib/context-stories-markdown-visible.awk",
+			"scripts/lib/common/context-stories-markdown-visible.awk",
 			"scripts/tests/test-context-stories-doc-split.sh",
 			"scripts/tests/test-context-stories-markdown-visible.sh",
 		},
 		"filename-stutter": {
-			"scripts/verify-filename-stutter.sh",
+			"scripts/verify/filename-stutter.sh",
 			"scripts/tests/test-verify-filename-stutter.sh",
 		},
 		"fips-md5-sql-sweep": {
 			"go/internal/storage/postgres/md5_sql_sweep_test.go",
 		},
 		"no-ephemeral-docs": {
-			"scripts/verify-no-ephemeral-docs.sh",
+			"scripts/verify/no-ephemeral-docs.sh",
 			"scripts/tests/test-verify-no-ephemeral-docs.sh",
-			"scripts/lib/gate-diff-base.sh",
+			"scripts/lib/common/gate-diff-base.sh",
 		},
 		"perf-evidence": {
-			"scripts/verify-performance-evidence.sh",
+			"scripts/verify/performance-evidence.sh",
 			"scripts/tests/test-verify-performance-evidence.sh",
-			"scripts/lib/gate-diff-base.sh",
+			"scripts/lib/common/gate-diff-base.sh",
 		},
 		"payload-usage-manifest": {
 			"go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go",
-			"scripts/verify-payload-usage-manifest.sh",
+			"scripts/verify/payload-usage-manifest.sh",
 			"scripts/tests/test-verify-payload-usage-manifest.sh",
 		},
 	}

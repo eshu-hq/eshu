@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# test-generate-operator-dashboard.sh — prove scripts/generate-operator-dashboard.sh
+# test-generate-operator-dashboard.sh — prove scripts/generate/operator-dashboard.sh
 # is hermetic, idempotent, and produces a Grafana dashboard JSON that
 # contains the headline eshu_dp_* panels from the X1 contract.
 # Mirrors the test-verify-* shape in this repo.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-generator="${repo_root}/scripts/generate-operator-dashboard.sh"
+generator="${repo_root}/scripts/generate/operator-dashboard.sh"
 expected_path="${repo_root}/docs/dashboards/eshu-operator-overview.json"
 
 tmp_root="$(mktemp -d)"
@@ -98,7 +98,7 @@ fi
 # appears in the dashboard's panels. This is the load-bearing link
 # between the X1 contract (eshu_dp_* families) and the operator
 # surface (the dashboard).
-metrics_lib="${repo_root}/scripts/lib/operator-dashboard-metrics.sh"
+metrics_lib="${repo_root}/scripts/lib/common/operator-dashboard-metrics.sh"
 if [ ! -f "${metrics_lib}" ]; then
   record_fail "metric registry ${metrics_lib} is missing"
 else
@@ -180,7 +180,7 @@ else
   record_fail "queue-depth aggregation contract violated:${case10_fail}"
 fi
 
-# Case 10: focused unit tests for scripts/lib/operator-dashboard-metrics.sh.
+# Case 10: focused unit tests for scripts/lib/common/operator-dashboard-metrics.sh.
 if bash "${repo_root}/scripts/tests/test-operator-dashboard-metrics.sh" >/dev/null; then
   record_pass "operator-dashboard-metrics.sh unit tests pass"
 else

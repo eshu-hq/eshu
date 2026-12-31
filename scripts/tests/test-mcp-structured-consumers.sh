@@ -18,11 +18,11 @@ extract_function() {
 	rg -U -o "^${name}\\(\\) \\{[\\s\\S]*?^\\}" "$repo_root/$script"
 }
 
-source "$repo_root/scripts/lib/remote_e2e_target_story_common.sh"
-eval "$(extract_function scripts/verify_local_public_collector_proof.sh mcp_tool_envelope | sed 's/^mcp_tool_envelope()/local_public_mcp_tool_envelope()/')"
-eval "$(extract_function scripts/verify_dead_iac_compose.sh verify_mcp)"
-eval "$(extract_function scripts/run-remote-e2e-component-extension.sh capture_component_mcp)"
-source "$repo_root/scripts/lib/compose_verification_assertions.sh"
+source "$repo_root/scripts/lib/common/remote-e2e-target-story.sh"
+eval "$(extract_function scripts/verify/local-public-collector-proof.sh mcp_tool_envelope | sed 's/^mcp_tool_envelope()/local_public_mcp_tool_envelope()/')"
+eval "$(extract_function scripts/verify/dead-iac-compose.sh verify_mcp)"
+eval "$(extract_function scripts/run/remote-e2e-component-extension.sh capture_component_mcp)"
+source "$repo_root/scripts/lib/common/compose-verification-assertions.sh"
 
 docker() { cat "$MCP_TEST_RESPONSE"; }
 die() { printf '%s\n' "$*" >&2; exit 1; }

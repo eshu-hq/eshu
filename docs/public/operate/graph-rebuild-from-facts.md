@@ -20,7 +20,7 @@ Back up Postgres. Rebuild the graph. Eshu's graph is a derived projection of Pos
 | Neo4j graph | Optional | Rebuildable from Postgres facts (a backup only shortens RTO). |
 | Ingester workspace PVC | No | Collectors re-clone on next sync. |
 
-Restore order (RPO is set by Postgres backups; RTO is dominated by graph rebuild; `scripts/restore-eshu-backup.sh` is a pointer only — use your DB tooling directly):
+Restore order (RPO is set by Postgres backups; RTO is dominated by graph rebuild; `scripts/dev/restore-eshu-backup.sh` is a pointer only — use your DB tooling directly):
 1. Stop all Eshu writers (API, MCP, ingester, projector, resolution engine, coordinator, collectors).
 2. Restore Postgres (`pg_restore --clean --if-exists --no-owner` or PITR) and restore the same secrets (especially the auth data-encryption key).
 3. Run schema migrations forward-only (restore into the same or newer Eshu version, never older).
@@ -80,7 +80,7 @@ A git repo last synced by push webhook typically has a delta active generation (
 
 - **Interruption:** Keep workers stopped and re-run step 5 with a new `idempotency_key` (waits up to 5m for killed leases; no second wipe needed; re-issuing mid-drain clears dedup state and lengthens drain, so wait for stall before re-issuing).
 - **What the rebuild does not yet restore identically:** Fleet-wide canonical quiescence restores all owned `CALLS` (116/116), `CORRELATES_DEPLOYABLE_UNIT` (8/8), `HANDLES_ROUTE` (4/4), and `RUNS_IN` (4/4) edges in clean and interrupted runs. Measured residual differences remain small (2 missing / 3 extra nodes and 4 missing / 5 extra edges in workload-instance/platform/deployment-evidence materialization out of ~2,530 nodes / ~3,309 edges), so whole-graph byte-identical parity is not yet claimed.
-- **Timing:** There is no published RTO bound. One single-sample full drain (both queues) on the 1.4 MB Compose fixture corpus (67 scopes, 3,866 facts) took `341 s` (`scripts/verify-graph-rebuild-from-facts.sh`; see [Local Performance Envelope and SLO Contract](../reference/local-performance-envelope.md#graph-rebuild-from-facts-graph_rebuild_seconds)). Size RTO by measuring your own corpus.
+- **Timing:** There is no published RTO bound. One single-sample full drain (both queues) on the 1.4 MB Compose fixture corpus (67 scopes, 3,866 facts) took `341 s` (`scripts/verify/graph-rebuild-from-facts.sh`; see [Local Performance Envelope and SLO Contract](../reference/local-performance-envelope.md#graph-rebuild-from-facts-graph_rebuild_seconds)). Size RTO by measuring your own corpus.
 
 ## Related Pages
 

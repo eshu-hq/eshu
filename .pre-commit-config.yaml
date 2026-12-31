@@ -90,9 +90,9 @@ repos:
       # so they run at commit time. CI re-checks them (the non-bypassable gate).
       - id: agent-canon
         name: shared agent canon and skill contract
-        entry: scripts/verify-agent-canon.sh
+        entry: scripts/verify/agent-canon.sh
         language: script
-        files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify-agent-canon\.sh|tests/test-verify-agent-hygiene\.sh))$'
+        files: '^((AGENTS|CLAUDE)\.md|\.agent-kit-version|scripts/(ci/install-eshu-agent-kit\.sh|verify/agent-canon\.sh|tests/test-verify-agent-hygiene\.sh))$'
         pass_filenames: false
 
       # Opt-in (manual stage): a maintainer/agent check that AGENTS.md and
@@ -101,7 +101,7 @@ repos:
       # Run: pre-commit run --hook-stage manual agent-doc-refs
       - id: agent-doc-refs
         name: AGENTS.md citations resolve (paths and Go test names)
-        entry: python3 scripts/verify-agent-doc-refs.py
+        entry: python3 scripts/verify/agent-doc-refs.py
         language: system
         always_run: true
         pass_filenames: false
@@ -116,30 +116,30 @@ repos:
 
       - id: no-diff-fragments
         name: no diff fragments or conflict markers (staged content)
-        entry: scripts/verify-no-diff-fragments.sh --staged
+        entry: scripts/verify/no-diff-fragments.sh --staged
         language: script
         always_run: true
         pass_filenames: false
 
       - id: scope-prefix-single-source
         name: git repository scope prefix stays single-sourced (staged content)
-        entry: scripts/verify-scope-prefix-single-source.sh --staged
+        entry: scripts/verify/scope-prefix-single-source.sh --staged
         language: script
         always_run: true
         pass_filenames: false
 
       - id: filename-stutter
         name: no filename or directory stutter (staged content)
-        entry: scripts/verify-filename-stutter.sh --staged
+        entry: scripts/verify/filename-stutter.sh --staged
         language: script
         always_run: true
         pass_filenames: false
 
       - id: agent-text-regrowth
         name: no non-root AGENTS.md, AGENTS-*.md, or agent-process pages regrow
-        entry: scripts/verify-agent-text-regrowth.sh
+        entry: scripts/verify/agent-text-regrowth.sh
         language: script
-        files: '(^|/)AGENTS(\.md|-[^/]*\.md)$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify-agent-text-regrowth|tests/test-verify-agent-text-regrowth)\.sh$'
+        files: '(^|/)AGENTS(\.md|-[^/]*\.md)$|^docs/internal/(agent-[^/]+|writing-for-agents|claim-evidence-locations|updating-docs)\.md$|^scripts/(verify/agent-text-regrowth|tests/test-verify-agent-text-regrowth)\.sh$'
         pass_filenames: false
 
       # Model-judged glued-compound directory names (naming.md rule 3), the
@@ -158,7 +158,7 @@ repos:
       # `pre-commit run --hook-stage manual naming-glue-gate`.
       - id: naming-glue-gate
         name: no glued-compound directory names (DeepSeek-judged, staged content)
-        entry: scripts/verify-naming-glue-gate.sh --staged
+        entry: scripts/verify/naming-glue-gate.sh --staged
         language: script
         always_run: true
         pass_filenames: false
@@ -166,27 +166,27 @@ repos:
 
       - id: no-ai-attribution-content
         name: no AI attribution (staged content)
-        entry: scripts/verify-no-ai-attribution.sh --staged
+        entry: scripts/verify/no-ai-attribution.sh --staged
         language: script
         always_run: true
         pass_filenames: false
 
       - id: no-ai-attribution-message
         name: no AI attribution (commit message)
-        entry: scripts/verify-no-ai-attribution.sh --message
+        entry: scripts/verify/no-ai-attribution.sh --message
         language: script
         stages: [commit-msg]
 
       - id: no-private-identifiers-content
         name: no environment or organization identifiers (staged content)
-        entry: scripts/verify-no-private-identifiers.sh --staged
+        entry: scripts/verify/no-private-identifiers.sh --staged
         language: script
         always_run: true
         pass_filenames: false
 
       - id: no-private-identifiers-message
         name: no environment or organization identifiers (commit message)
-        entry: scripts/verify-no-private-identifiers.sh --message
+        entry: scripts/verify/no-private-identifiers.sh --message
         language: script
         stages: [commit-msg]
 
@@ -238,16 +238,16 @@ repos:
       # exiting 0 having evaluated nothing.
       - id: no-ephemeral-docs
         name: block new ephemeral docs, stray go/ proofs, and PR-log H2 dumps
-        entry: scripts/verify-no-ephemeral-docs.sh --files
+        entry: scripts/verify/no-ephemeral-docs.sh --files
         language: script
-        files: '^(docs/internal/(evidence|arbiter)/|docs/(superpowers|plans)/|docs/.*\.(md|sql)|go/.*\.md|scripts/(verify-no-ephemeral-docs|tests/test-verify-no-ephemeral-docs)\.sh$)'
+        files: '^(docs/internal/(evidence|arbiter)/|docs/(superpowers|plans)/|docs/.*\.(md|sql)|go/.*\.md|scripts/(verify/no-ephemeral-docs|tests/test-verify-no-ephemeral-docs)\.sh$)'
         pass_filenames: true
 
       - id: markdown-file-cap
         name: 500-line Markdown file cap (go/ and docs/)
-        entry: scripts/verify-markdown-line-cap.sh --files
+        entry: scripts/verify/markdown-line-cap.sh --files
         language: script
-        files: '^((go|docs)/.*\.md|scripts/(verify-markdown-line-cap|tests/test-verify-markdown-line-cap)\.sh|scripts/(lib/markdown-line-cap-|tests/test-verify-markdown-line-cap-).*)$'
+        files: '^((go|docs)/.*\.md|scripts/(verify/markdown-line-cap|tests/test-verify-markdown-line-cap)\.sh|scripts/(lib/common/markdown-line-cap-|tests/test-verify-markdown-line-cap-).*)$'
         pass_filenames: true
 
       # Same shape as markdown-file-cap: `files:` rather than `types:` so an edit
@@ -256,14 +256,14 @@ repos:
       # run, so a ledger-only commit is checked rather than exiting 0.
       - id: scripts-file-cap
         name: 500-line file cap (scripts/)
-        entry: scripts/verify-tooling-line-cap.sh --files
+        entry: scripts/verify/tooling-line-cap.sh --files
         language: script
         files: '^scripts/'
         pass_filenames: true
 
       - id: go-package-docs
         name: Go package docs (doc.go/README.md)
-        entry: scripts/verify-package-docs.sh
+        entry: scripts/verify/package-docs.sh
         language: script
         files: '^go/(internal|cmd|tools/(internal|cmd))/'
         pass_filenames: false
@@ -285,18 +285,18 @@ repos:
       # selector; pre-pr.sh is a trigger here so this re-runs when it changes.
       # trivy-fs-local.sh, trivy-skip-dirs.sh, and trivy-skip-dirs.txt are
       # triggers because DriftCheck's check 7 (checkTrivySkipDirsParity)
-      # asserts that scripts/lib/trivy-skip-dirs.sh -- the shared skip-dirs
+      # asserts that scripts/lib/common/trivy-skip-dirs.sh -- the shared skip-dirs
       # derivation -- reads specs/baselines/trivy-skip-dirs.txt, and that
       # trivy-fs-local.sh and security-scan.yml's trivy-fs job are both wired
       # to that helper, so editing any one of the three alone must still run
       # this hook. The registry (specs/ci-gates.v1.yaml) already lists
-      # specs/baselines/trivy-skip-dirs.txt and scripts/lib/trivy-skip-dirs.sh as
+      # specs/baselines/trivy-skip-dirs.txt and scripts/lib/common/trivy-skip-dirs.sh as
       # triggers for the trivy-fs and ci-gate-registry gates; they are listed
       # again here so this hook's own drift coverage does not silently skip on
       # an edit to either file alone.)
       - id: gate-registry-drift
         name: ci-gate registry + hook/workflow drift
-        entry: scripts/verify-ci-gates-registry.sh --drift
+        entry: scripts/verify/ci-gates-registry.sh --drift
         language: script
         # specs/ci/gates.d/ holds every gate row, and scripts/ holds the commands and
         # the modules they import, so an edit or a new module there runs the drift
@@ -361,9 +361,9 @@ repos:
       # running mkdocs on every commit when only source code changed.
       - id: docs-build-staged
         name: docs build (staged files)
-        entry: scripts/verify-docs-build-changed.sh --staged
+        entry: scripts/verify/docs-build-changed.sh --staged
         language: script
-        files: '^(docs/|README\.md|AGENTS\.md|CLAUDE\.md|scripts/verify-docs-build-changed\.sh|scripts/tests/test-verify-docs-build-changed\.sh|scripts/tests/test-verify-docs-build-timeout-cases\.sh)'
+        files: '^(docs/|README\.md|AGENTS\.md|CLAUDE\.md|scripts/verify/docs-build-changed\.sh|scripts/tests/test-verify-docs-build-changed\.sh|scripts/tests/test-verify-docs-build-timeout-cases\.sh)'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -374,7 +374,7 @@ repos:
         name: docs build verifier tests
         entry: scripts/tests/test-verify-docs-build-changed.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/(verify-docs-build-changed|tests/test-verify-docs-build-changed|tests/test-verify-docs-build-timeout-cases)\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/(verify/docs-build-changed|tests/test-verify-docs-build-changed|tests/test-verify-docs-build-timeout-cases)\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]
@@ -405,7 +405,7 @@ repos:
       # errors surfaced in CI without blocking on unrelated changes.
       - id: docs-build-changed
         name: docs build (changed files)
-        entry: scripts/verify-docs-build-changed.sh
+        entry: scripts/verify/docs-build-changed.sh
         language: script
         always_run: true
         pass_filenames: false

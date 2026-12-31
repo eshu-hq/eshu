@@ -49,7 +49,7 @@ IFA_FAMILY_ANCHOR[iam_instance_profile_role]="MERGE (profile)-[rel:HAS_ROLE]->(r
 # custom, same dispatch shape as rows/12: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[iam_instance_profile_role]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

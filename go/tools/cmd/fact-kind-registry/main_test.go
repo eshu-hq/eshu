@@ -452,6 +452,27 @@ func TestBuildFamilyEntriesAdmissionExemptFamilyRejectsSchemaVersionOverrides(t 
 	}
 }
 
+func TestRenderOutputsUseOrganizedGenerateScriptPath(t *testing.T) {
+	t.Parallel()
+
+	const want = "scripts/generate/fact-kind-registry.sh"
+	const stale = "scripts/generate-fact-kind-registry.sh"
+	md := string(renderMarkdown(nil))
+	if !strings.Contains(md, want) || strings.Contains(md, stale) {
+		t.Fatalf("renderMarkdown() must reference %q and not %q", want, stale)
+	}
+	if !strings.Contains(registryYAMLHeader, want) || strings.Contains(registryYAMLHeader, stale) {
+		t.Fatalf("registryYAMLHeader must reference %q and not %q", want, stale)
+	}
+	committed, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "go", "internal", "facts", "FACT_KIND_REGISTRIES.md"))
+	if err != nil {
+		t.Fatalf("ReadFile(FACT_KIND_REGISTRIES.md) error = %v", err)
+	}
+	if !strings.Contains(string(committed), want) || strings.Contains(string(committed), stale) {
+		t.Fatalf("committed FACT_KIND_REGISTRIES.md must reference %q and not %q", want, stale)
+	}
+}
+
 func writeTestFile(t *testing.T, path, contents string) error {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

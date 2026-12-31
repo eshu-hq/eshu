@@ -51,7 +51,7 @@ IFA_FAMILY_ANCHOR[iam_can_assume]="MERGE (principal)-[rel:CAN_ASSUME]->(role)"
 # custom, same dispatch shape as rows/12-13: hand-written cells, dispatched by
 # name. The generic table_lock path has never run live and its mandatory
 # precondition assumes a `domain` column fact_records does not have
-# (scripts/lib/ifa_fault_generic_table_lock.sh's header).
+# (scripts/lib/ifa/fault-generic-table-lock.sh's header).
 IFA_FAMILY_CELL_KIND[iam_can_assume]="custom"
 
 # Not a shared_intent_lock family, so no retry baseline is required. Declared

@@ -122,7 +122,7 @@ for name in "${self_tests[@]}"; do
 	# covers. Pre-flight the verifier so the guard attributes that hang to the
 	# verifier rather than false-failing the here-string fix; it upgrades to a
 	# real PASS automatically once the verifier heredoc is converted.
-	verifier="${repo_root}/scripts/${name#test-}"
+	verifier="${repo_root}/scripts/verify/${name#test-verify-}"
 	if [[ -f "${verifier}" ]]; then
 		vrc=0
 		run_bounded "${preflight_secs}" "${target_bash}" "${verifier}" --list >/dev/null 2>&1 || vrc=$?

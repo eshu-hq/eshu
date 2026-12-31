@@ -8,7 +8,7 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-gate="${script_dir}/../verify-no-diff-fragments.sh"
+gate="${script_dir}/../verify/no-diff-fragments.sh"
 failures=0
 
 # #6845: isolate scratch repos from the operator's git config. On git 2.55 a
@@ -63,8 +63,8 @@ new_repo() {
   # gate under test. These scratch repos never need maintenance.
   git -C "$dir" config maintenance.auto false
   git -C "$dir" config gc.auto 0
-  mkdir -p "$dir/scripts"
-  cp "$gate" "$dir/scripts/verify-no-diff-fragments.sh"
+  mkdir -p "$dir/scripts/verify"
+  cp "$gate" "$dir/scripts/verify/no-diff-fragments.sh"
   printf '%s\n' "$dir"
 }
 
@@ -84,7 +84,7 @@ func main() {}
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "rejects a diff blob in a Go file" 1 "$rc"
@@ -95,7 +95,7 @@ repo="$(new_repo)"
 printf 'package main\n\nfunc main() {}\n' > "$repo/clean.go"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "accepts clean source" 0 "$rc"
@@ -106,7 +106,7 @@ repo="$(new_repo)"
 printf 'package main\n\n<<<<<<< HEAD\nfunc a() {}\n=======\nfunc b() {}\n>>>>>>> other\n' > "$repo/conflict.go"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "rejects conflict markers" 1 "$rc"
@@ -127,7 +127,7 @@ diff --git a/a.go b/a.go
 EOF
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "exempts markdown showing a diff" 0 "$rc"
@@ -138,7 +138,7 @@ repo="$(new_repo)"
 printf 'diff --git a/a b/a\n@@ -1 +1 @@\n-x\n+y\n' > "$repo/fix.patch"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "exempts .patch files" 0 "$rc"
@@ -153,7 +153,7 @@ git -C "$repo" add -A
 # now pass and let the corrupt blob through.
 printf 'package main\n\nfunc main() {}\n' > "$repo/staged.go"
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh --staged >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh --staged >/dev/null 2>&1)
 rc=$?
 set -e
 check "--staged reads the staged blob, not the worktree" 1 "$rc"
@@ -164,7 +164,7 @@ repo="$(new_repo)"
 printf 'package main\n\nconst x = 1\n\nfunc main() { _ = x << 2 }\n' > "$repo/shift.go"
 git -C "$repo" add -A
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh >/dev/null 2>&1)
 rc=$?
 set -e
 check "does not flag a left-shift expression" 0 "$rc"
@@ -189,7 +189,7 @@ git -C "$repo" merge side >/dev/null 2>&1 || true
 grep -q '<<<<<<<<<<' "$repo/m.go" || printf 'SKIP: merge produced no widened markers\n' >&2
 git -C "$repo" add m.go 2>/dev/null || true
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh --staged >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh --staged >/dev/null 2>&1)
 rc=$?
 set -e
 check "rejects widened conflict markers from a real merge" 1 "$rc"
@@ -203,7 +203,7 @@ printf 'package main\n' > "$repo/ok.go"
 git -C "$repo" add -A
 printf 'not an index' > "$repo/.git/index"
 set +e
-(cd "$repo" && ./scripts/verify-no-diff-fragments.sh --staged >/dev/null 2>&1)
+(cd "$repo" && ./scripts/verify/no-diff-fragments.sh --staged >/dev/null 2>&1)
 rc=$?
 set -e
 if [ "$rc" = "0" ]; then

@@ -14,8 +14,8 @@ check_performance_evidence_trigger_parity() {
 		fail "perf-evidence local.test_command omits its regression suite"
 
 	for perf_input in \
-		'scripts/lib/live-gate-lock.sh' \
-		'scripts/lib/golden-corpus-keep-marker.sh' \
+		'scripts/lib/common/live-gate-lock.sh' \
+		'scripts/lib/golden/corpus-keep-marker.sh' \
 		'scripts/tests/test-verify-performance-evidence.sh'; do
 		require_path_line "${perf_gate}" "${perf_input}" \
 			"perf-evidence registry triggers omit ${perf_input}"

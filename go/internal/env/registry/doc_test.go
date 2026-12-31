@@ -21,7 +21,7 @@ const envReferenceDirRelPath = "docs/public/reference"
 // page is missing, or when a stale file sits in the generated pages directory.
 // Regenerate with:
 //
-//	bash scripts/generate-env-registry-doc.sh
+//	bash scripts/generate/env-registry-doc.sh
 func TestEnvRegistryReferenceDocUpToDate(t *testing.T) {
 	refDir := filepath.Join(repositoryRoot(t), filepath.FromSlash(envReferenceDirRelPath))
 
@@ -40,11 +40,11 @@ func TestEnvRegistryReferenceDocUpToDate(t *testing.T) {
 	for _, p := range pages {
 		got, err := os.ReadFile(filepath.Join(refDir, filepath.FromSlash(p.Path)))
 		if err != nil {
-			t.Errorf("read %s/%s: %v (regenerate with bash scripts/generate-env-registry-doc.sh)", envReferenceDirRelPath, p.Path, err)
+			t.Errorf("read %s/%s: %v (regenerate with bash scripts/generate/env-registry-doc.sh)", envReferenceDirRelPath, p.Path, err)
 			continue
 		}
 		if string(got) != p.Content {
-			t.Errorf("%s/%s is out of date; regenerate with bash scripts/generate-env-registry-doc.sh", envReferenceDirRelPath, p.Path)
+			t.Errorf("%s/%s is out of date; regenerate with bash scripts/generate/env-registry-doc.sh", envReferenceDirRelPath, p.Path)
 		}
 	}
 	orphans, err := orphanedPages(refDir, pages)
@@ -52,7 +52,7 @@ func TestEnvRegistryReferenceDocUpToDate(t *testing.T) {
 		t.Fatalf("list generated pages dir: %v", err)
 	}
 	for _, orphan := range orphans {
-		t.Errorf("%s/%s is not produced by the generator; regenerate with bash scripts/generate-env-registry-doc.sh to remove it", envReferenceDirRelPath, orphan)
+		t.Errorf("%s/%s is not produced by the generator; regenerate with bash scripts/generate/env-registry-doc.sh to remove it", envReferenceDirRelPath, orphan)
 	}
 }
 

@@ -102,7 +102,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -115,7 +115,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -143,7 +143,7 @@ gates:
     blocking: true
     triggers: []
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -178,7 +178,7 @@ gates:
       - "scripts/verify-thing.sh"
       - "go/**"
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -219,7 +219,7 @@ gates:
     blocking: false
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: ""
       job: ""
@@ -250,7 +250,7 @@ gates:
     blocking: false
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: ""
       job: ""
@@ -281,7 +281,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -305,7 +305,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -330,7 +330,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"
@@ -355,7 +355,7 @@ gates:
     blocking: true
     triggers: ["go/**"]
     local:
-      command: "bash scripts/verify-license-header.sh"
+      command: "bash scripts/verify/license-header.sh"
     ci:
       workflow: test.yml
       job: "test"

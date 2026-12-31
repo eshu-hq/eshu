@@ -1,6 +1,6 @@
 # TLA+ model check of the queue and lease state machines (#12040).
 #
-# scripts/verify-formal-specs.sh runs TLC on every specs/formal/*.cfg (one job
+# scripts/verify/formal-specs.sh runs TLC on every specs/formal/*.cfg (one job
 # per model) and fails on any violated invariant or temporal property, a parse
 # error, or a spec without its Mermaid stateDiagram-v2 in
 # specs/formal/README.md; a strict expected-fail cfg passes only on its pinned
@@ -37,8 +37,8 @@ on:
       - main
     paths:
       - "specs/formal/**"
-      - "scripts/verify-formal-specs.sh"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/verify/formal-specs.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
       - "scripts/lib/tla_trace_convert.py"
       - "scripts/tests/test-tla-trace-convert.sh"
       - "scripts/tests/test-verify-formal-specs.sh"
@@ -162,7 +162,7 @@ jobs:
         env:
           ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
 
-  # One job per model (scripts/verify-formal-specs.sh --list), so a slow
+  # One job per model (scripts/verify/formal-specs.sh --list), so a slow
   # model gets its own runner and time limit instead of a lowered budget.
   plan:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'plan') }}
@@ -179,7 +179,7 @@ jobs:
         id: list
         run: |
           set -euo pipefail
-          models="$(bash scripts/verify-formal-specs.sh --list | python3 -c 'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
+          models="$(bash scripts/verify/formal-specs.sh --list | python3 -c 'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
           [[ "${models}" != "[]" ]] || { echo "no TLC models found" >&2; exit 1; }
           echo "models=${models}" >>"${GITHUB_OUTPUT}"
 
@@ -205,7 +205,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Model-check
-        run: bash scripts/verify-formal-specs.sh "${MODEL}"
+        run: bash scripts/verify/formal-specs.sh "${MODEL}"
         env:
           MODEL: ${{ matrix.model }}
           ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain

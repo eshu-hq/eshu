@@ -20,7 +20,7 @@
 # sibling): this handler carries no in-handler readiness gate before its
 # fact load, so the kill cell takes the lock first with no wait to test.
 
-ctaint_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh"
+ctaint_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh"
 [[ -f "${ctaint_cells_lib}" ]] || fail "missing ${ctaint_cells_lib}"
 bash -n "${ctaint_cells_lib}" || fail "ifa_fault_injection_code_taint_evidence_cells.sh has a syntax error"
 

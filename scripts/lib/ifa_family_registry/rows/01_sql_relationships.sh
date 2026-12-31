@@ -21,7 +21,7 @@ IFA_FAMILY_WAIT_KEY[sql_relationships]="sql_relationship_materialization"
 IFA_FAMILY_SHARED_CELL[sql_relationships]=1
 # go/internal/storage/cypher/canonical.go:186 is the live QUERIES_TABLE write
 # template. This family keeps a shell twin, sql_edge_operation_match
-# (scripts/verify-ifa-fault-injection.sh's sql_edge_operation_match), because its cells are still
+# (scripts/verify/ifa-fault-injection.sh's sql_edge_operation_match), because its cells are still
 # hand-written (cell_kind=custom); the two must stay byte-identical.
 IFA_FAMILY_ANCHOR[sql_relationships]="MERGE (source)-[rel:QUERIES_TABLE]->(target)"
 # custom: cell_killworker_sql and cell_failgraphwrite_sql are hand-written
@@ -31,7 +31,7 @@ IFA_FAMILY_ANCHOR[sql_relationships]="MERGE (source)-[rel:QUERIES_TABLE]->(targe
 # dispatched today, not what the dispatcher could express.
 IFA_FAMILY_CELL_KIND[sql_relationships]="custom"
 
-# Irregular name: scripts/lib/ifa_sql_delta_live.sh, not the
+# Irregular name: scripts/lib/ifa/sql-delta-live.sh, not the
 # ifa_<family>_drive convention every other family follows.
 IFA_FAMILY_DRIVE_FN[sql_relationships]="ifa_det_drive_sql_baseline"
 IFA_FAMILY_ASSERT_FN[sql_relationships]="ifa_det_assert_sql_baseline"

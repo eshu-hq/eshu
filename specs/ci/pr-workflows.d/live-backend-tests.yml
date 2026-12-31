@@ -8,7 +8,7 @@ workflows:
   - main
   paths:
   - scripts/ci/compose.sh
-  - scripts/lib/ci-image-compose.sh
+  - scripts/lib/common/ci-image-compose.sh
   - scripts/lib/ci_image_compose.py
   - scripts/lib/ci_image_compose_signature.py
   - specs/ci/images.v1.json
@@ -18,11 +18,11 @@ workflows:
   - specs/ci/live-tests.d/**
   - specs/ci-gates.v1.yaml
   - specs/ci/gates.d/gates-09.yaml
-  - scripts/run-live-backend-tests.sh
+  - scripts/run/live-backend-tests.sh
   - scripts/tests/suites/test-run-live-backend-tests.sh
   - scripts/lib/ci_image_pins.py
   - scripts/tests/test-ci-image-compose-golden-order.sh
-  - scripts/verify-live-tests-ledger.sh
+  - scripts/verify/live-tests-ledger.sh
   - scripts/tests/suites/test-verify-live-tests-ledger.sh
   - scripts/lib/live_backend_shards.py
   - scripts/tests/test-live-backend-shards.py
@@ -32,9 +32,9 @@ workflows:
   - scripts/lib/live_tests_registry.py
   - scripts/lib/live_postgres_readiness_inventory*.py
   - scripts/lib/live_postgres_readiness_records.py
-  - scripts/verify-live-postgres-readiness-drift.sh
+  - scripts/verify/live-postgres-readiness-drift.sh
   - scripts/tests/test-verify-live-postgres-readiness-drift.sh
-  - scripts/generate-live-postgres-readiness.py
+  - scripts/generate/live-postgres-readiness.py
   - scripts/tests/test-generate-live-postgres-readiness.sh
   - scripts/tests/test-live-postgres-readiness-fragments.py
   - scripts/tests/test-live-postgres-readiness-child-env.py
@@ -44,7 +44,7 @@ workflows:
   - scripts/lib/live_postgres_readiness_gen_*.py
   - scripts/lib/live_postgres_readiness_events.py
   - scripts/lib/live_postgres_readiness_results.py
-  - scripts/lib/live_postgres_readiness_env.sh
+  - scripts/lib/common/live-postgres-readiness-env.sh
   - .github/workflows/live-postgres.yml
   - scripts/lib/live_postgres_readiness_weights_delta_cases.py
   - scripts/tests/test-live-postgres-readiness-shards.py
@@ -63,8 +63,8 @@ workflows:
   - scripts/lib/live_postgres_readiness_weights_budget_cases.py
   - scripts/lib/live_postgres_readiness_weights_delta.py
   - scripts/lib/live_postgres_readiness_weights_refresh.py
-  - scripts/lib/verify-live-tests-ledger.py
-  - scripts/verify-replay-tier.sh
+  - scripts/verify/live-tests-ledger.py
+  - scripts/verify/replay-tier.sh
   - scripts/lib/replay_tier_enrollment.py
   - scripts/lib/replay_tier_routes.py
   - scripts/lib/replay_tier_routes_templates.py
@@ -75,7 +75,7 @@ workflows:
   - scripts/lib/reducer_contention_shards.json
   - scripts/lib/reducer_contention_shards.py
   - scripts/lib/reducer_contention_inventory.json
-  - scripts/verify_backend_conformance_live.sh
+  - scripts/verify/backend-conformance-live.sh
   - .github/workflows/e2e-tests.yml
   - scripts/tests/test-reducer-contention-events.py
   - scripts/tests/test-reducer-contention-ledger-policy.py
@@ -118,12 +118,12 @@ workflows:
   - scripts/tests/test-ifa-scheduled-bundle.py
   - scripts/tests/test-ifa-scheduled-events.py
   - scripts/tests/test-ifa-scheduled-ledger-policy.py
-  - scripts/run-ifa-scheduled-proofs.sh
+  - scripts/run/ifa-scheduled-proofs.sh
   - .github/workflows/ifa-proofs.yml
   - .github/workflows/reducer-contention-gate.yml
   - scripts/tests/suites/test-live-tests-registry.py
   - scripts/tests/suites/test-live-tests-proof-enum.py
-  - scripts/lib/live-gate-lock.sh
+  - scripts/lib/common/live-gate-lock.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh
   - scripts/tests/test-remote-e2e-hosted-compose-render.sh

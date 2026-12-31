@@ -50,7 +50,7 @@ oldest-age, graph-write backpressure, batch sizes, deadlock retries, and the
 generation-liveness / active-generations gauges.
 
 **Dashboard:** `docs/dashboards/eshu-operator-overview.json`
-(regenerate via `scripts/generate-operator-dashboard.sh` +
+(regenerate via `scripts/generate/operator-dashboard.sh` +
 `scripts/lib/operator-dashboard-*.sh`). The headline "is Eshu healthy?" signal
 is stuck-generation age — the 3 AM alarm.
 
@@ -88,9 +88,9 @@ for deployment (see `AGENTS.md` and
 
 | Harness | Asserts | Run |
 | --- | --- | --- |
-| `scripts/verify-performance-evidence.sh` | Hot-path file changes carry a `Performance`/`Benchmark`/`No-Regression Evidence:` marker + an observability marker in the PR description (CI gate). | `ESHU_PERFORMANCE_EVIDENCE_BASE=origin/main bash scripts/verify-performance-evidence.sh --pr-body <pr-body-file>` |
-| `scripts/verify-scale-corpus-suite.sh` | The scale-lab corpus contract (`specs/scale-lab-corpus.v1.yaml`): slots, domains, and the metric set. | `bash scripts/verify-scale-corpus-suite.sh --spec specs/scale-lab-corpus.v1.yaml` |
-| `scripts/verify-scale-benchmark-artifact.sh` | A benchmark result JSON (`specs/scale-benchmark-artifact.v1.yaml`): schema, before/after, backend matrix, privacy. | `bash scripts/verify-scale-benchmark-artifact.sh --spec specs/scale-benchmark-artifact.v1.yaml --artifact <file>` |
+| `scripts/verify/performance-evidence.sh` | Hot-path file changes carry a `Performance`/`Benchmark`/`No-Regression Evidence:` marker + an observability marker in the PR description (CI gate). | `ESHU_PERFORMANCE_EVIDENCE_BASE=origin/main bash scripts/verify/performance-evidence.sh --pr-body <pr-body-file>` |
+| `scripts/verify/scale-corpus-suite.sh` | The scale-lab corpus contract (`specs/scale-lab-corpus.v1.yaml`): slots, domains, and the metric set. | `bash scripts/verify/scale-corpus-suite.sh --spec specs/scale-lab-corpus.v1.yaml` |
+| `scripts/verify/scale-benchmark-artifact.sh` | A benchmark result JSON (`specs/scale-benchmark-artifact.v1.yaml`): schema, before/after, backend matrix, privacy. | `bash scripts/verify/scale-benchmark-artifact.sh --spec specs/scale-benchmark-artifact.v1.yaml --artifact <file>` |
 
 **Go benchmarks** (start here for materialization hot spots):
 `go/internal/reducer/*_bench_test.go`,
@@ -112,7 +112,7 @@ smaller contributor machines can prove same-machine relative improvements but
 must not be classified as regressions for missing the reference duration. Name
 the baseline, render seconds plus human durations, and carry a
 `Performance`/`No-Regression Evidence:` marker plus an observability marker —
-`verify-performance-evidence.sh` enforces this in CI for hot-path changes.
+`scripts/verify/performance-evidence.sh` enforces this in CI for hot-path changes.
 Never claim a speedup without pasted numbers. Never "optimize" code not yet
 proven correct. Never serialize to hide a concurrency defect — partition by
 conflict key or make the write idempotent.

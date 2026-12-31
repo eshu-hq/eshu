@@ -30,7 +30,7 @@ default worker counts.
 After the remote stack is already running:
 
 ```bash
-scripts/verify_remote_e2e_runtime_state.sh
+scripts/verify/remote-e2e-runtime-state.sh
 ```
 
 Use `ESHU_REMOTE_E2E_COMPOSE_FILES` for temporary Compose overrides and
@@ -171,7 +171,7 @@ operator-local proof matrix from the aggregate readback and run the release
 gate phase:
 
 ```bash
-scripts/security_intelligence_release_gate.sh \
+scripts/verify/security-intelligence-release-gate.sh \
   --phases proof-matrix \
   --proof-matrix /secure/local/eshu/proof-matrix.json
 ```
@@ -277,7 +277,7 @@ classification.
 
 When a remote proof is meant to validate a single repository's code-to-cloud
 story, set `ESHU_REMOTE_E2E_TARGET_STORY_FILE` to an operator-local JSON
-manifest before running `scripts/verify_remote_e2e_runtime_state.sh`. The file
+manifest before running `scripts/verify/remote-e2e-runtime-state.sh`. The file
 may contain private repository selectors, provider repository names, image
 references, digests, service IDs, or workload IDs, so keep it beside the
 private env file and out of public issues, docs, PRs, and release notes.
@@ -363,7 +363,7 @@ reducer row makes the manifest `partial`, not `pass`. Do not use this variable
 to hide a real all-collector prerelease gap.
 
 The harness delegates service and queue safety to
-`scripts/verify_remote_e2e_runtime_state.sh`, then captures pprof reachability,
+`scripts/verify/remote-e2e-runtime-state.sh`, then captures pprof reachability,
 Docker CPU/memory snapshots, sanitized service logs, `/api/v0/index-status`,
 fact counts by collector family, workflow work-item terminal counts, reducer
 domain evidence, and the runtime volume proof. It fails on retrying, failed, or

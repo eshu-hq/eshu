@@ -24,15 +24,15 @@ PROOFS = {
         "run_container_image_identity_cloud_reopen_ordering_proof",
     ),
 }
-HELPER = Path("scripts/lib/golden-corpus-container-image-demotion.sh")
-DRIVER = Path("scripts/verify-golden-corpus-gate.sh")
+HELPER = Path("scripts/lib/golden/corpus-container-image-demotion.sh")
+DRIVER = Path("scripts/verify/golden-corpus-gate.sh")
 
 INPUTS = (
     "scripts/lib/golden_corpus_identity.py",
     "scripts/tests/test-golden-corpus-identity.py",
-    "scripts/lib/verify-live-tests-ledger.py",
+    "scripts/verify/live-tests-ledger.py",
     "scripts/lib/live_tests_registry.py",
-    "scripts/verify-live-tests-ledger.sh",
+    "scripts/verify/live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
     "specs/ci/live-tests.d/**",
 )
@@ -59,7 +59,7 @@ def verify_routes(root: Path) -> None:
         ("static-mirror", "Validate orchestrator contract",
          "bash scripts/tests/test-verify-golden-corpus-gate.sh", ""),
         ("corpus-gate", "Run B-7 golden corpus gate",
-         "bash scripts/verify-golden-corpus-gate.sh",
+         "bash scripts/verify/golden-corpus-gate.sh",
          "        env:\n          ESHU_GRAPH_BACKEND: ${{ matrix.graph_backend }}\n"
          "          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy\n"
          "          ESHU_NEO4J_PASSWORD: change-me\n          ESHU_POSTGRES_PASSWORD: change-me\n"),

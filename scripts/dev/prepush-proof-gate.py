@@ -24,7 +24,7 @@ PR_WORKFLOW_SPEC = "specs/ci/pr-workflows.d/live-postgres.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
 LOCKSTEP_GENERATED_GO = "go/tools/internal/cigates/dorny/manifest_generated.go"
 LOCKSTEP_MANIFEST_TXT = "specs/baselines/ci-docs-lockstep-paths.txt"
-LOCKSTEP_GENERATOR_SH = "scripts/generate-ci-lockstep.sh"
+LOCKSTEP_GENERATOR_SH = "scripts/generate/ci-lockstep.sh"
 
 AGENTS_DOC = "AGENTS.md"
 LOCAL_TESTING_DOC = "docs/public/reference/local-testing.md"
@@ -68,7 +68,7 @@ RE_LIVE_HELPER = re.compile(
 )
 RE_DIRECT_DISPOSABLE = re.compile(r'\bos\.(?:Getenv|LookupEnv)\(\s*"ESHU_POSTGRES_DISPOSABLE"\s*\)')
 RE_FAIRNESS_OPT_IN = re.compile(r"\b(?:reducerFairnessProofOptIn|ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE)\b")
-RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/live_postgres_readiness_(?:inventory_(?:gen_[A-Za-z0-9_]+|generated|helpers)\.py|env\.sh)$")
+RE_GEN_READINESS_LIB = re.compile(r"^scripts/lib/(?:live_postgres_readiness_inventory_(?:gen_[A-Za-z0-9_]+|generated|helpers)\.py|common/live-postgres-readiness-env\.sh)$")
 RE_WITH_UPPER = re.compile(r'\bWITH\s+(?:RECURSIVE\s+)?"?([A-Za-z_][A-Za-z0-9_]*)"?\s+AS\b')
 RE_WITH_PAREN = re.compile(r'(?i:\bwith\s+(?:recursive\s+)?)"?([A-Za-z_][A-Za-z0-9_]*)"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(')
 RE_COMMA_CTE = re.compile(r',\s*"?([A-Za-z_][A-Za-z0-9_]*)"?(?i:\s+as(?:\s+(?:not\s+)?materialized)?)\s*\(')
@@ -383,7 +383,7 @@ def has_companion_test(prod_file, test_files):
         t_lower = test_file.lower()
         t_dir, t_base = posixpath.dirname(t_lower), posixpath.basename(t_lower)
         t_norm = posixpath.splitext(t_base)[0].replace("-", "_").replace(".", "_")
-        if prod_ext == ".go":
+        if prod_ext == ".go" and not prod_lower.startswith("scripts/"):
             if (t_lower.endswith("_test.go") and t_dir == prod_dir) or (prod_dir and t_lower.startswith(f"{prod_dir}/testdata/")):
                 return True
         elif prod_ext in JS_EXTS:

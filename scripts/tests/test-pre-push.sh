@@ -19,7 +19,7 @@ set -euo pipefail
 # Fixture repositories define their own bases; the caller's pinned SHA is absent.
 unset ESHU_PRE_PUSH_BASE
 # The fixtures run the real driver; keep their runs out of the developer's own
-# timing store (scripts/lib/gate-timing.sh). scripts/tests/test-gate-timing.py covers
+# timing store (scripts/lib/common/gate-timing.sh). scripts/tests/test-gate-timing.py covers
 # the recorder itself.
 export ESHU_GATE_TIMING=0
 
@@ -46,9 +46,9 @@ forbid() {
 	fi
 }
 
-require "sources the shared Go-path helpers" 'scripts/lib/pre-pr-go-paths.sh'
-require "sources the fixture-consumer helpers" 'scripts/lib/pre-pr-fixture-consumers.sh'
-require "sources the focused test-selection helper" 'scripts/lib/pre-pr-test-selection.sh'
+require "sources the shared Go-path helpers" 'scripts/lib/common/pre-pr-go-paths.sh'
+require "sources the fixture-consumer helpers" 'scripts/lib/common/pre-pr-fixture-consumers.sh'
+require "sources the focused test-selection helper" 'scripts/lib/common/pre-pr-test-selection.sh'
 require "runs the registry-selected gates at tier pre-pr" '--tier pre-pr'
 require "scopes to the documented categories" '--category exactness,telemetry,hygiene,docs,security'
 require "runs blocking-only (advisory gates stay out of the mandatory floor)" '--blocking-only'
@@ -57,7 +57,7 @@ require "requests the data-backed pre-push gate deferral" '--pre-push'
 forbid "the whole-module prelude (pre-pr/pre-pr-full's job, not pre-push's)" '--pre-pr-whole-module'
 forbid "any stamp write" 'eshu-prepr-stamp'
 forbid "any stamp bypass variable" 'UNSTAMPED_PUSH'
-require "runs the advisory docs-contradiction gate unconditionally" 'verify-docs-contradiction.sh'
+require "runs the advisory docs-contradiction gate unconditionally" 'scripts/verify/docs-contradiction.sh'
 require "states the merge rule on success: both Go umbrellas green" 'go-core-complete and go-race-complete must be green to merge'
 require "states the merge rule on success: no undispositioned red gate" 'no completed red gate may be left undispositioned'
 forbid "the retired claim that the aggregate must be green to merge (#9094)" 'required-gates-complete must still be green to merge'
@@ -99,12 +99,12 @@ trap 'clean_temp_root' EXIT
 # logs its argv and exits DRIVER_REGISTRY_STATUS (default 0), so the floor's
 # unconditional registry drift step (#9615) is observable in every fixture.
 write_registry_checker() {
-	cat > "$1/scripts/verify-ci-gates-registry.sh" <<'REGISTRY'
+	cat > "$1/scripts/verify/ci-gates-registry.sh" <<'REGISTRY'
 #!/usr/bin/env bash
 printf 'registry-drift ran %s\n' "$*" >> "${DRIVER_ARGS_LOG:-/dev/null}"
 exit "${DRIVER_REGISTRY_STATUS:-0}"
 REGISTRY
-	chmod +x "$1/scripts/verify-ci-gates-registry.sh"
+	chmod +x "$1/scripts/verify/ci-gates-registry.sh"
 }
 
 # build_fixture creates a throwaway git repo with fake toolchain stand-ins and
@@ -114,13 +114,13 @@ build_fixture() {
 	local name="$1" fixture
 	fixture="${temp_root}/${name}"
 	rm -rf "${fixture}"
-	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/go" "${fixture}/bin"
+	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/verify" "${fixture}/scripts/lib/common" "${fixture}/go" "${fixture}/bin"
 	cp "${script}" "${fixture}/scripts/dev/pre-push.sh"
-	cp "${repo_root}"/scripts/lib/pre-pr-*.sh "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/go-toolchain.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}"/scripts/lib/pre-push-*.sh "${fixture}/scripts/lib/" 2>/dev/null || true
-	cp "${repo_root}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/"
+	cp "${repo_root}"/scripts/lib/common/pre-pr-*.sh "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/go-toolchain.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}"/scripts/lib/common/pre-push-*.sh "${fixture}/scripts/lib/common/" 2>/dev/null || true
+	cp "${repo_root}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/"
 	cp "${repo_root}/scripts/dev/gate-timing.py" "${fixture}/scripts/dev/"
 	printf '#!/bin/sh\nexit 0\n' > "${fixture}/bin/go"
 	chmod +x "${fixture}/bin/go"
@@ -141,7 +141,7 @@ set -euo pipefail
 printf '%s\n' "$@" >> "${DRIVER_ARGS_LOG}"
 printf 'toolchain-env GOTOOLCHAIN=%s GOROOT=%s\n' "${GOTOOLCHAIN-unset}" "${GOROOT-unset}" >> "${DRIVER_ARGS_LOG}"
 if [[ "${DRIVER_GATE_RAN_REGISTRY:-0}" == 1 ]]; then
-	printf 'RUN      ci-gate-registry: bash scripts/verify-ci-gates-registry.sh --drift\n'
+	printf 'RUN      ci-gate-registry: bash scripts/verify/ci-gates-registry.sh --drift\n'
 else
 	printf 'SKIP     ci-gate-registry: no trigger matched changed paths\n'
 fi
@@ -149,12 +149,12 @@ exit "${DRIVER_GATE_STATUS}"
 GATE
 	chmod +x "${fixture}/scripts/dev/run-selected-gates.sh"
 	mkdir -p "${fixture}/scripts"
-	cat > "${fixture}/scripts/verify-docs-contradiction.sh" <<'DOCS'
+	cat > "${fixture}/scripts/verify/docs-contradiction.sh" <<'DOCS'
 #!/usr/bin/env bash
 printf 'docs-contradiction ran\n' >> "${DRIVER_ARGS_LOG}"
 exit 0
 DOCS
-	chmod +x "${fixture}/scripts/verify-docs-contradiction.sh"
+	chmod +x "${fixture}/scripts/verify/docs-contradiction.sh"
 	write_registry_checker "${fixture}"
 	printf 'module example.invalid/fixture\n\ngo 1.26.10\n' > "${fixture}/go/go.mod"
 	printf 'baseline\n' > "${fixture}/README.md"
@@ -229,13 +229,13 @@ rg -q -- '--self-tests' "${fixture}.args" && fail "case C: gates ran against a n
 build_fixture_deleted_package() {
 	local fixture="${temp_root}/case-d"
 	rm -rf "${fixture}"
-	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/go/internal/deleted" "${fixture}/bin"
+	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/verify" "${fixture}/scripts/lib/common" "${fixture}/go/internal/deleted" "${fixture}/bin"
 	cp "${script}" "${fixture}/scripts/dev/pre-push.sh"
-	cp "${repo_root}"/scripts/lib/pre-pr-*.sh "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/cgo-cflags.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}/scripts/lib/go-toolchain.sh" "${fixture}/scripts/lib/"
-	cp "${repo_root}"/scripts/lib/pre-push-*.sh "${fixture}/scripts/lib/" 2>/dev/null || true
-	cp "${repo_root}/scripts/lib/gate-timing.sh" "${fixture}/scripts/lib/"
+	cp "${repo_root}"/scripts/lib/common/pre-pr-*.sh "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/cgo-cflags.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}/scripts/lib/common/go-toolchain.sh" "${fixture}/scripts/lib/common/"
+	cp "${repo_root}"/scripts/lib/common/pre-push-*.sh "${fixture}/scripts/lib/common/" 2>/dev/null || true
+	cp "${repo_root}/scripts/lib/common/gate-timing.sh" "${fixture}/scripts/lib/common/"
 	cp "${repo_root}/scripts/dev/gate-timing.py" "${fixture}/scripts/dev/"
 	printf '#!/bin/sh\nexit 0\n' > "${fixture}/bin/go"
 	chmod +x "${fixture}/bin/go"
@@ -263,12 +263,12 @@ printf '%s\n' "$@" >> "${DRIVER_ARGS_LOG}"
 exit 0
 GATE
 	chmod +x "${fixture}/scripts/dev/run-selected-gates.sh"
-	cat > "${fixture}/scripts/verify-docs-contradiction.sh" <<'DOCS'
+	cat > "${fixture}/scripts/verify/docs-contradiction.sh" <<'DOCS'
 #!/usr/bin/env bash
 printf 'docs-contradiction ran\n' >> "${DRIVER_ARGS_LOG}"
 exit 0
 DOCS
-	chmod +x "${fixture}/scripts/verify-docs-contradiction.sh"
+	chmod +x "${fixture}/scripts/verify/docs-contradiction.sh"
 	write_registry_checker "${fixture}"
 	printf 'package deleted\n' > "${fixture}/go/internal/deleted/pkg.go"
 	printf 'baseline\n' > "${fixture}/README.md"
@@ -312,8 +312,8 @@ case_j_out="$(
 		printf '%s\n' go/root.go go/internal/pkg/a.go go/internal/pkg/testdata/src/main.go \
 			go/internal/pkg/_scratch/x.go go/internal/pkg/.hidden/y.go
 	}
-	# shellcheck source=lib/pre-pr-go-paths.sh
-	source "${repo_root}/scripts/lib/pre-pr-go-paths.sh"
+	# shellcheck source=scripts/lib/common/pre-pr-go-paths.sh
+	source "${repo_root}/scripts/lib/common/pre-pr-go-paths.sh"
 	changed_go_dirs
 )"
 [[ "${case_j_out}" == $'./.\n./internal/pkg' ]] || fail "case J: changed_go_dirs = [${case_j_out}], want ./. and ./internal/pkg only (testdata, _ and . dirs are skipped like ./...; the module root stays)"

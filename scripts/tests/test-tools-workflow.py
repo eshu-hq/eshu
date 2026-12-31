@@ -113,16 +113,16 @@ class ToolsWorkflowTest(unittest.TestCase):
         self.assertEqual(gate["name"], "Product Contract Gates")
         runs = "\n".join(step.get("run", "") for step in gate["steps"])
         for verifier in (
-            "scripts/verify-edge-source-tool-coverage.sh",
-            "scripts/verify-evidence-continuity.sh",
+            "scripts/verify/edge-source-tool-coverage.sh",
+            "scripts/verify/evidence-continuity.sh",
             "scripts/tests/test-template-collector-caller.sh",
-            "scripts/generate-contracttest.sh",
-            "scripts/generate-fact-kind-registry.sh",
+            "scripts/generate/contracttest.sh",
+            "scripts/generate/fact-kind-registry.sh",
             "go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..",
             "go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ../..",
-            "scripts/generate-operator-dashboard.sh",
-            "scripts/verify-env-registry-doc.sh",
-            "scripts/verify-cassette-author.sh",
+            "scripts/generate/operator-dashboard.sh",
+            "scripts/verify/env-registry-doc.sh",
+            "scripts/verify/cassette-author.sh",
         ):
             self.assertIn(verifier, runs)
 

@@ -2,7 +2,7 @@
 # Behavioral contract for claim-bound expiry, replacement, and barrier release.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "${repo_root}/scripts/lib/ifa_fault_lease_expiry_barrier.sh"
+source "${repo_root}/scripts/lib/ifa/fault-lease-expiry-barrier.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
 barrier="${scratch}/barrier"

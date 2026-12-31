@@ -9,7 +9,7 @@ import (
 
 // This file covers the half of CheckSkipDirsParity that validates
 // scripts/dev/trivy-fs-local.sh: it must both `source` the shared derivation
-// helper, scripts/lib/trivy-skip-dirs.sh, exactly once and call the function
+// helper, scripts/lib/common/trivy-skip-dirs.sh, exactly once and call the function
 // it defines, trivy_skip_dirs_csv, exactly once -- not merely mention the
 // helper's path (checkScriptInvokesHelper / checkSourcedAndCalled, #5927
 // review). See skipdirs_test.go for validLocalScriptBody, the
@@ -40,7 +40,7 @@ func TestCheckSkipDirsParity_LocalScriptDoesNotReferenceHelperFailsLoudly(t *tes
 	if got == "" {
 		t.Fatal("expected an error when the local script no longer references the helper")
 	}
-	if !containsAll(got, "does not `source`", "scripts/lib/trivy-skip-dirs.sh") {
+	if !containsAll(got, "does not `source`", "scripts/lib/common/trivy-skip-dirs.sh") {
 		t.Errorf("error should say the script does not source the helper, got: %s", got)
 	}
 }
@@ -54,7 +54,7 @@ func TestCheckSkipDirsParity_LocalScriptMentionsHelperOnlyInEchoFailsLoudly(t *t
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"echo \"would use scripts/lib/trivy-skip-dirs.sh\"\n" +
+		"echo \"would use scripts/lib/common/trivy-skip-dirs.sh\"\n" +
 		"skip_dirs=\"tests/fixtures,examples\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -63,7 +63,7 @@ func TestCheckSkipDirsParity_LocalScriptMentionsHelperOnlyInEchoFailsLoudly(t *t
 	if got == "" {
 		t.Fatal("expected an error when the only mention of the helper's path is inside an echo string")
 	}
-	if !containsAll(got, "does not `source`", "scripts/lib/trivy-skip-dirs.sh") {
+	if !containsAll(got, "does not `source`", "scripts/lib/common/trivy-skip-dirs.sh") {
 		t.Errorf("error should say the script does not source the helper, got: %s", got)
 	}
 }
@@ -76,7 +76,7 @@ func TestCheckSkipDirsParity_LocalScriptSourcesHelperButNeverCallsFailsLoudly(t 
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"tests/fixtures,examples\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -107,7 +107,7 @@ func TestCheckSkipDirsParity_LocalScriptCallsHelperButNeverSourcesFailsLoudly(t 
 	if got == "" {
 		t.Fatal("expected an error when the local script calls trivy_skip_dirs_csv without sourcing the helper")
 	}
-	if !containsAll(got, "does not `source`", "scripts/lib/trivy-skip-dirs.sh") {
+	if !containsAll(got, "does not `source`", "scripts/lib/common/trivy-skip-dirs.sh") {
 		t.Errorf("error should say the script does not source the helper, got: %s", got)
 	}
 }
@@ -121,8 +121,8 @@ func TestCheckSkipDirsParity_LocalScriptSourcesHelperTwiceFailsLoudly(t *testing
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -150,7 +150,7 @@ func TestCheckSkipDirsParity_LocalScriptCallsHelperTwiceFailsLoudly(t *testing.T
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
@@ -180,7 +180,7 @@ func TestCheckSkipDirsParity_LocalScriptMissingPipefailFailsLoudly(t *testing.T)
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -208,7 +208,7 @@ func TestCheckSkipDirsParity_LocalScriptSetPlusOPipefailFailsLoudly(t *testing.T
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\n" +
 		"set +o pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -245,7 +245,7 @@ func TestCheckSkipDirsParity_LocalScriptPipefailOnlyInTrailingCommentFailsLoudly
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\n" +
 		"set -x # -o pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -288,7 +288,7 @@ func TestCheckSkipDirsParity_LocalScriptPipefailMentionAfterSemicolonFailsLoudly
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\n" +
 		"set -e; echo -o pipefail\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())
@@ -312,8 +312,8 @@ func TestCheckSkipDirsParity_CommentMentioningHelperPathDoesNotCountAsSecondRefe
 
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	body := "#!/usr/bin/env bash\nset -euo pipefail\n" +
-		"# see scripts/lib/trivy-skip-dirs.sh for the shared derivation\n" +
-		"source scripts/lib/trivy-skip-dirs.sh\n" +
+		"# see scripts/lib/common/trivy-skip-dirs.sh for the shared derivation\n" +
+		"source scripts/lib/common/trivy-skip-dirs.sh\n" +
 		"skip_dirs=\"$(trivy_skip_dirs_csv .)\"\n" +
 		"exec trivy fs --skip-dirs \"${skip_dirs}\" .\n"
 	writeTrivyArtifacts(t, root, validSpecsBody, validHelperScriptBody(), body, validWorkflowBody())

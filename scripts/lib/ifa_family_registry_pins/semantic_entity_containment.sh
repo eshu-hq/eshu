@@ -12,7 +12,7 @@
 # nil one at :83, and passes it to factload.LoadFactsForKinds at :92. An
 # ACCESS EXCLUSIVE lock on fact_records would therefore block a read this
 # handler really performs -- the blocker_kind its fault cell takes
-# (scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh).
+# (scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh).
 #
 # A DIRECT-materialization family, so there is no shared_projection_intents row
 # for shared_intent_lock to take.
@@ -43,7 +43,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (f)-[rel:CONTAINS]->(n)"
 # shared cell, no dedicated cell).
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: custom, landed -- the fault trio runs from
-# scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh, and
+# scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh, and
 # the generic public dispatchers reject custom rows, so the fault gate
 # dispatches this family only through its own cells file.
 IFA_FAMILY_PIN_CELL_KIND="custom"

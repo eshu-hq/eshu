@@ -114,10 +114,10 @@ check; edit the source or generator, not the output.
 ### Verification before opening a docs PR
 
 ```bash
-bash scripts/verify-docs-catalog.sh
-bash scripts/verify-docs-contradiction.sh
-bash scripts/verify-docs-refs.sh
-bash scripts/verify-docs-cli-env-refs.sh
+bash scripts/verify/docs-catalog.sh
+bash scripts/verify/docs-contradiction.sh
+bash scripts/verify/docs-refs.sh
+bash scripts/verify/docs-cli-env-refs.sh
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 git diff --check

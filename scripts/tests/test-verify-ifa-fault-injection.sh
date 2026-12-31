@@ -14,91 +14,91 @@
 # exercise live, and that each targeted cell provably selects its intended
 # SQL, code-call, documentation, or rationale domain rather than whichever
 # domain the driven cassettes happen to schedule first. The driver
-# script itself was split into scripts/lib/ifa_fault_injection_driver.sh
-# (shared per-cell plumbing), scripts/lib/ifa_fault_injection_cells.sh (the
-# five original cells), scripts/lib/ifa_fault_injection_sql_cells.sh (two
-# SQL-targeted cells), scripts/lib/ifa_fault_injection_code_call_cells.sh (two
-# code-call cells), scripts/lib/ifa_fault_injection_rationale_cells.sh (two
-# rationale cells), scripts/lib/ifa_fault_injection_delivery_cells.sh, and its
+# script itself was split into scripts/lib/ifa/fault-injection-driver.sh
+# (shared per-cell plumbing), scripts/lib/ifa/fault-injection-cells.sh (the
+# five original cells), scripts/lib/ifa/fault-injection-sql-cells.sh (two
+# SQL-targeted cells), scripts/lib/ifa/fault-injection-code-call-cells.sh (two
+# code-call cells), scripts/lib/ifa/fault-injection-rationale-cells.sh (two
+# rationale cells), scripts/lib/ifa/fault-injection-delivery-cells.sh, and its
 # full-node collateral helper ifa_fault_injection_collateral_nodes.sh to stay
 # under the repo's 500-line cap; checks below point at whichever file now holds
 # the content.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-ifa-fault-injection.sh"
-det_lib="${repo_root}/scripts/lib/ifa_determinism_common.sh"
-fault_lib="${repo_root}/scripts/lib/ifa_fault_injection_common.sh"
-hold_lib="${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
-driver_lib="${repo_root}/scripts/lib/ifa_fault_injection_driver.sh"
-sources_lib="${repo_root}/scripts/lib/ifa_fault_injection_sources.sh"
-anchors_lib="${repo_root}/scripts/lib/ifa_fault_injection_edge_anchors.sh"
-delta_lib="${repo_root}/scripts/lib/ifa_sql_delta_live.sh"
-cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_cells.sh"
-sql_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_sql_cells.sh"
-delivery_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_delivery_cells.sh"
-collateral_nodes_lib="${repo_root}/scripts/lib/ifa_fault_injection_collateral_nodes.sh"
-code_call_lib="${repo_root}/scripts/lib/ifa_code_call_live.sh"
-code_call_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_call_cells.sh"
+script="${repo_root}/scripts/verify/ifa-fault-injection.sh"
+det_lib="${repo_root}/scripts/lib/ifa/determinism-common.sh"
+fault_lib="${repo_root}/scripts/lib/ifa/fault-injection-common.sh"
+hold_lib="${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
+driver_lib="${repo_root}/scripts/lib/ifa/fault-injection-driver.sh"
+sources_lib="${repo_root}/scripts/lib/ifa/fault-injection-sources.sh"
+anchors_lib="${repo_root}/scripts/lib/ifa/fault-injection-edge-anchors.sh"
+delta_lib="${repo_root}/scripts/lib/ifa/sql-delta-live.sh"
+cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-cells.sh"
+sql_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-sql-cells.sh"
+delivery_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-delivery-cells.sh"
+collateral_nodes_lib="${repo_root}/scripts/lib/ifa/fault-injection-collateral-nodes.sh"
+code_call_lib="${repo_root}/scripts/lib/ifa/code-call-live.sh"
+code_call_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-call-cells.sh"
 code_call_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-code-call-cases.sh"
-documentation_lib="${repo_root}/scripts/lib/ifa_documentation_live.sh"
-documentation_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_documentation_cells.sh"
-documentation_barrier_lib="${repo_root}/scripts/lib/ifa_fault_injection_documentation_ack_barrier.sh"
-documentation_barrier_setup_lib="${repo_root}/scripts/lib/ifa_fault_injection_documentation_ack_setup.sh"
+documentation_lib="${repo_root}/scripts/lib/ifa/documentation-live.sh"
+documentation_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-documentation-cells.sh"
+documentation_barrier_lib="${repo_root}/scripts/lib/ifa/fault-injection-documentation-ack-barrier.sh"
+documentation_barrier_setup_lib="${repo_root}/scripts/lib/ifa/fault-injection-documentation-ack-setup.sh"
 documentation_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-documentation-cases.sh"
-deployable_unit_live_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live.sh"
-deployable_unit_diagnostics_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live_diagnostics.sh"
-deployable_unit_converge_lib="${repo_root}/scripts/lib/ifa_deployable_unit_live_converge.sh"
-deployable_unit_lock_lib="${repo_root}/scripts/lib/ifa_fault_injection_deployable_unit_lock.sh"
-deployable_unit_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_deployable_unit_cells.sh"
+deployable_unit_live_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live.sh"
+deployable_unit_diagnostics_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live-diagnostics.sh"
+deployable_unit_converge_lib="${repo_root}/scripts/lib/ifa/deployable-unit-live-converge.sh"
+deployable_unit_lock_lib="${repo_root}/scripts/lib/ifa/fault-injection-deployable-unit-lock.sh"
+deployable_unit_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-deployable-unit-cells.sh"
 review_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-review-cases.sh"; codeowners_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-codeowners-cases.sh"  # packed for the 500-line cap
-kubernetes_namespace_environment_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_kubernetes_namespace_environment_cells.sh"; iam_instance_profile_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_iam_instance_profile_role_cells.sh"; kubernetes_namespace_environment_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-kubernetes-namespace-environment-cases.sh"; iam_instance_profile_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-instance-profile-role-cases.sh"; iam_can_assume_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_iam_can_assume_cells.sh"; iam_can_assume_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-can-assume-cases.sh"  # direct families (#6309 + #6228 fault halves), packed for the 500-line cap
-iam_can_perform_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_iam_can_perform_cells.sh"; iam_can_perform_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-can-perform-cases.sh"; k8s_corr_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh"; k8s_corr_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-kubernetes-correlation-cases.sh"; wkl_rel_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_workload_cloud_relationship_cells.sh"; wkl_rel_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-workload-cloud-relationship-cases.sh"  # direct families (#6228 fault half + fault trios), packed for the 500-line cap
-ec2_uses_profile_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_ec2_uses_profile_cells.sh"; ec2_uses_profile_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-ec2-uses-profile-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
-s3_logs_to_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_s3_logs_to_cells.sh"; s3_logs_to_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-s3-logs-to-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
-iam_escalation_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_iam_escalation_cells.sh"; iam_escalation_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-escalation-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
-authenticates_vault_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_authenticates_vault_role_cells.sh"; authenticates_vault_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-authenticates-vault-role-cases.sh"  # direct family (#6228 slice A), packed for the 500-line cap
-uses_vault_policy_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_vault_policy_cells.sh"; uses_vault_policy_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-uses-vault-policy-cases.sh"; uses_vault_policy_trust_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_vault_policy_trust_chain.sh"; grants_secret_read_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh"; grants_secret_read_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-grants-secret-read-cases.sh"; grants_secret_read_trust_lib="${repo_root}/scripts/lib/ifa_fault_injection_grants_secret_read_trust_chain.sh"; assumes_iam_role_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_assumes_iam_role_cells.sh"; assumes_iam_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-assumes-iam-role-cases.sh"; assumes_iam_role_trust_lib="${repo_root}/scripts/lib/ifa_fault_injection_assumes_iam_role_trust_chain.sh"; uses_service_account_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_service_account_cells.sh"; uses_service_account_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-uses-service-account-cases.sh"; uses_service_account_trust_lib="${repo_root}/scripts/lib/ifa_fault_injection_uses_service_account_trust_chain.sh"  # direct families (#6228 slice A + remainder + assumes_iam_role leaf + uses_service_account live leaf), packed for the 500-line cap
-built_from_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_built_from_cells.sh"; built_from_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-built-from-cases.sh"  # direct family (#6228 slice C live leaf), packed for the 500-line cap
-crc_image_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_cloud_resource_container_image_cells.sh"; crc_image_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-cloud-resource-container-image-cases.sh"  # direct family (#6228 slice D live leaf), packed for the 500-line cap
-xplane_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh"; xplane_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh"  # direct family (#6228 crossplane live leaf), packed for the 500-line cap
-derived_from_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_derived_from_cells.sh"; derived_from_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-derived-from-cases.sh"; ciproc_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_interproc_evidence_cells.sh"; ciproc_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-code-interproc-evidence-cases.sh"; ctaint_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_code_taint_evidence_cells.sh"; ctaint_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-code-taint-evidence-cases.sh"; pub_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_publishes_cells.sh"; pub_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-publishes-cases.sh"; rdecl_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh"; rdecl_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-runtime-declaration-cases.sh"; obscov_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_observability_coverage_cells.sh"; obscov_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-observability-coverage-cases.sh"; incident_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_incident_routing_evidence_cells.sh"; incident_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-incident-routing-evidence-cases.sh"; semcont_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh"; semcont_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-semantic-entity-containment-cases.sh"; sgsg_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_security_group_sg_rule_cells.sh"; sgsg_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-security-group-sg-rule-cases.sh"; sgte_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_security_group_rule_endpoint_cells.sh"; sgte_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-security-group-rule-endpoint-cases.sh"; s3grant_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_s3_external_principal_grant_cells.sh"; s3grant_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-s3-external-principal-grant-cases.sh"; ag_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_advisory_group_cells.sh"; ag_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-advisory-group-cases.sh"  # derived_from + code_interproc_evidence + code_taint_evidence + observability_coverage + incident_routing_evidence + publishes + runtime_declaration + semantic_entity_containment + secgroup pair + s3 grant direct families (#6228 live leaves), packed for the 500-line cap
+kubernetes_namespace_environment_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh"; iam_instance_profile_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-iam-instance-profile-role-cells.sh"; kubernetes_namespace_environment_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-kubernetes-namespace-environment-cases.sh"; iam_instance_profile_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-instance-profile-role-cases.sh"; iam_can_assume_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-iam-can-assume-cells.sh"; iam_can_assume_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-can-assume-cases.sh"  # direct families (#6309 + #6228 fault halves), packed for the 500-line cap
+iam_can_perform_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-iam-can-perform-cells.sh"; iam_can_perform_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-can-perform-cases.sh"; k8s_corr_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh"; k8s_corr_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-kubernetes-correlation-cases.sh"; wkl_rel_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh"; wkl_rel_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-workload-cloud-relationship-cases.sh"  # direct families (#6228 fault half + fault trios), packed for the 500-line cap
+ec2_uses_profile_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh"; ec2_uses_profile_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-ec2-uses-profile-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
+s3_logs_to_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-s3-logs-to-cells.sh"; s3_logs_to_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-s3-logs-to-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
+iam_escalation_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-iam-escalation-cells.sh"; iam_escalation_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-iam-escalation-cases.sh"  # direct family (#6228 fault half), packed for the 500-line cap
+authenticates_vault_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-authenticates-vault-role-cells.sh"; authenticates_vault_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-authenticates-vault-role-cases.sh"  # direct family (#6228 slice A), packed for the 500-line cap
+uses_vault_policy_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh"; uses_vault_policy_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-uses-vault-policy-cases.sh"; uses_vault_policy_trust_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-vault-policy-trust-chain.sh"; grants_secret_read_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh"; grants_secret_read_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-grants-secret-read-cases.sh"; grants_secret_read_trust_lib="${repo_root}/scripts/lib/ifa/fault-injection-grants-secret-read-trust-chain.sh"; assumes_iam_role_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh"; assumes_iam_role_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-assumes-iam-role-cases.sh"; assumes_iam_role_trust_lib="${repo_root}/scripts/lib/ifa/fault-injection-assumes-iam-role-trust-chain.sh"; uses_service_account_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-service-account-cells.sh"; uses_service_account_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-uses-service-account-cases.sh"; uses_service_account_trust_lib="${repo_root}/scripts/lib/ifa/fault-injection-uses-service-account-trust-chain.sh"  # direct families (#6228 slice A + remainder + assumes_iam_role leaf + uses_service_account live leaf), packed for the 500-line cap
+built_from_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-built-from-cells.sh"; built_from_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-built-from-cases.sh"  # direct family (#6228 slice C live leaf), packed for the 500-line cap
+crc_image_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh"; crc_image_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-cloud-resource-container-image-cases.sh"  # direct family (#6228 slice D live leaf), packed for the 500-line cap
+xplane_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh"; xplane_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-crossplane-satisfied-by-cases.sh"  # direct family (#6228 crossplane live leaf), packed for the 500-line cap
+derived_from_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-derived-from-cells.sh"; derived_from_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-derived-from-cases.sh"; ciproc_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh"; ciproc_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-code-interproc-evidence-cases.sh"; ctaint_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh"; ctaint_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-code-taint-evidence-cases.sh"; pub_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-publishes-cells.sh"; pub_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-publishes-cases.sh"; rdecl_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh"; rdecl_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-runtime-declaration-cases.sh"; obscov_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-observability-coverage-cells.sh"; obscov_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-observability-coverage-cases.sh"; incident_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh"; incident_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-incident-routing-evidence-cases.sh"; semcont_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh"; semcont_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-semantic-entity-containment-cases.sh"; sgsg_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh"; sgsg_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-security-group-sg-rule-cases.sh"; sgte_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh"; sgte_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-security-group-rule-endpoint-cases.sh"; s3grant_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh"; s3grant_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-s3-external-principal-grant-cases.sh"; ag_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-advisory-group-cells.sh"; ag_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-advisory-group-cases.sh"  # derived_from + code_interproc_evidence + code_taint_evidence + observability_coverage + incident_routing_evidence + publishes + runtime_declaration + semantic_entity_containment + secgroup pair + s3 grant direct families (#6228 live leaves), packed for the 500-line cap
 deployable_unit_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-deployable-unit-cases.sh"
 documentation_barrier_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-documentation-ack-barrier-cases.sh"
 documentation_barrier_cleanup_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-documentation-ack-cleanup-cases.sh"
-rationale_lib="${repo_root}/scripts/lib/ifa_rationale_live.sh"
-rationale_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_rationale_cells.sh"
+rationale_lib="${repo_root}/scripts/lib/ifa/rationale-live.sh"
+rationale_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-rationale-cells.sh"
 rationale_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-rationale-cases.sh"; submodule_pin_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-submodule-pin-cases.sh"  # packed for the 500-line cap
 entrypoint_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-entrypoint-cases.sh"; marker_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-marker-cases.sh"; cell_catalog_doc="${repo_root}/docs/internal/ifa-fault-cell-catalog.md"; cell_pins_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-cell-pins-cases.sh"  # packed for the 500-line cap
-reclaim_assert_lib="${repo_root}/scripts/lib/ifa_fault_reclaim_assert.sh"; reclaim_assert_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-reclaim-assert-cases.sh"  # packed for the 500-line cap
+reclaim_assert_lib="${repo_root}/scripts/lib/ifa/fault-reclaim-assert.sh"; reclaim_assert_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-reclaim-assert-cases.sh"  # packed for the 500-line cap
 assertions_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-assertions.sh"
 # The pin-helper meta-gate, split out of the assertions lib under #6261 when
 # that file had been sitting at exactly 499/500 for a whole review cycle.
 pin_probe_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-pin-probe.sh"
 # shellcheck disable=SC2034  # read indirectly by the syntax-check loop below.
-fixtures_lib="${repo_root}/scripts/lib/ifa_family_fixtures.sh"
-shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"; shard_cells_lib="${repo_root}/scripts/lib/ifa_fault_shard_cells.sh"; path_select_lib="${repo_root}/scripts/lib/ifa_fault_path_select.sh"; path_rules_lib="${repo_root}/scripts/lib/ifa_fault_path_rules.sh"; scope_resolver_lib="${repo_root}/scripts/lib/ifa_fault_resolve_shard_scope.sh"
+fixtures_lib="${repo_root}/scripts/lib/ifa/family-fixtures.sh"
+shard_lib="${repo_root}/scripts/lib/ifa/fault-shard.sh"; shard_cells_lib="${repo_root}/scripts/lib/ifa/fault-shard-cells.sh"; path_select_lib="${repo_root}/scripts/lib/ifa/fault-path-select.sh"; path_rules_lib="${repo_root}/scripts/lib/ifa/fault-path-rules.sh"; scope_resolver_lib="${repo_root}/scripts/lib/ifa/fault-resolve-shard-scope.sh"
 shard_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-shard-cases.sh"; shard_balance_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-shard-balance-cases.sh"; path_select_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-path-select-cases.sh"; repo_dependency_lease_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-repo-dependency-lease-cases.sh"; repo_dependency_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh"  # packed for the 500-line cap
 deployable_unit_ordering_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-deployable-unit-ordering-cases.sh"; workload_dependency_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-workload-dependency-cases.sh"  # packed for the 500-line cap
-generic_cells_lib="${repo_root}/scripts/lib/ifa_fault_generic_cells.sh"
-generic_baseline_lib="${repo_root}/scripts/lib/ifa_fault_generic_baseline_cell.sh"
-table_lock_lib="${repo_root}/scripts/lib/ifa_fault_generic_table_lock.sh"
+generic_cells_lib="${repo_root}/scripts/lib/ifa/fault-generic-cells.sh"
+generic_baseline_lib="${repo_root}/scripts/lib/ifa/fault-generic-baseline-cell.sh"
+table_lock_lib="${repo_root}/scripts/lib/ifa/fault-generic-table-lock.sh"
 table_lock_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-table-lock-cases.sh"
-shared_intent_lock_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-shared-intent-lock-cases.sh"; generic_blocked_claim_lib="${repo_root}/scripts/lib/ifa_fault_generic_blocked_claim.sh"; blocked_claim_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-blocked-claim-cases.sh"  # packed for the 500-line cap
+shared_intent_lock_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-shared-intent-lock-cases.sh"; generic_blocked_claim_lib="${repo_root}/scripts/lib/ifa/fault-generic-blocked-claim.sh"; blocked_claim_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-blocked-claim-cases.sh"  # packed for the 500-line cap
 family_drive_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-family-drive-cases.sh"; runner_lease_hold_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-runner-lease-hold-cases.sh"; runner_lease_audit_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-runner-lease-audit-cases.sh"  # packed for the 500-line cap
 generic_modules_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-generic-modules.sh"
 # The dispatcher self-sources these two by variable path, so nothing else in
 # this mirror named them and the derived syntax loop below could not see them.
 # shared_intent_lock holds _ifa_generic_require_intent_writer, the mandatory
 # non-vacuity precondition this change rests on.
-generic_shared_intent_lock_lib="${repo_root}/scripts/lib/ifa_fault_generic_shared_intent_lock.sh"
-generic_runner_wait_lib="${repo_root}/scripts/lib/ifa_fault_generic_runner_wait.sh"
-diagnostics_lib="${repo_root}/scripts/lib/ifa_fault_injection_diagnostics.sh"; diagnostics_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-diagnostics-cases.sh"  # failure evidence contract (#6162), packed for the 500-line cap
+generic_shared_intent_lock_lib="${repo_root}/scripts/lib/ifa/fault-generic-shared-intent-lock.sh"
+generic_runner_wait_lib="${repo_root}/scripts/lib/ifa/fault-generic-runner-wait.sh"
+diagnostics_lib="${repo_root}/scripts/lib/ifa/fault-injection-diagnostics.sh"; diagnostics_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-diagnostics-cases.sh"  # failure evidence contract (#6162), packed for the 500-line cap
 diagnostics_hardening_cases_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-diagnostics-hardening-cases.sh"
 diagnostics_fake_docker_lib="${repo_root}/scripts/tests/test-ifa-fault-injection-diagnostics-fake-docker.sh"
-private_data_pattern_lib="${repo_root}/scripts/lib/ifa_private_data_pattern.sh"
-dead_command_lib="${repo_root}/scripts/lib/ifa_dead_command_line.sh"
-lease_expiry_barrier_lib="${repo_root}/scripts/lib/ifa_fault_lease_expiry_barrier.sh"; cleanup_lib="${repo_root}/scripts/lib/ifa_fault_injection_cleanup.sh"  # packed for the 500-line cap
+private_data_pattern_lib="${repo_root}/scripts/lib/ifa/private-data-pattern.sh"
+dead_command_lib="${repo_root}/scripts/lib/ifa/dead-command-line.sh"
+lease_expiry_barrier_lib="${repo_root}/scripts/lib/ifa/fault-lease-expiry-barrier.sh"; cleanup_lib="${repo_root}/scripts/lib/ifa/fault-injection-cleanup.sh"  # packed for the 500-line cap
 fail() { printf 'test-verify-ifa-fault-injection: %s\n' "$*" >&2; exit 1; }
 for f in "${script}" "${fault_lib}" "${hold_lib}" "${det_lib}" "${driver_lib}" "${sources_lib}" "${anchors_lib}" "${delta_lib}" "${cells_lib}" "${sql_cells_lib}" "${delivery_cells_lib}" "${collateral_nodes_lib}" "${code_call_lib}" "${code_call_cells_lib}" "${code_call_cases_lib}" "${documentation_lib}" "${documentation_cells_lib}" "${documentation_barrier_lib}" "${documentation_barrier_setup_lib}" "${documentation_cases_lib}" "${documentation_barrier_cases_lib}" "${documentation_barrier_cleanup_cases_lib}" "${rationale_lib}" "${rationale_cells_lib}" "${rationale_cases_lib}" "${review_cases_lib}" "${entrypoint_cases_lib}" "${deployable_unit_cases_lib}" "${assertions_lib}" "${pin_probe_lib}" "${deployable_unit_live_lib}" "${deployable_unit_diagnostics_lib}" "${deployable_unit_converge_lib}" "${deployable_unit_lock_lib}" "${deployable_unit_cells_lib}" "${shard_lib}" "${shard_cells_lib}" "${shard_cases_lib}" "${shard_balance_cases_lib}" "${repo_dependency_lease_cases_lib}" "${repo_dependency_cases_lib}" "${workload_dependency_cases_lib}" "${codeowners_cases_lib}" "${kubernetes_namespace_environment_cells_lib}" "${iam_instance_profile_role_cells_lib}" "${kubernetes_namespace_environment_cases_lib}" "${iam_instance_profile_role_cases_lib}" "${iam_can_assume_cells_lib}" "${iam_can_assume_cases_lib}" "${iam_can_perform_cells_lib}" "${iam_can_perform_cases_lib}" "${k8s_corr_cells_lib}" "${k8s_corr_cases_lib}" "${wkl_rel_cells_lib}" "${wkl_rel_cases_lib}" "${ec2_uses_profile_cells_lib}" "${ec2_uses_profile_cases_lib}" "${s3_logs_to_cells_lib}" "${s3_logs_to_cases_lib}" "${iam_escalation_cells_lib}" "${iam_escalation_cases_lib}" "${authenticates_vault_role_cells_lib}" "${authenticates_vault_role_cases_lib}" "${uses_vault_policy_cells_lib}" "${uses_vault_policy_trust_lib}" "${uses_vault_policy_cases_lib}" "${grants_secret_read_cells_lib}" "${grants_secret_read_trust_lib}" "${grants_secret_read_cases_lib}" "${uses_service_account_cells_lib}" "${uses_service_account_trust_lib}" "${uses_service_account_cases_lib}" "${built_from_cells_lib}" "${built_from_cases_lib}" "${crc_image_cells_lib}" "${crc_image_cases_lib}" "${xplane_cells_lib}" "${xplane_cases_lib}" "${derived_from_cells_lib}" "${derived_from_cases_lib}" "${ciproc_cells_lib}" "${ciproc_cases_lib}" "${ctaint_cells_lib}" "${ctaint_cases_lib}" "${obscov_cells_lib}" "${obscov_cases_lib}" "${incident_cells_lib}" "${incident_cases_lib}" "${pub_cells_lib}" "${pub_cases_lib}" "${rdecl_cells_lib}" "${rdecl_cases_lib}" "${ag_cells_lib}" "${ag_cases_lib}" "${sgsg_cells_lib}" "${sgsg_cases_lib}" "${sgte_cells_lib}" "${sgte_cases_lib}" "${s3grant_cells_lib}" "${s3grant_cases_lib}" "${semcont_cells_lib}" "${semcont_cases_lib}" "${submodule_pin_cases_lib}" "${marker_cases_lib}" "${deployable_unit_ordering_cases_lib}" "${generic_cells_lib}" "${table_lock_lib}" "${table_lock_cases_lib}" "${shared_intent_lock_cases_lib}" "${generic_blocked_claim_lib}" "${blocked_claim_cases_lib}" "${family_drive_cases_lib}" "${runner_lease_hold_cases_lib}" "${runner_lease_audit_cases_lib}" "${generic_modules_lib}" "${generic_shared_intent_lock_lib}" "${generic_runner_wait_lib}" "${diagnostics_hardening_cases_lib}" "${private_data_pattern_lib}" "${lease_expiry_barrier_lib}" "${cleanup_lib}"; do
 	[[ -f "${f}" ]] || fail "missing ${f}"
@@ -113,7 +113,7 @@ done
 # either surfaced only in the ~22-minute live Docker shard. Deriving the list
 # from the declarations makes the coverage total for real, instead of a comment
 # claiming it is.
-rg --fixed-strings --quiet -- 'ifa_fault_injection_documentation_ack_setup.sh' "${documentation_barrier_lib}" \
+rg --fixed-strings --quiet -- 'fault-injection-documentation-ack-setup.sh' "${documentation_barrier_lib}" \
 	|| fail "documentation ACK barrier must source its setup/holder helper"
 [[ "$(wc -l <"${BASH_SOURCE[0]}" | tr -d '[:space:]')" -lt 500 ]] \
 	|| fail "test-verify-ifa-fault-injection.sh must stay under 500 lines"
@@ -127,9 +127,9 @@ rg --fixed-strings --quiet -- 'ifa_fault_injection_documentation_ack_setup.sh' "
 
 # The null-command rule the code-portion counters use to decide a line
 # executes nothing. Sourced BEFORE the assertions lib, which calls it (#6194).
-# shellcheck source=scripts/lib/ifa_dead_command_line.sh
+# shellcheck source=scripts/lib/ifa/dead-command-line.sh
 source "${dead_command_lib}"
-# shellcheck source=scripts/lib/ifa_private_data_pattern.sh
+# shellcheck source=scripts/lib/ifa/private-data-pattern.sh
 source "${private_data_pattern_lib}"
 # shellcheck source=scripts/tests/test-ifa-fault-injection-assertions.sh
 source "${assertions_lib}"

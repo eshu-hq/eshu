@@ -285,7 +285,7 @@ fi
 
 # 8. Local binary installer ESHU_MCP_REF and ESHU_API_REF stay in lockstep with the gate host helper.
 local_bin_script="${script_dir}/../install-local-binaries.sh"
-host_helpers_script="${script_dir}/../lib/golden-corpus-host-helpers.sh"
+host_helpers_script="${script_dir}/../lib/golden/corpus-host-helpers.sh"
 bash -n "${local_bin_script}" || fail "scripts/install-local-binaries.sh failed bash -n"
 local_mcp_ref="$(sed -n 's/.*ESHU_MCP_REF:=\([^}]*\)}.*/\1/p' "${local_bin_script}" | head -n 1)"
 gate_mcp_ref="$(sed -n 's/.*ESHU_MCP_REF:=\([^}]*\)}.*/\1/p' "${host_helpers_script}" | head -n 1)"

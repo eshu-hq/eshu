@@ -104,7 +104,7 @@ run_ifa_fault_injection_cell_pins_cases() {
 	require_delivery_cells "delta-retract collateral success names every exact family" "outside exact SQL/code-call/rationale assertions"
 	require_catalog "delta-retract overview names the combined generation-2 drive" "generation-2 SQL and rationale cassettes"
 	require_catalog "delta-retract overview names the rationale exact proof" "rationale exact-one edge record, Charge survivor, and durable lifecycle"
-	[[ "$(_ifa_count_code_matches 'scripts/lib/ifa_sql_delta_live.sh' "${sources_lib}")" -ge 1 ]] \
+	[[ "$(_ifa_count_code_matches 'scripts/lib/ifa/sql-delta-live.sh' "${sources_lib}")" -ge 1 ]] \
 		|| fail "gate source inventory omits the shared delta-live helper"
 	require_fixture "gate defines the delta expected-edge set" "sql_delta_expected_edges="
 	if rg --fixed-strings --quiet -- "ifa_fault_compare_non_sql_edges" "${delivery_cells_lib}"; then
@@ -249,7 +249,7 @@ run_ifa_fault_injection_cell_pins_cases() {
 	require_code_call_lib "code-call drive command" 'eshu-ifa" drive -cassette "${cassette}" -workers "${workers}"'
 	require_code_call_lib "code-call exact assertion domain" "-domain code_calls"
 	# cell_killworker_code_calls/cell_failgraphwrite_code_calls now delegate to
-	# the generic, registry-driven dispatcher (scripts/lib/ifa_fault_generic_cells.sh)
+	# the generic, registry-driven dispatcher (scripts/lib/ifa/fault-generic-cells.sh)
 	# instead of hand-writing the kill/reclaim/drain/assert and fail-graph-write
 	# skeleton per family, per that file's own WIRING header. The five literal-
 	# text pins this replaces moved with the behavior, not away -- they now check
@@ -264,7 +264,7 @@ run_ifa_fault_injection_cell_pins_cases() {
 	# generic_cells_lib's own `projection_domain` intent-window diagnostic IS
 	# restored (the old bespoke cell had it; the generic dispatcher now does too,
 	# generically, driven by the family argument every cell already passes).
-	[[ "$(_ifa_count_code_matches 'scripts/lib/ifa_fault_generic_cells.sh' "${sources_lib}")" -ge 1 ]] \
+	[[ "$(_ifa_count_code_matches 'scripts/lib/ifa/fault-generic-cells.sh' "${sources_lib}")" -ge 1 ]] \
 		|| fail "generic-cell dispatcher is not sourced by the gate source inventory"
 	require_generic_cells "generic kill cell proves per-row monotonic re-execution above its kill snapshot, not a count above baseline" "ifa_fault_assert_killed_claims_reexecuted"
 	require_generic_cells "generic graph-write cell selects queue-retry" '"queue-retry"'

@@ -46,7 +46,7 @@ tlcap_check_workflow_job() {
 		/^[[:space:]]+(run:[[:space:]]+)?(bash[[:space:]]+)?scripts\/tests\/test-verify-tooling-line-cap\.sh[[:space:]]*$/ {
 			selftest=1
 		}
-		/^[[:space:]]+(run:[[:space:]]+)?TOOLING_LINE_CAP_REQUIRE_BASE=1[[:space:]]+(bash[[:space:]]+)?scripts\/verify-tooling-line-cap\.sh[[:space:]]+--all[[:space:]]*$/ {
+		/^[[:space:]]+(run:[[:space:]]+)?TOOLING_LINE_CAP_REQUIRE_BASE=1[[:space:]]+(bash[[:space:]]+)?scripts\/verify\/tooling-line-cap\.sh[[:space:]]+--all[[:space:]]*$/ {
 			scan=1
 		}
 		END {
@@ -110,7 +110,7 @@ test_workflow_job_is_wired() {
 	sed '/scripts\/tests\/test-verify-tooling-line-cap\.sh/d' "${job}" >"${dir}/no-selftest.yml"
 	tlcap_assert_workflow_exit "dropping the cap self-test is rejected" 1 "${dir}/no-selftest.yml"
 
-	sed '/scripts\/verify-tooling-line-cap\.sh/d' "${job}" >"${dir}/no-scan.yml"
+	sed '/scripts\/verify\/tooling-line-cap\.sh/d' "${job}" >"${dir}/no-scan.yml"
 	tlcap_assert_workflow_exit "dropping the --all scan is rejected" 1 "${dir}/no-scan.yml"
 
 	awk '/scripts\// { print "#" $0; next } { print }' "${job}" >"${dir}/commented.yml"

@@ -45,7 +45,7 @@ printf 'The probe target is gone; see the widget family instead.\n' >"$repo/docs
 git -C "$repo" add -A
 git -C "$repo" commit -qm "drop the dead md link"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "passes once the dead md link is dropped" 0 "$rc"
@@ -67,7 +67,7 @@ printf 'See [the probe](probe-sub/probe-target.md) for details.\n' >"$repo/docs/
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move probe target and repoint"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "passes when a rename keeps the basename with a correct repoint" 0 "$rc"
@@ -109,7 +109,7 @@ printf 'See [the probe](https://github.com/eshu-hq/eshu/blob/main/docs/internal/
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move probe target and repoint via GitHub blob URL"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "passes when a rename repoints via the exact repo GitHub blob URL" 0 "$rc"
@@ -121,7 +121,7 @@ printf 'See [the probe](https://github.com/eshu-hq/eshu/blob/main/docs/probe-tar
 git -C "$repo" add -A
 git -C "$repo" commit -qm "stale GitHub blob URL pointing at old path"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "fails when a GitHub blob URL still points at the old path" 1 "$rc"
@@ -133,7 +133,7 @@ printf 'See [the probe](probe-target.md) (moved to `docs/internal/gates/probe-ta
 git -C "$repo" add -A
 git -C "$repo" commit -qm "stale relative link alongside backticked new path"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "fails when a stale relative link co-occurs with a backticked new path" 1 "$rc"
@@ -145,7 +145,7 @@ printf 'See [old](probe-target.md) and [new](https://github.com/eshu-hq/eshu/blo
 git -C "$repo" add -A
 git -C "$repo" commit -qm "stale relative link alongside valid blob URL"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "fails when a stale relative link co-occurs with a valid blob URL" 1 "$rc"
@@ -187,7 +187,7 @@ root="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" rm -q docs/internal/gates/proofofvalue-evidence/probe-target.md
 git -C "$repo" commit -qm "delete evidence probe target"
 set +e
-out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+out="$(cd "$repo" && ./scripts/verify/moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
 check "excluded: same-dir basename link in proof-of-value evidence passes" 0 "$rc"

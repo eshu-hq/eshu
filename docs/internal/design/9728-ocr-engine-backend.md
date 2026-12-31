@@ -262,8 +262,8 @@ QA-tier caller is still the open residual.
   the same release. A caller running mixed nodes sees version churn in
   section metadata and must not treat it as a re-extraction trigger.
 - Runtime image packaging: the product image does not ship tesseract. Adding
-  it needs the apk version floors (`scripts/verify-apk-floors.sh`),
-  `REQUIRED_TOOLS` in `scripts/verify-runtime-image-tools.sh`, a Trivy pass on
+  it needs the apk version floors (`scripts/verify/apk-floors.sh`),
+  `REQUIRED_TOOLS` in `scripts/verify/runtime-image-tools.sh`, a Trivy pass on
   the new packages, and the reproducibility lane. That belongs with the
   caller lane, ideally in the extracted ingester image rather than the
   shared runtime image.

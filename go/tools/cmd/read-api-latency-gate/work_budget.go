@@ -79,7 +79,7 @@ func (b RouteWorkBudgets) Named(route string) bool {
 //     non-negative integer.
 //
 // The numbers are rendered from GREEN calibration reports by
-// scripts/refresh-read-api-work-budgets.sh; they are never edited by hand.
+// scripts/generate/refresh-read-api-work-budgets.sh; they are never edited by hand.
 func ParseRouteWorkBudgets(r io.Reader) (RouteWorkBudgets, error) {
 	budgets := RouteWorkBudgets{byRoute: map[string]workBudgetRow{}}
 	haveDefault := false

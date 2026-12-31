@@ -48,7 +48,7 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (source)-[rel:GRANTS_ACCESS_TO]->(principal)"
 # driven in the determinism gate's shared N={1,2,4} cell.
 IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_s3_external_principal_grant_cells.sh,
+# scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh,
 # dispatched by name (#6228 s3-grant live leaf). Custom rather
 # than generic for the reason recorded in the sibling iam_instance_profile_role pin.
 IFA_FAMILY_PIN_CELL_KIND="custom"

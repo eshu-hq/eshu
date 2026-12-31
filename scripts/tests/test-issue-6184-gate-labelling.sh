@@ -4,7 +4,7 @@
 # looks, not only in prose paragraphs.
 #
 # Asserts:
-# 1. The verify-graph-rebuild-from-facts.sh entry in the Compose Gates list in
+# 1. The scripts/verify/graph-rebuild-from-facts.sh entry in the Compose Gates list in
 #    docs/internal/testing/verification-gates.md is labelled
 #    advisory/known-bad at the list itself.
 # 2. docs/public/reference/local-performance-envelope.md records an explicit
@@ -34,7 +34,7 @@ record_fail() {
 
 # 1. The gate-list code fence names the script; the advisory label must sit
 # within a few lines of that entry so a reader scanning the list sees it.
-gate_entry_line="$(rg -n 'verify-graph-rebuild-from-facts\.sh$' "${gates_doc}" | head -n 1 | cut -d: -f1)"
+gate_entry_line="$(rg -n 'scripts/verify/graph-rebuild-from-facts\.sh$' "${gates_doc}" | head -n 1 | cut -d: -f1)"
 if [[ -z "${gate_entry_line}" ]]; then
 	record_fail "rebuild gate is listed in the Compose Gates list" "no fence entry found"
 else

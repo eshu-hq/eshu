@@ -13,11 +13,11 @@ from ifa_scheduled_manifest import NEO4J_DIGEST, POSTGRES_DIGEST
 
 
 INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
-RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
+RUNNER = Path("scripts/run/ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci/pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "335cd5433008c89fa84401ccf8607b57740df6d9f2097eb00fa529070056e3e6"
-RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
+WORKFLOW_SHA256 = "7a0df32b9c50ee947f0524f3784cdc25febf5807429c84478345d8ca3fbb9960"
+RUNNER_SHA256 = "dd4056bee21ad0777735ffca19f28a14208de7bb294d73dbe8652e756fbabb63"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
     "go/internal/app/reducer/ifa/group_retry_live_test.go",
@@ -35,7 +35,7 @@ PR_EXTRA_PATHS = frozenset((
     "go/go.mod",
     "go/go.sum",
     "scripts/ci/go-mod-download-retry.sh",
-    "scripts/run-ifa-scheduled-proofs.sh",
+    "scripts/run/ifa-scheduled-proofs.sh",
     "scripts/lib/ifa_scheduled_events.py",
     "scripts/lib/ifa_scheduled_inventory.json",
     "scripts/lib/ifa_scheduled_manifest.py",
@@ -43,10 +43,10 @@ PR_EXTRA_PATHS = frozenset((
     "scripts/lib/ifa_scheduled_bundle.py",
     "scripts/tests/test-ifa-scheduled-bundle.py",
     "scripts/lib/reducer_contention_events.py",
-    "scripts/lib/verify-live-tests-ledger.py",
+    "scripts/verify/live-tests-ledger.py",
     "scripts/tests/test-ifa-scheduled-events.py",
     "scripts/tests/test-ifa-scheduled-ledger-policy.py",
-    "scripts/verify-live-tests-ledger.sh",
+    "scripts/verify/live-tests-ledger.sh",
     "scripts/tests/suites/test-verify-live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
     *(f"specs/ci/live-tests.d/live-tests-0{number}.yaml" for number in range(1, 7)),
@@ -202,7 +202,7 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
             "          python3 scripts/tests/test-ifa-scheduled-manifest.py\n"
             "          python3 scripts/tests/test-ifa-scheduled-bundle.py\n"
             "          python3 scripts/lib/ifa_scheduled_events.py\n"
-            "          bash scripts/verify-live-tests-ledger.sh\n"):
+            "          bash scripts/verify/live-tests-ledger.sh\n"):
         raise ValueError("Ifá contract verifier must run unconditionally")
     step_match = re.search(
         r"(?ms)^      - name: Run tagged Ifá proofs\n(.*?)(?=^      - name:|\Z)", job
@@ -220,7 +220,7 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
             '          test -z "$effective_config"\n'
             '          proof_status="$(git status --porcelain --untracked-files=all)"\n'
             '          test -z "$proof_status"\n'
-            "          bash scripts/run-ifa-scheduled-proofs.sh\n"):
+            "          bash scripts/run/ifa-scheduled-proofs.sh\n"):
         raise ValueError("Ifá live proof step must run unconditionally")
     upload = re.search(r"(?ms)^      - name: Upload Ifá proof events\n(.*)\Z", job)
     if (not upload or upload.group(1) !=
@@ -326,10 +326,10 @@ def verify_inventory(
         "workflow_dispatch:",
         "actions/upload-artifact@v7",
         "ifa-scheduled/*.jsonl",
-        "scripts/run-ifa-scheduled-proofs.sh",
+        "scripts/run/ifa-scheduled-proofs.sh",
         "python3 scripts/tests/test-ifa-scheduled-events.py",
         "python3 scripts/lib/ifa_scheduled_events.py",
-        "bash scripts/verify-live-tests-ledger.sh",
+        "bash scripts/verify/live-tests-ledger.sh",
         "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
         "POSTGRES_DB: eshu_ifa_proof",
     ):

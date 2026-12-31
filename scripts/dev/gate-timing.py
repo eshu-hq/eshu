@@ -3,7 +3,7 @@
 
 Subcommands:
   record   Append one JSON line describing a finished local run. Called by
-           scripts/lib/gate-timing.sh. It never fails the caller.
+           scripts/lib/common/gate-timing.sh. It never fails the caller.
   summary  Medians and maxima per step, gate, and package across recorded runs.
   ci       Per-job queue and run time for recent GitHub Actions runs (needs gh).
 

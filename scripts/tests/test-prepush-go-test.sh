@@ -25,11 +25,11 @@ git_in() {
 
 setup_repo() {
 	local repo_dir="$1"
-	mkdir -p "${repo_dir}/scripts/dev" "${repo_dir}/scripts/lib" "${repo_dir}/go/internal/sample" "${repo_dir}/go/nested/pkg"
+	mkdir -p "${repo_dir}/scripts/dev" "${repo_dir}/scripts/lib/common" "${repo_dir}/go/internal/sample" "${repo_dir}/go/nested/pkg"
 	cp "${helper}" "${repo_dir}/scripts/dev/prepush-go-test.sh"
 	chmod +x "${repo_dir}/scripts/dev/prepush-go-test.sh"
 	for lib in cgo-cflags.sh go-toolchain.sh pre-pr-lane.sh pre-pr-fixture-consumers.sh pre-pr-test-selection.sh pre-pr-go-paths.sh; do
-		cp "${repo_root}/scripts/lib/${lib}" "${repo_dir}/scripts/lib/${lib}"
+		cp "${repo_root}/scripts/lib/common/${lib}" "${repo_dir}/scripts/lib/common/${lib}"
 	done
 	printf 'module example.invalid/test\n\ngo 1.24.0\n' >"${repo_dir}/go/go.mod"
 	printf 'package sample\nfunc Val() int { return 1 }\n' >"${repo_dir}/go/internal/sample/sample.go"
@@ -82,7 +82,7 @@ run_helper() {
 	done
 	(
 		cd "${repo_dir}"
-		env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+		env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u ESHU_PRE_PUSH_BASE \
 			PATH="${bin_dir}:${PATH}" ${extra_env[@]+"${extra_env[@]}"} \
 			bash scripts/dev/prepush-go-test.sh ${helper_args[@]+"${helper_args[@]}"}
 	) >"${out_file}" 2>&1

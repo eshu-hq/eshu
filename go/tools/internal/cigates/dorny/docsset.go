@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/glob"
 )
 
-//go:generate ../../../../../scripts/generate-ci-lockstep.sh
+//go:generate ../../../../../scripts/generate/ci-lockstep.sh
 
 // docsSetPatterns is the CI docs set: changed paths that cannot affect
 // compiled, tested, or scanned behavior. It mirrors the dorny/paths-filter
@@ -43,7 +43,7 @@ var docsSetPatterns = []string{
 // LockstepDocsPaths, the docs-set-shaped files whose content is an asserted Go
 // test input, lives in manifest_generated.go: it is generated from
 // the canonical specs/baselines/ci-docs-lockstep-paths.txt by
-// scripts/generate-ci-lockstep.sh (see the //go:generate directive above),
+// scripts/generate/ci-lockstep.sh (see the //go:generate directive above),
 // never hand-edited. TestDocsTestInputsStayCode discovers new test inputs.
 
 // IsDocsSetPath reports whether path is in the CI docs set: prose and scoped

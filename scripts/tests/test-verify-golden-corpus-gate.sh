@@ -9,8 +9,8 @@ set -euo pipefail
 # #8673: keep fixture git out of host daemon Trace2 tracking (cf. test-verify-moved-file-refs.sh).
 export GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-script="${repo_root}/scripts/verify-golden-corpus-gate.sh"
-fixture_lib="${repo_root}/scripts/lib/golden-corpus-fixtures.sh"
+script="${repo_root}/scripts/verify/golden-corpus-gate.sh"
+fixture_lib="${repo_root}/scripts/lib/golden/corpus-fixtures.sh"
 workflow="${repo_root}/.github/workflows/golden-corpus-gate.yml"
 snapshot="${repo_root}/testdata/golden/e2e-20repo-snapshot.json"
 sql_drop_fixture="${repo_root}/tests/fixtures/ecosystems/sql_comprehensive/migrations/V2__drop_legacy_tables.sql"
@@ -19,7 +19,7 @@ ci_gates="${ci_gates_dir}/ci-gates.v1.yaml"
 prepr="${repo_root}/scripts/dev/pre-pr.sh"
 fail() { printf 'test-verify-golden-corpus-gate: %s\n' "$*" >&2; exit 1; }
 trap 'rm -rf "${ci_gates_dir}"' EXIT
-. "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
+. "${repo_root}/scripts/lib/common/ci-gates-resolved-fixtures.sh"
 ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_root}"
 
 [[ -f "${script}" ]] || fail "missing ${script}"
@@ -39,10 +39,10 @@ ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${ci_gates}" "${repo_r
 # header states what the comment rule does and does not handle; read it before
 # adding an assertion. A syntax error there does not reliably abort a sourced
 # caller, so it is parsed first.
-matcher_lib="${repo_root}/scripts/lib/golden-corpus-mirror-matcher.sh"
+matcher_lib="${repo_root}/scripts/lib/golden/corpus-mirror-matcher.sh"
 [[ -f "${matcher_lib}" ]] || fail "missing matcher lib: ${matcher_lib}"
 bash -n "${matcher_lib}" || fail "golden-corpus-mirror-matcher.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-mirror-matcher.sh
+# shellcheck source=scripts/lib/golden/corpus-mirror-matcher.sh
 . "${matcher_lib}"
 
 # #5837 structural fix: committed negative tests for the matcher's own
@@ -52,10 +52,10 @@ bash -n "${matcher_lib}" || fail "golden-corpus-mirror-matcher.sh has a syntax e
 # probe -- nothing committed asserted it. Extracted to its own lib chunk
 # (golden-corpus-phase-timing-cases.sh is already at 460 lines) with the same
 # gutted-or-early-return sentinel the other extracted case chunks use.
-matcher_guard_cases_lib="${repo_root}/scripts/lib/golden-corpus-matcher-guard-cases.sh"
+matcher_guard_cases_lib="${repo_root}/scripts/lib/golden/corpus-matcher-guard-cases.sh"
 [[ -f "${matcher_guard_cases_lib}" ]] || fail "missing matcher guard cases lib: ${matcher_guard_cases_lib}"
 bash -n "${matcher_guard_cases_lib}" || fail "golden-corpus-matcher-guard-cases.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-matcher-guard-cases.sh
+# shellcheck source=scripts/lib/golden/corpus-matcher-guard-cases.sh
 . "${matcher_guard_cases_lib}"
 [[ "${matcher_guard_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-matcher-guard-cases.sh did not run to completion (gutted, or returned early)"
@@ -67,20 +67,20 @@ golden_step_openers="$(sed -n "/${golden_step_opener}/=" "${prepr}" | wc -l | tr
 	fail "pre-pr golden-corpus step opener must appear exactly once in $(basename "${prepr}"), found ${golden_step_openers} (#7362)"
 require_in_region "pre-pr golden-corpus live step runs the blocking Neo4j leg (#7362)" "${prepr}" \
 	"/${golden_step_opener}/,/|| rc=1/" \
-	'env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify-golden-corpus-gate.sh"'
+	'env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify/golden-corpus-gate.sh"'
 # Anchored to the golden-corpus selector line, not the whole file: the fragment
 # could otherwise be moved onto an unrelated selector and still pass. The
 # leading `^(?!\s*#)` keeps a commented-out selector from standing in for the
 # live one, and require_matches pins it to exactly one site.
 require_matches "the pre-pr golden-corpus selector must match the golden-corpus libs and the mutex" \
 	"${prepr}" \
-	"^(?!\s*#)[^\n]*run_or_defer golden-corpus \\\\\n[^\n]*scripts/\(lib/golden-corpus-\.\+\|tests/test-golden-corpus-\.\+\|lib/live-gate-lock\)"
+	"^(?!\s*#)[^\n]*run_or_defer golden-corpus \\\\\n[^\n]*scripts/\(lib/golden/corpus-\.\+\|tests/test-golden-corpus-\.\+\|lib/common/live-gate-lock\)"
 require_matches "the pre-pr golden-corpus selector must match static ecosystem corpus inputs" \
 	"${prepr}" \
 	"^(?!\s*#)[^\n]*run_or_defer golden-corpus \\\\\n[^\n]*tests/fixtures/ecosystems/"
 
 # #5817 P2 review: verify-golden-corpus-gate.sh sources FOUR
-# scripts/lib/golden-corpus-*.sh helper libs (fixtures, phase-timings,
+# scripts/lib/golden/corpus-*.sh helper libs (fixtures, phase-timings,
 # dead-code-fixtures, readiness). Before this, the paths filter had no
 # scripts/lib/** entry at all, so a PR editing only one of those libs (e.g. a
 # bash cleanup that inverts host_tcp_port_open's return value) would never
@@ -89,10 +89,10 @@ require_matches "the pre-pr golden-corpus selector must match static ecosystem c
 # convention, so a future rename or an added lib outside that convention
 # reopens the gap loudly here instead of silently in CI.
 shopt -s nullglob
-golden_corpus_libs=("${repo_root}"/scripts/lib/golden-corpus-*.sh)
+golden_corpus_libs=("${repo_root}"/scripts/lib/golden/corpus-*.sh)
 shopt -u nullglob
 [[ "${#golden_corpus_libs[@]}" -ge 4 ]] \
-	|| fail "expected at least 4 scripts/lib/golden-corpus-*.sh files (fixtures, phase-timings, dead-code-fixtures, readiness), found ${#golden_corpus_libs[@]}: ${golden_corpus_libs[*]-none}"
+	|| fail "expected at least 4 scripts/lib/golden/corpus-*.sh files (fixtures, phase-timings, dead-code-fixtures, readiness), found ${#golden_corpus_libs[@]}: ${golden_corpus_libs[*]-none}"
 
 # Parses under bash -n.
 bash -n "${script}" || fail "verify-golden-corpus-gate.sh has a syntax error"
@@ -100,9 +100,9 @@ bash -n "${script}" || fail "verify-golden-corpus-gate.sh has a syntax error"
 # NOT reliably abort the caller, so without this the whole mutex suite can be
 # silently skipped and the run still reports pass.
 for sourced_case_lib in \
-	"${repo_root}/scripts/lib/golden-corpus-lock-cases.sh" \
-	"${repo_root}/scripts/lib/golden-corpus-lock-parse-cases.sh" \
-	"${repo_root}/scripts/lib/golden-corpus-lock-race-cases.sh"; do
+	"${repo_root}/scripts/lib/golden/corpus-lock-cases.sh" \
+	"${repo_root}/scripts/lib/golden/corpus-lock-parse-cases.sh" \
+	"${repo_root}/scripts/lib/golden/corpus-lock-race-cases.sh"; do
 	[[ -f "${sourced_case_lib}" ]] || fail "missing lock case lib: ${sourced_case_lib}"
 	bash -n "${sourced_case_lib}" || fail "$(basename "${sourced_case_lib}") has a syntax error"
 done
@@ -110,7 +110,7 @@ bash -n "${fixture_lib}" || fail "golden-corpus-fixtures.sh has a syntax error"
 # The fixture inventory is the source of truth for the corpus size. Keep the
 # snapshot's machine-readable count and its operator-facing Repository note in
 # lockstep so adding a fixture cannot leave stale proof metadata behind.
-# shellcheck source=scripts/lib/golden-corpus-fixtures.sh
+# shellcheck source=scripts/lib/golden/corpus-fixtures.sh
 . "${fixture_lib}"
 fixture_count="${#corpus_fixtures[@]}"
 snapshot_fixture_count="$(jq -er '.corpus_composition.git_repos' "${snapshot}")" \
@@ -123,10 +123,10 @@ rg --fixed-strings --quiet -- "${fixture_count} corpus repos" < <(printf '%s\n' 
 	|| fail "B-12 Repository note must name the ${fixture_count}-repo fixture inventory"
 . "${repo_root}/scripts/tests/test-golden-corpus-fixtures.sh"
 
-suppression_lib="${repo_root}/scripts/lib/golden-corpus-vulnerability-suppression.sh"
+suppression_lib="${repo_root}/scripts/lib/golden/corpus-vulnerability-suppression.sh"
 [[ -f "${suppression_lib}" ]] || fail "missing suppression proof lib: ${suppression_lib}"
 bash -n "${suppression_lib}" || fail "golden-corpus-vulnerability-suppression.sh has a syntax error"
-suppression_window_leg_lib="${repo_root}/scripts/lib/golden-corpus-suppression-window-leg.sh"
+suppression_window_leg_lib="${repo_root}/scripts/lib/golden/corpus-suppression-window-leg.sh"
 [[ -f "${suppression_window_leg_lib}" ]] || fail "missing suppression window-leg lib: ${suppression_window_leg_lib}"
 bash -n "${suppression_window_leg_lib}" || fail "golden-corpus-suppression-window-leg.sh has a syntax error"
 captured_suppression_count_query=""
@@ -134,7 +134,7 @@ pg() {
 	captured_suppression_count_query="$1"
 	printf '0 0\n'
 }
-# shellcheck source=scripts/lib/golden-corpus-vulnerability-suppression.sh
+# shellcheck source=scripts/lib/golden/corpus-vulnerability-suppression.sh
 . "${suppression_lib}"
 golden_suppression_counts >/dev/null
 rg --fixed-strings --quiet -- "stage='projector'" < <(printf '%s\n' "${captured_suppression_count_query}") \
@@ -205,10 +205,10 @@ rm -rf "${runtime_snapshot_test_dir}"
 # #7740 sequencing cases: simulated slow/fast drains against the suppression
 # proof lib. Extracted to a chunk; this file only sources it and checks the
 # completion sentinel, as with the matcher guard cases above.
-suppression_seq_cases_lib="${repo_root}/scripts/lib/golden-corpus-suppression-sequencing-cases.sh"
+suppression_seq_cases_lib="${repo_root}/scripts/lib/golden/corpus-suppression-sequencing-cases.sh"
 [[ -f "${suppression_seq_cases_lib}" ]] || fail "missing suppression sequencing cases lib: ${suppression_seq_cases_lib}"
 bash -n "${suppression_seq_cases_lib}" || fail "golden-corpus-suppression-sequencing-cases.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-suppression-sequencing-cases.sh
+# shellcheck source=scripts/lib/golden/corpus-suppression-sequencing-cases.sh
 . "${suppression_seq_cases_lib}"
 [[ "${suppression_sequencing_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-suppression-sequencing-cases.sh did not run to completion (gutted, or returned early)"
@@ -259,10 +259,10 @@ require_invocation() {
 # an extracted lib and never builds/starts the eshu-api identity inline.
 # Sourced here (not with the earlier chunks) because these cases use the
 # mirror-local require/require_invocation helpers defined just above.
-query_shell_cases_lib="${repo_root}/scripts/lib/golden-corpus-query-shell-cases.sh"
+query_shell_cases_lib="${repo_root}/scripts/lib/golden/corpus-query-shell-cases.sh"
 [[ -f "${query_shell_cases_lib}" ]] || fail "missing query shell cases lib: ${query_shell_cases_lib}"
 bash -n "${query_shell_cases_lib}" || fail "golden-corpus-query-shell-cases.sh has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-query-shell-cases.sh
+# shellcheck source=scripts/lib/golden/corpus-query-shell-cases.sh
 . "${query_shell_cases_lib}"
 [[ "${query_shell_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-query-shell-cases.sh did not run to completion (gutted, or returned early)"
@@ -273,37 +273,37 @@ require "exit trap" "trap cleanup EXIT"
 # cleanup() and the host-binary helpers (build_bin/start_bg/pg) are extracted to
 # sourced lib chunks to keep this orchestrator under the 500-line cap; the
 # orchestrator must still source both.
-require "cleanup lib source" "golden-corpus-cleanup.sh"
-require "host helpers lib source" "golden-corpus-host-helpers.sh"
-require "corpus staging lib source" "golden-corpus-stage.sh"
+require "cleanup lib source" "corpus-cleanup.sh"
+require "host helpers lib source" "corpus-host-helpers.sh"
+require "corpus staging lib source" "corpus-stage.sh"
 require_invocation "corpus staging invocation" "stage_minimal_corpus"
-require "maintenance drains lib source" "golden-corpus-maintenance-drains.sh"
+require "maintenance drains lib source" "corpus-maintenance-drains.sh"
 require_invocation "maintenance drains invocation" "run_maintenance_drain_cycles"
-require "collector settle lib source" "golden-corpus-collector-settle.sh"
+require "collector settle lib source" "corpus-collector-settle.sh"
 require_invocation "collector settle invocation" "wait_for_collector_settle"
-cleanup_lib="${repo_root}/scripts/lib/golden-corpus-cleanup.sh"
+cleanup_lib="${repo_root}/scripts/lib/golden/corpus-cleanup.sh"
 [[ -f "${cleanup_lib}" ]] || fail "missing cleanup lib: ${cleanup_lib}"
 bash -n "${cleanup_lib}" || fail "cleanup lib has a syntax error"
-host_helpers_lib="${repo_root}/scripts/lib/golden-corpus-host-helpers.sh"
+host_helpers_lib="${repo_root}/scripts/lib/golden/corpus-host-helpers.sh"
 [[ -f "${host_helpers_lib}" ]] || fail "missing host helpers lib: ${host_helpers_lib}"
 bash -n "${host_helpers_lib}" || fail "host helpers lib has a syntax error"
-gate_integrity_lib="${repo_root}/scripts/lib/golden-corpus-gate-integrity.sh"
+gate_integrity_lib="${repo_root}/scripts/lib/golden/corpus-gate-integrity.sh"
 [[ -f "${gate_integrity_lib}" ]] && bash -n "${gate_integrity_lib}" ||
 	fail "missing or invalid gate integrity lib: ${gate_integrity_lib}"
-stage_lib="${repo_root}/scripts/lib/golden-corpus-stage.sh"
+stage_lib="${repo_root}/scripts/lib/golden/corpus-stage.sh"
 [[ -f "${stage_lib}" ]] || fail "missing corpus staging lib: ${stage_lib}"
 bash -n "${stage_lib}" || fail "corpus staging lib has a syntax error"
-# shellcheck source=scripts/lib/golden-corpus-stage-cases.sh
-. "${repo_root}/scripts/lib/golden-corpus-stage-cases.sh"
+# shellcheck source=scripts/lib/golden/corpus-stage-cases.sh
+. "${repo_root}/scripts/lib/golden/corpus-stage-cases.sh"
 [[ "${stage_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-stage-cases.sh did not run to completion (gutted, or returned early)"
-# shellcheck source=scripts/lib/golden-corpus-gate-integrity-cases.sh
-. "${repo_root}/scripts/lib/golden-corpus-gate-integrity-cases.sh"
+# shellcheck source=scripts/lib/golden/corpus-gate-integrity-cases.sh
+. "${repo_root}/scripts/lib/golden/corpus-gate-integrity-cases.sh"
 [[ "${gate_integrity_cases_completed:-0}" -eq 1 ]] || fail "golden-corpus-gate-integrity-cases.sh did not run to completion"
-maintenance_lib="${repo_root}/scripts/lib/golden-corpus-maintenance-drains.sh"
+maintenance_lib="${repo_root}/scripts/lib/golden/corpus-maintenance-drains.sh"
 [[ -f "${maintenance_lib}" ]] || fail "missing maintenance drains lib: ${maintenance_lib}"
 bash -n "${maintenance_lib}" || fail "maintenance drains lib has a syntax error"
-collector_settle_lib="${repo_root}/scripts/lib/golden-corpus-collector-settle.sh"
+collector_settle_lib="${repo_root}/scripts/lib/golden/corpus-collector-settle.sh"
 [[ -f "${collector_settle_lib}" ]] || fail "missing collector settle lib: ${collector_settle_lib}"
 bash -n "${collector_settle_lib}" || fail "collector settle lib has a syntax error"
 # The convergence margin the three maintenance cycles buy (#5426) is the whole
@@ -336,9 +336,9 @@ if rg -q '^export ESHU_QUERY_PROFILE="local_full_stack"$' "${script}"; then
 	fail "query profile must honor an explicit caller override"
 fi
 for compose_case in \
-	"${repo_root}/scripts/lib/golden-corpus-readiness.sh:2" \
+	"${repo_root}/scripts/lib/golden/corpus-readiness.sh:2" \
 	"${cleanup_lib}:1" "${host_helpers_lib}:1" \
-	"${repo_root}/scripts/lib/golden-corpus-dead-code-fixtures.sh:1"; do
+	"${repo_root}/scripts/lib/golden/corpus-dead-code-fixtures.sh:1"; do
 	compose_owner="${compose_case%:*}"
 	expected_count="${compose_case##*:}"
 	actual_count="$(rg --count --fixed-strings 'docker compose "${compose_args[@]}"' "${compose_owner}" || true)"
@@ -346,42 +346,42 @@ for compose_case in \
 		fail "$(basename "${compose_owner}") must carry explicit Compose project on all ${expected_count} calls; found ${actual_count:-0}"
 done
 # The one pulling call (up) goes through the CI wrapper; the polls and the teardown stay direct.
-require_in "backend up through the CI wrapper" "${repo_root}/scripts/lib/golden-corpus-readiness.sh" 'scripts/ci/compose.sh" "${compose_args[@]}" -- up -d'
+require_in "backend up through the CI wrapper" "${repo_root}/scripts/lib/golden/corpus-readiness.sh" 'scripts/ci/compose.sh" "${compose_args[@]}" -- up -d'
 # A collector that no-ops must not let the gate pass: liveness + facts-landed
 # checks, the fixed-sleep regression guard, and a functional exercise of
 # wait_for_collector_settle against a mocked pg()/die() all live in the
 # extracted cases lib chunk (same reason the B-11 phase-timing cases and the
 # matcher-guard cases are extracted, to keep this mirror test under the
 # 500-line cap). The sentinel catches a gutted or early-returning chunk.
-# shellcheck source=scripts/lib/golden-corpus-collector-settle-cases.sh
-. "${repo_root}/scripts/lib/golden-corpus-collector-settle-cases.sh"
+# shellcheck source=scripts/lib/golden/corpus-collector-settle-cases.sh
+. "${repo_root}/scripts/lib/golden/corpus-collector-settle-cases.sh"
 [[ "${collector_settle_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-collector-settle-cases.sh did not run to completion (gutted, or returned early)"
 # Pipeline stage, snapshot, timing, and exact demotion-command cases live in a
 # sourced chunk so this mirror retains room below the 500-line cap. Its negative
 # probes prove the demotion command cannot gain a fail-open suffix or weaken its
 # package, test regex, or timeout while the mirror remains green.
-# shellcheck source=scripts/lib/golden-corpus-pipeline-cases.sh
-. "${repo_root}/scripts/lib/golden-corpus-pipeline-cases.sh"
+# shellcheck source=scripts/lib/golden/corpus-pipeline-cases.sh
+. "${repo_root}/scripts/lib/golden/corpus-pipeline-cases.sh"
 [[ "${pipeline_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-pipeline-cases.sh did not run to completion (gutted, or returned early)"
 # B-11 per-phase timing cases (#5837): the graph_query phase must exclude
 # assertion work bracketed inside its own window. Extracted to a lib chunk to
 # keep this mirror test under the 500-line cap; the sentinel below catches a
 # gutted or early-returning chunk, the same guard the lock cases use.
-# shellcheck source=scripts/lib/golden-corpus-phase-timing-cases.sh
-. "${repo_root}/scripts/lib/golden-corpus-phase-timing-cases.sh"
+# shellcheck source=scripts/lib/golden/corpus-phase-timing-cases.sh
+. "${repo_root}/scripts/lib/golden/corpus-phase-timing-cases.sh"
 [[ "${phase_timing_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-phase-timing-cases.sh did not run to completion (gutted, or returned early)"
 
 # #5813: the "wait for backends" loop must gate Postgres readiness on a
 # HOST-side TCP connect, not only the in-container pg_isready socket probe —
-# see scripts/lib/golden-corpus-readiness.sh for why (initdb's temporary,
+# see scripts/lib/golden/corpus-readiness.sh for why (initdb's temporary,
 # socket-only server races a host TCP connect).
-readiness_lib="${repo_root}/scripts/lib/golden-corpus-readiness.sh"
+readiness_lib="${repo_root}/scripts/lib/golden/corpus-readiness.sh"
 [[ -f "${readiness_lib}" ]] || fail "missing host-TCP readiness lib: ${readiness_lib}"
 bash -n "${readiness_lib}" || fail "golden-corpus-readiness.sh has a syntax error"
-require "readiness lib sourced" "golden-corpus-readiness.sh"
+require "readiness lib sourced" "corpus-readiness.sh"
 require_in "host TCP probe function definition" "${readiness_lib}" "host_tcp_port_open()"
 require_invocation "backend startup invocation" "start_golden_corpus_backends"
 require_in "wait loop calls host TCP probe" "${readiness_lib}" "host_tcp_port_open 127.0.0.1"
@@ -402,7 +402,7 @@ require_matches "Postgres readiness must require BOTH pg_isready AND host_tcp_po
 # scripts/test-nancy-local.sh's header sets (PR #5806 review rejected a
 # text-only assertion for exactly this reason: it cannot tell a working probe
 # from a broken one, e.g. an inverted condition or a dropped `exec 3<&-`).
-# shellcheck source=scripts/lib/golden-corpus-readiness.sh
+# shellcheck source=scripts/lib/golden/corpus-readiness.sh
 . "${readiness_lib}"
 
 if host_tcp_port_open 127.0.0.1 1; then
@@ -483,7 +483,7 @@ require "populated-then-drained guard" 'require-populated-domains="repo_dependen
 . "${repo_root}/scripts/tests/test-golden-corpus-delta-reader.sh"
 
 # Plus lock-cases.sh's "live gate mutex": 81 enforced = 76 here + 4 satellite-cases + 1 there.
-. "${repo_root}/scripts/lib/golden-corpus-lock-cases.sh"
+. "${repo_root}/scripts/lib/golden/corpus-lock-cases.sh"
 [[ "${lock_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-lock-cases.sh did not run to completion (gutted, or returned early)"
 [[ "${lock_parse_cases_completed:-0}" -eq 1 ]] ||

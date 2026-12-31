@@ -63,7 +63,7 @@ func TestLaneSpecPathClasses(t *testing.T) {
 		{".claude/settings.json", true, true, false},
 		{".agents/skills/x/SKILL.md", true, true, false},
 		{"scripts/dev/pre-push-x.sh", true, true, false},
-		{"scripts/lib/go-toolchain.sh", true, true, false},
+		{"scripts/lib/common/go-toolchain.sh", true, true, false},
 		{"AGENTS.md", true, true, false},
 		{"go/cmd/x/AGENTS.md", true, true, false},
 		{"docs/internal/agent-rules.md", true, true, false},

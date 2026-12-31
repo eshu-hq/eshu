@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1090,SC2034,SC2154
 # Hermetic (mocked ifa_det_pg) proof for
-# scripts/lib/ifa_fault_generic_table_lock.sh's
+# scripts/lib/ifa/fault-generic-table-lock.sh's
 # _ifa_generic_require_table_domain_written -- the MANDATORY PRECONDITION
 # ASSERT for the table_lock generic blocker mechanism. That file's own header
 # says the mechanism is UNEXERCISED against a live stack in this PR
@@ -35,7 +35,7 @@ run_ifa_fault_injection_generic_table_lock_cases() {
 # mock that dies loudly if invoked proves that ordering, rather than merely
 # asserting the return code could also be produced by a query-side rejection.
 test_ifa_generic_table_domain_written_rejects_bad_identifiers() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output
@@ -60,7 +60,7 @@ test_ifa_generic_table_domain_written_rejects_bad_identifiers() (
 # A failed query (e.g. connection refused, syntax error) is UNKNOWN, never a
 # verdict: the exact query exit code propagates and the message says so.
 test_ifa_generic_table_domain_written_query_failure_is_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output
@@ -77,7 +77,7 @@ test_ifa_generic_table_domain_written_query_failure_is_unknown() (
 # Empty query output (no rows/no output at all) is UNKNOWN, never read as
 # zero.
 test_ifa_generic_table_domain_written_empty_output_is_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output
@@ -94,7 +94,7 @@ test_ifa_generic_table_domain_written_empty_output_is_unknown() (
 # Non-numeric query output (a driver/protocol error surfacing as text) is
 # UNKNOWN, never read as zero.
 test_ifa_generic_table_domain_written_non_numeric_output_is_unknown() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output
@@ -112,7 +112,7 @@ test_ifa_generic_table_domain_written_non_numeric_output_is_unknown() (
 # genuinely has no row for this domain after an unblocked drain. This must
 # read as a real verdict ("PRECONDITION FAILED"), not as "unknown".
 test_ifa_generic_table_domain_written_zero_is_the_only_real_fail() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output
@@ -131,7 +131,7 @@ test_ifa_generic_table_domain_written_zero_is_the_only_real_fail() (
 # Any positive count is a real pass, including one that needs whitespace
 # trimming before the numeric comparison.
 test_ifa_generic_table_domain_written_positive_count_passes() (
-	# shellcheck source=scripts/lib/ifa_fault_generic_table_lock.sh
+	# shellcheck source=scripts/lib/ifa/fault-generic-table-lock.sh
 	source "${table_lock_lib}"
 	local use_compose=0 FAULT_COMPOSE_PROJECT=test-project ESHU_POSTGRES_DSN=test-dsn compose_file=test-compose.yml
 	local rc output

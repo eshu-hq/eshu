@@ -20,7 +20,7 @@
 # sibling): this handler carries no in-handler readiness gate before its
 # fact load, so the kill cell takes the lock first with no wait to test.
 
-xplane_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_crossplane_satisfied_by_cells.sh"
+xplane_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh"
 [[ -f "${xplane_cells_lib}" ]] || fail "missing ${xplane_cells_lib}"
 bash -n "${xplane_cells_lib}" || fail "ifa_fault_injection_crossplane_satisfied_by_cells.sh has a syntax error"
 

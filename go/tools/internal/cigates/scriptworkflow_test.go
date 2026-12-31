@@ -26,11 +26,11 @@ func TestDriftCheck_VerifyScriptInCompositeAction(t *testing.T) {
 	}
 	path := filepath.Join(actionDir, "action.yml")
 	const action = "name: Verify example\nruns:\n  using: composite\n  steps:\n" +
-		"    - shell: bash\n      run: bash scripts/verify-no-ai-attribution.sh\n"
+		"    - shell: bash\n      run: bash scripts/verify/no-ai-attribution.sh\n"
 	if err := os.WriteFile(path, []byte(action), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	g := scriptGate("test.yml", "bash scripts/verify-no-ai-attribution.sh")
+	g := scriptGate("test.yml", "bash scripts/verify/no-ai-attribution.sh")
 	g.CI.Job = "docs-helm-hygiene"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 	hasMismatch := func() bool {
@@ -67,13 +67,13 @@ func scriptGate(workflow, command string) cigates.Gate {
 	g.Local = &cigates.Local{Command: command}
 	// Keep the gate's own script among its triggers so these cases exercise
 	// check 6 (verify-script → ci.workflow) alone and never trip check 8.
-	g.Triggers = append(g.Triggers, "scripts/*.sh")
+	g.Triggers = append(g.Triggers, "scripts/verify/*.sh")
 	return g
 }
 
 const runsAttribution = "name: Agent hygiene\non: [push]\njobs:\n" +
 	"  verify:\n    name: Agent hygiene gate\n    runs-on: ubuntu-latest\n    steps:\n" +
-	"      - name: No AI attribution\n        run: scripts/verify-no-ai-attribution.sh\n"
+	"      - name: No AI attribution\n        run: scripts/verify/no-ai-attribution.sh\n"
 
 const runsNothingRelevant = "name: Test\non: [push]\njobs:\n" +
 	"  docs-helm-hygiene:\n    runs-on: ubuntu-latest\n    steps:\n" +
@@ -88,7 +88,7 @@ func TestDriftCheck_VerifyScriptWorkflowMismatch(t *testing.T) {
 	writeWorkflow(t, root, "test.yml", runsNothingRelevant)
 	writeWorkflow(t, root, "verify-agent-hygiene.yml", runsAttribution)
 
-	g := scriptGate("test.yml", "bash scripts/verify-no-ai-attribution.sh")
+	g := scriptGate("test.yml", "bash scripts/verify/no-ai-attribution.sh")
 	g.CI.Job = "docs-helm-hygiene"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 
@@ -111,7 +111,7 @@ func TestDriftCheck_VerifyScriptWorkflowMatch(t *testing.T) {
 	// trip checkWorkflowCompleteness and mask what this case asserts.
 	writeWorkflow(t, root, "verify-agent-hygiene.yml", runsAttribution)
 
-	g := scriptGate("verify-agent-hygiene.yml", "bash scripts/verify-no-ai-attribution.sh")
+	g := scriptGate("verify-agent-hygiene.yml", "bash scripts/verify/no-ai-attribution.sh")
 	g.CI.Job = "Agent hygiene gate"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 
@@ -130,7 +130,7 @@ func TestDriftCheck_VerifyScriptRunByNoWorkflowSkipped(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	writeWorkflow(t, root, "test.yml", runsNothingRelevant)
 
-	g := scriptGate("test.yml", "bash scripts/verify-docs-build-changed.sh")
+	g := scriptGate("test.yml", "bash scripts/verify/docs-build-changed.sh")
 	g.CI.Job = "docs-helm-hygiene"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 
@@ -142,8 +142,8 @@ func TestDriftCheck_VerifyScriptRunByNoWorkflowSkipped(t *testing.T) {
 // TestDriftCheck_VerifyScriptSubstringNotMatched pins the boundary rule in
 // workflowRunsScript.
 //
-// A workflow mentioning "myscripts/verify-no-ai-attribution.sh" contains
-// "scripts/verify-no-ai-attribution.sh" as a plain substring while running a
+// A workflow mentioning "myscripts/verify/no-ai-attribution.sh" contains
+// "scripts/verify/no-ai-attribution.sh" as a plain substring while running a
 // completely different file. Under strings.Contains that workflow is counted as
 // a second host, the script then looks like it has two owners, the
 // "exactly one workflow" precondition fails, and the gate is skipped -- so a
@@ -157,10 +157,10 @@ func TestDriftCheck_VerifyScriptSubstringNotMatched(t *testing.T) {
 	root := buildDriftRepo(t, minimalPreCommit("my-gate"), nil)
 	writeWorkflow(t, root, "harness.yml", "name: H\non: [push]\njobs:\n"+
 		"  h:\n    runs-on: ubuntu-latest\n    steps:\n"+
-		"      - run: myscripts/verify-no-ai-attribution.sh\n")
+		"      - run: myscripts/verify/no-ai-attribution.sh\n")
 	writeWorkflow(t, root, "verify-agent-hygiene.yml", runsAttribution)
 
-	g := scriptGate("harness.yml", "bash scripts/verify-no-ai-attribution.sh")
+	g := scriptGate("harness.yml", "bash scripts/verify/no-ai-attribution.sh")
 	g.CI.Job = "h"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 
@@ -184,7 +184,7 @@ func TestDriftCheck_VerifyScriptSubstringNotMatched(t *testing.T) {
 // silently skipped -- so a cross-wired gate passes unchecked, which is the
 // failure this check exists to prevent arriving through the check itself.
 //
-// Live instance this reproduces: scripts/verify-golden-corpus-gate.sh is
+// Live instance this reproduces: scripts/verify/golden-corpus-gate.sh is
 // watched by static-contract-gates.yml's maturitydrift filter and executed only
 // by golden-corpus-gate.yml, so golden-corpus-gate went unvalidated (#5748
 // review).
@@ -195,13 +195,13 @@ func TestDriftCheck_VerifyScriptPathFilterMentionIsNotAHost(t *testing.T) {
 	writeWorkflow(t, root, "watcher.yml", "name: W\non: [push]\njobs:\n"+
 		"  changes:\n    runs-on: ubuntu-latest\n    steps:\n"+
 		"      - uses: dorny/paths-filter@v3\n        with:\n          filters: |\n"+
-		"            k:\n              - 'scripts/verify-no-ai-attribution.sh'\n")
+		"            k:\n              - 'scripts/verify/no-ai-attribution.sh'\n")
 	writeWorkflow(t, root, "verify-agent-hygiene.yml", runsAttribution)
 
 	// The gate declares the watcher, which does not run it. With the mention
 	// counted as a host there are two owners and the gate is skipped silently;
 	// only executable-position matching reports the mismatch.
-	g := scriptGate("watcher.yml", "bash scripts/verify-no-ai-attribution.sh")
+	g := scriptGate("watcher.yml", "bash scripts/verify/no-ai-attribution.sh")
 	g.CI.Job = "changes"
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 

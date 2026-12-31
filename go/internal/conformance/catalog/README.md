@@ -67,7 +67,7 @@ captured exit `0`, and a capability-specific assertion for every row sharing
 the slug. A placeholder or lower-tier `go_test` record fails.
 
 `BuildRemoteValidationInventory` derives the expected slug-to-row mapping from
-the matrix. `scripts/generate-remote-validation-inventory.sh` writes the
+the matrix. `scripts/generate/remote-validation-inventory.sh` writes the
 deterministic `specs/remote-validation-inventory.generated.json`; the
 check fails if it drifts. The generator never creates measurement data.
 

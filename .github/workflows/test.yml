@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   ESHU_QUERYPLAN_PROFILE_IMAGE: ghcr.io/eshu-hq/ci-mirror-neo4j@sha256:6c162e2432f861f2c4e3da77a6ba478e7f10e2160b870541f85294532bc6ff5f
@@ -175,7 +175,7 @@ jobs:
       - name: Verify Markdown file cap (go/ and docs/)
         run: |
           scripts/tests/test-verify-markdown-line-cap.sh
-          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify-markdown-line-cap.sh --all
+          MARKDOWN_LINE_CAP_REQUIRE_BASE=1 scripts/verify/markdown-line-cap.sh --all
   scripts-file-cap:
     if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'scripts-file-cap')) }}
     needs: [pr-plan]
@@ -189,7 +189,7 @@ jobs:
       - name: Verify scripts/ file cap
         run: |
           scripts/tests/test-verify-tooling-line-cap.sh
-          TOOLING_LINE_CAP_REQUIRE_BASE=1 scripts/verify-tooling-line-cap.sh --all
+          TOOLING_LINE_CAP_REQUIRE_BASE=1 scripts/verify/tooling-line-cap.sh --all
   dirgate:
     if: ${{ github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'dirgate')) }}
     needs: [pr-plan]
@@ -209,7 +209,7 @@ jobs:
         working-directory: go/tools
         run: go test ./internal/devcmd/dirgate/ -count=1
       - name: Verify dirgate (derived ratchet)
-        run: bash scripts/verify-dirgate.sh --ci
+        run: bash scripts/verify/dirgate.sh --ci
   verify-contracts:
     if: ${{ (github.event_name != 'pull_request' || (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['test.yml'], 'verify-contracts'))) && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' || needs.changes.outputs.lockstep == 'true')) }}
     needs: [changes, pr-plan]
@@ -468,7 +468,7 @@ jobs:
       - name: Verify required hand-written doc sections
         run: |
           scripts/tests/test-verify-required-doc-sections.sh
-          scripts/verify-required-doc-sections.sh
+          scripts/verify/required-doc-sections.sh
   call-bench: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'bench.yml') }}", uses: ./.github/workflows/bench.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['bench.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-build: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'build.yml') }}", uses: ./.github/workflows/build.yml, permissions: {contents: write}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['build.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}
   call-contracts: {needs: [pr-plan], if: "${{ github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(needs.pr-plan.outputs.workflows || '[]'), 'contracts.yml') }}", uses: ./.github/workflows/contracts.yml, permissions: {contents: read, issues: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs.jobs)['contracts.yml']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}

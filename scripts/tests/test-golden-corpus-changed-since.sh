@@ -5,8 +5,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=scripts/lib/golden-corpus-changed-since.sh
-source "${repo_root}/scripts/lib/golden-corpus-changed-since.sh"
+# shellcheck source=scripts/lib/golden/corpus-changed-since.sh
+source "${repo_root}/scripts/lib/golden/corpus-changed-since.sh"
 
 fail() { printf 'test-golden-corpus-changed-since: %s\n' "$*" >&2; exit 1; }
 die() { fail "$@"; }
@@ -55,8 +55,8 @@ hash_call_count="$(rg -o 'sha256\(' "${sql_log}" | wc -l | tr -d ' ')"
 # generated from the Go constants, so assert the SQL the oracle sent carries
 # them, read from the generated file rather than typed here.
 (
-	# shellcheck source=scripts/lib/golden-corpus-changed-since-sql-fragments.sh
-	. "${repo_root}/scripts/lib/golden-corpus-changed-since-sql-fragments.sh"
+	# shellcheck source=scripts/lib/golden/corpus-changed-since-sql-fragments.sh
+	. "${repo_root}/scripts/lib/golden/corpus-changed-since-sql-fragments.sh"
 	[[ -n "${golden_changed_since_digest_input}" && -n "${golden_changed_since_exclude_reducer_kinds}" ]] ||
 		fail "generated SQL fragments file defines no fragments"
 	digest_uses="$(rg -Fo -- "sha256(convert_to((${golden_changed_since_digest_input})::text, 'UTF8'))" "${sql_log}" | wc -l | tr -d ' ')"
@@ -200,16 +200,16 @@ assert_subprocess_fails_with_message "updated sample overflow" hostile_updated_s
 	"repository facts updated count must fit the bounded sample"
 
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
-bash -n "${lib_dir}/golden-corpus-readiness.sh"
-if rg -q 'graph_service.*nornicdb' "${lib_dir}/golden-corpus-readiness.sh"; then
+bash -n "${lib_dir}/golden/corpus-readiness.sh"
+if rg -q 'graph_service.*nornicdb' "${lib_dir}/golden/corpus-readiness.sh"; then
 	fail "golden-corpus-readiness.sh still branches on retired nornicdb service"
 fi
-bash -n "${lib_dir}/graph_rebuild_runtime.sh"
-if ! rg -q '/db/neo4j/tx/commit' "${lib_dir}/graph_rebuild_runtime.sh"; then
+bash -n "${lib_dir}/common/graph-rebuild-runtime.sh"
+if ! rg -q '/db/neo4j/tx/commit' "${lib_dir}/common/graph-rebuild-runtime.sh"; then
 	fail "graph_rebuild_runtime.sh must query Neo4j /db/neo4j/tx/commit"
 fi
-bash -n "${lib_dir}/golden-corpus-changed-since-sql-fragments.sh"
-if ! rg -Fq 'go/internal/storage/postgres/status/store/changed_since_sql.go' "${lib_dir}/golden-corpus-changed-since-sql-fragments.sh"; then
+bash -n "${lib_dir}/golden/corpus-changed-since-sql-fragments.sh"
+if ! rg -Fq 'go/internal/storage/postgres/status/store/changed_since_sql.go' "${lib_dir}/golden/corpus-changed-since-sql-fragments.sh"; then
 	fail "golden-corpus-changed-since-sql-fragments.sh must cite go/internal/storage/postgres/status/store/changed_since_sql.go"
 fi
 

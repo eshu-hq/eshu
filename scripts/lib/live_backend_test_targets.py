@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# CI live-test targets for scripts/run-live-backend-tests.sh (#6784).
+# CI live-test targets for scripts/run/live-backend-tests.sh (#6784).
 # Reads specs/live-tests.v1.yaml and prints one line per CI-class row:
 #   <repo-root-relative file>|<module-relative package>|<Test|names>
 # as a file (not a bash heredoc) so the heredoc-budget gate stays green.

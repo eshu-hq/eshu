@@ -59,7 +59,7 @@
 // (ESHU_POSTGRES_DSN, ESHU_GRAPH_BACKEND, NEO4J_URI, ESHU_API_KEY, ...). The
 // orchestration that actually runs the pipeline — bootstrap-index over a
 // minimal repo corpus, the cassette collectors, and the reducer drain —
-// lives in scripts/verify-golden-corpus-gate.sh, which invokes this command for
+// lives in scripts/verify/golden-corpus-gate.sh, which invokes this command for
 // each phase.
 //
 // Exit status is non-zero when any required finding fails; advisory findings are

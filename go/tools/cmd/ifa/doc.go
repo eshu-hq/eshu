@@ -16,7 +16,7 @@
 // -workers defaults to 1 for deterministic single-worker replay. Draining the
 // fact_work_items rows it enqueues to a terminal state requires cmd/projector
 // and cmd/reducer running separately against the same database, exactly as
-// scripts/verify-ifa-replay-drive.sh orchestrates.
+// scripts/verify/ifa-replay-drive.sh orchestrates.
 //
 // `ifa drive -from-facts -facts-source-dsn <src> -postgres-dsn <target>
 // [-workers N]` re-drains the fact_records already persisted in

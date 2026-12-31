@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test mirror for scripts/verify-factschema-diff.sh. Builds a throwaway git
+# Test mirror for scripts/verify/factschema-diff.sh. Builds a throwaway git
 # fixture repo with a baseline commit on "main" and a feature branch, then
 # drives the real verify script (not a re-implementation of its logic)
 # through the fixtures issue #4569 requires plus the added break classes:
@@ -63,7 +63,7 @@ run_gate() {
   ESHU_FACTSCHEMA_DIFF_REPO_ROOT="$dir" \
     ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go/tools" \
     ESHU_FACTSCHEMA_DIFF_SCHEMA_DIR="$dir/schema" \
-    "$repo_root/scripts/verify-factschema-diff.sh" -base-ref main
+    "$repo_root/scripts/verify/factschema-diff.sh" -base-ref main
 }
 
 commit_schema() {

@@ -21,8 +21,8 @@
 //   - threads: zero unresolved review threads and latest non-dismissed reviewd
 //     review on HEAD from ESHU_REVIEWD_AUTHORS is not blocking.
 //   - body: at least one issue reference, no AI attribution (shared pattern in
-//     scripts/lib/ai-attribution-pattern.sh), and no environment/organization
-//     identifier (shared pattern in scripts/lib/private-identifier-pattern.sh).
+//     scripts/lib/common/ai-attribution-pattern.sh), and no environment/organization
+//     identifier (shared pattern in scripts/lib/common/private-identifier-pattern.sh).
 //   - shape: the installed publish skill's check-shape.sh --pr prints no FAIL
 //     line (a missing install exits 2, never skips).
 //   - closing: no undeclared closing keyword in the PR title, PR body, or

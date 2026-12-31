@@ -3,7 +3,7 @@
 
 // Command tagged-vet-cache wraps `go tool vet` for `go vet -vettool=...` and
 // caches `.vetx` fact outputs across distinct `-tags` sweeps in
-// `scripts/verify-tagged-builds.sh`.
+// `scripts/verify/tagged-builds.sh`.
 //
 // # Why this exists
 //

@@ -20,7 +20,7 @@
 # table), so the lock holds it in the winners query that JOINs
 # fact_records; there is no readiness banking to test here either.
 
-ag_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_advisory_group_cells.sh"
+ag_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-advisory-group-cells.sh"
 [[ -f "${ag_cells_lib}" ]] || fail "missing ${ag_cells_lib}"
 bash -n "${ag_cells_lib}" || fail "ifa_fault_injection_advisory_group_cells.sh has a syntax error"
 

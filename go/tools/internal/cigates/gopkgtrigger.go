@@ -42,7 +42,7 @@ var goPackageSubcommands = map[string]struct{}{
 // exactly one place that a test can check.
 //
 // #6055 dropped this from 18 to 17: authz-scoped-route-tests' local.command
-// now calls scripts/go-test-run-guard.sh (a go_test_run_guard wrapper that
+// now calls scripts/dev/go-test-run-guard.sh (a go_test_run_guard wrapper that
 // fails loudly on a zero-matched `-run` pin) instead of invoking `go test
 // ./internal/query ...` as a literal token this extractor recognizes. That
 // gate's Go-package trigger coverage is not weakened by the drop —

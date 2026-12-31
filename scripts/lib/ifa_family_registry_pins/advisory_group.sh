@@ -39,6 +39,6 @@ IFA_FAMILY_PIN_ANCHOR="MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(
 # production winners rebuild and enqueuer.
 IFA_FAMILY_PIN_SHARED_CELL=0
 # cell_kind: derived from the gate's call sites -- the custom trio in
-# scripts/lib/ifa_fault_injection_advisory_group_cells.sh, dispatched
+# scripts/lib/ifa/fault-injection-advisory-group-cells.sh, dispatched
 # by name (#10466).
 IFA_FAMILY_PIN_CELL_KIND="custom"

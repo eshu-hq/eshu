@@ -196,7 +196,7 @@ the cap. The gate prints a note for each marker that is not a live naming escape
 ## Commands
 
 ```bash
-bash scripts/verify-dirgate.sh --pre-push   # what make pre-push runs
-bash scripts/verify-dirgate.sh --ci         # the merge ref against HEAD^1
+bash scripts/verify/dirgate.sh --pre-push   # what make pre-push runs
+bash scripts/verify/dirgate.sh --ci         # the merge ref against HEAD^1
 cd go/tools && go test ./internal/devcmd/dirgate/ -count=1    # the seeded RED and GREEN cases
 ```

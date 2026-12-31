@@ -37,5 +37,5 @@ IFA_FAMILY_PIN_SHARED_CELL=1
 # cell_kind: derived from the gate's call sites, not from what the generic
 # dispatcher could express in principle. This family's hand-written
 # baseline, graph-write-failure, and runner-lease kill cells are dispatched
-# by name from scripts/verify-ifa-fault-injection.sh.
+# by name from scripts/verify/ifa-fault-injection.sh.
 IFA_FAMILY_PIN_CELL_KIND="custom"

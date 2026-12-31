@@ -43,8 +43,8 @@ dry_run="${DIRGATE_ALARM_DRY_RUN:-false}"
 event_file="${GITHUB_EVENT_PATH:?GITHUB_EVENT_PATH is required}"
 run_url_override="${DIRGATE_ALARM_RUN_URL:-}"
 
-# shellcheck source=scripts/lib/main-health-policy.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/main-health-policy.sh"
+# shellcheck source=scripts/lib/common/main-health-policy.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib/common" && pwd)/main-health-policy.sh"
 
 [[ "${dry_run}" == "true" || "${dry_run}" == "false" ]] || {
 	echo "DIRGATE_ALARM_DRY_RUN must be true or false" >&2

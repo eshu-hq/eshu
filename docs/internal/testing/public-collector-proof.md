@@ -29,11 +29,11 @@ security alerts, PagerDuty, Jira, Grafana stack) stay in the operator-gated
 ```bash
 # Fast preflight: validates tooling and the claim-instance shape. No Docker,
 # no network.
-./scripts/verify_local_public_collector_proof.sh --check
+./scripts/verify/local-public-collector-proof.sh --check
 
 # Live proof: builds the default stack, claim-drives the public collectors,
 # waits for reducer drain, and asserts API + MCP readback.
-./scripts/verify_local_public_collector_proof.sh
+./scripts/verify/local-public-collector-proof.sh
 ```
 
 Required local dependencies: `docker` (Docker Compose v2 or `docker-compose`),

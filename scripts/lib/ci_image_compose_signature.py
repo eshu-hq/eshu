@@ -40,7 +40,7 @@ def signature(helper_root: pathlib.Path, root: pathlib.Path,
         else:
             hasher.update(b"<missing>")
     for path in (
-        helper_root / "scripts/lib/ci-image-compose.sh",
+        helper_root / "scripts/lib/common/ci-image-compose.sh",
         helper_root / "scripts/lib/ci_image_compose.py",
         helper_root / "scripts/lib/ci_image_compose_signature.py",
     ):

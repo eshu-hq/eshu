@@ -17,11 +17,11 @@ func conflictedPR() fx {
 
 func TestConflictReadsTheGeneratedListFromTheCheckout(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "scripts", "verify"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	script := "GENERATED=(\n  specs/live-tests.v1.yaml\n)\n"
-	if err := os.WriteFile(filepath.Join(dir, "scripts", "verify-live-postgres-readiness-drift.sh"), []byte(script), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "scripts", "verify", "live-postgres-readiness-drift.sh"), []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	w := newWorld()

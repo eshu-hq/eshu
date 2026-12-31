@@ -214,7 +214,7 @@ acceptance:
     - issue: 3173
       reason: correlation fanout guardrails need the accepted pathological fixture shape
   proof_gate:
-    command: bash scripts/verify-scale-corpus-suite.sh
+    command: bash scripts/verify/scale-corpus-suite.sh
     expected_result: pass
   review_requirement: >
     Maintainer acceptance of this contract is the gate outcome for #3170.

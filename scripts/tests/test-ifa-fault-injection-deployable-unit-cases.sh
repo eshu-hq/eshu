@@ -69,12 +69,12 @@ run_ifa_fault_injection_deployable_unit_cases() {
 	# this whole split exists to demonstrate) to keep the parent structural
 	# verifier under the repository's 500-line cap.
 	for source_name in \
-		ifa_deployable_unit_live.sh \
-		ifa_deployable_unit_live_diagnostics.sh \
-		ifa_deployable_unit_live_converge.sh \
-		ifa_fault_injection_deployable_unit_lock.sh \
-		ifa_fault_injection_deployable_unit_cells.sh; do
-		[[ "$(_ifa_count_code_matches "scripts/lib/${source_name}" "${sources_lib}")" -ge 1 ]] \
+		deployable-unit-live.sh \
+		deployable-unit-live-diagnostics.sh \
+		deployable-unit-live-converge.sh \
+		fault-injection-deployable-unit-lock.sh \
+		fault-injection-deployable-unit-cells.sh; do
+		[[ "$(_ifa_count_code_matches "scripts/lib/ifa/${source_name}" "${sources_lib}")" -ge 1 ]] \
 			|| fail "source inventory omits ${source_name}"
 	done
 

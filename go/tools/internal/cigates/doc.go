@@ -82,8 +82,8 @@
 // whose filter key resolves either through an append_gate matrix dispatch
 // (#5855) or through a job gated on a paths-filter output via
 // needs.<job>.outputs.<key> (#5546) — or when a gate whose
-// scripts/verify-*.sh is executed by exactly one workflow declares a
-// different ci.workflow (#5748) — when scripts/lib/trivy-skip-dirs.sh, the
+// scripts/verify/*.sh is executed by exactly one workflow declares a
+// different ci.workflow (#5748) — when scripts/lib/common/trivy-skip-dirs.sh, the
 // shared skip-dirs derivation helper, is not provably wired to read
 // specs/baselines/trivy-skip-dirs.txt, the single authoritative skip-dirs list, or
 // scripts/dev/trivy-fs-local.sh and security-scan.yml's trivy-fs job are not

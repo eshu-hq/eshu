@@ -248,7 +248,7 @@ ORDER BY <existing sort> LIMIT $N
 - The read keeps its existing `postgres.query` span + duration histogram; add
   `truth.freshness` cause emission so an operator sees stale-winner reads.
 - Evidence markers (`Performance Evidence:` / `No-Regression Evidence:` +
-  `Observability Evidence:`) per `scripts/verify-performance-evidence.sh` on
+  `Observability Evidence:`) per `scripts/verify/performance-evidence.sh` on
   every PR that touches the reducer/queue/materialization path.
 
 ## 8. Phased delivery (each phase its own measured PR)

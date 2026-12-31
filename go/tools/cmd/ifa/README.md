@@ -54,7 +54,7 @@ session.
   time). It applies no schema DDL and runs neither the projector nor the
   reducer itself — draining the `fact_work_items` rows it enqueues requires
   `cmd/projector`/`cmd/reducer` running separately against the same database,
-  exactly as `scripts/verify-ifa-replay-drive.sh` orchestrates.
+  exactly as `scripts/verify/ifa-replay-drive.sh` orchestrates.
 - `ifa drive -from-facts -facts-source-dsn <src> -postgres-dsn <target>
   [-workers N]` - the same driver, but the source is the
   `fact_records` already persisted in `<src>` rather than a cassette. It
@@ -300,7 +300,7 @@ mutate-cassette report, and dead-letters JSON are the operator-facing artifacts.
 
 - `ifa mutate-cassette`'s two `-kind` values reach very different runtime
   failure paths for a fact kind core registers a schema version for (proven
-  empirically with `scripts/verify-ifa-dead-letter-determinism.sh` against a
+  empirically with `scripts/verify/ifa-dead-letter-determinism.sh` against a
   real Postgres + NornicDB stack, not just by reading the decode seam):
   `missing-field` is QUARANTINED per fact (metric + log, no durable
   `fact_work_items` row); `schema-major` trips the projector's own
@@ -319,7 +319,7 @@ mutate-cassette report, and dead-letters JSON are the operator-facing artifacts.
 - `go/tools/internal/ifa/README.md`
 - `go/tools/internal/ifa/graphdump/README.md`
 - `docs/internal/design/4389-ifa-conformance-platform.md`
-- `scripts/verify-ifa-determinism.sh` - the P3 determinism-matrix gate (slice
+- `scripts/verify/ifa-determinism.sh` - the P3 determinism-matrix gate (slice
   5): drives `ifa graph-dump` at N ∈ {1, 2, 4} against independent
   fresh Postgres + NornicDB stacks and asserts the resulting canonical graphs
   are byte-identical. See `go/tools/internal/ifa/graphdump/README.md`'s "Benchmark

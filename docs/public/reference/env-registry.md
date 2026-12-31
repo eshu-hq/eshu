@@ -1,6 +1,6 @@
 # Environment Variable Reference
 
-<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate-env-registry-doc.sh`. -->
+<!-- Generated from go/internal/env/registry. Do not edit by hand; regenerate with `bash scripts/generate/env-registry-doc.sh`. -->
 
 This reference is generated from the code-owned registry in `go/internal/env/registry`. It covers the core platform subsystems and the hosted collectors. It is split into one page per subsystem family so each page stays under the repository's Markdown line cap. Run `eshu config validate` to check the current environment against it.
 

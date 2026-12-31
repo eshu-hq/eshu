@@ -4,7 +4,7 @@
 # documentation_edges hand-derived pin (#6147 PR-0 family registry). Sourced
 # by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh, which owns
 # the hand-authored-literal rule, the totality diff, and the comparison
-# against scripts/lib/ifa_family_registry.sh -- read that file's header
+# against scripts/lib/ifa/family-registry.sh -- read that file's header
 # before touching this one. Every value below is HAND-TYPED literal text,
 # derived by reading the citations inline; it is never sourced, generated,
 # or read back out of the registry.
@@ -23,7 +23,7 @@
 # ifa_fault_injection_documentation_cells.sh, because that lock was vacuous
 # for this family. The family's real blocker, landed under #5998, is a
 # BEFORE UPDATE trigger on public.fact_work_items
-# (scripts/lib/ifa_fault_injection_documentation_ack_setup.sh, asserted at
+# (scripts/lib/ifa/fault-injection-documentation-ack-setup.sh, asserted at
 # scripts/tests/test-ifa-fault-injection-documentation-cases.sh:55 as
 # "BEFORE UPDATE ON public.fact_work_items", and at :61-65 for the
 # domain/status/stage predicates) that blocks the row's own claimed->succeeded
@@ -43,9 +43,9 @@ IFA_FAMILY_PIN_WAIT_KEY="documentation_materialization"
 # IDENTICAL final MERGE line, so the substring is unambiguous across them; the
 # #12263 DOCUMENTS_REPO templates MERGE `[rel:DOCUMENTS_REPO]`, which this
 # substring does not match. The value matches
-# scripts/verify-ifa-fault-injection.sh's documentation_edge_operation_match
+# scripts/verify/ifa-fault-injection.sh's documentation_edge_operation_match
 # and scripts/tests/test-ifa-fault-injection-documentation-cases.sh's own pin.
-# shared_cell: scripts/lib/ifa_fault_injection_driver.sh:99-100 drives it
+# shared_cell: scripts/lib/ifa/fault-injection-driver.sh:99-100 drives it
 # unconditionally in drive_all_cassettes, and the registry-driven
 # determinism loop runs its drive/assert every N. cell_kind:
 # blocker_kind=ack_barrier is not a shape the generic dispatcher builds, so

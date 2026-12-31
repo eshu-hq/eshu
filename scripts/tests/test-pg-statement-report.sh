@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# test-pg-statement-report.sh - hermetic tests for scripts/pg-statement-report.sh
+# test-pg-statement-report.sh - hermetic tests for scripts/run/pg-statement-report.sh
 # (#7596). A stub psql on PATH answers each query by its SQL text and logs every
 # call, so the tests need no Postgres server.
 #
@@ -28,7 +28,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-script="${repo_root}/scripts/pg-statement-report.sh"
+script="${repo_root}/scripts/run/pg-statement-report.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -95,7 +95,7 @@ run_case() {
 has() { rg -q --fixed-strings -- "$1" "$2"; }
 
 [ -f "${script}" ] || {
-  record_fail "scripts/pg-statement-report.sh exists"
+  record_fail "scripts/run/pg-statement-report.sh exists"
   printf '%s passed, %s failed\n' "${PASS}" "${FAIL}"
   exit 1
 }

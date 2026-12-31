@@ -86,7 +86,7 @@ class ScheduledProofTest(unittest.TestCase):
             ("  workflow_call:\n", "  push:\n  workflow_call:\n"),
             ("    runs-on: ubuntu-24.04", "    if: false\n    runs-on: ubuntu-24.04"),
             ("      - name: Run tagged Ifá proofs", "      # - name: Run tagged Ifá proofs"),
-            ("          bash scripts/run-ifa-scheduled-proofs.sh", "          bash scripts/run-ifa-scheduled-proofs.sh\n        continue-on-error: true"),
+            ("          bash scripts/run/ifa-scheduled-proofs.sh", "          bash scripts/run/ifa-scheduled-proofs.sh\n        continue-on-error: true"),
             ("          python3 scripts/lib/ifa_scheduled_events.py", "          # python3 scripts/lib/ifa_scheduled_events.py"),
             ("      - name: Verify Ifá runner contract", "      - name: Verify Ifá runner contract\n        if: false"),
             ("            ${{ runner.temp }}/ifa-scheduled/manifest.json", "            # ${{ runner.temp }}/ifa-scheduled/manifest.json"),
@@ -152,13 +152,13 @@ class ScheduledProofTest(unittest.TestCase):
                 1,
             ),
             workflow.replace(
-                "          bash scripts/run-ifa-scheduled-proofs.sh\n",
-                "          bash scripts/run-ifa-scheduled-proofs.sh\n        run: echo bypass\n",
+                "          bash scripts/run/ifa-scheduled-proofs.sh\n",
+                "          bash scripts/run/ifa-scheduled-proofs.sh\n        run: echo bypass\n",
                 1,
             ),
             workflow.replace(
-                "          bash scripts/run-ifa-scheduled-proofs.sh\n",
-                "          bash scripts/run-ifa-scheduled-proofs.sh\n          echo bypass\n",
+                "          bash scripts/run/ifa-scheduled-proofs.sh\n",
+                "          bash scripts/run/ifa-scheduled-proofs.sh\n          echo bypass\n",
                 1,
             ),
         ))
@@ -223,7 +223,7 @@ class ScheduledProofTest(unittest.TestCase):
         workflow = (ROOT / MODULE.WORKFLOW).read_text(encoding="utf-8")
         match = re.search(
             r"(?ms)^      - name: Run tagged Ifá proofs\n.*?^        run: \|\n"
-            r"(.*?)(?=^          bash scripts/run-ifa-scheduled-proofs.sh)",
+            r"(.*?)(?=^          bash scripts/run/ifa-scheduled-proofs.sh)",
             workflow,
         )
         self.assertIsNotNone(match)
@@ -308,7 +308,7 @@ class ScheduledProofTest(unittest.TestCase):
             "scripts/tests/test-ifa-scheduled-bundle.py",
             "scripts/tests/test-ifa-scheduled-events.py",
             "scripts/tests/test-ifa-scheduled-ledger-policy.py",
-            "scripts/run-ifa-scheduled-proofs.sh",
+            "scripts/run/ifa-scheduled-proofs.sh",
             ".github/workflows/ifa-proofs.yml",
             "specs/ci-gates.v1.yaml",
             "specs/ci/gates.d/gates-09.yaml",

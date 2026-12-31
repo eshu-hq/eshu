@@ -6,6 +6,7 @@ package dorny_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
@@ -92,5 +93,33 @@ func TestDornyFilters_PicksFirstJobDeterministically(t *testing.T) {
 		if _, ok := filters["early"]; !ok {
 			t.Fatalf("attempt %d: want the sorted-first job's filters (key %q), got %v", i, "early", filters)
 		}
+	}
+}
+
+func TestDocsSetGoGenerateDirectivePointsToExistingScript(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("docsset.go")
+	if err != nil {
+		t.Fatalf("ReadFile(docsset.go) error = %v", err)
+	}
+	var extracted string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "//go:generate ") {
+			fields := strings.Fields(strings.TrimPrefix(line, "//go:generate "))
+			if len(fields) == 0 {
+				t.Fatalf("empty //go:generate directive in docsset.go: %q", line)
+			}
+			extracted = fields[0]
+			break
+		}
+	}
+	const wantTarget = "../../../../../scripts/generate/ci-lockstep.sh"
+	if extracted != wantTarget {
+		t.Fatalf("docsset.go //go:generate target = %q, want %q", extracted, wantTarget)
+	}
+	target := filepath.Clean(extracted)
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("go:generate target %q missing: %v", target, err)
 	}
 }

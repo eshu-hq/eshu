@@ -24,7 +24,7 @@
 # triple-gate banking helper lives in the sg_rule sibling file (one
 # definition, shared domain) and is covered by that module.
 
-sgte_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_security_group_rule_endpoint_cells.sh"
+sgte_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh"
 [[ -f "${sgte_cells_lib}" ]] || fail "missing ${sgte_cells_lib}"
 bash -n "${sgte_cells_lib}" || fail "ifa_fault_injection_security_group_rule_endpoint_cells.sh has a syntax error"
 
@@ -72,14 +72,14 @@ test_ifa_security_group_rule_endpoint_hold_marker_wait_cases() (
 # relies on must exist too: a missing write or assert helper would die at the
 # same late point.
 test_ifa_security_group_rule_endpoint_kill_cell_is_defined() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 	source "${sgte_cells_lib}"
 	declare -F cell_killworker_security_group_rule_endpoint >/dev/null \
 		|| fail "cell_killworker_security_group_rule_endpoint is not defined in ${sgte_cells_lib}"
 	declare -F ifa_fault_write_hold_script >/dev/null \
-		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_write_hold_script is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_fault_assert_hold_marker >/dev/null \
-		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa_fault_injection_hold.sh"
+		|| fail "ifa_fault_assert_hold_marker is not defined in scripts/lib/ifa/fault-injection-hold.sh"
 	declare -F ifa_security_group_rule_endpoint_wait_for_hold_marker >/dev/null \
 		|| fail "ifa_security_group_rule_endpoint_wait_for_hold_marker is not defined in ${sgte_cells_lib}"
 )
@@ -91,7 +91,7 @@ test_ifa_security_group_rule_endpoint_kill_cell_is_defined() (
 # cell must pass the anchor variable to the write helper, and the helper
 # must render that match into the script.
 test_ifa_security_group_rule_endpoint_hold_script_targets_to_merge() (
-	source "${repo_root}/scripts/lib/ifa_fault_injection_hold.sh"
+	source "${repo_root}/scripts/lib/ifa/fault-injection-hold.sh"
 
 	local work script
 	work="$(mktemp -d -t ifa-sgte-holdscript.XXXXXX)"

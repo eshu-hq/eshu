@@ -3,7 +3,7 @@
 #     Polls the newest main commit, keeps exactly one pinned `main is red`
 #     issue, posts a `main-health` commit status, closes the issue when green.
 #     env.MAIN_HEALTH_WORKFLOWS below IS the judged list (read by
-#     scripts/lib/main-health-policy.sh; scripts/tests/test-main-health.sh fails on
+#     scripts/lib/common/main-health-policy.sh; scripts/tests/test-main-health.sh fails on
 #     drift). `Required Gates` is deliberately NOT in the list: its ruleset
 #     verification is read on every evaluation instead. Trusted publisher:
 #     only the default-branch version runs, never pull-request code.
@@ -39,7 +39,7 @@ on:
 permissions: {}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   MAIN_HEALTH_WORKFLOWS: |

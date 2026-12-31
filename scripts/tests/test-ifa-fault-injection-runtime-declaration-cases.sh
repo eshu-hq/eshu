@@ -20,7 +20,7 @@
 # sibling): this handler carries no in-handler readiness gate before its
 # fact load, so the kill cell takes the lock first with no wait to test.
 
-rdecl_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_runtime_declaration_cells.sh"
+rdecl_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh"
 [[ -f "${rdecl_cells_lib}" ]] || fail "missing ${rdecl_cells_lib}"
 bash -n "${rdecl_cells_lib}" || fail "ifa_fault_injection_runtime_declaration_cells.sh has a syntax error"
 

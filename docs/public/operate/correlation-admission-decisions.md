@@ -12,7 +12,7 @@ An admission decision **explains** a candidate; a canonical graph edge **is** pr
 - **Required filters:** `domain`, `scope_id`, `generation_id`. Optional: `state`, `anchor_kind`, `anchor_id`, `limit` (`50` default, max `200`, `truncated`), `include_evidence=true`. Follow `recommended_next_calls` rather than whole-graph queries.
 - **States (`state`, preserving domain-specific `domain_state`):** `admitted` (edge written iff eligible & written), `rejected`, `ambiguous`, `stale`, `missing_evidence`, `permission_hidden`, `unsupported`, `unsafe` (none of the non-admitted states ever write a canonical edge).
 - **Redaction & permissions:** No raw payloads or secrets; evidence uses redaction-safe `source_handles` with `redaction_state` (`safe`, `redacted`, `permission_hidden`, `unsafe`) and freshness fields (`freshness_state`, `freshness_observed_at`, `freshness_cause`, `generation_id`). Scoped tokens with empty/out-of-grant selectors receive a bounded empty page without reading the store.
-- **4-layer verification ladder:** Prove (1) reducer fact intent & idempotency, (2) direct graph truth, (3) API/MCP parity, and (4) golden audit (`scripts/verify_correlation_admission_audit.sh`, `go/tools/internal/admissionaudit`, `tests/fixtures/product_truth/expected/correlation_admission_golden.json`).
+- **4-layer verification ladder:** Prove (1) reducer fact intent & idempotency, (2) direct graph truth, (3) API/MCP parity, and (4) golden audit (`scripts/verify/correlation-admission-audit.sh`, `go/tools/internal/admissionaudit`, `tests/fixtures/product_truth/expected/correlation_admission_golden.json`).
 
 ## Stuck Reducer Queue Runbook
 

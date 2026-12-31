@@ -25,7 +25,7 @@ func TestRenderMarkdownSingleTrailingNewline(t *testing.T) {
 
 func TestRenderMarkdownGeneratedMarkerNamesWrapper(t *testing.T) {
 	got := Default().RenderMarkdown()
-	want := "regenerate with `bash scripts/generate-env-registry-doc.sh`"
+	want := "regenerate with `bash scripts/generate/env-registry-doc.sh`"
 	if !strings.Contains(got, want) {
 		t.Fatalf("RenderMarkdown generated marker must name the wrapper script %q", want)
 	}

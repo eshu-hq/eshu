@@ -36,7 +36,7 @@ func writeGateTriggerFixture(t *testing.T, registryTriggers, filterPaths []strin
 	for _, trigger := range registryTriggers {
 		registry.WriteString("      - \"" + trigger + "\"\n")
 	}
-	registry.WriteString("    local:\n      command: \"bash scripts/verify-evidence-continuity.sh\"\n      test_command: \"bash scripts/tests/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
+	registry.WriteString("    local:\n      command: \"bash scripts/verify/evidence-continuity.sh\"\n      test_command: \"bash scripts/tests/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
 	mustWriteFile(t, filepath.Join(root, "specs", "ci-gates.v1.yaml"), registry.String())
 
 	var workflow strings.Builder
@@ -450,7 +450,7 @@ func TestValidatorGateTriggerCoverage_PushPathsWorkflowCoveredAndUncovered(t *te
 	for _, p := range fullyCoveredTriggers("go/internal/query/**") {
 		wf.WriteString("      - '" + p + "'\n")
 	}
-	wf.WriteString("jobs:\n  gate:\n    steps:\n      - run: scripts/verify-evidence-continuity.sh\n")
+	wf.WriteString("jobs:\n  gate:\n    steps:\n      - run: scripts/verify/evidence-continuity.sh\n")
 	mustWriteFile(t, filepath.Join(root, ".github", "workflows", "static-contract-gates.yml"), wf.String())
 
 	findings, err := validateGateTriggerCoverage(root, gateTriggerContract())

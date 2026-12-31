@@ -15,7 +15,7 @@
 #     build of the host binary, and a mismatched toolchain fails plugin.Open.
 #   - golangci-lint lint arms run the FULL config (custom filelength + eshu
 #     plugins included) against plugin .so files built and cached by
-#     scripts/lib/precommit-go-plugins.sh (#12384), so local and CI run the
+#     scripts/lib/common/precommit-go-plugins.sh (#12384), so local and CI run the
 #     same analyzers. Only the fmt arms still use the plugin-stripped config:
 #     formatting output does not depend on analyzers. The 800-line production
 #     Go cap (_test.go exempt) also stays enforced separately by `filecap` for
@@ -28,16 +28,16 @@ script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "${script_root}")"
 go_dir="${repo_root}/go"
 # #9098: pin GOTOOLCHAIN to go/go.mod and clear GOROOT before any lint, gosec or
-# tool install; see scripts/lib/go-toolchain.sh.
-# shellcheck source=../lib/go-toolchain.sh
-source "${script_root}/scripts/lib/go-toolchain.sh"
+# tool install; see scripts/lib/common/go-toolchain.sh.
+# shellcheck source=../lib/common/go-toolchain.sh
+source "${script_root}/scripts/lib/common/go-toolchain.sh"
 eshu_export_go_toolchain "${repo_root}"
-# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/cgo-cflags.sh.
+# #9066: cgo needs -std=gnu17 on GCC 15 + glibc 2.43; see scripts/lib/common/cgo-cflags.sh.
 # Exported once here so every arm (lint, lint-all, fmt, gosec, surface) hands
 # the same dialect to the C compiler; CI sets the identical value globally in
 # test.yml. Kept next to the toolchain pin, which the flag derivation follows.
-# shellcheck source=../lib/cgo-cflags.sh
-source "${script_root}/scripts/lib/cgo-cflags.sh"
+# shellcheck source=../lib/common/cgo-cflags.sh
+source "${script_root}/scripts/lib/common/cgo-cflags.sh"
 eshu_export_cgo_cflags
 # Share immutable tool binaries through the git common dir, but keep mutable
 # config and analyzer results under the current worktree's git dir. Sharing the
@@ -142,7 +142,7 @@ nested_module_roots() {
 
 # ensure_nested_roots fills the global nested_roots array once per process. It
 # is also the shared source for the gosec arms in
-# scripts/lib/precommit-go-gosec.sh (see that file's caller-provides list).
+# scripts/lib/common/precommit-go-gosec.sh (see that file's caller-provides list).
 ensure_nested_roots() {
 	if [[ -n "${nested_roots_init:-}" ]]; then
 		return 0
@@ -247,13 +247,13 @@ go_install_tool() {
 
 # The 800-line production Go file cap (_test.go exempt; filecap_skip, filecap_count_lines,
 # filecap_nolint_directive, filecap_check_file) lives in a sourced helper; its design notes are there.
-# shellcheck source=../lib/precommit-go-filecap.sh
-source "${script_root}/scripts/lib/precommit-go-filecap.sh"
+# shellcheck source=../lib/common/precommit-go-filecap.sh
+source "${script_root}/scripts/lib/common/precommit-go-filecap.sh"
 
 # Custom plugin build+cache (custom_config, ensure_plugins); its design
 # notes are in the helper. Sourced after ensure_golangci's inputs exist.
-# shellcheck source=../lib/precommit-go-plugins.sh
-source "${script_root}/scripts/lib/precommit-go-plugins.sh"
+# shellcheck source=../lib/common/precommit-go-plugins.sh
+source "${script_root}/scripts/lib/common/precommit-go-plugins.sh"
 
 ensure_golangci() {
 	local bin="${tool_cache_dir}/golangci-lint-${golangci_version}"
@@ -378,7 +378,7 @@ case "${cmd}" in
 		# exist yet, so a growth trailer is only a note here; `make pre-push`
 		# and CI (`test.yml/dirgate`) enforce it via dirgate-all. See
 		# go/tools/internal/devcmd/dirgate/README.md.
-		bash "${repo_root}/scripts/verify-dirgate.sh" --pre-commit "$@"
+		bash "${repo_root}/scripts/verify/dirgate.sh" --pre-commit "$@"
 		exit "$?"
 		;;
 	dirgate-all)
@@ -386,17 +386,17 @@ case "${cmd}" in
 		# the go-dir-gate row in specs/ci/gates.d/gates-01.yaml). It compares
 		# origin/main merged with HEAD against origin/main, and under GitHub
 		# Actions the merge ref against its first parent.
-		bash "${repo_root}/scripts/verify-dirgate.sh" --all
+		bash "${repo_root}/scripts/verify/dirgate.sh" --all
 		exit "$?"
 		;;
 	gosec)
-		# shellcheck source=../lib/precommit-go-gosec.sh
-		source "${script_root}/scripts/lib/precommit-go-gosec.sh"
+		# shellcheck source=../lib/common/precommit-go-gosec.sh
+		source "${script_root}/scripts/lib/common/precommit-go-gosec.sh"
 		gosec_arm_files "$@"
 		;;
 	gosec-changed)
-		# shellcheck source=../lib/precommit-go-gosec.sh
-		source "${script_root}/scripts/lib/precommit-go-gosec.sh"
+		# shellcheck source=../lib/common/precommit-go-gosec.sh
+		source "${script_root}/scripts/lib/common/precommit-go-gosec.sh"
 		gosec_arm_changed
 		;;
 	surface)
@@ -407,9 +407,9 @@ case "${cmd}" in
 		# gate — and passes a live ESHU_API_BASE_URL through untouched, so
 		# the fetch path is identical either way. Regeneration still needs
 		# the same inputs (see the failure hint).
-		( cd "${go_dir}/tools" && bash "${script_root}/scripts/lib/capability-stub-satellite.sh" \
+		( cd "${go_dir}/tools" && bash "${script_root}/scripts/lib/common/capability-stub-satellite.sh" \
 			go run ./cmd/capability-inventory -mode verify >/dev/null ) \
-			|| die "capability surface inventory is stale — run: cd go/tools && ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
+			|| die "capability surface inventory is stale — run: cd go/tools && ../../scripts/lib/common/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
 		;;
 	telemetry)
 		# The telemetry-coverage gate (static-contract-gates.yml): a new metric
@@ -477,14 +477,14 @@ case "${cmd}" in
 		# Whole-module gosec (./...), the same scope as security-scan.yml's
 		# authoritative scan. Kept as a manual command; the registry row runs gosec-changed.
 		# Each nested module root gets its own ./... pass from inside that root.
-		# shellcheck source=../lib/precommit-go-gosec.sh
-		source "${script_root}/scripts/lib/precommit-go-gosec.sh"
+		# shellcheck source=../lib/common/precommit-go-gosec.sh
+		source "${script_root}/scripts/lib/common/precommit-go-gosec.sh"
 		ensure_nested_roots
 		run_gosec_all gosec-all
 		;;
 	govulncheck)
-		# shellcheck source=../lib/precommit-go-govulncheck.sh
-		source "${script_root}/scripts/lib/precommit-go-govulncheck.sh"
+		# shellcheck source=../lib/common/precommit-go-govulncheck.sh
+		source "${script_root}/scripts/lib/common/precommit-go-govulncheck.sh"
 		run_govulncheck
 		;;
 	*)

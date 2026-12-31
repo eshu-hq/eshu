@@ -13,12 +13,12 @@ import (
 
 const (
 	changedSinceOracleFragmentsUpdateEnv = "ESHU_UPDATE_CHANGED_SINCE_ORACLE_FRAGMENTS"
-	changedSinceOracleFragmentsRelPath   = "scripts/lib/golden-corpus-changed-since-sql-fragments.sh"
+	changedSinceOracleFragmentsRelPath   = "scripts/lib/golden/corpus-changed-since-sql-fragments.sh"
 )
 
 // changedSinceOracleFragments maps each shell variable the golden-corpus
 // changed-since oracle reads to the Go constant that owns its SQL text. The
-// oracle in scripts/lib/golden-corpus-changed-since.sh compares its own count of
+// oracle in scripts/lib/golden/corpus-changed-since.sh compares its own count of
 // the diff against the live get_changed_since response, so both must classify
 // with exactly the fragments the API statement uses (#7127).
 func changedSinceOracleFragments() [][2]string {

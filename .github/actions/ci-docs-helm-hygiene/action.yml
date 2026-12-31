@@ -15,20 +15,20 @@ runs:
       shell: bash
       run: |
         scripts/tests/test-verify-no-ephemeral-docs.sh
-        scripts/verify-no-ephemeral-docs.sh
+        scripts/verify/no-ephemeral-docs.sh
     - name: Verify docs-only CI carve-out wiring
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-docs-only-ci-skip.sh
         scripts/tests/test-verify-docs-only-ci-skip-docs-set.sh
-        scripts/verify-docs-only-ci-skip.sh
+        scripts/verify/docs-only-ci-skip.sh
     - name: Verify docs catalog metadata
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: |
         scripts/tests/test-verify-docs-catalog.sh
-        scripts/verify-docs-catalog.sh
+        scripts/verify/docs-catalog.sh
     - name: Verify context and story reference layout
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
@@ -47,7 +47,7 @@ runs:
     - name: Verify changed docs contract in smoke
       if: ${{ inputs.mode == 'smoke' && contains(fromJSON(inputs.gates), 'docs-build-changed') }}
       shell: bash
-      run: bash scripts/verify-docs-build-changed.sh
+      run: bash scripts/verify/docs-build-changed.sh
     - name: Verify docs build
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash

@@ -6,8 +6,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - admission_decisions.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -17,8 +17,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.advisory_catalog.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -28,8 +28,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.advisory_evidence.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -39,8 +39,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - answer_narration.status passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -50,8 +50,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu5552-ask-aggregate-20260809c ESHU_POSTGRES_PORT=25432 NORNICDB_BOLT_PORT=27687 NORNICDB_HTTP_PORT=27474 GATE_API_PORT=28080 GATE_MCP_PORT=28091 GATE_PROMETHEUS_SOURCE_PORT=29090 GATE_ASK_PROVIDER_PORT=29191 bash scripts/verify-golden-corpus-gate.sh > /tmp/eshu-5552-b7-ask-aggregate-20260809c.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu5552-ask-aggregate-20260809c ESHU_POSTGRES_PORT=25432 NORNICDB_BOLT_PORT=27687 NORNICDB_HTTP_PORT=27474 GATE_API_PORT=28080 GATE_MCP_PORT=28091 GATE_PROMETHEUS_SOURCE_PORT=29090 GATE_ASK_PROVIDER_PORT=29191 bash scripts/verify/golden-corpus-gate.sh > /tmp/eshu-5552-b7-ask-aggregate-20260809c.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "ask.natural_language_answer returned non-empty answer prose and four evidence handles after the deployed engine completed one supported, bounded investigate_code_topic call."
@@ -61,8 +61,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - aws_runtime_drift.findings.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -80,8 +80,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.call_chain_path passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -91,8 +91,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.metrics passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -102,8 +102,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu5552-ask-aggregate-20260809c ESHU_POSTGRES_PORT=25432 NORNICDB_BOLT_PORT=27687 NORNICDB_HTTP_PORT=27474 GATE_API_PORT=28080 GATE_MCP_PORT=28091 GATE_PROMETHEUS_SOURCE_PORT=29090 GATE_ASK_PROVIDER_PORT=29191 bash scripts/verify-golden-corpus-gate.sh > /tmp/eshu-5552-b7-ask-aggregate-20260809c.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu5552-ask-aggregate-20260809c ESHU_POSTGRES_PORT=25432 NORNICDB_BOLT_PORT=27687 NORNICDB_HTTP_PORT=27474 GATE_API_PORT=28080 GATE_MCP_PORT=28091 GATE_PROMETHEUS_SOURCE_PORT=29090 GATE_ASK_PROVIDER_PORT=29191 bash scripts/verify/golden-corpus-gate.sh > /tmp/eshu-5552-b7-ask-aggregate-20260809c.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.catalog passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -113,8 +113,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.change_surface passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -124,8 +124,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - ci_cd.run_correlations.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -135,8 +135,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - ci_cd.run_correlations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -146,8 +146,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - symbol_graph.class_methods passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -157,8 +157,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - cloud_inventory.readback.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -168,8 +168,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.cloud_resource_list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -179,8 +179,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - cloud_runtime_drift.readback.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -190,8 +190,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_flow.cfg_summary passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -201,8 +201,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_flow.pdg_summary passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -212,8 +212,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_flow.taint_path passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -223,8 +223,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_quality.refactoring passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -234,8 +234,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.exact_symbol passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -245,8 +245,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.fuzzy_symbol passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -256,8 +256,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_quality.complexity passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -267,8 +267,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-component-extension.sh
-    command: "CE_PROOF_PROJECT=eshu-5552-component-20260809-3 bash scripts/run-remote-e2e-component-extension.sh --artifacts /tmp/eshu-5552-component-artifacts-20260809-3; echo $?"
+    source: scripts/run/remote-e2e-component-extension.sh
+    command: "CE_PROOF_PROJECT=eshu-5552-component-20260809-3 bash scripts/run/remote-e2e-component-extension.sh --artifacts /tmp/eshu-5552-component-artifacts-20260809-3; echo $?"
     exit_code: 0
     assertions:
       - component_extensions.diagnostics returned allowed policy and trust decisions plus claim-capable scheduler state from the deployed component registry.
@@ -278,8 +278,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/run-remote-e2e-component-extension.sh
-    command: "CE_PROOF_PROJECT=eshu-5552-component-20260809-3 bash scripts/run-remote-e2e-component-extension.sh --artifacts /tmp/eshu-5552-component-artifacts-20260809-3; echo $?"
+    source: scripts/run/remote-e2e-component-extension.sh
+    command: "CE_PROOF_PROJECT=eshu-5552-component-20260809-3 bash scripts/run/remote-e2e-component-extension.sh --artifacts /tmp/eshu-5552-component-artifacts-20260809-3; echo $?"
     exit_code: 0
     assertions:
       - "component_extensions.inventory returned the installed, enabled, trusted Scorecard component from the deployed component registry."
@@ -289,8 +289,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.container_image_identities.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -300,8 +300,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.container_image_identities.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -311,8 +311,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.container_image_list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -322,8 +322,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.content_search passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -333,8 +333,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.context_overview passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -344,8 +344,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.contract_impact passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -355,8 +355,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - semantic_search.curated_retrieval passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -366,8 +366,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_quality.dead_code passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -377,8 +377,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify_dead_iac_compose.sh
-    command: "COMPOSE_PROJECT_NAME=eshu-5552-dead-iac-20260809-5 NEO4J_HTTP_PORT=47074 NEO4J_BOLT_PORT=47087 ESHU_POSTGRES_PORT=47032 ESHU_HTTP_PORT=47080 JAEGER_UI_PORT=47086 OTEL_COLLECTOR_OTLP_GRPC_PORT=47017 OTEL_COLLECTOR_OTLP_HTTP_PORT=47018 OTEL_COLLECTOR_PROMETHEUS_PORT=47064 ESHU_API_METRICS_PORT=47164 ESHU_BOOTSTRAP_METRICS_PORT=47167 ESHU_MCP_PORT=47081 ESHU_MCP_METRICS_PORT=47168 ESHU_INGESTER_METRICS_PORT=47165 ESHU_RESOLUTION_ENGINE_METRICS_PORT=47166 bash scripts/verify_dead_iac_compose.sh >/tmp/eshu-5552-dead-iac-20260809-5.log 2>&1; echo $?"
+    source: scripts/verify/dead-iac-compose.sh
+    command: "COMPOSE_PROJECT_NAME=eshu-5552-dead-iac-20260809-5 NEO4J_HTTP_PORT=47074 NEO4J_BOLT_PORT=47087 ESHU_POSTGRES_PORT=47032 ESHU_HTTP_PORT=47080 JAEGER_UI_PORT=47086 OTEL_COLLECTOR_OTLP_GRPC_PORT=47017 OTEL_COLLECTOR_OTLP_HTTP_PORT=47018 OTEL_COLLECTOR_PROMETHEUS_PORT=47064 ESHU_API_METRICS_PORT=47164 ESHU_BOOTSTRAP_METRICS_PORT=47167 ESHU_MCP_PORT=47081 ESHU_MCP_METRICS_PORT=47168 ESHU_INGESTER_METRICS_PORT=47165 ESHU_RESOLUTION_ENGINE_METRICS_PORT=47166 bash scripts/verify/dead-iac-compose.sh >/tmp/eshu-5552-dead-iac-20260809-5.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "iac_quality.dead_iac returned ten materialized findings across Terraform, Helm, Ansible, Kustomize, and Compose through both deployed API and MCP surfaces."
@@ -388,8 +388,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - operator.dead_letters.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -399,8 +399,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - symbol_graph.decorators passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -410,8 +410,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - dependencies.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -421,8 +421,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.dependency_path passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -432,8 +432,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.deployment_chain passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -443,8 +443,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.deployment_config_influence passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -454,8 +454,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.developer_change_plan passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -465,8 +465,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.direct_callees passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -476,8 +476,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.direct_callers passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -487,8 +487,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - documentation_evidence_packet.read passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -498,8 +498,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - documentation_facts.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -509,8 +509,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - documentation_findings.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -520,8 +520,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - documentation_findings.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -531,8 +531,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - documentation_evidence_packet.freshness passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -542,8 +542,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.entity_map passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -553,8 +553,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.environment_compare passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -564,8 +564,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - evidence_citation.packet passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -575,8 +575,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - freshness.changed_since passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -586,8 +586,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - freshness.generation_lifecycle passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -597,8 +597,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - freshness.service_changed_since passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -608,8 +608,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.graph_summary_packet passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -619,8 +619,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - security.hardcoded_secrets passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -630,8 +630,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - hosted_governance.status passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -641,8 +641,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - iac_inventory.resources.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -652,8 +652,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.blast_radius passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -663,8 +663,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - symbol_graph.import_dependencies passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -674,8 +674,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - incident.context.read passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -685,8 +685,8 @@ proofs:
     tier: deployed_services
     date: "2026-09-19"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "scripts/verify-golden-corpus-gate.sh; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "scripts/verify/golden-corpus-gate.sh; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.infra_resource_aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -696,8 +696,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - kubernetes.correlations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -707,8 +707,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_metrics.timeseries passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -718,8 +718,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - observability.coverage.correlations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -729,8 +729,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - operations.status passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -740,8 +740,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.packages.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -751,8 +751,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.correlations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -762,8 +762,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.dependencies.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -773,8 +773,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.dependency_chains.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -784,8 +784,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.packages.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -795,8 +795,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - package_registry.versions.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -806,8 +806,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.pre_change passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -817,8 +817,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - graph_query.read_only_cypher passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -828,8 +828,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - operator.reducer_input_invalid_facts.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -839,8 +839,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - relationship_evidence.drilldown passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -850,8 +850,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.relationship_story passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -861,8 +861,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.relationships_catalog passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -872,8 +872,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - replatforming.ownership.candidates passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -883,8 +883,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - replatforming.plan.readiness passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -894,8 +894,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - replatforming.rollups.readiness passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -905,8 +905,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - replatforming.selector_inventory passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -916,8 +916,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.resource_investigation passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -927,8 +927,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - platform_impact.resource_to_code passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -938,8 +938,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.route_to_caller passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -949,8 +949,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.sbom_attestation_attachments.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -960,8 +960,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.sbom_attestation_attachments.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -971,8 +971,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "secrets_iam.identity_trust_chains.list returned one exact trust chain through the deployed MCP surface, including the expected workload identity and state."
@@ -982,8 +982,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - secrets_iam.posture_gaps.list returned one deployed MCP posture gap and preserved its unsupported-policy-layer type and unsupported state.
@@ -993,8 +993,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "secrets_iam.posture_summary.read returned non-zero deployed MCP buckets for exact trust chains, wildcard privilege observations, exact access paths, and unsupported policy-layer gaps."
@@ -1004,8 +1004,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - secrets_iam.privilege_posture_observations.list returned one bounded wildcard-trust observation through the deployed MCP surface with high severity and partial state.
@@ -1015,8 +1015,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - "secrets_iam.secret_access_paths.list returned one exact deployed MCP access path with a synthetic KV-path fingerprint and the read capability, without exposing a secret value."
@@ -1026,8 +1026,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.security_alert_reconciliations.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1037,8 +1037,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.security_alert_reconciliations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1048,8 +1048,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - semantic_evidence.documentation_observations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1059,8 +1059,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - service_catalog.correlations.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1070,8 +1070,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_inventory.structural passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1081,8 +1081,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - reachability.go.govulncheck passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1094,8 +1094,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.impact_findings.aggregate passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1105,8 +1105,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.impact_explanation.read passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1116,8 +1116,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-11"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu5970proof ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=1200 bash scripts/verify-golden-corpus-gate.sh --keep; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu5970proof ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=1200 bash scripts/verify/golden-corpus-gate.sh --keep; echo $?"
     exit_code: 0
     assertions:
       - "symbol_graph.inheritance returned declared INHERITS edges in both directions from POST /api/v0/code/relationships, naming the resolved parent and child classes rather than literal text."
@@ -1127,8 +1127,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.symbol_lookup passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1138,8 +1138,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.topic_investigation passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1149,8 +1149,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_to_cloud.trace_exposure_path resolved the deployed MCP source as an HTTP handler and returned an explicit bounded unresolved result when no materialized cloud-sink bridge existed.
@@ -1160,8 +1160,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.transitive_callees passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1171,8 +1171,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - call_graph.transitive_callers passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1182,8 +1182,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-08"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5681-claim-honesty-20260808-7 ESHU_POSTGRES_PORT=36542 NEO4J_BOLT_PORT=36687 NEO4J_HTTP_PORT=36474 GATE_API_PORT=36080 GATE_MCP_PORT=36091 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh >/tmp/eshu-5681-b7-postrebase2.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - code_search.variable_lookup returned four Variable-labeled matches through the deployed MCP find_code tool and the deployed HTTP code-search route.
@@ -1193,8 +1193,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - visualization.graph_query passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1204,8 +1204,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - visualization.packet_derivation passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1215,8 +1215,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - supply_chain.vulnerability_scanner.contract.read passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.
@@ -1226,8 +1226,8 @@ proofs:
     tier: deployed_services
     date: "2026-08-09"
     kind: compose_e2e
-    source: scripts/verify-golden-corpus-gate.sh
-    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify-golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
+    source: scripts/verify/golden-corpus-gate.sh
+    command: "GATE_COMPOSE_PROJECT=eshu-5552-claim-honesty-20260809-9 ESHU_POSTGRES_PORT=44142 NEO4J_BOLT_PORT=44187 NEO4J_HTTP_PORT=44174 GATE_API_PORT=44180 GATE_MCP_PORT=44191 GATE_PROMETHEUS_SOURCE_PORT=44190 GATE_BUDGET_SECONDS=600 bash scripts/verify/golden-corpus-gate.sh --keep >/tmp/eshu-5552-b7-20260809-9.log 2>&1; echo $?"
     exit_code: 0
     assertions:
       - work_item.evidence.list passed its non-vacuous capability-specific assertion through the deployed API or MCP surface.

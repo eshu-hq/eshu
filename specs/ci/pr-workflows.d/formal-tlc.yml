@@ -6,8 +6,8 @@ workflows:
   synchronize: true
   paths:
   - specs/formal/**
-  - scripts/verify-formal-specs.sh
-  - scripts/lib/gate-fix-hint.sh
+  - scripts/verify/formal-specs.sh
+  - scripts/lib/common/gate-fix-hint.sh
   - scripts/lib/tla_trace_convert.py
   - scripts/tests/test-tla-trace-convert.sh
   - scripts/tests/test-verify-formal-specs.sh

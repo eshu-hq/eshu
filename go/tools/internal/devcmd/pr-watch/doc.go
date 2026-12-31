@@ -37,7 +37,7 @@ unchanged state.
     references/conflict-recipes.md):
     4a when every conflicted file is a recipe file (CHANGELOG.md, the collector
     content-version pin and its constant, the readiness weights, or a path in
-    the GENERATED list of scripts/verify-live-postgres-readiness-drift.sh,
+    the GENERATED list of scripts/verify/live-postgres-readiness-drift.sh,
     which the watcher reads from the checkout); count-choice-lines otherwise,
     because the watcher cannot count choice lines (row 4a may still apply at
     10 or fewer choice lines in 2 or fewer files, else the conflict is row 4b);

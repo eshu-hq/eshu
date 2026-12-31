@@ -70,7 +70,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //     rather than false-flagged).
 //
 //  6. Verify-script → ci.workflow correspondence (#5748): when a gate's
-//     scripts/verify-*.sh is executed by exactly one workflow, the gate must
+//     scripts/verify/*.sh is executed by exactly one workflow, the gate must
 //     declare that workflow. Only executable `run:` blocks count as executing
 //     it — a dorny/paths-filter entry watches a path rather than invoking it,
 //     and counting such a mention gives the script a phantom second owner that
@@ -82,7 +82,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //     wired rather than broken. A script no workflow runs, or several run,
 //     carries no correspondence signal and is skipped.
 //
-//  7. Trivy skip-dirs wiring: scripts/lib/trivy-skip-dirs.sh (the single
+//  7. Trivy skip-dirs wiring: scripts/lib/common/trivy-skip-dirs.sh (the single
 //     shared skip-dirs derivation), scripts/dev/trivy-fs-local.sh, and
 //     security-scan.yml's trivy-fs job must all be provably wired to
 //     specs/baselines/trivy-skip-dirs.txt, the single authoritative skip-dirs list —
@@ -117,7 +117,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //     mirror of a separate "live driver" script that CI invokes directly (for
 //     example ifa-determinism's local.command runs
 //     scripts/tests/test-verify-ifa-determinism.sh while its CI job runs
-//     scripts/verify-ifa-determinism.sh) — check 8's walk never reaches that
+//     scripts/verify/ifa-determinism.sh) — check 8's walk never reaches that
 //     live driver or anything it sources, at any depth. Every scripts/ token
 //     in a gate's resolved CI job's `run:` steps — and every scripts/ file
 //     those source, at any depth — must be matched by one of that gate's own
@@ -186,7 +186,7 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //
 //  18. docs-cli-env-refs decoded step (#12118): jobs.gate in
 //     static-contract-gates.yml must hold exactly one step running
-//     scripts/verify-docs-cli-env-refs.sh, that step decoded with no
+//     scripts/verify/docs-cli-env-refs.sh, that step decoded with no
 //     continue-on-error, no `if` key, no `shell` key, no `working-directory`
 //     key (any value — key presence retargets the step's cwd so the same
 //     run text can execute a stand-in script), and no `env` key at

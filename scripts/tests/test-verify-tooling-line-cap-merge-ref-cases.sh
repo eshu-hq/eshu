@@ -14,7 +14,7 @@
 # shellcheck source=scripts/tests/test-merge-ref-fixture.sh
 . "${script_root}/test-merge-ref-fixture.sh"
 
-slcap_mref_ledger_rel="scripts/lib/tooling-line-cap-grandfather.tsv"
+slcap_mref_ledger_rel="scripts/lib/common/tooling-line-cap-grandfather.tsv"
 
 slcap_mref_pin() {
 	printf '# ledger\nscripts/old.sh\t%s\n' "$1" >"$2/${slcap_mref_ledger_rel}"

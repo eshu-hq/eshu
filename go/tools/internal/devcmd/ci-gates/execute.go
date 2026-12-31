@@ -229,7 +229,7 @@ func printGateFailure(w io.Writer, gate cigates.Gate, label string, err error) {
 // (the registry's commands are repo-root-relative) and returns any non-zero exit
 // as an error.
 //
-// Gate commands that shell out to "bash scripts/verify-*.sh" get PATH
+// Gate commands that shell out to "bash scripts/verify/*.sh" get PATH
 // steered toward a bash >= 4.4 when one is available, so the inner "bash"
 // token does not silently resolve to macOS's bash 3.2. See
 // resolveBash44Dir's doc comment for the full rationale (#5050).

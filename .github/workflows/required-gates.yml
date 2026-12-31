@@ -33,7 +33,7 @@ permissions:
 
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
-# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/common/cgo-cflags.sh.
 env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
@@ -70,4 +70,4 @@ jobs:
           # The scheduled token audits every read-visible field; an admin-run
           # invocation of the script retains the privileged no-bypass check.
           ESHU_REQUIRE_VISIBLE_BYPASS_ACTORS: "false"
-        run: scripts/verify-live-required-status-checks.sh
+        run: scripts/verify/live-required-status-checks.sh

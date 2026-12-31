@@ -65,7 +65,7 @@ class LiveBackendDocsCarveoutTest(unittest.TestCase):
     def test_md_replay_source_trips_the_carveout_pin(self) -> None:
         with self.assertRaisesRegex(ValueError, "shadows a replay source"):
             _reject_shadowed_carveout({"**/*.md"}, {"docs/proof.md"})
-        _reject_shadowed_carveout({"**/*.md"}, {"scripts/verify-replay-tier.sh"})
+        _reject_shadowed_carveout({"**/*.md"}, {"scripts/verify/replay-tier.sh"})
 
     def test_replay_tier_fragment_still_rejects_negations(self) -> None:
         fragment = (ROOT / "specs/ci/pr-workflows.d/replay.yml").read_text()

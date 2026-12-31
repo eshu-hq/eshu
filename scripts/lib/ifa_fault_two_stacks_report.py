@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Aggregate 1-stack vs 2-stacks-per-runner A/B trial metrics into report.json
-and summary.md for scripts/bench-ifa-two-stacks.sh (issue #8791)."""
+and summary.md for scripts/run/bench-ifa-two-stacks.sh (issue #8791)."""
 
 from __future__ import annotations
 

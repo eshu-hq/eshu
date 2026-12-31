@@ -21,7 +21,7 @@ import (
 // testdata/golden/e2e-20repo-snapshot.json. A BackendLocal candidate's
 // locator (go/internal/tfstate/backend_config_local.go) is
 // instead an ABSOLUTE PATH built from the repository's real git-checkout
-// root, and scripts/verify-golden-corpus-gate.sh runs every fixture repo
+// root, and scripts/verify/golden-corpus-gate.sh runs every fixture repo
 // inside a fresh `mktemp -d` working directory, so that absolute path (and
 // therefore the hash) differs on every run. It cannot be a literal in the
 // committed snapshot.

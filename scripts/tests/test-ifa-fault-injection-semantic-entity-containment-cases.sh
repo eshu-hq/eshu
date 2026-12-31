@@ -24,7 +24,7 @@
 # prereq-scoped reducer and no readiness wait to test. That is the k8s
 # shape, not the crc-image shape.
 
-semcont_cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_semantic_entity_containment_cells.sh"
+semcont_cells_lib="${repo_root}/scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh"
 [[ -f "${semcont_cells_lib}" ]] || fail "missing ${semcont_cells_lib}"
 bash -n "${semcont_cells_lib}" || fail "ifa_fault_injection_semantic_entity_containment_cells.sh has a syntax error"
 

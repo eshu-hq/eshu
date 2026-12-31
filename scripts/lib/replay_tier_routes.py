@@ -20,7 +20,7 @@ ROUTED_PATHS = (
     "scripts/tests/test-replay-tier-enrollment.py",
     "scripts/tests/test-replay-tier-source-integrity.py",
     "scripts/tests/test-replay-tier-ledger-policy.py",
-    "scripts/lib/verify-live-tests-ledger.py",
+    "scripts/verify/live-tests-ledger.py",
     "specs/live-tests.v1.yaml",
     "specs/ci/live-tests.d/**",
     "specs/ci/gates.d/gates-15.yaml",
@@ -30,7 +30,7 @@ ROUTED_PATHS = (
 )
 
 INDEPENDENT_SUBJECTS = (
-    "scripts/verify-replay-tier.sh",
+    "scripts/verify/replay-tier.sh",
     "scripts/lib/replay_tier_enrollment.py",
     "scripts/lib/replay_tier_routes.py",
     "scripts/lib/replay_tier_inventory.json",
@@ -53,10 +53,10 @@ PREPR_SELECTOR = (
     r"|projector|graph|runtime)/"
     r"|go/tools/internal/replay/"
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
-    r"|scripts/(verify-replay-tier|tests/test-verify-replay-tier)\.sh"
+    r"|scripts/(verify/replay-tier|tests/test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"
     r"|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml"
-    r"|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)"
+    r"|scripts/(lib/replay_tier_|verify/live-tests-ledger\.py)"
     r"|scripts/tests/test-replay-tier-.*\.py"
     r"|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)"
     r"|specs/ci/gates\.d/gates-(09|15)\.yaml)"
@@ -317,7 +317,7 @@ def _prepr_selector(prepr: str) -> re.Pattern[str]:
     selector = re.fullmatch(r"[ \t]*'([^']+)' \\", lines[index + 1])
     if (selector is None
             or re.fullmatch(r"[ \t]*'docker info' \\", lines[index + 2]) is None
-            or re.fullmatch(r'[ \t]*bash "\$\{repo_root\}/scripts/verify-replay-tier\.sh" \|\| rc=1',
+            or re.fullmatch(r'[ \t]*bash "\$\{repo_root\}/scripts/verify/replay-tier\.sh" \|\| rc=1',
                             lines[index + 3]) is None):
         raise ValueError("pre-pr replay-tier command has unsupported arguments")
     if selector.group(1) != PREPR_SELECTOR:
@@ -387,7 +387,7 @@ def verify_independent_static_mirror(root: Path) -> None:
                 if steps[index][0] <= 6), len(steps))
     if steps[starts[0]:end] != [
         (6, "- name: Validate the live-test ledger"),
-        (8, "run: bash scripts/verify-live-tests-ledger.sh"),
+        (8, "run: bash scripts/verify/live-tests-ledger.sh"),
     ]:
         raise ValueError("independent workflow ledger step is inactive")
 
@@ -417,7 +417,7 @@ def verify_independent_static_mirror(root: Path) -> None:
         raise ValueError("independent registry does not select replay proof sources")
     local = _only_block(gate, "local", 4, "independent registry")
     if [content for depth, content in local if depth == 6 and content.startswith("command:")] != [
-        'command: "bash scripts/verify-live-tests-ledger.sh"'
+        'command: "bash scripts/verify/live-tests-ledger.sh"'
     ]:
         raise ValueError("independent registry does not run the ledger")
     ci = _only_block(gate, "ci", 4, "independent registry")

@@ -28,7 +28,7 @@ const defaultModel = "deepseek-flash"
 
 // defaultTimeoutSeconds bounds a single classification call by default. The
 // only wired caller is pre-commit with -blocking=true (see
-// scripts/verify-naming-glue-gate.sh), where a typical commit introduces a
+// scripts/verify/naming-glue-gate.sh), where a typical commit introduces a
 // handful of new directories at most: a slow or blackholed network stalling
 // an interactive `git commit` for tens of seconds before failing open
 // anyway buys nothing, so this stays short. -timeout-seconds overrides it

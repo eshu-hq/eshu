@@ -22,7 +22,7 @@ import (
 func TestImpactDigestShellCassetteListMatchesTheGoList(t *testing.T) {
 	t.Parallel()
 
-	script, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "scripts", "lib", "ifa_fault_injection_impact_cells.sh"))
+	script, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "scripts", "lib", "ifa", "fault-injection-impact-cells.sh"))
 	if err != nil {
 		t.Fatalf("read the impact cell script: %v", err)
 	}

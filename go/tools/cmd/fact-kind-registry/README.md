@@ -19,8 +19,8 @@ own fact payload structs, collector emission, reducer projection, or API/MCP
 read behavior.
 
 ## Exported surface
-This is a command package. Run it through `scripts/generate-fact-kind-registry.sh`
-or `scripts/verify-fact-kind-registry.sh`. The `-spec` flag names the generated
+This is a command package. Run it through `scripts/generate/fact-kind-registry.sh`
+or `scripts/verify/fact-kind-registry.sh`. The `-spec` flag names the generated
 registry YAML output path (a generated artifact, not an input).
 
 ## Dependencies

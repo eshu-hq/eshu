@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seeded RED/GREEN tests for scripts/verify-agent-text-regrowth.sh.
+# Seeded RED/GREEN tests for scripts/verify/agent-text-regrowth.sh.
 #
 # Each forbidden class gets a planted violation that must fail (RED) and a
 # clean control that must pass (GREEN), run against throwaway git repos so the
@@ -7,7 +7,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify-agent-text-regrowth.sh"
+verifier="${repo_root}/scripts/verify/agent-text-regrowth.sh"
 
 tmp_root="$(mktemp -d)"
 # Keep fixture repos out of the host git-ai daemon's Trace2 tracking (#8673).
@@ -106,7 +106,7 @@ expect_red "quoted non-ASCII AGENTS-*.md path" "${quoted_topic_dir}" 'docs/caf\3
 
 # Class (b): agent-process pages directly under docs/internal. The directory
 # is held in a variable so no deleted page is spelled as a full path literal
-# (scripts/verify-moved-file-refs.sh would read that as a stale reference).
+# (scripts/verify/moved-file-refs.sh would read that as a stale reference).
 internal_dir="docs/internal"
 for page in agent-guide.md agent-hooks-muse.md writing-for-agents.md \
   claim-evidence-locations.md updating-docs.md; do

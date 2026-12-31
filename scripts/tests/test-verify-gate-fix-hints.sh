@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests for scripts/verify-gate-fix-hints.sh and scripts/lib/gate-fix-hint.sh.
+# Tests for scripts/verify/gate-fix-hints.sh and scripts/lib/common/gate-fix-hint.sh.
 #
-# Proves RED on a new scripts/verify-*.sh without a FIX: hint and GREEN once
+# Proves RED on a new scripts/verify/*.sh without a FIX: hint and GREEN once
 # gate_fail_with_fix or a FIX: line is added. Hermetic: builds fixture trees
 # under a temp dir and drives the ratchet through its ESHU_GATE_FIX_HINTS_*
 # seams, so no fixture ever lands in the real scripts/ tree.
@@ -10,8 +10,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ratchet="${repo_root}/scripts/verify-gate-fix-hints.sh"
-helper="${repo_root}/scripts/lib/gate-fix-hint.sh"
+ratchet="${repo_root}/scripts/verify/gate-fix-hints.sh"
+helper="${repo_root}/scripts/lib/common/gate-fix-hint.sh"
 
 failures=0
 report() {
@@ -25,7 +25,7 @@ report() {
 
 # 1. The helper exists and gate_fail_with_fix prints FAIL: + FIX: to stderr.
 if [ -f "$helper" ]; then
-  # shellcheck source=scripts/lib/gate-fix-hint.sh
+  # shellcheck source=scripts/lib/common/gate-fix-hint.sh
   . "$helper"
   out="$(gate_fail_with_fix "unit reason" "unit fix command" 2>&1 >/dev/null || true)"
   if printf '%s' "$out" | rg -q '^FAIL: unit reason' \
@@ -46,9 +46,9 @@ fi
 make_fixture() {
   # $1 = fixture root. Lays out scripts/ + a baseline exempting the legacy gate.
   local root="$1"
-  mkdir -p "${root}/scripts"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"${root}/scripts/verify-legacy.sh"
-  printf '%s\n' "verify-legacy.sh" >"${root}/baseline.txt"
+  mkdir -p "${root}/scripts/verify"
+  printf '#!/usr/bin/env bash\nexit 1\n' >"${root}/scripts/verify/legacy.sh"
+  printf '%s\n' "legacy.sh" >"${root}/baseline.txt"
 }
 
 # 2. RED: a new verify script without a FIX: hint fails the ratchet.
@@ -56,7 +56,7 @@ if [ -x "$ratchet" ]; then
   fixture="$(mktemp -d)"
   trap 'rm -rf "${fixture:-}"' EXIT
   make_fixture "$fixture"
-  printf '#!/usr/bin/env bash\necho broken >&2\nexit 1\n' >"${fixture}/scripts/verify-new-nohint.sh"
+  printf '#!/usr/bin/env bash\necho broken >&2\nexit 1\n' >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" 2>"${fixture}/red.err"; then
@@ -71,7 +71,7 @@ if [ -x "$ratchet" ]; then
 
   # 2b. RED: a comment-only FIX: note is not a hint.
   printf '#!/usr/bin/env bash\n# FIX: run gen.sh\necho broken >&2\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" 2>"${fixture}/comment.err"; then
@@ -82,7 +82,7 @@ if [ -x "$ratchet" ]; then
 
   # 2c. RED: a PREFIX: substring merely contains FIX:, it is not a hint.
   printf '#!/usr/bin/env bash\necho "PREFIX: something" >&2\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" 2>"${fixture}/prefix.err"; then
@@ -94,7 +94,7 @@ if [ -x "$ratchet" ]; then
   # 2d. GREEN: a printf '\nFIX: ...' hint still passes: the escape's `n`
   # preceder is not a longer uppercase word like PREFIX:.
   printf '#!/usr/bin/env bash\nprintf "\\\\nFIX: run gen.sh" >&2\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then
@@ -105,7 +105,7 @@ if [ -x "$ratchet" ]; then
 
   # 2e. RED: an inline trailing `# FIX:` comment is prose, not a hint.
   printf '#!/usr/bin/env bash\necho hi # FIX: nope\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" 2>"${fixture}/trailing.err"; then
@@ -117,7 +117,7 @@ if [ -x "$ratchet" ]; then
   # 2f. GREEN: a `#` inside quotes is code, not a comment, so an emitted
   # printf "# FIX: ..." hint still counts after comment stripping.
   printf '#!/usr/bin/env bash\nprintf "# FIX: real\\n" >&2\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then
@@ -128,7 +128,7 @@ if [ -x "$ratchet" ]; then
 
   # 2g. GREEN: a trailing comment after a real call site changes nothing.
   printf '#!/usr/bin/env bash\ngate_fail_with_fix "broken" "run gen.sh" # trailing note\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then
@@ -139,7 +139,7 @@ if [ -x "$ratchet" ]; then
 
   # 3. GREEN: the same script using gate_fail_with_fix passes.
   printf '#!/usr/bin/env bash\nsource lib/gate-fix-hint.sh\ngate_fail_with_fix "broken" "run gen.sh"\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" 2>"${fixture}/green.err"; then
@@ -150,7 +150,7 @@ if [ -x "$ratchet" ]; then
 
   # 3b. GREEN: a gate using gate_print_fix also passes.
   printf '#!/usr/bin/env bash\nsource lib/gate-fix-hint.sh\necho broken >&2\ngate_print_fix "run gen.sh"\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then
@@ -161,7 +161,7 @@ if [ -x "$ratchet" ]; then
 
   # 4. GREEN: a literal FIX: line also passes.
   printf '#!/usr/bin/env bash\necho broken >&2\necho "FIX: run gen.sh" >&2\nexit 1\n' \
-    >"${fixture}/scripts/verify-new-nohint.sh"
+    >"${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then
@@ -171,7 +171,7 @@ if [ -x "$ratchet" ]; then
   fi
 
   # 5. GREEN: a baselined legacy script without FIX: still passes.
-  rm "${fixture}/scripts/verify-new-nohint.sh"
+  rm "${fixture}/scripts/verify/new-nohint.sh"
   if ESHU_GATE_FIX_HINTS_REPO_ROOT="$fixture" \
     ESHU_GATE_FIX_HINTS_BASELINE="${fixture}/baseline.txt" \
     bash "$ratchet" >/dev/null 2>&1; then

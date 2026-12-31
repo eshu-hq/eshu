@@ -21,7 +21,7 @@ import (
 // workflow's pull_request filter does not start on selects a check that never
 // arrives for a PR that touches only that file: await then reports the check
 // MISSING and waits out its timeout. The replay-coverage static mirror
-// carried such a trigger (scripts/lib/go-test-run-guard.sh).
+// carried such a trigger (scripts/lib/common/go-test-run-guard.sh).
 //
 // Both filter forms are read. With `pull_request.paths:` the workflow starts
 // when a changed file matches an entry, so a trigger no entry matches is

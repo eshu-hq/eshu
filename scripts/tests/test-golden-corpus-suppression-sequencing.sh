@@ -22,9 +22,9 @@ lib_dir="${repo_root}/scripts/lib"
 
 fail() { printf 'test-golden-corpus-suppression-sequencing: %s\n' "$*" >&2; exit 1; }
 
-suppression_lib="${lib_dir}/golden-corpus-vulnerability-suppression.sh"
-suppression_window_leg_lib="${lib_dir}/golden-corpus-suppression-window-leg.sh"
-suppression_seq_cases_lib="${lib_dir}/golden-corpus-suppression-sequencing-cases.sh"
+suppression_lib="${lib_dir}/golden/corpus-vulnerability-suppression.sh"
+suppression_window_leg_lib="${lib_dir}/golden/corpus-suppression-window-leg.sh"
+suppression_seq_cases_lib="${lib_dir}/golden/corpus-suppression-sequencing-cases.sh"
 [[ -f "${suppression_lib}" ]] || fail "missing suppression proof lib: ${suppression_lib}"
 [[ -f "${suppression_window_leg_lib}" ]] || fail "missing suppression window-leg lib: ${suppression_window_leg_lib}"
 [[ -f "${suppression_seq_cases_lib}" ]] || fail "missing suppression sequencing cases lib: ${suppression_seq_cases_lib}"
@@ -39,7 +39,7 @@ bash -n "${suppression_seq_cases_lib}" || fail "golden-corpus-suppression-sequen
 # (testdata/golden/e2e-20repo-snapshot.json), so run from the repo root
 # wherever the caller invoked us from.
 cd "${repo_root}" || fail "cannot cd to repo root: ${repo_root}"
-# shellcheck source=scripts/lib/golden-corpus-suppression-sequencing-cases.sh
+# shellcheck source=scripts/lib/golden/corpus-suppression-sequencing-cases.sh
 . "${suppression_seq_cases_lib}"
 [[ "${suppression_sequencing_cases_completed:-0}" -eq 1 ]] ||
 	fail "golden-corpus-suppression-sequencing-cases.sh did not run to completion (gutted, or returned early)"

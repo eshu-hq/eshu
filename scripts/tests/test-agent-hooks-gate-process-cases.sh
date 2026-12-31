@@ -14,7 +14,7 @@
 # pgrep branch: a process whose name is literally ci-gates (see the helper for
 # why it is a compiled binary). A host that cannot build it prints a HOST-GAP
 # line and the case counts as skipped, not failed.
-. "$repo_root/scripts/lib/agent-hooks-fake-gate.sh"
+. "$repo_root/scripts/lib/common/agent-hooks-fake-gate.sh"
 sid=$((sid + 1))
 if start_fake_gate; then
   sleep 0.3

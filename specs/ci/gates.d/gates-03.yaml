@@ -10,8 +10,8 @@ gates:
     triggers:
       - "go/tools/internal/devcmd/ci-gates/**"
       - ".github/workflows/contracts.yml"
-      - "scripts/lib/ai-attribution-pattern.sh"
-      - "scripts/lib/private-identifier-pattern.sh"
+      - "scripts/lib/common/ai-attribution-pattern.sh"
+      - "scripts/lib/common/private-identifier-pattern.sh"
     local:
       # ci-gates pre-enqueue-check only reads GitHub, but a real run needs a
       # live PR and network, so the hermetic Go test suite IS the verification:
@@ -40,8 +40,8 @@ gates:
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/tests/test-pre-push-review-attest.sh"
       - "scripts/tests/test-review-attest-fallback.sh"
-      - "scripts/lib/go-toolchain.sh"
-      - "scripts/lib/review-attest-fallback.sh"
+      - "scripts/lib/common/go-toolchain.sh"
+      - "scripts/lib/common/review-attest-fallback.sh"
       - "specs/review-lanes.v1.yaml"
     self_test_triggers:
       - "go/tools/internal/review/**"
@@ -49,8 +49,8 @@ gates:
       - "scripts/dev/pre-push-review-attest.sh"
       - "scripts/tests/test-pre-push-review-attest.sh"
       - "scripts/tests/test-review-attest-fallback.sh"
-      - "scripts/lib/go-toolchain.sh"
-      - "scripts/lib/review-attest-fallback.sh"
+      - "scripts/lib/common/go-toolchain.sh"
+      - "scripts/lib/common/review-attest-fallback.sh"
     local:
       # The decision logic (ref rules, classification by process ancestry,
       # receipt verify, push log, lanes, owner orders) is Go; its table tests
@@ -86,13 +86,13 @@ gates:
       - "go/internal/reducer/workload/cross/repo/evidence_type.go"
       - "specs/surface-inventory.v1.yaml"
       - "scripts/tests/test-verify-edge-source-tool-coverage.sh"
-      - "scripts/verify-edge-source-tool-coverage.sh"
+      - "scripts/verify/edge-source-tool-coverage.sh"
     self_test_triggers:
       - "scripts/tests/test-verify-edge-source-tool-coverage.sh"
-      - "scripts/verify-edge-source-tool-coverage.sh"
+      - "scripts/verify/edge-source-tool-coverage.sh"
       - "go/internal/reducer/workload/cross/repo/evidence_type.go"
     local:
-      command: "bash scripts/verify-edge-source-tool-coverage.sh"
+      command: "bash scripts/verify/edge-source-tool-coverage.sh"
       test_command: "bash scripts/tests/test-verify-edge-source-tool-coverage.sh"
     ci:
       workflow: static-contract-gates.yml
@@ -146,7 +146,7 @@ gates:
       - "go/internal/runtime/apicontract/**"
       - "go/internal/relationships/**"
       - "scripts/tests/test-verify-evidence-continuity.sh"
-      - "scripts/verify-evidence-continuity.sh"
+      - "scripts/verify/evidence-continuity.sh"
     self_test_triggers:
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
@@ -160,9 +160,9 @@ gates:
       - "go/tools/internal/evidencecontinuity/**"
       - "go/tools/internal/reporoot/**"
       - "scripts/tests/test-verify-evidence-continuity.sh"
-      - "scripts/verify-evidence-continuity.sh"
+      - "scripts/verify/evidence-continuity.sh"
     local:
-      command: "bash scripts/verify-evidence-continuity.sh"
+      command: "bash scripts/verify/evidence-continuity.sh"
       test_command: "bash scripts/tests/test-verify-evidence-continuity.sh"
       # #7111 F5: 1.2s/0.6s (first/second run) measured locally; #7053 reached
       # CI with a stale proof ref this gate catches.
@@ -187,17 +187,17 @@ gates:
       - "go/tools/cmd/fact-kind-registry/**"
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/generated/fact-kind-registry-contracts.d/**"
-      - "scripts/generate-fact-kind-registry.sh"
+      - "scripts/generate/fact-kind-registry.sh"
       - "scripts/tests/test-verify-fact-kind-registry.sh"
-      - "scripts/verify-fact-kind-registry.sh"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/verify/fact-kind-registry.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
       - "go/tools/cmd/fact-kind-registry/**"
-      - "scripts/generate-fact-kind-registry.sh"
+      - "scripts/generate/fact-kind-registry.sh"
       - "scripts/tests/test-verify-fact-kind-registry.sh"
-      - "scripts/verify-fact-kind-registry.sh"
+      - "scripts/verify/fact-kind-registry.sh"
     local:
-      command: "bash scripts/verify-fact-kind-registry.sh"
+      command: "bash scripts/verify/fact-kind-registry.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-fact-kind-registry.sh"
     ci:
@@ -219,17 +219,17 @@ gates:
       - "go/internal/collector/conformance/contract/**"
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/collector_fact_contract.v1.yaml"
-      - "scripts/generate-contracttest.sh"
+      - "scripts/generate/contracttest.sh"
       - "scripts/tests/test-verify-contracttest.sh"
-      - "scripts/verify-contracttest.sh"
-      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/verify/contracttest.sh"
+      - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
       - "go/internal/collector/conformance/contract/**"
-      - "scripts/generate-contracttest.sh"
+      - "scripts/generate/contracttest.sh"
       - "scripts/tests/test-verify-contracttest.sh"
-      - "scripts/verify-contracttest.sh"
+      - "scripts/verify/contracttest.sh"
     local:
-      command: "bash scripts/verify-contracttest.sh"
+      command: "bash scripts/verify/contracttest.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-contracttest.sh"
     ci:
@@ -250,15 +250,15 @@ gates:
       - "go/go.mod"
       - "go/go.sum"
       - "go/tools/cmd/factschema-diff/**"
-      - "scripts/verify-factschema-diff.sh"
+      - "scripts/verify/factschema-diff.sh"
       - "scripts/tests/test-verify-factschema-diff.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
       - "go/tools/cmd/factschema-diff/**"
-      - "scripts/verify-factschema-diff.sh"
+      - "scripts/verify/factschema-diff.sh"
       - "scripts/tests/test-verify-factschema-diff.sh"
     local:
-      command: "bash scripts/verify-factschema-diff.sh"
+      command: "bash scripts/verify/factschema-diff.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-factschema-diff.sh"
     ci:
@@ -276,7 +276,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "scripts/lib/ci-gates-resolved-fixtures.sh"
+      - "scripts/lib/common/ci-gates-resolved-fixtures.sh"
       - "go/internal/reducer/**"
       - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
       - "go/internal/projector/**"
@@ -287,18 +287,18 @@ gates:
       - "go/go.sum"
       - "go/tools/internal/payloadusage/**"
       - "go/tools/cmd/payload-usage-manifest/**"
-      - "scripts/verify-payload-usage-manifest.sh"
+      - "scripts/verify/payload-usage-manifest.sh"
       - "scripts/tests/test-verify-payload-usage-manifest.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
-      - "scripts/lib/ci-gates-resolved-fixtures.sh"
+      - "scripts/lib/common/ci-gates-resolved-fixtures.sh"
       - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
       - "go/tools/internal/payloadusage/**"
       - "go/tools/cmd/payload-usage-manifest/**"
-      - "scripts/verify-payload-usage-manifest.sh"
+      - "scripts/verify/payload-usage-manifest.sh"
       - "scripts/tests/test-verify-payload-usage-manifest.sh"
     local:
-      command: "bash scripts/verify-payload-usage-manifest.sh"
+      command: "bash scripts/verify/payload-usage-manifest.sh"
       pre_push: floor
       test_command: "bash scripts/tests/test-verify-payload-usage-manifest.sh"
     ci:

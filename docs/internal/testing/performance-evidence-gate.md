@@ -1,6 +1,6 @@
 # Performance Evidence Gate
 
-`scripts/verify-performance-evidence.sh` blocks a PR in CI that touches hot
+`scripts/verify/performance-evidence.sh` blocks a PR in CI that touches hot
 Cypher, graph writes, queues, workers, leases, batching, or runtime knobs
 unless the **GitHub PR description** includes both required markers:
 
@@ -12,7 +12,7 @@ unless the **GitHub PR description** includes both required markers:
 
 Do **not** commit ephemeral evidence files (`go/**/evidence-*.md` or internal
 evidence directories), and do **not** append PR evidence markers to
-`go/**/*.md` or `docs/public/**/*.md` — `scripts/verify-no-ephemeral-docs.sh`
+`go/**/*.md` or `docs/public/**/*.md` — `scripts/verify/no-ephemeral-docs.sh`
 rejects both. Put raw `EXPLAIN` plans and timing logs in CI workflow artifacts
 and record durable architectural invariants in `go/<pkg>/README.md` or
 `docs/public/decisions/`.
@@ -20,7 +20,7 @@ and record durable architectural invariants in `go/<pkg>/README.md` or
 Verify a PR body draft locally before pushing:
 
 ```bash
-bash scripts/verify-performance-evidence.sh --pr-body <pr-body-file>
+bash scripts/verify/performance-evidence.sh --pr-body <pr-body-file>
 ```
 
 Note: `test.yml` runs on `pull_request` synchronize/reopened events rather than

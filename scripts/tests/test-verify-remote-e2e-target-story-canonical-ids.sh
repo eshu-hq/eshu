@@ -2,9 +2,9 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-verifier="${repo_root}/scripts/verify_remote_e2e_target_story.sh"
-# shellcheck source=scripts/lib/remote_e2e_target_story_alignment.sh
-source "${repo_root}/scripts/lib/remote_e2e_target_story_alignment.sh"
+verifier="${repo_root}/scripts/verify/remote-e2e-target-story.sh"
+# shellcheck source=scripts/lib/common/remote-e2e-target-story-alignment.sh
+source "${repo_root}/scripts/lib/common/remote-e2e-target-story-alignment.sh"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT
@@ -13,7 +13,7 @@ fake_bin="${tmp_root}/bin"
 state_dir="${tmp_root}/state"
 mkdir -p "${fake_bin}" "${state_dir}"
 
-cp "${repo_root}/scripts/lib/remote_e2e_target_story_fake_curl.sh" "${fake_bin}/curl"
+cp "${repo_root}/scripts/lib/common/remote-e2e-target-story-fake-curl.sh" "${fake_bin}/curl"
 chmod +x "${fake_bin}/curl"
 
 write_manifest() {

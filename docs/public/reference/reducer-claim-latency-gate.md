@@ -166,7 +166,7 @@ is lockstep-bound to its `Threshold` value:
 - the `BenchmarkValueFlowFixpointFull` value-flow fixpoint cold handler stays under 30600000 ns/op;
 - the `BenchmarkValueFlowFixpointIncrementalCached` value-flow fixpoint cached handler stays under 18000000 ns/op.
 
-`scripts/verify-reducer-perf-gate.sh` runs exactly these benchmarks
+`scripts/verify/reducer-perf-gate.sh` runs exactly these benchmarks
 credential-free, takes the median `ns/op` across samples (the same statistic the
 budgets were derived from), and reports any handler whose median exceeds its
 ceiling. The CI job `reducer-perf-gate` in `.github/workflows/bench.yml` runs it
@@ -180,7 +180,7 @@ comparison once the baseline is recaptured on the enforcement runner. Until then
 the gate runs **advisory** (`REDUCER_PERF_ENFORCE=false`: it reports a breach but
 does not fail the job) — the same shared-runner-variance reasoning as the B-2
 bench-regression gate. Recapture the budgets on `ubuntu-24.04` with
-`scripts/refresh-reducer-handler-budgets.sh`, review the diff, then flip the
+`scripts/generate/refresh-reducer-handler-budgets.sh`, review the diff, then flip the
 workflow to `REDUCER_PERF_ENFORCE=true` to make a breach blocking. A breach must
 be fixed at the handler or proven to be an intended cost and re-baselined with a
 reviewed diff; it must not be hidden by widening the budget on an unexplained

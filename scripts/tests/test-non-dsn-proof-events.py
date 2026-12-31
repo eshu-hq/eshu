@@ -294,7 +294,7 @@ class GateScriptTest(unittest.TestCase):
         repo = Planted(self, {"go/p/a_proof_test.go": body})
         repo.ledger("go/p/a_proof_test.go")
         return subprocess.run(
-            ["bash", str(ROOT / "scripts" / "verify-non-dsn-proofs.sh")],
+            ["bash", str(ROOT / "scripts" / "verify" / "non-dsn-proofs.sh")],
             env=dict(GO_ENV, REPO_ROOT=str(repo.root)),
             capture_output=True, text=True, check=False)
 
@@ -383,7 +383,7 @@ class RealTreeWiringTest(unittest.TestCase):
         self.assertLessEqual(set(proofs.ENV_GATED_RUNNERS), {path for path, _ in entries})
 
     def test_unit_lane_runs_the_checker(self) -> None:
-        self.assertIn("bash scripts/verify-non-dsn-proofs.sh",
+        self.assertIn("bash scripts/verify/non-dsn-proofs.sh",
                       self.read(".github/actions/ci-go-core/action.yml"))
 
     def code(self, rel: str) -> str:

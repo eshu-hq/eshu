@@ -1,2 +1,2 @@
-# doc_file	kind	token -- derived by scripts/verify-agent-doc-refs.py --write-baseline; never hand-edit
+# doc_file	kind	token -- derived by scripts/verify/agent-doc-refs.py --write-baseline; never hand-edit
 # scopes: agents-md,docs-internal
