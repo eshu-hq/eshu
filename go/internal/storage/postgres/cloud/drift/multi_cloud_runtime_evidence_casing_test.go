@@ -153,3 +153,95 @@ func TestPostgresMultiCloudRuntimeDriftEvidenceLoaderAzureStateCaseInsensitiveJo
 		t.Fatalf("state join SQL does not case-fold the Azure keyspace:\n%s", stateJoin.query)
 	}
 }
+
+// TestPostgresMultiCloudRuntimeDriftEvidenceLoaderNormalizesGCPTerraformSelfLink
+// proves a Terraform google-provider self_link URL in active state joins an
+// observed GCP Cloud Asset Inventory full_resource_name through
+// uidForMatchedStateIdentity's normalization fallback, while an unrelated
+// self_link does not falsely join.
+func TestPostgresMultiCloudRuntimeDriftEvidenceLoaderNormalizesGCPTerraformSelfLink(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID       = "cloud:tenant-gcp-selflink"
+		generationID  = "gen-1"
+		stateScopeID  = "state_snapshot:s3:hash-gcp-selflink"
+		stateGen      = "state-gen-1"
+		configScopeID = "repository:infra"
+		configGen     = "config-gen-1"
+	)
+
+	observedMatched := "//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/Web-1"
+	stateSelfLink := "https://www.googleapis.com/compute/v1/projects/proj-1/zones/us-central1-a/instances/Web-1"
+	observedOrphan := "//compute.googleapis.com/projects/proj-1/zones/us-central1-a/instances/Orphan-1"
+	unrelatedSelfLink := "https://www.googleapis.com/compute/v1/projects/proj-1/zones/us-central1-a/instances/Other-1"
+
+	matchedUID := mustResolveUID(t, cloudinventory.ProviderGCP, observedMatched)
+	orphanUID := mustResolveUID(t, cloudinventory.ProviderGCP, observedOrphan)
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{cloud.GCPCloudResourceFactKind, observedMatched, []byte(`{"full_resource_name":"` + observedMatched + `","asset_type":"compute.googleapis.com/Instance"}`)},
+				{cloud.GCPCloudResourceFactKind, observedOrphan, []byte(`{"full_resource_name":"` + observedOrphan + `","asset_type":"compute.googleapis.com/Instance"}`)},
+			}},
+			{rows: [][]any{
+				{stateScopeID, stateGen, "google_compute_instance.web", stateSelfLink, fixtureMultiCloudStatePayload(
+					"google_compute_instance.web", "google_compute_instance", "self_link", stateSelfLink,
+				)},
+				{stateScopeID, stateGen, "google_compute_instance.other", unrelatedSelfLink, fixtureMultiCloudStatePayload(
+					"google_compute_instance.other", "google_compute_instance", "self_link", unrelatedSelfLink,
+				)},
+			}},
+			{rows: [][]any{}},
+			{rows: [][]any{{fixtures.ConfigResourcesArray()}}},
+		},
+	}
+	resolver := &stubAWSRuntimeDriftConfigResolver{
+		anchors: map[string]tfstatebackend.CommitAnchor{
+			"s3:hash-gcp-selflink": {
+				RepoID:      "infra",
+				ScopeID:     configScopeID,
+				CommitID:    configGen,
+				BackendKind: "s3",
+				LocatorHash: "hash-gcp-selflink",
+			},
+		},
+	}
+	loader := PostgresMultiCloudRuntimeDriftEvidenceLoader{DB: db, ConfigResolver: resolver}
+
+	rows, err := loader.LoadMultiCloudRuntimeDriftEvidence(context.Background(), scopeID, generationID)
+	if err != nil {
+		t.Fatalf("LoadMultiCloudRuntimeDriftEvidence() error = %v, want nil", err)
+	}
+	if got, want := len(rows), 2; got != want {
+		t.Fatalf("len(rows) = %d, want %d", got, want)
+	}
+	for _, row := range rows {
+		uid, ok := row.ResolveUID()
+		if !ok {
+			t.Fatalf("row uid did not resolve: %#v", row)
+		}
+		switch uid {
+		case matchedUID:
+			if row.State == nil {
+				t.Fatalf("gcp self_link row did not join observed CAI full_resource_name: %#v", row)
+			}
+			if got, want := row.State.Address, "google_compute_instance.web"; got != want {
+				t.Fatalf("matched state address = %q, want %q", got, want)
+			}
+			if got := row.EffectiveFindingKind(); got != cloudruntime.FindingKindUnmanagedCloudResource {
+				t.Fatalf("matched gcp finding = %q, want unmanaged", got)
+			}
+		case orphanUID:
+			if row.State != nil {
+				t.Fatalf("unrelated gcp self_link must not join orphan resource: %#v", row)
+			}
+			if got := row.EffectiveFindingKind(); got != cloudruntime.FindingKindOrphanedCloudResource {
+				t.Fatalf("orphan gcp finding = %q, want orphaned", got)
+			}
+		default:
+			t.Fatalf("unexpected row uid %q", uid)
+		}
+	}
+}

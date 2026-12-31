@@ -975,3 +975,68 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 	}
 	_ = tfstate.RepoReopenFingerprintState{}
 }
+
+func TestConfigStateDriftRepositoryTriggerDoesNotRetryNonTransientPgError(t *testing.T) {
+	t.Parallel()
+
+	classifyCases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil error", err: nil, want: false},
+		{name: "non-pg error", err: errors.New("connection reset"), want: false},
+		{name: "lock_not_available 55P03", err: &pgconn.PgError{Code: "55P03"}, want: true},
+		{name: "deadlock_detected 40P01", err: fmt.Errorf("tx: %w", &pgconn.PgError{Code: "40P01"}), want: true},
+		{name: "serialization_failure 40001", err: &pgconn.PgError{Code: "40001"}, want: true},
+		{name: "unique_violation 23505", err: &pgconn.PgError{Code: "23505"}, want: false},
+		{name: "undefined_table 42P01", err: fmt.Errorf("tx: %w", &pgconn.PgError{Code: "42P01"}), want: false},
+		{name: "invalid_text_representation 22P02", err: &pgconn.PgError{Code: "22P02"}, want: false},
+	}
+	for _, tc := range classifyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isTransientRepoReopenContention(tc.err); got != tc.want {
+				t.Fatalf("isTransientRepoReopenContention(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+
+	now := time.Date(2026, time.December, 6, 16, 45, 0, 0, time.UTC)
+	dbFake := newRepoDriftFakeDB()
+	repoScope := "repo:github.com/example/non-transient-pg"
+	dbFake.scopeKinds[repoScope] = string(scope.KindRepository)
+	dbFake.activeGen[repoScope] = "gen-1"
+	s1, err := scope.NewTerraformStateSnapshotScope("", "s3", "s3://err/non-transient.tfstate", nil)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotScope error = %v", err)
+	}
+	dbFake.scopeKinds[s1.ScopeID] = string(scope.KindStateSnapshot)
+	dbFake.activeGen[s1.ScopeID] = "sg-1"
+	dbFake.files = []repoDriftFakeFile{{
+		factID: "f-non-transient", scopeID: repoScope, generationID: "gen-1", stableFactKey: "file:main.tf", repoID: "err", relativePath: "main.tf", observedAt: now,
+		contextJSON: makeS3BackendFactJSON("err", "non-transient.tfstate", false),
+	}}
+	dbFake.execErrSequence = []error{
+		&pgconn.PgError{Code: "42P01", Message: "undefined table"},
+		&pgconn.PgError{Code: "42P01", Message: "undefined table"},
+	}
+
+	trigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(dbFake, "", 0), DB: dbFake}
+	gotErr := trigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1")
+	var pgErr *pgconn.PgError
+	if !errors.As(gotErr, &pgErr) || pgErr.Code != "42P01" {
+		t.Fatalf("Trigger with non-transient PgError = %v, want SQLSTATE 42P01", gotErr)
+	}
+	attempts := 0
+	for _, stmt := range dbFake.execs {
+		if strings.Contains(stmt, "set_config") {
+			attempts++
+		}
+	}
+	if attempts != 1 {
+		t.Fatalf("non-transient PgError 42P01 ran %d attempts, want 1 (no retry)", attempts)
+	}
+	if _, exists := dbFake.fingerprints[repoScope]; exists {
+		t.Fatal("fingerprint committed despite non-transient PgError")
+	}
+}

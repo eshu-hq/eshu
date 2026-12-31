@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
@@ -408,5 +409,137 @@ func TestNormalizeTerraformGCPIdentityAndInventoryMatchKey(t *testing.T) {
 				t.Fatalf("cloudInventoryMatchKey(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestCloudInventoryMatchKeyForProvider(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		provider string
+		rawID    string
+		want     string
+	}{
+		{
+			name:     "aws preserves mixed case ARN",
+			provider: cloudinventory.ProviderAWS,
+			rawID:    "arn:aws:s3:::Example-Bucket",
+			want:     "arn:aws:s3:::Example-Bucket",
+		},
+		{
+			name:     "gcp normalizes self_link and preserves case",
+			provider: cloudinventory.ProviderGCP,
+			rawID:    "https://www.googleapis.com/compute/v1/projects/Proj-Live/zones/us-central1-a/instances/Web-Prod",
+			want:     "//compute.googleapis.com/projects/Proj-Live/zones/us-central1-a/instances/Web-Prod",
+		},
+		{
+			name:     "gcp preserves mixed case CAI full_resource_name",
+			provider: cloudinventory.ProviderGCP,
+			rawID:    "//compute.googleapis.com/projects/Proj-Live/zones/us-central1-a/instances/Web-Prod",
+			want:     "//compute.googleapis.com/projects/Proj-Live/zones/us-central1-a/instances/Web-Prod",
+		},
+		{
+			name:     "azure subscription ARM id lowercases",
+			provider: cloudinventory.ProviderAzure,
+			rawID:    "/subscriptions/Sub-1/resourceGroups/RG-Prod/providers/Microsoft.Compute/virtualMachines/VM-1",
+			want:     "/subscriptions/sub-1/resourcegroups/rg-prod/providers/microsoft.compute/virtualmachines/vm-1",
+		},
+		{
+			name:     "azure tenant-scoped management group ARM id lowercases without subscription prefix",
+			provider: cloudinventory.ProviderAzure,
+			rawID:    "/providers/Microsoft.Management/managementGroups/Prod-Root",
+			want:     "/providers/microsoft.management/managementgroups/prod-root",
+		},
+		{
+			name:     "subscription prefix lowercases even without azure provider tag",
+			provider: "",
+			rawID:    "/subscriptions/Sub-1/resourceGroups/RG-Prod/providers/Microsoft.Storage/storageAccounts/Acct1",
+			want:     "/subscriptions/sub-1/resourcegroups/rg-prod/providers/microsoft.storage/storageaccounts/acct1",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := cloudInventoryMatchKeyForProvider(tc.provider, tc.rawID); got != tc.want {
+				t.Fatalf("cloudInventoryMatchKeyForProvider(%q, %q) = %q, want %q", tc.provider, tc.rawID, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPostgresCloudInventoryEvidenceLoaderOriginMatchingPreservesCaseForAWSAndGCPAndFoldsAzure(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID    = "cloud:tenant-case"
+		genID      = "gen-case-1"
+		stateScope = "state_snapshot:s3:backend-case"
+		stateGen   = "gen-state-case"
+	)
+
+	awsExactARN := "arn:aws:s3:::Example-Bucket"
+	awsMismatchObservedARN := "arn:aws:s3:::Case-Mismatch-Bucket"
+	awsMismatchStateARN := "arn:aws:s3:::case-mismatch-bucket"
+	gcpObservedName := "//compute.googleapis.com/projects/Proj-1/zones/us-central1-a/instances/Web-1"
+	gcpStateSelfLink := "https://www.googleapis.com/compute/v1/projects/Proj-1/zones/us-central1-a/instances/Web-1"
+	azureObservedID := "/subscriptions/Sub-1/resourceGroups/RG-Prod/providers/Microsoft.Compute/virtualMachines/VM-1"
+	azureStateID := "/subscriptions/sub-1/resourcegroups/rg-prod/providers/microsoft.compute/virtualmachines/vm-1"
+
+	db := &fakeExecQueryer{
+		execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: 4}},
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{
+				{cloud.AWSResourceFactKind, awsExactARN, []byte(`{"arn":"` + awsExactARN + `","resource_type":"aws_s3_bucket","account_id":"111111111111","resource_id":"Example-Bucket","region":"us-east-1"}`)},
+				{cloud.AWSResourceFactKind, awsMismatchObservedARN, []byte(`{"arn":"` + awsMismatchObservedARN + `","resource_type":"aws_s3_bucket","account_id":"111111111111","resource_id":"Case-Mismatch-Bucket","region":"us-east-1"}`)},
+				{cloud.GCPCloudResourceFactKind, gcpObservedName, []byte(`{"full_resource_name":"` + gcpObservedName + `","asset_type":"compute.googleapis.com/Instance","project_id":"Proj-1"}`)},
+				{cloud.AzureCloudResourceFactKind, azureObservedID, []byte(`{"arm_resource_id":"` + azureObservedID + `","resource_type":"microsoft.compute/virtualmachines","subscription_id":"11111111-2222-3333-4444-555555555555","location":"eastus"}`)},
+			}},
+			// AWS active state matches by ARN.
+			{rows: [][]any{
+				{awsExactARN, stateScope, stateGen, "aws_s3_bucket.example", "aws_s3_bucket", "lineage-case"},
+				{awsMismatchStateARN, stateScope, stateGen, "aws_s3_bucket.mismatch", "aws_s3_bucket", "lineage-case"},
+			}},
+			// Multi-cloud active state matches (GCP self_link + Azure lowercased ARM id).
+			{rows: [][]any{
+				{stateScope, stateGen, "google_compute_instance.web", gcpStateSelfLink, []byte(`{"address":"google_compute_instance.web","mode":"managed","type":"google_compute_instance","attributes":{"self_link":"` + gcpStateSelfLink + `"}}`)},
+				{stateScope, stateGen, "azurerm_virtual_machine.vm", azureStateID, []byte(`{"address":"azurerm_virtual_machine.vm","mode":"managed","type":"azurerm_virtual_machine","attributes":{"id":"` + azureStateID + `"}}`)},
+			}},
+		},
+	}
+
+	handler := reducercloudinventory.CloudInventoryAdmissionHandler{
+		EvidenceLoader: PostgresCloudInventoryEvidenceLoader{
+			DB:                            db,
+			IncludeTerraformStateEvidence: true,
+		},
+		Writer: reducercloudinventory.PostgresCloudInventoryAdmissionWriter{DB: db},
+	}
+	intent := cloudInventoryAdmissionIntent()
+	intent.ScopeID = scopeID
+	intent.GenerationID = genID
+	if _, err := handler.Handle(context.Background(), intent); err != nil {
+		t.Fatalf("Handle() error = %v, want nil", err)
+	}
+
+	rows := decodeCloudInventoryBatchedRows(t, db.execs)
+	byRaw := make(map[string]map[string]any, len(rows))
+	for _, row := range rows {
+		payload := cloudInventoryDecodePayload(t, row.payload)
+		raw, _ := payload["raw_identity"].(string)
+		byRaw[raw] = payload
+	}
+
+	if got := byRaw[awsExactARN]["management_origin"]; got != "applied" {
+		t.Fatalf("exact mixed-case AWS ARN origin = %v, want applied", got)
+	}
+	if got := byRaw[awsMismatchObservedARN]["management_origin"]; got != "observed" {
+		t.Fatalf("case-mismatched AWS ARN origin = %v, want observed", got)
+	}
+	if got := byRaw[gcpObservedName]["management_origin"]; got != "applied" {
+		t.Fatalf("mixed-case GCP resource matched by self_link origin = %v, want applied", got)
+	}
+	if got := byRaw[azureObservedID]["management_origin"]; got != "applied" {
+		t.Fatalf("case-folded Azure resource origin = %v, want applied", got)
 	}
 }
