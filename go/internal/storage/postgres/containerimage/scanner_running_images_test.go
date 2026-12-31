@@ -4,9 +4,120 @@
 package containerimage
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestListRunningScannerImageFactsPageValidationAndErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rejects nil database", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := ListRunningScannerImageFactsPage(context.Background(), nil, "", 10)
+		if err == nil || !strings.Contains(err.Error(), "require database") {
+			t.Fatalf("ListRunningScannerImageFactsPage(nil) error = %v, want require database", err)
+		}
+	})
+
+	t.Run("rejects out-of-range limits", func(t *testing.T) {
+		t.Parallel()
+
+		db := &supportLoaderFakeDB{}
+		for _, limit := range []int{-1, 0, maxRunningScannerFactPage + 1} {
+			_, err := ListRunningScannerImageFactsPage(context.Background(), db, "", limit)
+			if err == nil || !strings.Contains(err.Error(), "limit must be between 1") {
+				t.Fatalf("limit=%d error = %v, want limit bounds error", limit, err)
+			}
+		}
+	})
+
+	t.Run("wraps query error", func(t *testing.T) {
+		t.Parallel()
+
+		queryErr := errors.New("scanner query boom")
+		db := &supportLoaderFakeDB{
+			queryResponses: []supportLoaderFakeRows{{queryErr: queryErr}},
+		}
+		_, err := ListRunningScannerImageFactsPage(context.Background(), db, "", 1)
+		if !errors.Is(err, queryErr) {
+			t.Fatalf("error = %v, want wrapped %v", err, queryErr)
+		}
+	})
+
+	t.Run("wraps scan error", func(t *testing.T) {
+		t.Parallel()
+
+		scanErr := errors.New("scanner scan boom")
+		db := &supportLoaderFakeDB{
+			queryResponses: []supportLoaderFakeRows{{
+				rows:    [][]any{{"fact-1", "scope-1", "gen-1", "kubernetes_live.pod_template", []byte(`{}`)}},
+				scanErr: scanErr,
+			}},
+		}
+		_, err := ListRunningScannerImageFactsPage(context.Background(), db, "", 1)
+		if !errors.Is(err, scanErr) {
+			t.Fatalf("error = %v, want wrapped %v", err, scanErr)
+		}
+	})
+
+	t.Run("returns payload decode error", func(t *testing.T) {
+		t.Parallel()
+
+		db := &supportLoaderFakeDB{
+			queryResponses: []supportLoaderFakeRows{{
+				rows: [][]any{{"fact-1", "scope-1", "gen-1", "kubernetes_live.pod_template", []byte(`{not-json`)}},
+			}},
+		}
+		_, err := ListRunningScannerImageFactsPage(context.Background(), db, "", 1)
+		if err == nil || !strings.Contains(err.Error(), "decode running scanner image fact") {
+			t.Fatalf("error = %v, want decode error", err)
+		}
+	})
+
+	t.Run("wraps rows iteration error", func(t *testing.T) {
+		t.Parallel()
+
+		rowsErr := errors.New("scanner rows err")
+		db := &supportLoaderFakeDB{
+			queryResponses: []supportLoaderFakeRows{{rowsErr: rowsErr}},
+		}
+		_, err := ListRunningScannerImageFactsPage(context.Background(), db, "", 1)
+		if !errors.Is(err, rowsErr) {
+			t.Fatalf("error = %v, want wrapped %v", err, rowsErr)
+		}
+	})
+}
+
+func TestListRunningScannerImageFactsPageDecodesRows(t *testing.T) {
+	t.Parallel()
+
+	db := &supportLoaderFakeDB{
+		queryResponses: []supportLoaderFakeRows{{
+			rows: [][]any{{
+				"fact-running-1",
+				"scope-running-1",
+				"gen-running-1",
+				"kubernetes_live.pod_template",
+				[]byte(`{"collector_instance_id":"inst-1"}`),
+			}},
+		}},
+	}
+	page, err := ListRunningScannerImageFactsPage(context.Background(), db, "", maxRunningScannerFactPage)
+	if err != nil {
+		t.Fatalf("ListRunningScannerImageFactsPage() error = %v", err)
+	}
+	if len(page) != 1 || page[0].FactID != "fact-running-1" ||
+		page[0].ScopeID != "scope-running-1" ||
+		page[0].GenerationID != "gen-running-1" ||
+		page[0].FactKind != "kubernetes_live.pod_template" ||
+		page[0].Payload["collector_instance_id"] != "inst-1" {
+		t.Fatalf("page = %+v, want decoded running scanner fact", page)
+	}
+}
 
 func TestListRunningScannerImageFactsExcludesDisabledAndPagesLive(t *testing.T) {
 	database, ctx := openRunningScannerIntegrationDB(t)

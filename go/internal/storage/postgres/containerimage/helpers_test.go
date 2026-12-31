@@ -21,8 +21,11 @@ func containsSQLForTest(s, substr string) bool {
 }
 
 type supportLoaderFakeRows struct {
-	rows [][]any
-	idx  int
+	rows     [][]any
+	idx      int
+	queryErr error
+	scanErr  error
+	rowsErr  error
 }
 
 func (r *supportLoaderFakeRows) Next() bool {
@@ -34,6 +37,9 @@ func (r *supportLoaderFakeRows) Next() bool {
 }
 
 func (r *supportLoaderFakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.rows[r.idx-1]
 	if len(dest) != len(row) {
 		return fmt.Errorf("scan dest count %d != row len %d", len(dest), len(row))
@@ -46,7 +52,7 @@ func (r *supportLoaderFakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *supportLoaderFakeRows) Err() error   { return nil }
+func (r *supportLoaderFakeRows) Err() error   { return r.rowsErr }
 func (r *supportLoaderFakeRows) Close() error { return nil }
 
 func assignFakeScanValue(dest any, val any) error {
@@ -128,6 +134,9 @@ func (f *supportLoaderFakeDB) QueryContext(context.Context, string, ...any) (db.
 	}
 	next := f.queryResponses[0]
 	f.queryResponses = f.queryResponses[1:]
+	if next.queryErr != nil {
+		return nil, next.queryErr
+	}
 	return &next, nil
 }
 
