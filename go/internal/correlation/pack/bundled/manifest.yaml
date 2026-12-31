@@ -1,0 +1,4 @@
+# First-party correlation-pack/v1 manifest. Later waves add one entry per
+# bundled pack; see README.md for the entry shape.
+api_version: rule-pack-manifest/v1
+packs: []

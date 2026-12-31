@@ -165,7 +165,7 @@ func (w *GenericNodePropertyWriter) compileNodePropertyPlan(spec NodePropertyWri
 	if err := ValidateIdentityKeys(spec.Label, spec.IdentityKeys); err != nil {
 		return nil, err
 	}
-	if err := validateProvenancePrefix(spec.ProvenancePrefix); err != nil {
+	if err := ValidateProvenancePrefix(spec.ProvenancePrefix); err != nil {
 		return nil, err
 	}
 	if len(spec.Properties) == 0 {
@@ -465,7 +465,7 @@ func (w *GenericNodePropertyWriter) filterExistingNodes(
 }
 
 func buildNodePropertyRemoveList(properties []string, provenancePrefix string) ([]string, error) {
-	if err := validateProvenancePrefix(provenancePrefix); err != nil {
+	if err := ValidateProvenancePrefix(provenancePrefix); err != nil {
 		return nil, err
 	}
 	if len(properties) == 0 {

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package rulepack
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/contract/phase"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
+)
+
+// Source says where a compiled pack came from.
+type Source string
+
+// Pack sources.
+const (
+	SourceEmbedded Source = "embedded"
+	SourceExternal Source = "external"
+)
+
+// Compile errors. Match with errors.Is.
+var (
+	// ErrDigestMismatch means the pack's canonical digest differs from its pin.
+	ErrDigestMismatch = errors.New("rule-pack digest mismatch")
+	// ErrDigestRequired means an external pack carries no digest pin.
+	ErrDigestRequired = errors.New("rule-pack digest pin required")
+	// ErrGrant means the pack writes a label, edge, or property the manifest
+	// does not grant.
+	ErrGrant = errors.New("rule-pack grant violation")
+)
+
+// CompiledPack is a validated pack bound to its manifest wiring. The handler
+// executes it; the registry derives its domain, lane, and readiness gate from
+// it. Construct one only with Compile.
+type CompiledPack struct {
+	Pack              pack.Pack
+	Digest            string
+	Source            Source
+	Domain            reducercontract.Domain
+	WorkerLane        string
+	ReadinessKeyspace phase.Keyspace
+	ReadinessPhase    phase.Phase
+	ProvenancePrefix  string
+	EvidenceSource    string
+	Edges             map[string]EdgeBinding
+}
+
+// Compile validates a decoded pack against its manifest entry and returns the
+// executable form. It fails closed on a digest mismatch (or a missing pin for an
+// external pack), an unknown worker lane, readiness keyspace or phase, a
+// malformed provenance prefix, and any output
+// label, edge type, endpoint, or property the entry does not grant or the graph
+// schema does not register.
+func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
+	digest, err := p.Digest()
+	if err != nil {
+		return CompiledPack{}, err
+	}
+	switch {
+	case e.Digest != "" && e.Digest != digest:
+		return CompiledPack{}, fmt.Errorf("%w: pack %q is %s, pinned %s", ErrDigestMismatch, p.Metadata.Name, digest, e.Digest)
+	case e.Digest == "" && src == SourceExternal:
+		return CompiledPack{}, fmt.Errorf("%w: pack %q", ErrDigestRequired, p.Metadata.Name)
+	}
+	if strings.TrimSpace(e.Domain) == "" {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q has no domain", ErrManifest, p.Metadata.Name)
+	}
+	if !contractdomain.IsCanonicalWorkerLane(e.WorkerLane) {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q names unknown worker_lane %q", ErrManifest, p.Metadata.Name, e.WorkerLane)
+	}
+	if (e.ReadinessKeyspace == "") != (e.ReadinessPhase == "") {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q must set readiness_keyspace and readiness_phase together", ErrManifest, p.Metadata.Name)
+	}
+	if e.ReadinessKeyspace != "" && !phase.Keyspace(e.ReadinessKeyspace).Valid() {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_keyspace %q is not a declared keyspace", ErrManifest, p.Metadata.Name, e.ReadinessKeyspace)
+	}
+	// The reducer defers a not-ready rule-pack intent through the coarse
+	// waiting-phase claim, which wakes when canonical_nodes_committed is
+	// published. Any other phase would retry on that wake before its own phase
+	// exists, so only canonical_nodes_committed is accepted.
+	if e.ReadinessPhase != "" && phase.Phase(e.ReadinessPhase) != phase.PhaseCanonicalNodesCommitted {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_phase %q is unsupported; only %q is", ErrManifest, p.Metadata.Name, e.ReadinessPhase, phase.PhaseCanonicalNodesCommitted)
+	}
+	cp := CompiledPack{
+		Pack: p.Normalized(), Digest: digest, Source: src,
+		Domain: reducercontract.Domain(e.Domain), WorkerLane: e.WorkerLane,
+		ReadinessKeyspace: phase.Keyspace(e.ReadinessKeyspace), ReadinessPhase: phase.Phase(e.ReadinessPhase),
+		ProvenancePrefix: strings.TrimSpace(e.ProvenancePrefix),
+		EvidenceSource:   strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
+	}
+	if cp.EvidenceSource == "" {
+		cp.EvidenceSource = "reducer/rule-pack/" + p.Metadata.Name
+	}
+	if cp.ProvenancePrefix != "" {
+		if err := generic.ValidateProvenancePrefix(cp.ProvenancePrefix); err != nil {
+			return CompiledPack{}, fmt.Errorf("%w: pack %q: %w", ErrGrant, p.Metadata.Name, err)
+		}
+	}
+	if err := checkGrants(cp.Pack, e, cp.ProvenancePrefix); err != nil {
+		return CompiledPack{}, err
+	}
+	if hasKind(cp.Pack, pack.OutputNodeProperties) && cp.ProvenancePrefix == "" {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q writes node_properties and needs a provenance_prefix", ErrGrant, p.Metadata.Name)
+	}
+	return cp, nil
+}
+
+func hasKind(p pack.Pack, kind pack.OutputKind) bool {
+	for _, o := range p.Outputs {
+		if o.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func checkGrants(p pack.Pack, e Entry, prefix string) error {
+	referenced := func(label string) bool {
+		return slices.Contains(e.Grants.Labels, label) || slices.Contains(e.Grants.NodeLabels, label)
+	}
+	seen := map[string]pack.Output{}
+	for _, o := range p.Outputs {
+		key := string(o.Kind) + "\x00" + o.Label
+		if prev, dup := seen[key]; dup && !slices.Equal(prev.IdentityKeys, o.IdentityKeys) {
+			return fmt.Errorf("%w: outputs %q and %q share kind and label with different identity keys", ErrGrant, prev.Name, o.Name)
+		}
+		seen[key] = o
+		if o.Kind != pack.OutputFinding {
+			if err := checkOutputProperties(o, prefix); err != nil {
+				return err
+			}
+		}
+		switch o.Kind {
+		case pack.OutputNode:
+			if !slices.Contains(e.Grants.NodeLabels, o.Label) {
+				return fmt.Errorf("%w: output %q creates label %q which the manifest does not grant in node_labels", ErrGrant, o.Name, o.Label)
+			}
+			if err := generic.ValidateIdentityKeys(o.Label, identityKeys(o)); err != nil {
+				return fmt.Errorf("%w: output %q: %w", ErrGrant, o.Name, err)
+			}
+		case pack.OutputNodeProperties:
+			if !referenced(o.Label) {
+				return fmt.Errorf("%w: output %q writes label %q which the manifest does not grant", ErrGrant, o.Name, o.Label)
+			}
+			keys := identityKeys(o)
+			if err := generic.ValidateIdentityKeys(o.Label, keys); err != nil {
+				return fmt.Errorf("%w: output %q: %w", ErrGrant, o.Name, err)
+			}
+			if len(keys) > 1 {
+				for _, k := range keys {
+					if _, ok := o.Properties[k]; !ok {
+						return fmt.Errorf("%w: output %q composite identity key %q must be set in properties", ErrGrant, o.Name, k)
+					}
+				}
+			}
+		case pack.OutputEdge:
+			if !edgetype.IsRegistered(o.Label) || !slices.Contains(e.Grants.EdgeTypes, o.Label) {
+				return fmt.Errorf("%w: output %q writes edge type %q which is unregistered or not granted", ErrGrant, o.Name, o.Label)
+			}
+			b, ok := e.Edges[o.Label]
+			if !ok {
+				return fmt.Errorf("%w: output %q has no edges binding for %q", ErrGrant, o.Name, o.Label)
+			}
+			if !referenced(b.SourceLabel) || !referenced(b.TargetLabel) {
+				return fmt.Errorf("%w: edge %q endpoint labels must be granted", ErrGrant, o.Label)
+			}
+			if err := generic.ValidateIdentityKeys(b.SourceLabel, []string{b.SourceKey}); err != nil {
+				return fmt.Errorf("%w: edge %q source: %w", ErrGrant, o.Label, err)
+			}
+			if err := generic.ValidateIdentityKeys(b.TargetLabel, []string{b.TargetKey}); err != nil {
+				return fmt.Errorf("%w: edge %q target: %w", ErrGrant, o.Label, err)
+			}
+		case pack.OutputFinding:
+			// Findings are admission-only and write nothing to the graph.
+		}
+	}
+	return nil
+}
+
+// identityKeys returns the output's identity keys, defaulting to ["uid"].
+func identityKeys(o pack.Output) []string {
+	if len(o.IdentityKeys) == 0 {
+		return []string{"uid"}
+	}
+	return o.IdentityKeys
+}
+
+// checkOutputProperties validates every property name a graph output writes:
+// a valid identifier that neither is nor prefixes onto the standardized
+// provenance names the writers stamp themselves.
+func checkOutputProperties(o pack.Output, prefix string) error {
+	for name := range o.Properties {
+		if err := generic.ValidatePropertyName(name); err != nil {
+			return fmt.Errorf("%w: output %q property: %w", ErrGrant, o.Name, err)
+		}
+		if generic.IsProvenanceProperty(name) {
+			return fmt.Errorf("%w: output %q property %q is a standardized provenance key", ErrGrant, o.Name, name)
+		}
+		if prefix != "" && generic.IsProvenanceProperty(strings.TrimPrefix(name, prefix)) && strings.HasPrefix(name, prefix) {
+			return fmt.Errorf("%w: output %q property %q collides with the prefixed provenance key", ErrGrant, o.Name, name)
+		}
+	}
+	return nil
+}

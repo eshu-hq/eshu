@@ -438,6 +438,7 @@ func WaitingPhaseDeferrals() []WaitingDeferral {
 		phase(readiness.S3ExternalPrincipalGrantNodesNotReadyFailureClass, save),
 		phase(readiness.S3InternetExposureNodesNotReadyFailureClass, save),
 		phase(readiness.S3LogsToNodesNotReadyFailureClass, save),
+		phase(readiness.RulePackNodesNotReadyFailureClass, save),
 		phase(reducerroot.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass, save),
 	}
 }

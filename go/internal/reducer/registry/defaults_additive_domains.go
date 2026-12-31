@@ -32,6 +32,7 @@ func appendAdditiveDomainDefinitions(definitions []DomainDefinition, handlers De
 	definitions = appendSSMHostAdditiveDomains(definitions, handlers)
 	definitions = appendIncidentAndCodeEvidenceAdditiveDomains(definitions, handlers)
 	definitions = appendCrossplaneAdditiveDomains(definitions, handlers)
+	definitions = appendRulePackDomains(definitions, handlers)
 	return definitions
 }
 

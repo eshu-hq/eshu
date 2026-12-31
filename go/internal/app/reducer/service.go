@@ -32,6 +32,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -55,6 +56,7 @@ type reducerServiceBootstrapConfig struct {
 	maintenanceEnabled     bool
 	workers                int
 	maintCfgs              maintenanceRunnerConfigs
+	rulePacks              []rulepack.CompiledPack
 }
 
 func loadReducerServiceBootstrapConfig(
@@ -66,6 +68,10 @@ func loadReducerServiceBootstrapConfig(
 	gate *maintgate.Gate,
 ) (reducerServiceBootstrapConfig, error) {
 	graphBackend, searchKey, err := appgraph.LoadBackend(getenv)
+	if err != nil {
+		return reducerServiceBootstrapConfig{}, err
+	}
+	rulePacks, err := loadRulePacks(getenv)
 	if err != nil {
 		return reducerServiceBootstrapConfig{}, err
 	}
@@ -97,6 +103,7 @@ func loadReducerServiceBootstrapConfig(
 		maintenanceEnabled:     maintenanceEnabled,
 		workers:                workers,
 		maintCfgs:              maintCfgs,
+		rulePacks:              rulePacks,
 	}, nil
 }
 
@@ -218,6 +225,7 @@ func buildReducerServiceWithLSNReader(
 		semanticEntityWriter:             semanticEntityWriter,
 		workQueue:                        workQueue,
 		delegatedAdminAccounts:           boot.delegatedAdminAccounts,
+		rulePacks:                        boot.rulePacks,
 		getenv:                           getenv,
 		tracer:                           tracer,
 		instruments:                      instruments,

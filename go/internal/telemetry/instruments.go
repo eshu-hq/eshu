@@ -2328,6 +2328,15 @@ type Instruments struct {
 	// dropped facts. A blank logging_target_bucket (logging disabled) is NOT
 	// counted here — it is the normal no-edge state.
 	S3LogsToSkipped metric.Int64Counter
+	// RulePackOutputs counts declarative rule-pack outputs by domain, outcome,
+	// and resolution_mode. Registered by registerRulePackInstruments (#13746).
+	RulePackOutputs metric.Int64Counter
+	// RulePackSkipped counts rule-pack decisions/intents not written, by domain
+	// and skip_reason. Registered by registerRulePackInstruments (#13746).
+	RulePackSkipped metric.Int64Counter
+	// RulePackStageDuration records one rule-pack handler stage duration by
+	// domain and stage. Registered by registerRulePackInstruments (#13746).
+	RulePackStageDuration metric.Float64Histogram
 	// EC2UsesProfileEdges counts EC2 USES_PROFILE instance-profile edge projection
 	// outcomes (issue #1146 PR-B). Label: resolution_mode (arn — the only
 	// resolution path, exact instance-profile ARN equality against the in-memory
@@ -7714,6 +7723,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerClaimPlaneInstruments(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerRulePackInstruments(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerSourceConsultInstruments(meter, inst); err != nil {

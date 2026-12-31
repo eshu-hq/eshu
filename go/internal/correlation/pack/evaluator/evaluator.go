@@ -15,16 +15,19 @@ import (
 // run holds the state of one Evaluate call. Nothing here is shared between
 // calls or goroutines.
 type run struct {
-	p       pack.Pack
-	digest  string
-	facts   []Fact
-	inputs  map[string]pack.Input
-	rules   map[string]pack.Rule
-	rc      regexCache
-	records map[string][]record
-	indexes map[string]*indexData
-	matches map[string][]matchRecord
-	stats   Stats
+	p pack.Pack
+	// targetScope, when set, limits every same_scope input to that scope's
+	// facts; cross_scope inputs still read every scope.
+	targetScope string
+	digest      string
+	facts       []Fact
+	inputs      map[string]pack.Input
+	rules       map[string]pack.Rule
+	rc          regexCache
+	records     map[string][]record
+	indexes     map[string]*indexData
+	matches     map[string][]matchRecord
+	stats       Stats
 }
 
 // Evaluate applies a validated pack to facts and returns decisions and intents.
@@ -35,6 +38,16 @@ type run struct {
 // result, when a fact is malformed or duplicated, when the input exceeds the
 // pack's max_input_facts, or when the emitted intents would exceed max_intents.
 func Evaluate(p pack.Pack, facts []Fact) (Result, error) {
+	return EvaluateForScope(p, "", facts)
+}
+
+// EvaluateForScope is Evaluate for a run that owns one scope. When
+// targetScopeID is non-empty, a same_scope input extracts only facts whose
+// ScopeID equals it, so a fact kind shared between a same_scope and a
+// cross_scope input never makes a foreign scope's facts the run's own subject.
+// cross_scope inputs still extract every scope. An empty targetScopeID is
+// exactly Evaluate.
+func EvaluateForScope(p pack.Pack, targetScopeID string, facts []Fact) (Result, error) {
 	p = p.Normalized()
 	if err := p.Validate(); err != nil {
 		return Result{}, err
@@ -48,7 +61,7 @@ func Evaluate(p pack.Pack, facts []Fact) (Result, error) {
 		return Result{}, err
 	}
 	r := &run{
-		p: p, digest: digest, facts: sorted,
+		p: p, digest: digest, facts: sorted, targetScope: targetScopeID,
 		inputs: map[string]pack.Input{}, rules: map[string]pack.Rule{},
 		rc:      regexCache{},
 		records: map[string][]record{}, indexes: map[string]*indexData{},

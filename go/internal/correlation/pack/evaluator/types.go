@@ -64,15 +64,19 @@ const (
 // Decision is the evaluated outcome for one candidate: one left record of a
 // match rule judged by one admit rule.
 type Decision struct {
-	ID            string
-	Rule          string
-	State         model.CandidateState
-	Reason        string
-	Confidence    float64
-	GroupKey      string
-	Key           string
-	LeftFactID    string
-	RightFactID   string
+	ID          string
+	Rule        string
+	State       model.CandidateState
+	Reason      string
+	Confidence  float64
+	GroupKey    string
+	Key         string
+	LeftFactID  string
+	RightFactID string
+	// LeftScopeID and RightScopeID are the scopes the two facts were read
+	// from; they differ when a cross_scope input joined across scopes.
+	LeftScopeID   string
+	RightScopeID  string
 	TruthLevel    pack.TruthLevel
 	TruthClamped  bool
 	MatchedRules  []string

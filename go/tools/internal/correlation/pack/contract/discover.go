@@ -35,7 +35,8 @@ type DiscoveredPack struct {
 
 // DiscoverPacks recursively scans packsDir for .yaml, .yml, and .json
 // correlation-pack/v1 files, strictly decodes each via pack.Decode, and rejects
-// duplicate metadata.name values. When packsDir is empty it defaults to
+// duplicate metadata.name values. The root manifest.yaml sidecar (the
+// rule-pack manifest) is skipped; nested files of that name are still packs. When packsDir is empty it defaults to
 // DefaultPacksDir(repoRoot) and tolerates a missing default directory; an
 // explicitly supplied non-existent packsDir fails closed.
 func DiscoverPacks(repoRoot, packsDir string) ([]DiscoveredPack, error) {
@@ -64,6 +65,10 @@ func DiscoverPacks(repoRoot, packsDir string) ([]DiscoveredPack, error) {
 			if entry.Name() == "vendor" || entry.Name() == "testdata" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if path == filepath.Join(dir, "manifest.yaml") {
+			// The rule-pack manifest sidecar is wiring, not a pack document.
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(entry.Name()))

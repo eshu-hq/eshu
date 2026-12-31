@@ -7,6 +7,7 @@ import (
 	"sort"
 	"testing"
 
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -65,5 +66,34 @@ func TestAllDomainsIsSorted(t *testing.T) {
 	got := AllDomains()
 	if !sort.SliceIsSorted(got, func(i, j int) bool { return got[i] < got[j] }) {
 		t.Fatalf("AllDomains() is not sorted: %v", got)
+	}
+}
+
+// TestCanonicalWorkerLanesMergeRulePackDomains proves a manifest-registered
+// domain lands in its named lane, sorted, with no lane-table edit.
+func TestCanonicalWorkerLanesMergeRulePackDomains(t *testing.T) {
+	const d reducercontract.Domain = "rp_lane_merge_test"
+	undo, err := contractdomain.RegisterRulePackDomain(d, WorkerLaneCorrelation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(undo)
+	found := false
+	for _, lane := range CanonicalWorkerLanes() {
+		for _, dom := range lane.Domains {
+			if dom == d {
+				found = lane.Name == WorkerLaneCorrelation
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("domain %q missing from %s lane", d, WorkerLaneCorrelation)
+	}
+	inAll := false
+	for _, dom := range AllDomains() {
+		inAll = inAll || dom == d
+	}
+	if !inAll {
+		t.Fatal("AllDomains omits the registered rule-pack domain")
 	}
 }

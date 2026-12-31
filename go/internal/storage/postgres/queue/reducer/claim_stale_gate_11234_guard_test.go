@@ -144,9 +144,13 @@ import (
 // COLLATE "C" and reps PARTITION BY domain COLLATE "C", and replace
 // source_heads DISTINCT ON with HashAggregate min(domain_order_rn)). The
 // frozen pre-#11234 gate text and its digest are unchanged.
+// The batch digest moves for #13746: enrolling the single shared
+// rule_pack_nodes_not_ready class in nonCountingReducerRetryFailureClasses
+// adds one predicate to ReducerClaimAttemptCountCaseSQL; the funnel and the
+// frozen pre-#11234 gate digests are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "5eb1ed8cebc54fd8d1cbf2c5c90db20e5b89a127abcdc6486456a2070ae844ff"
+	staleGate11234BaseBatchSHA  = "6794d554e6debea112288a59d0ab336c1d812b4ce13b4e4a437fe45d50a30129"
 	staleGate11234BaseFunnelSHA = "2ab02f1109cb112bde073ecec793426ee9fcb02adb7ece77a63f8a73b5d76b49"
 )
 

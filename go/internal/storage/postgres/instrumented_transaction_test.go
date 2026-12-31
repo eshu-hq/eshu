@@ -267,3 +267,12 @@ func TestInstrumentedDBWrapTxQueryerPreservesTelemetry(t *testing.T) {
 		t.Fatalf("wrapped QueryContext emitted %d spans, want 1", got)
 	}
 }
+
+func TestInstrumentedDBOffersSnapshotCapabilityThroughTheInterface(t *testing.T) {
+	t.Parallel()
+
+	var handle any = &InstrumentedDB{}
+	if _, ok := handle.(db.ReadOnlyRepeatableReadBeginner); !ok {
+		t.Fatal("*InstrumentedDB no longer satisfies db.ReadOnlyRepeatableReadBeginner")
+	}
+}

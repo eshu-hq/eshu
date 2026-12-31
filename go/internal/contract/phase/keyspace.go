@@ -78,3 +78,19 @@ const (
 	// not committed.
 	KeyspaceRepoWorkloadPresence Keyspace = "repo_workload"
 )
+
+// Valid reports whether k is one of the declared keyspaces. A typo in a
+// manifest or a future caller fails closed here instead of waiting forever on a
+// readiness key nothing publishes.
+func (k Keyspace) Valid() bool {
+	switch k {
+	case KeyspaceCodeEntitiesUID, KeyspaceServiceUID, KeyspaceDeployableUnitUID,
+		KeyspaceTerraformResourceUID, KeyspaceTerraformModuleUID, KeyspaceCloudResourceUID,
+		KeyspaceKubernetesWorkloadUID, KeyspaceSecurityGroupEndpointUID, KeyspaceSecurityGroupRuleUID,
+		KeyspaceWebhookEventUID, KeyspaceCrossRepoEvidence, KeyspaceAPIEndpointRepoPath,
+		KeyspaceRepoWorkloadPresence:
+		return true
+	default:
+		return false
+	}
+}

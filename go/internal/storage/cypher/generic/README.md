@@ -75,7 +75,9 @@ telemetry observe generic writes identically to bespoke canonical writers.
   provenance via statement parameters (`$scope_id`, `$generation_id`, etc.)
   and promotes optional fields (`generation_id`, `source_fact_id`,
   `rule_pack`, `rule_pack_version`) to per-row parameters automatically when
-  any row overrides them.
+  any row overrides them. A non-empty batch `Provenance.GenerationID` always
+  wins over a row-level `generation_id`; the per-row override only applies when
+  the batch `GenerationID` is empty.
 - **No nested maps:** `attributes` and any nested map values are stripped
   before reaching Neo4j without mutating caller input rows.
 - **Never fabricate missing endpoints:** `GenericEdgeWriter` uses two `MATCH`
@@ -86,6 +88,11 @@ telemetry observe generic writes identically to bespoke canonical writers.
   values and rejects targeting unprefixed primary provenance properties so
   property `SET` and `REMOVE` operations never overwrite or erase the
   underlying node's primary `scope_id` or `evidence_source`.
+- **Foreign-owner guard:** `NodeWriteSpec.PreserveForeignOwner` switches the
+  upsert to `ON CREATE SET` plus an `ON MATCH SET` that assigns each value only
+  when the node's `evidence_source` and `rule_pack` equal the row's. A node
+  another writer created keeps its properties and provenance, so
+  `RetractNodesByScope` under this writer's evidence source never matches it.
 - **Sequential retract dispatch:** every retract (`RetractNodes`,
   `RetractNodesByScope`, `RetractEdges`, `RetractEdgesBySourceIDs`,
   `RetractNodeProperties`, `RetractNodePropertiesByIDs`) executes sequentially

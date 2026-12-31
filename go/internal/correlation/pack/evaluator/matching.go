@@ -86,6 +86,9 @@ func (r *run) extract(rule pack.Rule, maxIntentRecords, maxTotalRecords int) ([]
 		if f.Kind != in.FactKind {
 			continue
 		}
+		if r.targetScope != "" && in.Scope == pack.ScopeSame && f.ScopeID != r.targetScope {
+			continue
+		}
 		base := env{"fact": factEnvValue(f)}
 		if rule.ForEach == nil {
 			if err := checkCap(len(out) + 1); err != nil {
