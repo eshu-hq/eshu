@@ -200,7 +200,7 @@ Internal packages:
 | `internal/graph/compat` | Postgres marker compatibility check and marker write helper |
 | `internal/projector` | `projector.Runtime`, `projector.CanonicalWriter`, work source/sink/heartbeater interfaces |
 | `internal/runtime` (alias `runtimecfg`) | `OpenPostgres`, `LoadGraphBackend`, `OpenNeo4jDriver`, `ConfigureMemoryLimit` |
-| `internal/storage/postgres` | `postgres.NewFactStore`, `postgres.ApplyBootstrap`, `postgres.InstrumentedDB`, `postgres.NewGraphProjectionPhaseRepairQueueStore` (plus `ingestion.NewIngestionStore`, `phase.NewGraphProjectionPhaseStateStore`, `content.NewContentWriter`, `queue/projector.NewProjectorQueue`, `queue/reducer.NewReducerQueue`) |
+| `internal/storage/postgres` | `postgres.ApplyBootstrap`, `postgres.InstrumentedDB` (plus `facts/store.NewFactStore`, `recovery.NewGraphProjectionPhaseRepairQueueStore`, `ingestion.NewIngestionStore`, `phase.NewGraphProjectionPhaseStateStore`, `content.NewContentWriter`, `queue/projector.NewProjectorQueue`, `queue/reducer.NewReducerQueue`) |
 | `internal/storage/cypher` (alias `sourcecypher`) | `sourcecypher.NewCanonicalNodeWriter`, `sourcecypher.InstrumentedExecutor`, `sourcecypher.RetryingExecutor`, `sourcecypher.TimeoutExecutor`, `sourcecypher.Statement`, phase-group constants |
 | `internal/content` | `content.LoadWriterConfig` |
 | `internal/telemetry` | `telemetry.NewBootstrap`, `telemetry.NewProviders`, `telemetry.NewInstruments`, span/phase/failure-class attributes |

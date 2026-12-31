@@ -11,7 +11,7 @@ flowchart LR
   B -->|ResweepWinnersKeyed /\nResweepWinnersKeyedShard /\nResweepWinnersUnlessCurrent| C["SupplyChainImpactWinnersStore"]
   C -->|reconcile + watermark + contract| D["supply_chain_impact_canonical_winners\n+ winners_materialization\n+ enrichment_first_carry"]
   C -->|WakeWinnersWatermark\n(in-tx + post-commit)| E["queue/reducer\n(reducer_waiting_items)"]
-  D -->|QualifyingAdvisoryGroupWinners /\nListActiveFindingCVEIDs| F["FactStore forwarders\n(advisory projection & EPSS)"]
+  D -->|QualifyingAdvisoryGroupWinners /\nListActiveFindingCVEIDs| F["supply/impact.WinnersReader\n(advisory projection & EPSS)"]
 ```
 
 ## Internal flow
@@ -45,7 +45,7 @@ flowchart TB
   fencing token issuer over `supply_chain_impact_fencing_token_seq`.
 - `QualifyingAdvisoryGroupWinners`, `AdvisoryGroupWinnersWatermark`,
   `AdvisoryGroupWinnersFullSweepState`, and `ListActiveFindingCVEIDs` —
-  free read functions over `db.Queryer` that `postgres.FactStore` forwards to.
+  free read functions over `db.Queryer` that `supply/impact.WinnersReader` forwards to.
 - Constants `SupplyChainImpactWinnersContractVersion`,
   `SupplyChainImpactWinnersShardCount`, `WinnersFullSweepMaxCopies`,
   `WinnersFullSweepMinCopies`, `WinnersFullSweepBatchTarget`, and

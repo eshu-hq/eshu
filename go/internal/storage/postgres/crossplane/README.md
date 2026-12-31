@@ -44,7 +44,7 @@ handler. `internal/reducer/crossplane` owns the
 - The discovery text `ListCrossplaneRedriveTargetScopesQuery`, its free
   placeholder `CrossplaneRedriveDeltaBaseGenerationParam`, and the delta-base leg
   contract: `CrossplaneRedriveDeltaBaseTargetLister` (the sweeper's
-  `DeltaBase` field, implemented by `postgres.FactStore`),
+  `DeltaBase` field, implemented by `facts/store.FactStore`),
   `CrossplaneRedriveTargetPage`, `CrossplaneRedriveTargetScope`, and
   `QueryCrossplaneRedriveTargetScopes`.
 - `CrossplaneRedriveStateStore` with `NewCrossplaneRedriveStateStore`,
@@ -163,7 +163,7 @@ same-scope activation that lands before the reducer runs it:
 4. **Delta-base leg**: a claim that lives only in the base full
    generation of a delta-active scope (the delta did not touch its file) is
    invisible to fences 1 and 2, and a quiet repository gets no new
-   generation to re-run its own intent. `postgres.FactStore` implements
+   generation to re-run its own intent. `facts/store.FactStore` implements
    `CrossplaneRedriveDeltaBaseTargetLister` by deriving the base text from
    `ListCrossplaneRedriveTargetScopesQuery` with
    `deriveDeltaOverlayBaseQuery`, bound at `$6` to the candidate base

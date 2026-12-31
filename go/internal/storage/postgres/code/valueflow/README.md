@@ -13,7 +13,7 @@ projected-source edge ledgers.
   and `interproc_evidence_loader.go` (`InterprocEvidenceLoader`,
   `NewInterprocEvidenceLoader`, `FactKindLister`) load raw taint and
   interprocedural evidence envelopes through `FactKindLister` (wired to
-  `postgres.FactStore` in `internal/app/reducer/handlers/wiring.go`).
+  `facts/store.FactStore` in `internal/app/reducer/handlers/wiring.go`).
 - `backfill_state_store.go` (`CodeValueFlowBackfillStateStore`) tracks
   idempotent startup backfill completion in `code_value_flow_backfill_state`.
 - `stale_cleanup.go` (`CodeValueFlowCurrentGenerationStore`) pages active

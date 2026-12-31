@@ -96,7 +96,7 @@ by re-parsing a recorded fixture. `FactSliceSource` is the replay delegate for
 that case: instead of an in-memory tape, it replays git-derived facts back out
 of the `fact_records` rows a prior ingestion run already wrote, one
 `projector.ScopeGenerationWork` descriptor at a time, via a `FactLoader` —
-`postgres.FactStore.LoadFacts` in production. Each `Next` call loads one
+`facts/store.FactStore.LoadFacts` in production. Each `Next` call loads one
 descriptor's envelopes and wraps them with `collector.FactsFromSlice`, so the
 resulting `CollectedGeneration` is built identically to a cassette-replayed
 one and downstream `Committer` semantics do not need to distinguish the two.
@@ -119,7 +119,7 @@ Replaying `FactSliceSource` back into the **same** database it read from is
 close to a no-op, by design of the storage layer it depends on, not by
 anything `FactSliceSource` itself does:
 
-- `postgres.FactStore.LoadFacts` reads from the fact-record store.
+- `facts/store.FactStore.LoadFacts` reads from the fact-record store.
   `Committer.CommitScopeGeneration` implementations write to a fact-record
   store (and enqueue projector work) through the same schema. When both point
   at one database, a replayed generation's facts collide on their existing
