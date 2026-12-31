@@ -45,7 +45,7 @@ filtering/ordering/joining in application code, was considered and rejected.
 `incidentstore.ListAppliedPagerDutyServiceRoutingQuery`'s `resource_class = 'service'`
 predicate and `provider_object_id` ordering push directly into the partial
 expression index `fact_records_incident_routing_applied_service_idx`
-(`schema_fact_records_incident_indexes.go`, mirrored in
+(`schema_fact_records_indexes.go`, mirrored in
 `go/internal/storage/postgres/migrations/001_baseline.sql`):
 
 ```sql

@@ -29,7 +29,7 @@ import (
 // decode-in-Go conversion. The resource_class='service' predicate and the
 // provider_object_id ordering push directly into the partial expression index
 // fact_records_incident_routing_applied_service_idx
-// (schema_fact_records_incident_indexes.go); decode-in-Go would drop that
+// (schema_fact_records_indexes.go); decode-in-Go would drop that
 // predicate from the query text, which makes the partial index structurally
 // ineligible (a partial index only matches a query whose WHERE clause implies
 // the index's own predicate), forcing a Seq Scan over every row of this fact

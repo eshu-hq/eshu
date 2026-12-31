@@ -145,7 +145,7 @@ func TestTF8875CanonicalOuterLegExactnessDifferential(t *testing.T) {
 
 	const indexName = "fact_records_terraform_backends_outer_leg_idx"
 	baselinePred := baselineIndexPredicate(t, indexName)
-	ddlPred := ddlPredicate(t, "schema_fact_records_terraform_backends.go", indexName)
+	ddlPred := ddlPredicate(t, "schema_fact_records_indexes.go", indexName)
 	if queryPred != ddlPred {
 		t.Fatalf("outer-leg predicate drifted from Go DDL predicate:\nquery: %s\nddl:   %s",
 			queryPred, ddlPred)
