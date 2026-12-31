@@ -28,6 +28,7 @@ type options struct {
 	awsStructDir      string
 	iamStructDir      string
 	incidentStructDir string
+	packsDir          string
 	mode              string
 	outputPath        string
 }
@@ -81,6 +82,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		AWSStructDir:      opts.awsStructDir,
 		IAMStructDir:      opts.iamStructDir,
 		IncidentStructDir: opts.incidentStructDir,
+		PacksDir:          opts.packsDir,
 	}
 
 	switch opts.mode {
@@ -150,6 +152,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.awsStructDir, "aws-struct-dir", "", "directory of aws/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/aws/v1)")
 	flags.StringVar(&opts.iamStructDir, "iam-struct-dir", "", "directory of iam/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/iam/v1)")
 	flags.StringVar(&opts.incidentStructDir, "incident-struct-dir", "", "directory of incident/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/incident/v1)")
+	flags.StringVar(&opts.packsDir, "packs-dir", "", "directory of bundled correlation-pack/v1 YAML packs (default: <repo-root>/go/internal/correlation/pack/bundled)")
 	flags.StringVar(&opts.mode, "mode", "gate", `"generate" to emit the manifest, "gate" to check it against declared schemas (default "gate")`)
 	flags.StringVar(&opts.outputPath, "out", "", "generate mode: output file path (default: stdout)")
 	if err := flags.Parse(args); err != nil {

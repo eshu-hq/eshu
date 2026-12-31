@@ -62,6 +62,7 @@ unless it is intentionally reviewed into that shrinking list.
 | `-aws-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/aws/v1` | Typed AWS struct package |
 | `-iam-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/iam/v1` | Typed IAM struct package |
 | `-incident-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/incident/v1` | Typed incident struct package |
+| `-packs-dir` | `<repo-root>/go/internal/correlation/pack/bundled` | Bundled `correlation-pack/v1` YAML packs checked against JSON Schemas and graph contracts |
 | `-mode` | `gate` | `generate` or `gate` |
 | `-out` | stdout | `generate` mode's output file path |
 

@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	packcontract "github.com/eshu-hq/eshu/go/tools/internal/correlation/pack/contract"
 )
 
 // MarshalIndent renders m as indented JSON, terminated by a trailing
@@ -484,5 +487,53 @@ func Gate(p Paths) (Manifest, []Violation, error) {
 	if err != nil {
 		return Manifest{}, nil, err
 	}
-	return manifest, CheckManifest(manifest, declared), nil
+	violations := CheckManifest(manifest, declared)
+	packViolations, err := checkCorrelationPacks(resolved)
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	violations = append(violations, packViolations...)
+	return manifest, violations, nil
+}
+
+// checkCorrelationPacks statically validates bundled correlation-pack/v1 YAML
+// packs under resolved.PacksDir (or the default bundled directory when empty)
+// against the fact-kind registry, checked-in eshu-sdk/factschema JSON Schemas,
+// graph labels/identity-key groups, edge types, and truth-ceiling rules.
+func checkCorrelationPacks(resolved Paths) ([]Violation, error) {
+	packs, err := packcontract.DiscoverPacks(resolved.RepoRoot, resolved.PacksDir)
+	if err != nil {
+		return nil, fmt.Errorf("payloadusage: %w", err)
+	}
+	if len(packs) == 0 {
+		return nil, nil
+	}
+	var factKinds map[string]packcontract.FactKindInfo
+	registryPath := filepath.Join(resolved.RepoRoot, "specs", "fact-kind-registry.v1.yaml")
+	if info, statErr := os.Stat(registryPath); statErr == nil && !info.IsDir() {
+		factKinds, err = packcontract.LoadRegistryYAML(registryPath)
+		if err != nil {
+			return nil, fmt.Errorf("payloadusage: %w", err)
+		}
+	} else {
+		factKinds = packcontract.RegistryFromFacts()
+	}
+	rawViolations, err := packcontract.ValidatePacks(packs, packcontract.ValidateOptions{
+		FactKinds: factKinds,
+		SchemaDir: resolved.SchemaDir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("payloadusage: %w", err)
+	}
+	out := make([]Violation, 0, len(rawViolations))
+	for _, v := range rawViolations {
+		out = append(out, Violation{
+			FactKind:    v.Kind,
+			DecodeFunc:  "correlation-pack/v1",
+			File:        v.PackPath,
+			GoFieldName: v.Location,
+			Detail:      v.String(),
+		})
+	}
+	return out, nil
 }

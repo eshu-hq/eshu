@@ -32,11 +32,13 @@ const supportedSpecVersion = "1.1.0"
 const payloadSchemaDir = "github.com/eshu-hq/eshu-sdk/factschema/schema"
 
 type options struct {
-	repoRoot string
-	specPath string
-	goOut    string
-	docOut   string
-	check    bool
+	repoRoot   string
+	specPath   string
+	goOut      string
+	docOut     string
+	retractOut string
+	packsDir   string
+	check      bool
 }
 
 type specFile struct {
@@ -143,6 +145,8 @@ func buildOutputs(opts options) ([]outputFile, error) {
 	}
 	schemaDir := filepath.Join(factschemaModDir, "schema")
 	families, bindings, diags := discoverDeclarations(opts.repoRoot, filepath.Join(opts.repoRoot, "go"))
+	packs, packBindings := discoverAndValidatePacks(opts.repoRoot, opts.packsDir, factschemaModDir, families, &diags)
+	bindings = append(bindings, packBindings...)
 	diags = append(diags, validateContracts(opts.repoRoot, factschemaModDir, families, bindings)...)
 	if len(families) == 0 && len(diags) == 0 {
 		diags.addf(sourcePos{file: "go", line: 1}, "no contract.Declare family declarations found; ACTION: declare each family beside its fact definitions")
@@ -159,6 +163,10 @@ func buildOutputs(opts options) ([]outputFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	retractBytes, err := renderRetractablePackSurfacesGo(packs)
+	if err != nil {
+		return nil, err
+	}
 	yamlBytes, err := renderRegistryYAML(spec)
 	if err != nil {
 		return nil, err
@@ -167,7 +175,7 @@ func buildOutputs(opts options) ([]outputFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	outputs := make([]outputFile, 0, len(shards)+3)
+	outputs := make([]outputFile, 0, len(shards)+4)
 	for _, named := range []struct {
 		abs  string
 		data []byte
@@ -175,6 +183,7 @@ func buildOutputs(opts options) ([]outputFile, error) {
 		{opts.specPath, yamlBytes},
 		{opts.goOut, goBytes},
 		{opts.docOut, renderMarkdown(entries)},
+		{opts.retractOut, retractBytes},
 	} {
 		rel, err := filepath.Rel(opts.repoRoot, named.abs)
 		if err != nil || strings.HasPrefix(rel, "..") {
@@ -197,6 +206,8 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.specPath, "spec", "", "generated fact-kind registry YAML output path")
 	flags.StringVar(&opts.goOut, "go-out", "", "generated Go output path")
 	flags.StringVar(&opts.docOut, "doc-out", "", "generated Markdown output path")
+	flags.StringVar(&opts.retractOut, "retract-out", "", "generated retractable correlation-pack surfaces Go output path")
+	flags.StringVar(&opts.packsDir, "packs-dir", "", "directory of bundled correlation-pack/v1 YAML packs (default: <repo-root>/go/internal/correlation/pack/bundled)")
 	flags.BoolVar(&opts.check, "check", false, "verify generated files without writing")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -213,6 +224,9 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	}
 	if strings.TrimSpace(opts.docOut) == "" {
 		opts.docOut = filepath.Join(opts.repoRoot, "go", "internal", "facts", "FACT_KIND_REGISTRIES.md")
+	}
+	if strings.TrimSpace(opts.retractOut) == "" {
+		opts.retractOut = filepath.Join(opts.repoRoot, "go", "internal", "storage", "cypher", "retractable_pack_surfaces.generated.go")
 	}
 	return opts, nil
 }

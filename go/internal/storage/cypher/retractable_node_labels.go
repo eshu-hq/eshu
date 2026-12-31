@@ -90,6 +90,13 @@ func RetractableNodeEntityLabels() []string {
 	labels = append(labels, cloudSecurityFindingRetractLabels...)
 	labels = append(labels, kubernetesTopologyRetractLabels...)
 	labels = append(labels, workItemDocumentRetractLabels...)
+	labels = append(labels, correlationPackRetractNodeLabels...)
 	sort.Strings(labels)
-	return labels
+	out := labels[:0]
+	for _, label := range labels {
+		if len(out) == 0 || out[len(out)-1] != label {
+			out = append(out, label)
+		}
+	}
+	return out
 }

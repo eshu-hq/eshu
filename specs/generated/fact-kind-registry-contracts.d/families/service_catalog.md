@@ -17,12 +17,12 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `service_catalog.api_link` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (disclosed: no schema registration)` |
-| `service_catalog.dependency` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (disclosed: no schema registration)` |
+| `service_catalog.api_link` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (pending_sdk_bump)` |
+| `service_catalog.dependency` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (pending_sdk_bump)` |
 | `service_catalog.entity` | `git-service-catalog-core` | `service/servicecatalog_handle` | `GET /api/v0/service-catalog/correlations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/service_catalog.entity.v1.schema.json` |
 | `service_catalog.operational_link` | `git-service-catalog-core` | `none (read_only)` | `GET /api/v0/service-catalog/correlations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/service_catalog.operational_link.v1.schema.json` |
 | `service_catalog.ownership` | `git-service-catalog-core` | `service/servicecatalog_handle` | `GET /api/v0/service-catalog/correlations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/service_catalog.ownership.v1.schema.json` |
 | `service_catalog.repository_link` | `git-service-catalog-core` | `service/servicecatalog_handle` | `GET /api/v0/service-catalog/correlations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/service_catalog.repository_link.v1.schema.json` |
-| `service_catalog.scorecard_definition` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (disclosed: no schema registration)` |
-| `service_catalog.scorecard_result` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (disclosed: no schema registration)` |
-| `service_catalog.warning` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (disclosed: no schema registration)` |
+| `service_catalog.scorecard_definition` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (pending_sdk_bump)` |
+| `service_catalog.scorecard_result` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (pending_sdk_bump)` |
+| `service_catalog.warning` | `git-service-catalog-core` | `none (unconsumed)` | `GET /api/v0/service-catalog/correlations` | `none (pending_sdk_bump)` |

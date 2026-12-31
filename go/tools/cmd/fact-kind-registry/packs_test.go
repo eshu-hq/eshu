@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	packcontract "github.com/eshu-hq/eshu/go/tools/internal/correlation/pack/contract"
+)
+
+const fixturePackYAML = `api_version: correlation-pack/v1
+metadata:
+  name: test_logs_pack
+  version: 1.0.0
+  domain: test_materialization
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: src
+    fact_kind: test_resource
+    schema_version: 1.0.0
+rules:
+  - name: extract_key
+    kind: extract_key
+    input: src
+    key: {ref: fact.attributes.arn}
+  - name: match_self
+    kind: match
+    left: extract_key
+    max_matches: 1
+  - name: admit_self
+    kind: admit
+    match: match_self
+    when: {op: exists, left: {ref: left.attributes.arn}}
+    confidence: 0.9
+    min_confidence: 0.8
+  - name: derive_self
+    kind: derive
+    from: admit_self
+    emit: [logs-edge]
+outputs:
+  - name: logs-edge
+    kind: edge
+    label: LOGS_TO
+    from: {ref: left.attributes.arn}
+    to: {ref: left.attributes.arn}
+    truth_level: derived
+retraction:
+  key: {ref: left.id}
+`
+
+func TestCorrelationPackIntegrationInFactKindRegistry(t *testing.T) {
+	t.Parallel()
+
+	t.Run("pack binding satisfies kind consumption and generates binding shard", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"go/internal/facts/cloud/fam.go": strings.ReplaceAll(fixtureFamily,
+				`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+				`{Kind: "test_resource", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/test_resource.v1.schema.json"},`),
+			"go/internal/correlation/pack/bundled/test/test_logs_pack.yaml": fixturePackYAML,
+		}
+		root := writeFixtureTree(t, files)
+		sdkDir := t.TempDir()
+		if err := writeTestFile(t, filepath.Join(sdkDir, "schema", "test_resource.v1.schema.json"), `{"type":"object","properties":{"arn":{"type":"string"}}}`); err != nil {
+			t.Fatal(err)
+		}
+
+		families, bindings, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		packs, packBindings := discoverAndValidatePacks(root, "", sdkDir, families, &diags)
+		bindings = append(bindings, packBindings...)
+		diags = append(diags, validateContracts(root, sdkDir, families, bindings)...)
+		if err := diags.err(); err != nil {
+			t.Fatalf("expected valid correlation-pack to bind test_resource cleanly, got:\n%v", err)
+		}
+		if len(packs) != 1 {
+			t.Fatalf("discovered packs = %d, want 1", len(packs))
+		}
+		if len(packBindings) != 1 || packBindings[0].binding.ID != "pack/test_logs" {
+			t.Fatalf("packBindings = %+v, want single binding pack/test_logs", packBindings)
+		}
+		retractGo, err := renderRetractablePackSurfacesGo(packs)
+		if err != nil {
+			t.Fatalf("renderRetractablePackSurfacesGo() error = %v", err)
+		}
+		if !strings.Contains(string(retractGo), `edgetype.EdgeType("LOGS_TO")`) {
+			t.Fatalf("generated retractable pack surfaces missing LOGS_TO:\n%s", string(retractGo))
+		}
+	})
+
+	t.Run("pack with unknown fact_kind fails closed", func(t *testing.T) {
+		t.Parallel()
+		files := fixtureFiles()
+		files["go/internal/correlation/pack/bundled/test/bad.yaml"] = strings.ReplaceAll(fixturePackYAML, "fact_kind: test_resource", "fact_kind: unknown_wire_kind")
+		root := writeFixtureTree(t, files)
+
+		families, _, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		discoverAndValidatePacks(root, "", "", families, &diags)
+		err := diags.err()
+		if err == nil || !strings.Contains(err.Error(), "unknown_wire_kind") {
+			t.Fatalf("error = %v, want unknown_wire_kind diagnostic", err)
+		}
+	})
+
+	t.Run("pack with incompatible schema_version fails closed", func(t *testing.T) {
+		t.Parallel()
+		files := fixtureFiles()
+		files["go/internal/correlation/pack/bundled/test/bad.yaml"] = strings.ReplaceAll(fixturePackYAML, "schema_version: 1.0.0", "schema_version: 2.0.0")
+		root := writeFixtureTree(t, files)
+
+		families, _, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		discoverAndValidatePacks(root, "", "", families, &diags)
+		err := diags.err()
+		if err == nil || !strings.Contains(err.Error(), "incompatible major") {
+			t.Fatalf("error = %v, want incompatible major diagnostic", err)
+		}
+	})
+
+	t.Run("stale pending_sdk_bump disposition fails closed when schema file exists", func(t *testing.T) {
+		t.Parallel()
+		root := writeFixtureTree(t, fixtureFiles())
+		sdkDir := t.TempDir()
+		if err := writeTestFile(t, filepath.Join(sdkDir, "schema", "test_resource.v1.schema.json"), `{"type":"object"}`); err != nil {
+			t.Fatal(err)
+		}
+		families, bindings, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		diags = append(diags, validateContracts(root, sdkDir, families, bindings)...)
+		err := diags.err()
+		if err == nil || !strings.Contains(err.Error(), "stale PayloadSchemaDisposition") {
+			t.Fatalf("error = %v, want stale PayloadSchemaDisposition diagnostic", err)
+		}
+	})
+
+	t.Run("renderRetractablePackSurfacesGo handles empty and populated node+edge sets", func(t *testing.T) {
+		t.Parallel()
+		emptyGo, err := renderRetractablePackSurfacesGo(nil)
+		if err != nil {
+			t.Fatalf("renderRetractablePackSurfacesGo(nil) error = %v", err)
+		}
+		if !strings.Contains(string(emptyGo), "correlationPackRetractNodeLabels") {
+			t.Fatalf("empty output missing var declaration:\n%s", string(emptyGo))
+		}
+		populatedGo, err := renderRetractablePackSurfacesGo([]packcontract.DiscoveredPack{{
+			RelPath: "packs/demo.yaml",
+			Pack: pack.Pack{
+				Outputs: []pack.Output{
+					{Name: "n", Kind: pack.OutputNode, Label: "ExternalPrincipal"},
+					{Name: "e", Kind: pack.OutputEdge, Label: "GRANTS_ACCESS_TO"},
+				},
+			},
+		}})
+		if err != nil {
+			t.Fatalf("renderRetractablePackSurfacesGo(populated) error = %v", err)
+		}
+		got := string(populatedGo)
+		if !strings.Contains(got, `"ExternalPrincipal"`) || !strings.Contains(got, `edgetype.EdgeType("GRANTS_ACCESS_TO")`) {
+			t.Fatalf("populated output missing node/edge surfaces:\n%s", got)
+		}
+		_ = os.ErrNotExist
+	})
+}

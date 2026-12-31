@@ -163,6 +163,10 @@ type Paths struct {
 	// empty, Load globs factschema_decode*.go under ReplayDir; an empty match is
 	// valid while replay families migrate incrementally.
 	ReplayDecodeFiles []string
+	// PacksDir is the directory of bundled correlation-pack/v1 YAML packs
+	// validated against checked-in factschema JSON Schemas and graph contracts
+	// (default: <RepoRoot>/go/internal/correlation/pack/bundled).
+	PacksDir string
 }
 
 // decodeScanDirs returns, in the fixed order Load applies them, the six

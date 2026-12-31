@@ -39,7 +39,7 @@ flowchart LR
 | Section | Purpose |
 | --- | --- |
 | `metadata` | `name`, `version` (MAJOR.MINOR.PATCH), `domain`, optional `description` and `owner`. |
-| `inputs` | Fact kinds the pack reads, each with a scope mode: `same_scope` (default) joins only facts that share a `ScopeID`, `cross_scope` joins across scopes. |
+| `inputs` | Fact kinds the pack reads, each with an optional `schema_version` (`MAJOR.MINOR.PATCH`) and scope mode: `same_scope` (default) joins only facts that share a `ScopeID`, `cross_scope` joins across scopes. |
 | `indexes` | Bucket the keys of one `extract_key` rule. `conflict_policy` is `first_writer_wins` (first fact in sorted scope/ID order) or `mark_ambiguous` (default; the match abstains). |
 | `rules` | `extract_key` computes a key (optionally per list element with `for_each`), `match` looks it up, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
 | `tie_policy` | `abstain_ambiguous` (default) or `abstain_on_conflict`. Neither breaks a tie by identifier order. |
@@ -62,8 +62,11 @@ anchored with `^` and `$` around the whole pattern.
   `OutputKind`, `NormalizerOp`, `PredicateOp`, `AggregateMode`.
 - `CheckAnchoredRE2(pattern, group)`.
 - Hard caps: `HardMaxRules`, `HardMaxMatches`, `HardMaxForEach`,
-  `HardMaxIntents`, `HardMaxExpressionDepth`, `HardMaxInputFacts` and the
-  list-size caps in `limits.go`.
+  `HardMaxIntents`, `HardMaxExpressionDepth`, `HardMaxInputFacts`,
+  `HardMaxRecords` (100,000 — bounds total extracted records per `Evaluate`
+  run across all `extract_key` rules, so a run's total extracted records, not
+  just its input fact count, must fit under that bound, failing closed with
+  `ErrInputLimit`), and the list-size caps in `limits.go`.
 
 ## Dependencies
 

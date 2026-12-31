@@ -28,11 +28,14 @@ type Metadata struct {
 	Owner       string `json:"owner,omitempty" yaml:"owner,omitempty"`
 }
 
-// Input declares one fact kind a pack reads.
+// Input declares one fact kind a pack reads. SchemaVersion is optional; when
+// set it pins the minimum compatible MAJOR.MINOR.PATCH fact schema version the
+// pack expects and is verified against specs/fact-kind-registry.v1.yaml.
 type Input struct {
-	Name     string    `json:"name" yaml:"name"`
-	FactKind string    `json:"fact_kind" yaml:"fact_kind"`
-	Scope    ScopeMode `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Name          string    `json:"name" yaml:"name"`
+	FactKind      string    `json:"fact_kind" yaml:"fact_kind"`
+	SchemaVersion string    `json:"schema_version,omitempty" yaml:"schema_version,omitempty"`
+	Scope         ScopeMode `json:"scope,omitempty" yaml:"scope,omitempty"`
 }
 
 // Index buckets the keyed records of one extract_key rule so match rules can
@@ -125,15 +128,19 @@ type Predicate struct {
 }
 
 // Output is one intent template a derive rule emits for admitted candidates.
+// IdentityKeys is optional on node and node_properties outputs; when omitted on
+// a labelled node/node_properties output it defaults to ["uid"] for static
+// graph identity-key validation against graph.IdentityKeyGroupsForLabel.
 type Output struct {
-	Name       string          `json:"name" yaml:"name"`
-	Kind       OutputKind      `json:"kind" yaml:"kind"`
-	Label      string          `json:"label,omitempty" yaml:"label,omitempty"`
-	ID         *Expr           `json:"id,omitempty" yaml:"id,omitempty"`
-	From       *Expr           `json:"from,omitempty" yaml:"from,omitempty"`
-	To         *Expr           `json:"to,omitempty" yaml:"to,omitempty"`
-	Properties map[string]Expr `json:"properties,omitempty" yaml:"properties,omitempty"`
-	TruthLevel TruthLevel      `json:"truth_level,omitempty" yaml:"truth_level,omitempty"`
+	Name         string          `json:"name" yaml:"name"`
+	Kind         OutputKind      `json:"kind" yaml:"kind"`
+	Label        string          `json:"label,omitempty" yaml:"label,omitempty"`
+	IdentityKeys []string        `json:"identity_keys,omitempty" yaml:"identity_keys,omitempty"`
+	ID           *Expr           `json:"id,omitempty" yaml:"id,omitempty"`
+	From         *Expr           `json:"from,omitempty" yaml:"from,omitempty"`
+	To           *Expr           `json:"to,omitempty" yaml:"to,omitempty"`
+	Properties   map[string]Expr `json:"properties,omitempty" yaml:"properties,omitempty"`
+	TruthLevel   TruthLevel      `json:"truth_level,omitempty" yaml:"truth_level,omitempty"`
 }
 
 // Retraction names the key that lets a later run retract what this run wrote.

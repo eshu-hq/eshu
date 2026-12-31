@@ -51,8 +51,8 @@ var testFamily = contract.Declare(contract.Family{
 	ProjectionHook: "test_projection", AdmissionHook: "facts.ValidateSchemaVersion",
 	ReadSurface: "GET /api/v0/test", TruthProfile: "provider_gated",
 	Kinds: []contract.Kind{
-		{Kind: "test_resource"},
-		{Kind: "test_warning", Disposition: "unconsumed",
+		{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},
+		{Kind: "test_warning", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture", Disposition: "unconsumed",
 			NoReducerReason: "warning only", NoReducerEvidence: "fixture ledger"},
 	},
 	Producers: []contract.Producer{{
@@ -198,9 +198,9 @@ func TestContractGuardsSeededViolations(t *testing.T) {
 			name: "kind with neither binding nor disposition",
 			mutate: func(files map[string]string) {
 				files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
-					`{Kind: "test_warning", Disposition: "unconsumed",
+					`{Kind: "test_warning", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture", Disposition: "unconsumed",
 			NoReducerReason: "warning only", NoReducerEvidence: "fixture ledger"}`,
-					`{Kind: "test_warning"}`)
+					`{Kind: "test_warning", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"}`)
 			},
 			want: "no reducer binding and no no-reducer disposition",
 		},
@@ -208,10 +208,37 @@ func TestContractGuardsSeededViolations(t *testing.T) {
 			name: "kind with both binding and disposition",
 			mutate: func(files map[string]string) {
 				files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
-					`{Kind: "test_resource"},`,
-					`{Kind: "test_resource", Disposition: "read_only", NoReducerReason: "r", NoReducerEvidence: "e"},`)
+					`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+					`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture", Disposition: "read_only", NoReducerReason: "r", NoReducerEvidence: "e"},`)
 			},
 			want: "both reducer bindings",
+		},
+		{
+			name: "kind missing payload_schema and disposition",
+			mutate: func(files map[string]string) {
+				files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+					`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+					`{Kind: "test_resource"},`)
+			},
+			want: "no PayloadSchema and no PayloadSchemaDisposition",
+		},
+		{
+			name: "kind with both payload_schema and disposition",
+			mutate: func(files map[string]string) {
+				files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+					`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+					`{Kind: "test_resource", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/test_resource.v1.schema.json", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`)
+			},
+			want: "both PayloadSchema",
+		},
+		{
+			name: "internal_exempt payload_schema disposition on non-exempt family",
+			mutate: func(files map[string]string) {
+				files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+					`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+					`{Kind: "test_resource", PayloadSchemaDisposition: "internal_exempt", PayloadSchemaReason: "fixture"},`)
+			},
+			want: "non-exempt family",
 		},
 		{
 			name: "stale no-reducer disclosure",
@@ -291,7 +318,7 @@ var otherFamily = contract.Declare(contract.Family{
 	SchemaVersion: "1.0.0", ReducerDomain: "test_materialization",
 	ProjectionHook: "test_projection", AdmissionHook: "facts.ValidateSchemaVersion",
 	ReadSurface: "GET /api/v0/test", TruthProfile: "provider_gated",
-	Kinds: []contract.Kind{{Kind: "other_resource"}},
+	Kinds: []contract.Kind{{Kind: "other_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"}},
 	Producers: []contract.Producer{{
 		ID: "collector-test", Repository: "eshu-hq/eshu", Path: "go/internal/collector/test",
 		AuthorityMode: "core_issued_grant", Kinds: []string{"other_resource"},

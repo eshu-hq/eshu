@@ -5,6 +5,8 @@ schema_version: 1.0.0
 read_surface: GET /api/v0/service-catalog/correlations
 payload_schema: ""
 payload_schema_registered: false
+payload_schema_disposition: pending_sdk_bump
+payload_schema_reason: Intentionally untyped in pinned github.com/eshu-hq/eshu-sdk/factschema@v0.3.0 (servicecatalog/v1/doc.go); pending SDK schema addition and module bump.
 producers:
     - git-service-catalog-core
 disposition: unconsumed

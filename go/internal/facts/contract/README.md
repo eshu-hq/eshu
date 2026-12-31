@@ -39,6 +39,9 @@ rendering.
 - `Declare`, `Bind` — identity markers the static generator discovers.
 - `Disposition` (`read_only`, `projector_only`, `collector_only`,
   `unconsumed`) — how an unbound kind is consumed.
+- `PayloadSchemaDisposition` (`pending_sdk_bump`, `internal_exempt`) — explicit
+  machine-checked disposition for any kind without a registered `PayloadSchema`
+  in the pinned `eshu-sdk/factschema` module.
 - `AuthorityMode` (`core_owned`, `core_issued_grant`, `unproduced`) — a
   producer's existing authority to emit core-owned kinds (or an explicit
   unproduced placeholder with `Path: "none"`). Recording a mode here creates

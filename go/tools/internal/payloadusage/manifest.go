@@ -74,12 +74,18 @@ type Violation struct {
 	DecodeFunc  string
 	File        string
 	GoFieldName string
+	// Detail, when non-empty, overrides the Go-handler message format for
+	// declarative correlation-pack/v1 contract violations.
+	Detail string
 }
 
 // String renders the violation naming the handler, fact kind, and field, per
 // issue #4573's "failure output names the specific handler, fact kind, and
 // field" acceptance criterion.
 func (v Violation) String() string {
+	if v.Detail != "" {
+		return v.Detail
+	}
 	return fmt.Sprintf(
 		"handler %s reads field %q on fact kind %q (decoded via %s), which is not in that kind's declared schema fields",
 		v.File, v.GoFieldName, v.FactKind, v.DecodeFunc,

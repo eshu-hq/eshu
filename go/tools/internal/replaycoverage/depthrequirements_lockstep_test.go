@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	packcontract "github.com/eshu-hq/eshu/go/tools/internal/correlation/pack/contract"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 )
 
 // TestRetractableNodeTypesLockstep keeps the depth-requirement spec's
@@ -127,5 +129,47 @@ func TestRetractableEdgeTypesLockstepDetectsDrift(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) == 0 {
 		t.Fatal("set-difference detected no drift after dropping an edge type; the lockstep check would be toothless")
+	}
+}
+
+// TestCorrelationPackRetractableSurfacesLockstep proves every graph node label
+// and edge type emitted by bundled correlation-pack/v1 YAML packs is present in
+// cypher.RetractableNodeEntityLabels() / cypher.RetractableEdgeTypes() AND in
+// specs/replay-depth-requirements.v1.yaml, so adding a pack cannot drift
+// retraction or replay-depth coverage.
+func TestCorrelationPackRetractableSurfacesLockstep(t *testing.T) {
+	root := reporoot.MustRoot()
+	packs, err := packcontract.DiscoverPacks(root, "")
+	if err != nil {
+		t.Fatalf("DiscoverPacks() error = %v", err)
+	}
+	dr, err := replaycoverage.LoadDepthRequirements(
+		filepath.Join(root, "specs", replaycoverage.DepthRequirementsFileName),
+	)
+	if err != nil {
+		t.Fatalf("load depth requirements: %v", err)
+	}
+
+	packNodes, packEdges := packcontract.RetractableSurfaces(packs)
+	codeNodes := toSet(cypher.RetractableNodeEntityLabels())
+	specNodes := toSet(dr.RetractableNodeTypes)
+	for _, label := range packNodes {
+		if _, ok := codeNodes[label]; !ok {
+			t.Errorf("correlation-pack emitted node label %q is missing from cypher.RetractableNodeEntityLabels() (regenerate via scripts/generate/fact-kind-registry.sh)", label)
+		}
+		if _, ok := specNodes[label]; !ok {
+			t.Errorf("correlation-pack emitted node label %q is missing from %s", label, replaycoverage.DepthRequirementsFileName)
+		}
+	}
+
+	codeEdges := toSet(cypher.RetractableEdgeTypes())
+	specEdges := toSet(dr.RetractableEdgeTypes)
+	for _, edgeType := range packEdges {
+		if _, ok := codeEdges[edgeType]; !ok {
+			t.Errorf("correlation-pack emitted edge type %q is missing from cypher.RetractableEdgeTypes() (regenerate via scripts/generate/fact-kind-registry.sh)", edgeType)
+		}
+		if _, ok := specEdges[edgeType]; !ok {
+			t.Errorf("correlation-pack emitted edge type %q is missing from %s", edgeType, replaycoverage.DepthRequirementsFileName)
+		}
 	}
 }

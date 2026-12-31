@@ -26,6 +26,25 @@ const (
 	DispositionUnconsumed Disposition = "unconsumed"
 )
 
+// PayloadSchemaDisposition classifies why a [Kind] does not yet register a
+// checked-in JSON Schema under github.com/eshu-hq/eshu-sdk/factschema/schema/.
+// Every kind must carry either a valid PayloadSchema (at family or kind level)
+// or an explicit PayloadSchemaDisposition with a non-blank PayloadSchemaReason;
+// carrying both or neither fails fact-kind-registry validation closed.
+type PayloadSchemaDisposition string
+
+const (
+	// PayloadSchemaPendingSDKBump marks a kind whose typed struct and JSON
+	// Schema are not yet shipped in the pinned github.com/eshu-hq/eshu-sdk/factschema
+	// module version. The generator fails closed if a matching schema file
+	// already exists in the pinned SDK (stale disposition guard).
+	PayloadSchemaPendingSDKBump PayloadSchemaDisposition = "pending_sdk_bump"
+	// PayloadSchemaInternalExempt marks an admission-exempt reducer-internal
+	// kind that is intentionally outside the external collector factschema
+	// contract. Valid only on AdmissionExempt families.
+	PayloadSchemaInternalExempt PayloadSchemaDisposition = "internal_exempt"
+)
+
 // AuthorityMode records how a [Producer] is authorized to emit core-owned
 // fact kinds. Canonical ownership never moves with delegation: the
 // [Family] owner repository owns the kind either way.
@@ -133,6 +152,15 @@ type Kind struct {
 	// PayloadSchema overrides the family default payload schema when
 	// non-blank.
 	PayloadSchema string
+	// PayloadSchemaDisposition records the explicit contract disposition when
+	// neither the family nor the kind registers a PayloadSchema. Forbidden when
+	// a PayloadSchema is registered.
+	PayloadSchemaDisposition PayloadSchemaDisposition
+	// PayloadSchemaReason explains why the kind has no registered PayloadSchema
+	// (for example, audited absence in the pinned eshu-sdk/factschema module or
+	// admission-exempt internal-only status). Required with
+	// PayloadSchemaDisposition and forbidden when a PayloadSchema is registered.
+	PayloadSchemaReason string
 	// DeprecatedIn overrides the family default deprecation marker when
 	// non-blank.
 	DeprecatedIn string

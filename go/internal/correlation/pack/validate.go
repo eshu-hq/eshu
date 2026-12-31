@@ -141,6 +141,9 @@ func (v *validator) declarations() error {
 		if err := checkText("input fact_kind", in.FactKind); err != nil {
 			return err
 		}
+		if in.SchemaVersion != "" && !semverRE.MatchString(in.SchemaVersion) {
+			return fmt.Errorf("input %q schema_version %q must be MAJOR.MINOR.PATCH", in.Name, in.SchemaVersion)
+		}
 		if in.Scope != ScopeSame && in.Scope != ScopeCross {
 			return fmt.Errorf("input %q has unknown scope %q", in.Name, in.Scope)
 		}
@@ -392,14 +395,16 @@ func (v *validator) output(o Output, allowed roots) error {
 		}
 		return validateExpr(*e, allowed, 1, lim.MaxExpressionDepth)
 	}
-	wantID, wantEnds, wantLabel, wantProps := false, false, false, false
+	wantID, wantEnds, wantLabel, optLabel, wantProps, allowIdentityKeys := false, false, false, false, false, false
 	switch o.Kind {
-	case OutputNode, OutputFinding:
+	case OutputNode:
+		wantID, wantLabel, allowIdentityKeys = true, true, true
+	case OutputFinding:
 		wantID, wantLabel = true, true
 	case OutputEdge:
 		wantEnds, wantLabel = true, true
 	case OutputNodeProperties:
-		wantID, wantProps = true, true
+		wantID, optLabel, wantProps, allowIdentityKeys = true, true, true, true
 	default:
 		return fmt.Errorf("unknown output kind %q", o.Kind)
 	}
@@ -412,12 +417,43 @@ func (v *validator) output(o Output, allowed roots) error {
 	if err := need(o.To, "to", wantEnds); err != nil {
 		return err
 	}
-	if wantLabel != (o.Label != "") {
-		return fmt.Errorf("%s kind label presence must be %v", o.Kind, wantLabel)
+	if wantLabel && o.Label == "" {
+		return fmt.Errorf("%s kind requires label", o.Kind)
 	}
-	if wantLabel {
+	if !wantLabel && !optLabel && o.Label != "" {
+		return fmt.Errorf("%s kind forbids label", o.Kind)
+	}
+	if o.Label != "" {
 		if err := checkText("label", o.Label); err != nil {
 			return err
+		}
+	}
+	if len(o.IdentityKeys) > 0 {
+		if !allowIdentityKeys {
+			return fmt.Errorf("%s kind forbids identity_keys", o.Kind)
+		}
+		if o.Label == "" {
+			return fmt.Errorf("%s kind identity_keys requires label", o.Kind)
+		}
+		if len(o.IdentityKeys) > HardMaxFanIn {
+			return fmt.Errorf("more than %d identity_keys entries", HardMaxFanIn)
+		}
+		seenKey := make(map[string]struct{}, len(o.IdentityKeys))
+		for _, k := range o.IdentityKeys {
+			if err := checkIdent("identity_key", k); err != nil {
+				return err
+			}
+			if _, dup := seenKey[k]; dup {
+				return fmt.Errorf("duplicate identity_key %q", k)
+			}
+			seenKey[k] = struct{}{}
+		}
+		if o.Kind == OutputNode && len(o.IdentityKeys) > 1 {
+			for _, k := range o.IdentityKeys {
+				if _, ok := o.Properties[k]; !ok {
+					return fmt.Errorf("composite identity_key %q must be set in properties", k)
+				}
+			}
 		}
 	}
 	if wantProps && len(o.Properties) == 0 {

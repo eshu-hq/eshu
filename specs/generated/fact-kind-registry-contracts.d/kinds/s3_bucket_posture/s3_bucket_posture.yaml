@@ -10,4 +10,5 @@ producers:
 reducer_bindings:
     - exposure/internetexposure_handle_s3_bucket_posture
     - logging/s3logsto_handle_s3_bucket_posture
+    - pack/s3_logs_to
 declaration: go/internal/facts/cloud/s3_bucket_posture.go:68
