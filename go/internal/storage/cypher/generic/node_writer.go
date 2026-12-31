@@ -23,7 +23,8 @@ type NodeWriteSpec struct {
 	Label string
 	// IdentityKeys are the MERGE identity properties (for example ["uid"],
 	// ["id"], or ["name", "path", "line_number"]). They must match one complete
-	// uniqueness/node-key group in graph.IdentityKeyGroupsForLabel(Label).
+	// uniqueness, node-key, or uid-lookup (Rationale) key group from
+	// graph.IdentityKeyGroupsForLabel(Label).
 	IdentityKeys []string
 	// Properties lists mutable node property names to SET from each row,
 	// excluding IdentityKeys and standardized provenance keys.

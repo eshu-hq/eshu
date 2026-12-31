@@ -290,19 +290,20 @@ func TestParityWithEdgeWriter(t *testing.T) {
 		"MATCH (source:Workload {id: row.workload_id})",
 		"MATCH (target:Workload {id: row.target_workload_id})",
 		"MERGE (source)-[rel:DEPENDS_ON]->(target)",
-		"SET rel.scope_id = row.scope_id",
-		"rel.generation_id = row.generation_id",
-		"rel.evidence_source = row.evidence_source",
-		"rel.truth_level = row.truth_level",
-		"rel.source_fact_id = row.source_fact_id",
-		"rel.rule_pack = row.rule_pack",
-		"rel.rule_pack_version = row.rule_pack_version",
+		"SET rel.scope_id = $scope_id",
+		"rel.generation_id = $generation_id",
+		"rel.evidence_source = $evidence_source",
+		"rel.truth_level = $truth_level",
+		"rel.source_fact_id = $source_fact_id",
+		"rel.rule_pack = $rule_pack",
+		"rel.rule_pack_version = $rule_pack_version",
 	} {
 		if !strings.Contains(genExec.groupCalls[0][0].Cypher, want) {
 			t.Fatalf("GenericEdgeWriter cypher missing %q:\n%s", want, genExec.groupCalls[0][0].Cypher)
 		}
 	}
-	edgeBatch0 := genExec.groupCalls[0][0].Parameters["rows"].([]map[string]any)
+	edgeStmt0 := genExec.groupCalls[0][0]
+	edgeBatch0 := edgeStmt0.Parameters["rows"].([]map[string]any)
 	edgeBatch1 := genExec.groupCalls[0][1].Parameters["rows"].([]map[string]any)
 	if len(edgeBatch0) != 2 || len(edgeBatch1) != 1 {
 		t.Fatalf("GenericEdgeWriter batch row counts = [%d,%d], want [2,1]", len(edgeBatch0), len(edgeBatch1))
@@ -310,14 +311,16 @@ func TestParityWithEdgeWriter(t *testing.T) {
 	if _, leaked := edgeBatch0[0]["attributes"]; leaked {
 		t.Fatal("GenericEdgeWriter leaked nested attributes map into emitted row parameters")
 	}
-	if edgeBatch0[0]["workload_id"] != "w1" || edgeBatch0[0]["target_workload_id"] != "w2" ||
-		edgeBatch0[0][PropScopeID] != "scope-1" || edgeBatch0[0][PropGenerationID] != "gen-1" ||
-		edgeBatch0[0][PropEvidenceSource] != "finalization/workloads" || edgeBatch0[0][PropTruthLevel] != string(TruthLevelDerived) {
+	if edgeBatch0[0]["workload_id"] != "w1" || edgeBatch0[0]["target_workload_id"] != "w2" {
 		t.Fatalf("GenericEdgeWriter batch0 row0 params mismatch: %+v", edgeBatch0[0])
 	}
+	if edgeStmt0.Parameters[PropScopeID] != "scope-1" || edgeStmt0.Parameters[PropGenerationID] != "gen-1" ||
+		edgeStmt0.Parameters[PropEvidenceSource] != "finalization/workloads" || edgeStmt0.Parameters[PropTruthLevel] != string(TruthLevelDerived) {
+		t.Fatalf("GenericEdgeWriter batch0 statement provenance mismatch: %+v", edgeStmt0.Parameters)
+	}
 	for _, optKey := range []string{PropSourceFactID, PropRulePack, PropRulePackVersion} {
-		if val, present := edgeBatch0[0][optKey]; !present || val != nil {
-			t.Errorf("GenericEdgeWriter batch0 row0[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
+		if val, present := edgeStmt0.Parameters[optKey]; !present || val != nil {
+			t.Errorf("GenericEdgeWriter batch0 stmt.Parameters[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
 		}
 	}
 	if edgeBatch1[0]["workload_id"] != "w3" || edgeBatch1[0]["target_workload_id"] != "w4" {
@@ -431,19 +434,20 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 		"SET rel.relationship_type = row.relationship_type",
 		"rel.target_type = row.target_type",
 		"rel.resolution_mode = row.resolution_mode",
-		"rel.scope_id = row.scope_id",
-		"rel.generation_id = row.generation_id",
-		"rel.evidence_source = row.evidence_source",
-		"rel.truth_level = row.truth_level",
-		"rel.source_fact_id = row.source_fact_id",
-		"rel.rule_pack = row.rule_pack",
-		"rel.rule_pack_version = row.rule_pack_version",
+		"rel.scope_id = $scope_id",
+		"rel.generation_id = $generation_id",
+		"rel.evidence_source = $evidence_source",
+		"rel.truth_level = $truth_level",
+		"rel.source_fact_id = $source_fact_id",
+		"rel.rule_pack = $rule_pack",
+		"rel.rule_pack_version = $rule_pack_version",
 	} {
 		if !strings.Contains(genExec.groupCalls[0][0].Cypher, want) {
 			t.Fatalf("cloud edge upsert cypher missing %q:\n%s", want, genExec.groupCalls[0][0].Cypher)
 		}
 	}
-	cloudEdgeBatch0 := genExec.groupCalls[0][0].Parameters["rows"].([]map[string]any)
+	cloudEdgeStmt0 := genExec.groupCalls[0][0]
+	cloudEdgeBatch0 := cloudEdgeStmt0.Parameters["rows"].([]map[string]any)
 	cloudEdgeBatch1 := genExec.groupCalls[0][1].Parameters["rows"].([]map[string]any)
 	if len(cloudEdgeBatch0) != 2 || len(cloudEdgeBatch1) != 1 {
 		t.Fatalf("cloud edge batch row counts = [%d,%d], want [2,1]", len(cloudEdgeBatch0), len(cloudEdgeBatch1))
@@ -454,12 +458,19 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	if cloudEdgeBatch0[0]["source_uid"] != "s1" || cloudEdgeBatch0[0]["target_uid"] != "t1" ||
 		cloudEdgeBatch0[0]["relationship_type"] != "lambda_function_uses_image" ||
 		cloudEdgeBatch0[0]["target_type"] != "aws_ecr_image" ||
-		cloudEdgeBatch0[0]["resolution_mode"] != "arn" ||
-		cloudEdgeBatch0[0][PropTruthLevel] != string(TruthLevelExact) ||
-		cloudEdgeBatch0[0][PropScopeID] != "scope-1" ||
-		cloudEdgeBatch0[0][PropGenerationID] != "gen-1" ||
-		cloudEdgeBatch0[0][PropEvidenceSource] != "reducer/aws-relationships" {
+		cloudEdgeBatch0[0]["resolution_mode"] != "arn" {
 		t.Fatalf("cloud edge batch0 row0 params mismatch: %+v", cloudEdgeBatch0[0])
+	}
+	if cloudEdgeStmt0.Parameters[PropTruthLevel] != string(TruthLevelExact) ||
+		cloudEdgeStmt0.Parameters[PropScopeID] != "scope-1" ||
+		cloudEdgeStmt0.Parameters[PropGenerationID] != "gen-1" ||
+		cloudEdgeStmt0.Parameters[PropEvidenceSource] != "reducer/aws-relationships" {
+		t.Fatalf("cloud edge batch0 statement provenance mismatch: %+v", cloudEdgeStmt0.Parameters)
+	}
+	for _, optKey := range []string{PropSourceFactID, PropRulePack, PropRulePackVersion} {
+		if val, present := cloudEdgeStmt0.Parameters[optKey]; !present || val != nil {
+			t.Errorf("cloud edge batch0 stmt.Parameters[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
+		}
 	}
 
 	// Scope-fenced retract parity.
@@ -717,6 +728,22 @@ func TestGeneratedCypherPassesIndexKeyGuardAnalysis(t *testing.T) {
 		EdgeType: string(edgetype.CanAssume), Properties: []string{"resolution_mode"},
 	}, []map[string]any{{"source_uid": "s1", "target_uid": "t1"}}, prov); err != nil {
 		t.Fatalf("WriteEdges() error = %v", err)
+	}
+	// Cover a relationship type with a schema property index on rel.scope_id in
+	// both batch-constant and per-row provenance modes.
+	if err := edgeWriter.WriteEdges(context.Background(), EdgeWriteSpec{
+		SourceLabel: "SecretsIAMServiceAccount", TargetLabel: "CloudResource",
+		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
+		EdgeType: string(edgetype.SecretsIamAssumesIamRole),
+	}, []map[string]any{{"source_uid": "sa-1", "target_uid": "role-1"}}, prov); err != nil {
+		t.Fatalf("WriteEdges(indexed rel batch-prov) error = %v", err)
+	}
+	if err := edgeWriter.WriteEdges(context.Background(), EdgeWriteSpec{
+		SourceLabel: "SecretsIAMServiceAccount", TargetLabel: "CloudResource",
+		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
+		EdgeType: string(edgetype.SecretsIamAssumesIamRole),
+	}, []map[string]any{{"source_uid": "sa-1", "target_uid": "role-1", "source_fact_id": "fact-override"}}, prov); err != nil {
+		t.Fatalf("WriteEdges(indexed rel row-prov) error = %v", err)
 	}
 
 	propWriter := NewGenericNodePropertyWriterWithDialect(exec, 500, search.On)

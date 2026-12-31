@@ -19,13 +19,19 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
+func testRegisteredLabels() []string {
+	labels := make([]string, 0, len(registeredLabelIdentityKeyGroups))
+	for label := range registeredLabelIdentityKeyGroups {
+		labels = append(labels, label)
+	}
+	slices.Sort(labels)
+	return labels
+}
+
 func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 	t.Parallel()
 
-	registered := RegisteredLabels()
-	if !slices.IsSorted(registered) || len(slices.Compact(slices.Clone(registered))) != len(registered) {
-		t.Fatalf("RegisteredLabels() must be sorted and unique, got len=%d", len(registered))
-	}
+	registered := testRegisteredLabels()
 
 	// Verify exact derivation against uidConstraintLabels, schemaConstraints,
 	// and neo4jUIDLookupIndexes.
@@ -56,10 +62,10 @@ func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 
 	want := sortedLabels(wantSet)
 	if !slices.Equal(registered, want) {
-		t.Fatalf("RegisteredLabels() count=%d, want %d", len(registered), len(want))
+		t.Fatalf("registered labels count=%d, want %d", len(registered), len(want))
 	}
 	if len(registered) != 169 {
-		t.Fatalf("len(RegisteredLabels()) = %d, want 169 (147 uidConstraintLabels + 21 non-UID schemaConstraints + 1 neo4jUIDLookupIndexes Rationale)", len(registered))
+		t.Fatalf("len(registered labels) = %d, want 169 (147 uidConstraintLabels + 21 non-UID schemaConstraints + 1 neo4jUIDLookupIndexes Rationale)", len(registered))
 	}
 
 	for _, label := range registered {
@@ -91,77 +97,6 @@ func TestIsRegisteredLabelCoversAllSchemaLabels(t *testing.T) {
 			t.Errorf("IsRegisteredLabel(%q) = true, want false", invalid)
 		}
 	}
-
-	// Defensive copy check on RegisteredLabels.
-	registered[0] = "Mutated"
-	if RegisteredLabels()[0] == "Mutated" {
-		t.Fatal("RegisteredLabels() exposed backing slice to caller mutation")
-	}
-}
-
-func TestIdentityKeysForLabel(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		label string
-		want  []string
-	}{
-		{label: "CloudResource", want: []string{"uid"}},
-		{label: "ExternalPrincipal", want: []string{"uid"}},
-		{label: "Rationale", want: []string{"uid"}},
-		{label: "Repository", want: []string{"id", "path"}},
-		{label: "Workload", want: []string{"id"}},
-		{label: "WorkloadInstance", want: []string{"id"}},
-		{label: "Directory", want: []string{"path"}},
-		{label: "Environment", want: []string{"name"}},
-		{label: "CodeownerTeam", want: []string{"ref"}},
-		{label: "File", want: []string{"path", "uid"}},
-		{label: "Module", want: []string{"import_key", "uid"}},
-		{label: "Function", want: []string{"line_number", "name", "path", "uid"}},
-		{label: "Parameter", want: []string{"function_line_number", "name", "path"}},
-		{label: "SourceLocalRecord", want: []string{"generation_id", "record_id", "scope_id"}},
-		{label: "RuntimeDeclaration", want: []string{"line_number", "order_index", "relative_path", "repo_id", "runtime"}},
-	}
-
-	for _, tc := range cases {
-		got, ok := IdentityKeysForLabel(tc.label)
-		if !ok {
-			t.Fatalf("IdentityKeysForLabel(%q) ok = false, want true", tc.label)
-		}
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("IdentityKeysForLabel(%q) = %v, want %v", tc.label, got, tc.want)
-		}
-	}
-
-	// Every registered label must have a non-empty, sorted union of identity keys.
-	for _, label := range RegisteredLabels() {
-		keys, ok := IdentityKeysForLabel(label)
-		if !ok || len(keys) == 0 {
-			t.Errorf("IdentityKeysForLabel(%q) = (%v, %v), want non-empty keys", label, keys, ok)
-		}
-		if !slices.IsSorted(keys) {
-			t.Errorf("IdentityKeysForLabel(%q) = %v, want sorted union", label, keys)
-		}
-	}
-
-	// Unregistered labels return (nil, false).
-	for _, invalid := range []string{"", "UnknownLabel", "cloudresource"} {
-		keys, ok := IdentityKeysForLabel(invalid)
-		if ok || keys != nil {
-			t.Errorf("IdentityKeysForLabel(%q) = (%v, %v), want (nil, false)", invalid, keys, ok)
-		}
-	}
-
-	// Defensive copy: mutating returned slice must not affect subsequent calls.
-	keys, ok := IdentityKeysForLabel("Repository")
-	if !ok || len(keys) < 2 {
-		t.Fatalf("IdentityKeysForLabel(Repository) = (%v, %v), want >=2 keys", keys, ok)
-	}
-	keys[0] = "mutated_key"
-	fresh, ok := IdentityKeysForLabel("Repository")
-	if !ok || fresh[0] != "id" {
-		t.Fatalf("IdentityKeysForLabel(Repository) after caller mutation = %v, want [id path]", fresh)
-	}
 }
 
 func TestIdentityKeyGroupsForLabel(t *testing.T) {
@@ -176,6 +111,10 @@ func TestIdentityKeyGroupsForLabel(t *testing.T) {
 		{label: "Rationale", want: [][]string{{"uid"}}},
 		{label: "Repository", want: [][]string{{"id"}, {"path"}}},
 		{label: "Workload", want: [][]string{{"id"}}},
+		{label: "WorkloadInstance", want: [][]string{{"id"}}},
+		{label: "Directory", want: [][]string{{"path"}}},
+		{label: "Environment", want: [][]string{{"name"}}},
+		{label: "CodeownerTeam", want: [][]string{{"ref"}}},
 		{label: "File", want: [][]string{{"uid"}, {"path"}}},
 		{label: "Module", want: [][]string{{"uid"}, {"import_key"}}},
 		{label: "Function", want: [][]string{{"uid"}, {"name", "path", "line_number"}}},
@@ -199,29 +138,23 @@ func TestIdentityKeyGroupsForLabel(t *testing.T) {
 		}
 	}
 
-	// Every registered label has at least one non-empty group, and the sorted
-	// union across all groups equals IdentityKeysForLabel(label).
-	for _, label := range RegisteredLabels() {
+	// Every registered label has at least one non-empty group with no empty
+	// properties or duplicate groups.
+	for _, label := range testRegisteredLabels() {
 		groups, ok := IdentityKeyGroupsForLabel(label)
 		if !ok || len(groups) == 0 {
 			t.Errorf("IdentityKeyGroupsForLabel(%q) = (%v, %v), want non-empty groups", label, groups, ok)
 			continue
 		}
-		var union []string
-		for _, group := range groups {
+		for i, group := range groups {
 			if len(group) == 0 {
-				t.Errorf("IdentityKeyGroupsForLabel(%q) contains empty group", label)
+				t.Errorf("IdentityKeyGroupsForLabel(%q)[%d] is empty", label, i)
 			}
-			for _, prop := range group {
-				if !slices.Contains(union, prop) {
-					union = append(union, prop)
+			for j := i + 1; j < len(groups); j++ {
+				if slices.Equal(group, groups[j]) {
+					t.Errorf("IdentityKeyGroupsForLabel(%q) has duplicate group %v", label, group)
 				}
 			}
-		}
-		slices.Sort(union)
-		flat, _ := IdentityKeysForLabel(label)
-		if !slices.Equal(union, flat) {
-			t.Errorf("label %q: sorted union of groups %v != IdentityKeysForLabel %v", label, union, flat)
 		}
 	}
 

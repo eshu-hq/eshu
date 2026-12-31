@@ -468,26 +468,6 @@ var registeredLabelIdentityKeyGroups = func() map[string][][]string {
 	return groupsByLabel
 }()
 
-// registeredLabelIdentityKeys maps every schema-registered node label to the
-// sorted union of properties participating in any uniqueness/node-key
-// constraint or uid lookup index on that label.
-var registeredLabelIdentityKeys = func() map[string][]string {
-	keysByLabel := make(map[string][]string, len(registeredLabelIdentityKeyGroups))
-	for label, groups := range registeredLabelIdentityKeyGroups {
-		var union []string
-		for _, group := range groups {
-			for _, prop := range group {
-				if !slices.Contains(union, prop) {
-					union = append(union, prop)
-				}
-			}
-		}
-		slices.Sort(union)
-		keysByLabel[label] = union
-	}
-	return keysByLabel
-}()
-
 // IsRegisteredLabel reports whether label is a registered node label in the
 // graph schema (covered by uidConstraintLabels, a CREATE CONSTRAINT entry in
 // schemaConstraints, or a CREATE INDEX entry in neo4jUIDLookupIndexes). The
@@ -518,32 +498,4 @@ func IdentityKeyGroupsForLabel(label string) ([][]string, bool) {
 		out[i] = slices.Clone(group)
 	}
 	return out, true
-}
-
-// IdentityKeysForLabel returns the sorted union of properties participating in
-// any uniqueness/node-key constraint or uid lookup index on label (from
-// uidConstraintLabels, schemaConstraints, and neo4jUIDLookupIndexes), as a
-// fresh defensive copy that callers may mutate safely. Returns (nil, false)
-// for unregistered labels.
-//
-// For MERGE identity validation, call IdentityKeyGroupsForLabel instead so
-// callers match one complete identity key group rather than an arbitrary
-// subset or cross-group combination of keys.
-func IdentityKeysForLabel(label string) ([]string, bool) {
-	keys, ok := registeredLabelIdentityKeys[label]
-	if !ok {
-		return nil, false
-	}
-	return slices.Clone(keys), true
-}
-
-// RegisteredLabels returns every label IsRegisteredLabel reports true for,
-// sorted in ascending order, as a fresh defensive copy.
-func RegisteredLabels() []string {
-	labels := make([]string, 0, len(registeredLabelIdentityKeyGroups))
-	for label := range registeredLabelIdentityKeyGroups {
-		labels = append(labels, label)
-	}
-	slices.Sort(labels)
-	return labels
 }

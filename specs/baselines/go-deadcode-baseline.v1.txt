@@ -298,10 +298,8 @@ internal/graph/schema_application.go:130:6: unreachable func: PreModuleIdentityS
 internal/graph/schema_id_constraint.go:35:6: unreachable func: HasIDUniquenessConstraint
 internal/graph/schema_statements.go:10:6: unreachable func: SchemaStatements
 internal/graph/schema_tables.go:415:6: unreachable func: HasUIDUniquenessConstraint
-internal/graph/schema_tables.go:495:6: unreachable func: IsRegisteredLabel
-internal/graph/schema_tables.go:511:6: unreachable func: IdentityKeyGroupsForLabel
-internal/graph/schema_tables.go:532:6: unreachable func: IdentityKeysForLabel
-internal/graph/schema_tables.go:542:6: unreachable func: RegisteredLabels
+internal/graph/schema_tables.go:475:6: unreachable func: IsRegisteredLabel
+internal/graph/schema_tables.go:491:6: unreachable func: IdentityKeyGroupsForLabel
 internal/graph/writer.go:21:17: unreachable func: Record.Clone
 internal/graph/writer.go:39:26: unreachable func: Materialization.ScopeGenerationKey
 internal/graph/writer.go:44:26: unreachable func: Materialization.Clone

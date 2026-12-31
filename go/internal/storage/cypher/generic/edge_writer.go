@@ -22,8 +22,8 @@ type EdgeWriteSpec struct {
 	SourceLabel string
 	TargetLabel string
 	// SourceIdentityKeys and TargetIdentityKeys must each match one complete
-	// uniqueness/node-key group in graph.IdentityKeyGroupsForLabel for their
-	// respective labels.
+	// uniqueness, node-key, or uid-lookup (Rationale) key group from
+	// graph.IdentityKeyGroupsForLabel for their respective labels.
 	SourceIdentityKeys []string
 	TargetIdentityKeys []string
 	// SourceRowKeys and TargetRowKeys optionally override the row map field
@@ -59,7 +59,8 @@ type EdgeRetractSpec struct {
 	EdgeTypes []string
 	// SourceIdentityKey names the source identity property anchored by
 	// RetractEdgesBySourceIDs. Must match a standalone single-property
-	// uniqueness group in graph.IdentityKeyGroupsForLabel(SourceLabel).
+	// uniqueness or uid-lookup key group from
+	// graph.IdentityKeyGroupsForLabel(SourceLabel).
 	SourceIdentityKey string
 	// ScopeIDs and EvidenceSource are required so edge retracts never delete
 	// foreign-scope or foreign-writer edges.
@@ -80,17 +81,24 @@ type edgePropertyBinding struct {
 }
 
 type compiledEdgeWritePlan struct {
-	sourceLabel        string
-	targetLabel        string
-	edgeType           string
-	phase              string
-	cypher             string
-	sourceIdentityKeys []string
-	targetIdentityKeys []string
-	sourceRowKeys      []string
-	targetRowKeys      []string
-	properties         []edgePropertyBinding
-	rowCapacity        int
+	sourceLabel         string
+	targetLabel         string
+	edgeType            string
+	phase               string
+	batchProvCypher     string
+	rowProvCypher       string
+	sourceIdentityKeys  []string
+	targetIdentityKeys  []string
+	sourceRowKeys       []string
+	targetRowKeys       []string
+	singleEndpointPair  bool
+	sourceRowKey0       string
+	targetRowKey0       string
+	endpointKeyCount    int
+	canSkipRowProvCheck bool
+	properties          []edgePropertyBinding
+	baseRowCapacity     int
+	rowProvCapacity     int
 }
 
 // GenericEdgeWriter executes schema-validated batched MATCH-MATCH-MERGE edge
@@ -172,24 +180,75 @@ func (w *GenericEdgeWriter) compileEdgeWritePlan(spec EdgeWriteSpec) (*compiledE
 		phase = defaultEdgeWritePhase
 	}
 
-	cypher := buildEdgeUpsertCypher(
+	batchProvCypher := buildEdgeUpsertCypher(
 		spec.SourceLabel, spec.SourceIdentityKeys, sourceRowKeys,
 		spec.TargetLabel, spec.TargetIdentityKeys, targetRowKeys,
-		spec.EdgeType, bindings,
+		spec.EdgeType, bindings, false,
+	)
+	rowProvCypher := buildEdgeUpsertCypher(
+		spec.SourceLabel, spec.SourceIdentityKeys, sourceRowKeys,
+		spec.TargetLabel, spec.TargetIdentityKeys, targetRowKeys,
+		spec.EdgeType, bindings, true,
 	)
 
+	// canSkipRowProvCheck is true when every source, target, and declared
+	// property row key is pairwise distinct and disjoint from optional per-row
+	// provenance keys. In that case, len(row) == endpointKeyCount + presentProps
+	// proves the row carries no optional provenance override keys.
+	canSkipRowProvCheck := true
+	seenInputKeys := make(map[string]struct{}, len(sourceRowKeys)+len(targetRowKeys)+len(bindings))
+	for _, rk := range sourceRowKeys {
+		if isOptionalRowProvenanceProperty(rk) {
+			canSkipRowProvCheck = false
+		}
+		if _, dup := seenInputKeys[rk]; dup {
+			canSkipRowProvCheck = false
+		}
+		seenInputKeys[rk] = struct{}{}
+	}
+	for _, rk := range targetRowKeys {
+		if isOptionalRowProvenanceProperty(rk) {
+			canSkipRowProvCheck = false
+		}
+		if _, dup := seenInputKeys[rk]; dup {
+			canSkipRowProvCheck = false
+		}
+		seenInputKeys[rk] = struct{}{}
+	}
+	for _, binding := range bindings {
+		if _, dup := seenInputKeys[binding.prop]; dup {
+			canSkipRowProvCheck = false
+		}
+		seenInputKeys[binding.prop] = struct{}{}
+	}
+
+	baseCap := len(sourceRowKeys) + len(targetRowKeys) + len(bindings)
+	singlePair := len(sourceRowKeys) == 1 && len(targetRowKeys) == 1
+	var srcKey0, tgtKey0 string
+	if singlePair {
+		srcKey0 = sourceRowKeys[0]
+		tgtKey0 = targetRowKeys[0]
+	}
+
 	plan := &compiledEdgeWritePlan{
-		sourceLabel:        spec.SourceLabel,
-		targetLabel:        spec.TargetLabel,
-		edgeType:           spec.EdgeType,
-		phase:              phase,
-		cypher:             cypher,
-		sourceIdentityKeys: slices.Clone(spec.SourceIdentityKeys),
-		targetIdentityKeys: slices.Clone(spec.TargetIdentityKeys),
-		sourceRowKeys:      sourceRowKeys,
-		targetRowKeys:      targetRowKeys,
-		properties:         bindings,
-		rowCapacity:        len(sourceRowKeys) + len(targetRowKeys) + len(bindings) + len(provenanceProperties),
+		sourceLabel:         spec.SourceLabel,
+		targetLabel:         spec.TargetLabel,
+		edgeType:            spec.EdgeType,
+		phase:               phase,
+		batchProvCypher:     batchProvCypher,
+		rowProvCypher:       rowProvCypher,
+		sourceIdentityKeys:  slices.Clone(spec.SourceIdentityKeys),
+		targetIdentityKeys:  slices.Clone(spec.TargetIdentityKeys),
+		sourceRowKeys:       sourceRowKeys,
+		targetRowKeys:       targetRowKeys,
+		singleEndpointPair:  singlePair,
+		sourceRowKey0:       srcKey0,
+		targetRowKey0:       tgtKey0,
+		endpointKeyCount:    len(sourceRowKeys) + len(targetRowKeys),
+		canSkipRowProvCheck: canSkipRowProvCheck,
+		properties:          bindings,
+		baseRowCapacity:     baseCap,
+		rowProvCapacity:     baseCap + 4,
 	}
 	if cacheKey != "" {
 		w.planCache.Store(cacheKey, plan)
@@ -246,6 +305,7 @@ func buildEdgeUpsertCypher(
 	targetLabel string, targetIDKeys, targetRowKeys []string,
 	edgeType string,
 	properties []edgePropertyBinding,
+	perRowOptionalProvenance bool,
 ) string {
 	var b strings.Builder
 	b.Grow(320 + len(properties)*32)
@@ -276,29 +336,55 @@ func buildEdgeUpsertCypher(
 	b.WriteString("]->(target)\nSET ")
 
 	firstSet := true
-	writeSet := func(prop string) {
+	writeSet := func(prop string, rhsPrefix string) {
 		if !firstSet {
 			b.WriteString(",\n    ")
 		}
 		firstSet = false
 		b.WriteString("rel.")
 		b.WriteString(prop)
-		b.WriteString(" = row.")
+		b.WriteString(" = ")
+		b.WriteString(rhsPrefix)
 		b.WriteString(prop)
 	}
 
 	for _, binding := range properties {
-		writeSet(binding.prop)
+		writeSet(binding.prop, "row.")
 	}
 	for _, provProp := range provenanceProperties {
-		writeSet(provProp)
+		if perRowOptionalProvenance && isOptionalRowProvenanceProperty(provProp) {
+			writeSet(provProp, "row.")
+		} else {
+			writeSet(provProp, "$")
+		}
 	}
 	return b.String()
 }
 
+func rowHasOptionalEdgeProvenanceOverride(row map[string]any, np normalizedProvenance) bool {
+	if np.generationID == "" {
+		if _, override := resolveRowOptionalStringOverride(row, PropGenerationID, ""); override {
+			return true
+		}
+	}
+	if _, override := resolveRowOptionalStringOverride(row, PropSourceFactID, np.sourceFactID); override {
+		return true
+	}
+	if _, override := resolveRowOptionalStringOverride(row, PropRulePack, np.rulePack); override {
+		return true
+	}
+	if _, override := resolveRowOptionalStringOverride(row, PropRulePackVersion, np.rulePackVersion); override {
+		return true
+	}
+	return false
+}
+
 // WriteEdges upserts edges matching spec using MATCH-MATCH-MERGE so missing
 // endpoints never fabricate nodes. Standardized provenance and truth_level are
-// stamped onto every edge. Dispatches via GroupExecutor when supported.
+// stamped onto every edge (via statement-level parameters when constant across
+// the batch, promoting to per-row optional provenance fields automatically if
+// any row overrides generation_id, source_fact_id, rule_pack, or
+// rule_pack_version). Dispatches via GroupExecutor when supported.
 func (w *GenericEdgeWriter) WriteEdges(
 	ctx context.Context,
 	spec EdgeWriteSpec,
@@ -320,27 +406,57 @@ func (w *GenericEdgeWriter) WriteEdges(
 		return fmt.Errorf("generic edge writer: %w", err)
 	}
 
-	shaped := make([]map[string]any, 0, len(rows))
+	shaped := make([]map[string]any, len(rows))
+	useRowProv := false
+	singlePair := plan.singleEndpointPair
+	srcKey0 := plan.sourceRowKey0
+	tgtKey0 := plan.targetRowKey0
+	props := plan.properties
+	endpointCount := plan.endpointKeyCount
+	canSkipProv := plan.canSkipRowProvCheck
+
 	for rowIdx, row := range rows {
-		out := make(map[string]any, plan.rowCapacity)
-		for _, rk := range plan.sourceRowKeys {
-			val, idErr := validateNonEmptyIdentityValue(row, rk, rowIdx, "generic edge source", plan.edgeType)
-			if idErr != nil {
-				return idErr
-			}
-			out[rk] = val
+		capHint := plan.baseRowCapacity
+		if useRowProv {
+			capHint = plan.rowProvCapacity
 		}
-		for _, rk := range plan.targetRowKeys {
-			val, idErr := validateNonEmptyIdentityValue(row, rk, rowIdx, "generic edge target", plan.edgeType)
-			if idErr != nil {
-				return idErr
+		out := make(map[string]any, capHint)
+
+		if singlePair {
+			sVal, sOK := row[srcKey0]
+			if code := classifyIdentityValue(sVal, sOK); code != identityValueOK {
+				return identityValueError(code, srcKey0, rowIdx, "generic edge source", plan.edgeType)
 			}
-			out[rk] = val
+			tVal, tOK := row[tgtKey0]
+			if code := classifyIdentityValue(tVal, tOK); code != identityValueOK {
+				return identityValueError(code, tgtKey0, rowIdx, "generic edge target", plan.edgeType)
+			}
+			out[srcKey0] = sVal
+			out[tgtKey0] = tVal
+		} else {
+			for _, rk := range plan.sourceRowKeys {
+				val, idErr := validateNonEmptyIdentityValue(row, rk, rowIdx, "generic edge source", plan.edgeType)
+				if idErr != nil {
+					return idErr
+				}
+				out[rk] = val
+			}
+			for _, rk := range plan.targetRowKeys {
+				val, idErr := validateNonEmptyIdentityValue(row, rk, rowIdx, "generic edge target", plan.edgeType)
+				if idErr != nil {
+					return idErr
+				}
+				out[rk] = val
+			}
 		}
-		for _, binding := range plan.properties {
+
+		presentProps := 0
+		for i := range props {
+			binding := &props[i]
 			if raw, present := row[binding.prop]; present {
-				if sanitized, ok := sanitizeValue(raw); ok {
-					out[binding.prop] = sanitized
+				presentProps++
+				if !isNestedMapValue(raw) {
+					out[binding.prop] = raw
 					continue
 				}
 			}
@@ -350,21 +466,59 @@ func (w *GenericEdgeWriter) WriteEdges(
 				out[binding.prop] = nil
 			}
 		}
-		stampProvenance(out, row, np, false)
-		shaped = append(shaped, out)
+
+		if useRowProv {
+			stampOptionalRowProvenance(out, row, np)
+		} else if (!canSkipProv || len(row) > endpointCount+presentProps) && rowHasOptionalEdgeProvenanceOverride(row, np) {
+			useRowProv = true
+			for prev := 0; prev < rowIdx; prev++ {
+				stampOptionalRowProvenanceDefaults(shaped[prev], np)
+			}
+			stampOptionalRowProvenance(out, row, np)
+		}
+
+		shaped[rowIdx] = out
 	}
 
-	stmts := sourcecypher.BuildBatchedStatements(plan.cypher, shaped, w.batchSize)
-	for i := range stmts {
-		batchRows := stmts[i].Parameters["rows"].([]map[string]any)
-		stmts[i].Operation = sourcecypher.OperationCanonicalUpsert
-		stmts[i].Parameters[sourcecypher.StatementMetadataPhaseKey] = plan.phase
-		stmts[i].Parameters[sourcecypher.StatementMetadataEntityLabelKey] = plan.edgeType
-		stmts[i].Parameters[sourcecypher.StatementMetadataSummaryKey] = fmt.Sprintf(
+	cypher := plan.batchProvCypher
+	paramCap := 11
+	if useRowProv {
+		cypher = plan.rowProvCypher
+		paramCap = 7
+	}
+
+	batchSize := w.batchSize
+	numBatches := (len(shaped) + batchSize - 1) / batchSize
+	stmts := make([]sourcecypher.Statement, 0, numBatches)
+	for start := 0; start < len(shaped); start += batchSize {
+		end := start + batchSize
+		if end > len(shaped) {
+			end = len(shaped)
+		}
+		batchRows := shaped[start:end]
+		params := make(map[string]any, paramCap)
+		params["rows"] = batchRows
+		params[PropScopeID] = np.scopeIDParam
+		params[PropEvidenceSource] = np.evidenceSourceParam
+		params[PropTruthLevel] = np.truthLevelParam
+		if !useRowProv {
+			params[PropGenerationID] = np.generationIDParam
+			params[PropSourceFactID] = np.sourceFactIDParam
+			params[PropRulePack] = np.rulePackParam
+			params[PropRulePackVersion] = np.rulePackVersionParam
+		}
+		params[sourcecypher.StatementMetadataPhaseKey] = plan.phase
+		params[sourcecypher.StatementMetadataEntityLabelKey] = plan.edgeType
+		params[sourcecypher.StatementMetadataSummaryKey] = fmt.Sprintf(
 			"edge=%s rows=%d",
 			plan.edgeType,
 			len(batchRows),
 		)
+		stmts = append(stmts, sourcecypher.Statement{
+			Operation:  sourcecypher.OperationCanonicalUpsert,
+			Cypher:     cypher,
+			Parameters: params,
+		})
 	}
 
 	return dispatchUpsert(ctx, w.executor, stmts)

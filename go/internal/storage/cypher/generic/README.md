@@ -62,16 +62,20 @@ telemetry observe generic writes identically to bespoke canonical writers.
 
 - **Fail-closed schema validation:** every label must satisfy
   `graph.IsRegisteredLabel`, every identity key set must match one complete
-  uniqueness/node-key group in `graph.IdentityKeyGroupsForLabel` (rejecting
-  subsets such as `Function{name}` or cross-group mixes such as
-  `Repository{id, path}`), every edge type must satisfy
-  `edgetype.IsRegistered`, and every property name must match
-  `[A-Za-z_][A-Za-z0-9_]*` (excluding `"attributes"`).
+  uniqueness, node-key, or `uid`-lookup (`Rationale`) key group from
+  `graph.IdentityKeyGroupsForLabel` (rejecting subsets such as
+  `Function{name}` or cross-group mixes such as `Repository{id, path}`), every
+  edge type must satisfy `edgetype.IsRegistered`, and every property name must
+  match `[A-Za-z_][A-Za-z0-9_]*` (excluding `"attributes"`).
 - **Standardized provenance and explicit `nil`:** every write stamps
   `scope_id`, `generation_id`, `evidence_source`, `truth_level`,
   `source_fact_id`, `rule_pack`, and `rule_pack_version`. Empty optional
   fields are written as explicit `nil` so Neo4j `SET` clears stale values
-  without missing-key errors.
+  without missing-key errors. `GenericEdgeWriter` binds batch-constant
+  provenance via statement parameters (`$scope_id`, `$generation_id`, etc.)
+  and promotes optional fields (`generation_id`, `source_fact_id`,
+  `rule_pack`, `rule_pack_version`) to per-row parameters automatically when
+  any row overrides them.
 - **No nested maps:** `attributes` and any nested map values are stripped
   before reaching Neo4j without mutating caller input rows.
 - **Never fabricate missing endpoints:** `GenericEdgeWriter` uses two `MATCH`

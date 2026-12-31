@@ -160,12 +160,51 @@ func sanitizeValue(v any) (any, bool) {
 	return v, true
 }
 
-// resolveRowString picks a non-empty trimmed string from row[key], falling
-// back to fallback, and returns explicit nil when both are empty.
+// isOptionalRowProvenanceProperty reports whether name is one of the optional
+// provenance properties that individual rows may override on edge writes.
+func isOptionalRowProvenanceProperty(name string) bool {
+	switch name {
+	case PropGenerationID, PropSourceFactID, PropRulePack, PropRulePackVersion:
+		return true
+	default:
+		return false
+	}
+}
+
+// resolveRowOptionalStringOverride returns a non-empty trimmed string value
+// from row[key] when present and different from batchFallback, signaling that
+// the row overrides the batch-level default.
+func resolveRowOptionalStringOverride(row map[string]any, key string, batchFallback string) (any, bool) {
+	raw, ok := row[key]
+	if !ok {
+		return nil, false
+	}
+	str, isStr := raw.(string)
+	if !isStr || isBlankString(str) {
+		return nil, false
+	}
+	trimmed := str
+	if str[0] <= ' ' || str[0] >= 0x80 || str[len(str)-1] <= ' ' || str[len(str)-1] >= 0x80 {
+		trimmed = strings.TrimSpace(str)
+	}
+	if trimmed == batchFallback {
+		return nil, false
+	}
+	if trimmed == str {
+		return raw, true
+	}
+	return trimmed, true
+}
+
+// resolveRowOptionalString picks a non-empty trimmed string from row[key],
+// falling back to fallback, and returns explicit nil when both are empty.
 func resolveRowOptionalString(row map[string]any, key string, fallback string, fallbackParam any) any {
 	if raw, ok := row[key]; ok {
-		if str, isStr := raw.(string); isStr {
-			trimmed := strings.TrimSpace(str)
+		if str, isStr := raw.(string); isStr && !isBlankString(str) {
+			trimmed := str
+			if str[0] <= ' ' || str[0] >= 0x80 || str[len(str)-1] <= ' ' || str[len(str)-1] >= 0x80 {
+				trimmed = strings.TrimSpace(str)
+			}
 			if trimmed != "" {
 				if trimmed == str {
 					return raw
@@ -178,6 +217,30 @@ func resolveRowOptionalString(row map[string]any, key string, fallback string, f
 		return fallbackParam
 	}
 	return nil
+}
+
+// stampOptionalRowProvenance writes the four per-row overridable provenance
+// properties (generation_id, source_fact_id, rule_pack, rule_pack_version)
+// onto dst using explicit nil for empty optional strings.
+func stampOptionalRowProvenance(dst map[string]any, src map[string]any, np normalizedProvenance) {
+	if np.generationID != "" {
+		dst[PropGenerationID] = np.generationIDParam
+	} else {
+		dst[PropGenerationID] = resolveRowOptionalString(src, PropGenerationID, "", nil)
+	}
+	dst[PropSourceFactID] = resolveRowOptionalString(src, PropSourceFactID, np.sourceFactID, np.sourceFactIDParam)
+	dst[PropRulePack] = resolveRowOptionalString(src, PropRulePack, np.rulePack, np.rulePackParam)
+	dst[PropRulePackVersion] = resolveRowOptionalString(src, PropRulePackVersion, np.rulePackVersion, np.rulePackVersionParam)
+}
+
+// stampOptionalRowProvenanceDefaults writes the batch-level default values for
+// the four optional provenance properties onto dst when an earlier row is
+// promoted to per-row provenance mode.
+func stampOptionalRowProvenanceDefaults(dst map[string]any, np normalizedProvenance) {
+	dst[PropGenerationID] = np.generationIDParam
+	dst[PropSourceFactID] = np.sourceFactIDParam
+	dst[PropRulePack] = np.rulePackParam
+	dst[PropRulePackVersion] = np.rulePackVersionParam
 }
 
 // stampProvenance writes all seven standardized provenance fields onto dst
