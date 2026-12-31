@@ -386,7 +386,7 @@ func (g *writerGraph) assertRetractsRecorded(before, wantWrites int, packName st
 				return fmt.Errorf("property REMOVE missing ProvenancePrefix %q:\n%s", g.prefix, cypher)
 			}
 		}
-		if err := assertRetractFences(stmt, packName); err != nil {
+		if err := assertRetractFences(stmt, packName, g.prefix); err != nil {
 			return err
 		}
 		for _, id := range statementTargetIDs(stmt) {
@@ -406,7 +406,7 @@ func (g *writerGraph) assertRetractsRecorded(before, wantWrites int, packName st
 	return nil
 }
 
-func assertRetractFences(stmt sourcecypher.Statement, packName string) error {
+func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix string) error {
 	if got, _ := stmt.Parameters["rule_pack"].(string); got != packName {
 		return fmt.Errorf("retract rule_pack = %v, want %s", stmt.Parameters["rule_pack"], packName)
 	}
@@ -426,6 +426,28 @@ func assertRetractFences(stmt sourcecypher.Statement, packName string) error {
 	}
 	if !found {
 		return fmt.Errorf("retract scope_ids = %v, want %s", scopeIDs, correlationDSLWriterScope)
+	}
+	var scopeClause, evidenceClause, packClause string
+	switch {
+	case strings.Contains(stmt.Cypher, "DELETE rel"):
+		scopeClause = "rel.scope_id IN $scope_ids"
+		evidenceClause = "rel.evidence_source = $evidence_source"
+		packClause = "rel.rule_pack = $rule_pack"
+	case strings.Contains(stmt.Cypher, "DETACH DELETE"):
+		scopeClause = "n.scope_id IN $scope_ids"
+		evidenceClause = "n.evidence_source = $evidence_source"
+		packClause = "n.rule_pack = $rule_pack"
+	case strings.Contains(stmt.Cypher, "REMOVE "):
+		scopeClause = fmt.Sprintf("n.%sscope_id IN $scope_ids", propPrefix)
+		evidenceClause = fmt.Sprintf("n.%sevidence_source = $evidence_source", propPrefix)
+		packClause = fmt.Sprintf("n.%srule_pack = $rule_pack", propPrefix)
+	default:
+		return fmt.Errorf("unrecognized retract statement shape for Cypher fence verification:\n%s", stmt.Cypher)
+	}
+	for _, clause := range []string{scopeClause, evidenceClause, packClause} {
+		if !strings.Contains(stmt.Cypher, clause) {
+			return fmt.Errorf("retract cypher missing required fence %q:\n%s", clause, stmt.Cypher)
+		}
 	}
 	return nil
 }

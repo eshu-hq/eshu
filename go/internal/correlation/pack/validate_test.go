@@ -225,3 +225,30 @@ func TestCheckAnchoredRE2(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateScopedExpressionRootsStayIsolated(t *testing.T) {
+	t.Parallel()
+
+	p, err := pack.Decode(readPilot(t, "iam_instance_profile_role"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatalf("Validate(iam_instance_profile_role) error = %v", err)
+	}
+	// Referencing a for_each variable from a sibling rule without for_each must fail.
+	mutated := false
+	for i := range p.Rules {
+		if p.Rules[i].ForEach == nil && p.Rules[i].Key != nil {
+			p.Rules[i].Key = &pack.Expr{Ref: "role_arn"}
+			mutated = true
+			break
+		}
+	}
+	if !mutated {
+		t.Fatal("iam_instance_profile_role has no non-for_each key rule")
+	}
+	if err := p.Validate(); err == nil {
+		t.Fatal("Validate accepted out-of-scope for_each root in sibling rule")
+	}
+}

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 func TestCorrelationDSLCellsPartitionExactlyOnce(t *testing.T) {
@@ -766,4 +768,71 @@ retraction:
     expected_retracted_keys:
       - iam_instance_profile_role:a91a9eb553876b452bb09036d7af61ae
 `
+}
+
+func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
+	baseParams := map[string]any{
+		"rule_pack":       "demo_pack",
+		"evidence_source": correlationDSLWriterEvidence,
+		"scope_ids":       []string{correlationDSLWriterScope},
+	}
+	cases := []struct {
+		name   string
+		prefix string
+		cypher string
+		wantOK bool
+	}{
+		{
+			name:   "edge_complete",
+			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			wantOK: true,
+		},
+		{
+			name:   "edge_missing_evidence_fence",
+			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+		},
+		{
+			name:   "edge_missing_scope_fence",
+			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+		},
+		{
+			name:   "edge_missing_rule_pack_fence",
+			cypher: "MATCH (src)-[rel:USES_PROFILE]->(dst)\nWHERE src.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\nDELETE rel",
+		},
+		{
+			name:   "node_complete",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+			wantOK: true,
+		},
+		{
+			name:   "node_missing_evidence_fence",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+		},
+		{
+			name:   "property_complete",
+			prefix: "kms_",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  AND n.kms_rule_pack = $rule_pack\nREMOVE n.kms_state",
+			wantOK: true,
+		},
+		{
+			name:   "property_missing_rule_pack_fence",
+			prefix: "kms_",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\nREMOVE n.kms_state",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := assertRetractFences(sourcecypher.Statement{
+				Operation:  sourcecypher.OperationCanonicalRetract,
+				Cypher:     tc.cypher,
+				Parameters: baseParams,
+			}, "demo_pack", tc.prefix)
+			if tc.wantOK && err != nil {
+				t.Fatalf("assertRetractFences() error = %v, want nil", err)
+			}
+			if !tc.wantOK && err == nil {
+				t.Fatalf("assertRetractFences() = nil for %s, want failure on dropped Cypher fence", tc.name)
+			}
+		})
+	}
 }
