@@ -540,6 +540,15 @@ proofs:
 		}
 	})
 
+	t.Run("accepts on exact retirement boundary date", func(t *testing.T) {
+		t.Parallel()
+		repoRoot := t.TempDir()
+		writeRemoteValidationTestSource(t, repoRoot, eshuE2EEvidenceSource)
+		if err := validateRemoteValidationSource(repoRoot, "compose_e2e", goldenCorpusEvidenceSource, goldenCorpusRetirementDate); err != nil {
+			t.Fatalf("validateRemoteValidationSource on boundary %s = %v, want nil", goldenCorpusRetirementDate, err)
+		}
+	})
+
 	t.Run("fails closed for post-retirement date citing retired shell gate", func(t *testing.T) {
 		t.Parallel()
 		repoRoot := t.TempDir()

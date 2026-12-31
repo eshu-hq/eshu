@@ -34,6 +34,8 @@ workflows:
   - go/internal/storage/postgres/activation/sql.go
   - go/internal/storage/postgres/backfill/reopen_fingerprint_sql.go
   - go/internal/storage/postgres/backfill/reopen_sql.go
+  - go/internal/storage/postgres/containerimage/schema_claim_epoch.go
+  - go/internal/storage/postgres/containerimage/schema_cutover.go
   - go/internal/storage/postgres/facts/keys/indexes.go
   - go/internal/storage/postgres/freshness/links/journal_sql.go
   - go/internal/storage/postgres/generation_liveness_sql.go
@@ -100,8 +102,6 @@ workflows:
   - go/internal/storage/postgres/retention/statements/**
   - go/internal/storage/postgres/retirement/store/fence_sql.go
   - go/internal/storage/postgres/retirement/store/purge_sql.go
-  - go/internal/storage/postgres/schema_container_image_identity_claim_epoch.go
-  - go/internal/storage/postgres/schema_container_image_identity_cutover.go
   - go/internal/storage/postgres/scope/completion/fanout.go
   - go/internal/storage/postgres/scope/completion/fanout_marker_count.go
   - go/internal/storage/postgres/search/index/retention/sql.go
