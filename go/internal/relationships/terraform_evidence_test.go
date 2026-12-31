@@ -910,6 +910,250 @@ func TestParentRelativeFalseUsesModuleRetractsOnReResolution(t *testing.T) {
 	}
 }
 
+func TestDiscoverTerraformShortNameAndRelativePathPrecisionHardening(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		artifactType   string
+		relativePath   string
+		source         string
+		catalog        []CatalogEntry
+		wantTargets    []string
+		structuredOnly bool
+	}{
+		{
+			name:         "negative: parent-relative ../s3 matches nothing for short s3 repo",
+			relativePath: "envs/prod/main.tf",
+			source:       "../s3",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+		},
+		{
+			name:         "negative: parent-relative ../../s3 matches nothing for bare-only s3 repo",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../s3",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"s3"}}},
+		},
+		{
+			name:         "negative: parent-relative ../../modules/s3 matches nothing",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../modules/s3",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+		},
+		{
+			name:         "negative: same-repo ./s3 matches nothing",
+			relativePath: "envs/prod/main.tf",
+			source:       "./s3",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+		},
+		{
+			name:         "negative: root terragrunt ../s3 matches nothing",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			source:       "../s3",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+		},
+		{
+			name:         "negative: parent-relative ../iam and ../../modules/iam match nothing",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../modules/iam",
+			catalog:      []CatalogEntry{{RepoID: "repo-iam", Aliases: []string{"acme/iam", "iam"}}},
+		},
+		{
+			name:         "negative: generic >=4-char local dir token s3-bucket never links cross-repo",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../modules/s3-bucket",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3-bucket", Aliases: []string{"acme/s3-bucket", "s3-bucket"}}},
+		},
+		{
+			name:         "negative: generic >=4-char local dir token iam-role never links cross-repo",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../modules/iam-role",
+			catalog:      []CatalogEntry{{RepoID: "repo-iam-role", Aliases: []string{"acme/iam-role", "iam-role"}}},
+		},
+		{
+			name:           "negative: helper-derived non-parent-relative path with intermediate repo dir matches nothing",
+			artifactType:   "terragrunt",
+			relativePath:   "envs/prod/terragrunt.hcl",
+			source:         `join("/", [get_repo_root(), "modules/v1.2.3/s3bucket/bucket/default"])`,
+			catalog:        []CatalogEntry{{RepoID: "repo-s3bucket", Aliases: []string{"s3bucket"}}},
+			structuredOnly: true,
+		},
+		{
+			name:           "negative: helper-derived modules/s3 matches nothing",
+			artifactType:   "terragrunt",
+			relativePath:   "envs/prod/terragrunt.hcl",
+			source:         `join("/", [get_repo_root(), "modules/s3"])`,
+			catalog:        []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+			structuredOnly: true,
+		},
+		{
+			name:         "negative: sibling-repo escape never matches a nested final subdir as a separate repo",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			source:       "../other-repo/modules/payment-api",
+			catalog:      []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}}},
+		},
+		{
+			name:         "negative: sibling-repo escape under ../modules/payment-api never matches payment-api",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			source:       "../modules/payment-api",
+			catalog:      []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}}},
+		},
+		{
+			name:         "negative: multi-level escape above repo root never matches final segment",
+			relativePath: "main.tf",
+			source:       "../../foo/payment-api",
+			catalog:      []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}}},
+		},
+		{
+			name:         "negative: private registry source never matches bare short s3 repo alias",
+			relativePath: "main.tf",
+			source:       "app.terraform.io/platform/s3/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+		},
+		{
+			name:         "negative: private registry source never matches bare short iam repo alias",
+			relativePath: "main.tf",
+			source:       "registry.internal.example/infra/iam/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-iam", Aliases: []string{"acme/iam", "iam"}}},
+		},
+		{
+			name:         "negative: private registry source with conflicting org never matches bare alias",
+			relativePath: "main.tf",
+			source:       "app.terraform.io/other-org/payment-api/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-payment-api", Aliases: []string{"acme/payment-api", "payment-api"}}},
+		},
+		{
+			name:         "negative: remote git url never matches bare short s3 alias without org qualification",
+			relativePath: "main.tf",
+			source:       "git::https://github.com/other-org/s3.git//bucket?ref=v1.0.0",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"s3"}}},
+		},
+		{
+			name:         "ambiguous: duplicate org-qualified alias on local path fails closed",
+			relativePath: "envs/prod/main.tf",
+			source:       "../../acme/s3/bucket",
+			catalog: []CatalogEntry{
+				{RepoID: "repo-s3-a", Aliases: []string{"acme/s3", "s3"}},
+				{RepoID: "repo-s3-b", Aliases: []string{"acme/s3", "s3"}},
+			},
+		},
+		{
+			name:         "positive: sibling-repo escape links only sibling repo when final subdir also names another repo",
+			artifactType: "terragrunt",
+			relativePath: "terragrunt.hcl",
+			source:       "../payments-service/modules/payment-api",
+			catalog: []CatalogEntry{
+				{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+				{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}},
+			},
+			wantTargets: []string{"repo-payments"},
+		},
+		{
+			name:         "positive: private registry provider monorepo still resolves when short s3 repo is also in catalog",
+			relativePath: "main.tf",
+			source:       "packages.example.test/terraform/s3/aws",
+			catalog: []CatalogEntry{
+				{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}},
+				{RepoID: "repo-terraform-modules-aws", Aliases: []string{"terraform-modules-aws"}},
+			},
+			wantTargets: []string{"repo-terraform-modules-aws"},
+		},
+		{
+			name:         "positive: private registry org-qualified source resolves to matching org/s3 repo",
+			relativePath: "main.tf",
+			source:       "app.terraform.io/acme/s3/aws",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+			wantTargets:  []string{"repo-s3"},
+		},
+		{
+			name:         "positive: org-qualified git url to acme/s3 with interpolated ref still emits USES_MODULE",
+			artifactType: "terragrunt",
+			relativePath: "envs/prod/terragrunt.hcl",
+			source:       "git::git@github.com:acme/s3.git//bucket?ref=${feature.version.value}",
+			catalog:      []CatalogEntry{{RepoID: "repo-s3", Aliases: []string{"acme/s3", "s3"}}},
+			wantTargets:  []string{"repo-s3"},
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			artifactType := tt.artifactType
+			if artifactType == "" {
+				artifactType = "terraform_hcl"
+			}
+			relPath := tt.relativePath
+			if relPath == "" {
+				relPath = "envs/prod/main.tf"
+			}
+			rawContent := "module \"mod\" {\n  source = \"" + tt.source + "\"\n}\n"
+			if artifactType == "terragrunt" {
+				rawContent = "terraform {\n  source = \"" + tt.source + "\"\n}\n"
+			}
+			modes := []struct {
+				label string
+				env   facts.Envelope
+			}{
+				{
+					label: "structured",
+					env: facts.Envelope{
+						ScopeID: "repo-caller",
+						Payload: map[string]any{
+							"artifact_type": artifactType,
+							"relative_path": relPath,
+							"parsed_file_data": map[string]any{
+								"terraform_modules": []any{
+									map[string]any{
+										"name":   "mod",
+										"source": tt.source,
+									},
+								},
+							},
+						},
+					},
+				},
+			}
+			if !tt.structuredOnly {
+				modes = append([]struct {
+					label string
+					env   facts.Envelope
+				}{{
+					label: "raw",
+					env: facts.Envelope{
+						ScopeID: "repo-caller",
+						Payload: map[string]any{
+							"artifact_type": artifactType,
+							"relative_path": relPath,
+							"content":       rawContent,
+						},
+					},
+				}}, modes...)
+			}
+			for _, mode := range modes {
+				evidence := DiscoverEvidence([]facts.Envelope{mode.env}, tt.catalog)
+				var got []string
+				for _, ev := range evidence {
+					if ev.RelationshipType == RelUsesModule {
+						got = append(got, ev.TargetRepoID)
+					}
+				}
+				if len(got) != len(tt.wantTargets) {
+					t.Fatalf("%s: source=%q USES_MODULE targets = %v, want %v (all evidence: %+v)", mode.label, tt.source, got, tt.wantTargets, evidence)
+				}
+				for i := range got {
+					if got[i] != tt.wantTargets[i] {
+						t.Fatalf("%s: source=%q USES_MODULE targets = %v, want %v", mode.label, tt.source, got, tt.wantTargets)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestDiscoverStructuredTerraformAndTerragruntEvidence(t *testing.T) {
 	t.Parallel()
 

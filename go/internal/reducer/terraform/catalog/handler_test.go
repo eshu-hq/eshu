@@ -6,6 +6,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -590,5 +591,107 @@ func TestExtractModulesExcludesFixturePathsAndUnresolvedInterpolations(t *testin
 	}
 	if !gotNames["real_vpc"] || !gotNames["service_mod"] {
 		t.Fatalf("got module names %v, want real_vpc and service_mod", gotNames)
+	}
+}
+
+func TestExtractModulesNormalizesInterpolatedRefsAndRejectsInterpolatedPaths(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{{
+		FactID:   "f-interp",
+		FactKind: "file",
+		Payload: map[string]any{
+			"repo_id":       "repo-infra-stack",
+			"relative_path": "envs/prod/terragrunt.hcl",
+			"parsed_file_data": map[string]any{
+				"terraform_modules": []any{
+					map[string]any{
+						"name":        "clean_git",
+						"source":      "git::https://github.com/acme/tf-modules.git//vpc?ref=v1.2.3",
+						"line_number": 10,
+					},
+					map[string]any{
+						"name":        "git_interpolated_ref",
+						"source":      "git::git@github.com:acme/tf-modules.git//wrapper?ref=${feature.version.value}",
+						"line_number": 20,
+					},
+					map[string]any{
+						"name":        "git_literal_ref_with_interpolated_param",
+						"source":      "git::https://github.com/acme/tf-modules.git//net?ref=v2.0.0&depth=${var.depth}",
+						"line_number": 30,
+					},
+					map[string]any{
+						"name":        "registry_interpolated_version",
+						"source":      "tfr:///terraform-aws-modules/vpc/aws?version=${var.vpc_ver}",
+						"line_number": 40,
+					},
+					map[string]any{
+						"name":        "local_repo_root_helper",
+						"source":      "${get_repo_root()}/modules/network",
+						"line_number": 50,
+					},
+					map[string]any{
+						"name":        "clean_source_interpolated_version_field",
+						"source":      "terraform-aws-modules/eks/aws",
+						"version":     "${var.eks_version}",
+						"line_number": 60,
+					},
+					map[string]any{
+						"name":        "rejected_git_interpolated_host",
+						"source":      "git::${feature.terraform_aws_iam_module.value}//wrappers/iam-role",
+						"line_number": 70,
+					},
+					map[string]any{
+						"name":        "rejected_git_interpolated_userinfo",
+						"source":      "git::https://${var.token}@github.com/acme/tf-modules.git//vpc?ref=v1.0.0",
+						"line_number": 80,
+					},
+					map[string]any{
+						"name":        "rejected_git_interpolated_org",
+						"source":      "git::https://github.com/${var.org}/tf-modules.git//vpc?ref=v1.0.0",
+						"line_number": 90,
+					},
+					map[string]any{
+						"name":        "rejected_git_interpolated_subdir",
+						"source":      "git::https://github.com/acme/tf-modules.git//${local.subdir}?ref=v1.0.0",
+						"line_number": 100,
+					},
+				},
+			},
+		},
+	}}
+
+	_, modules, err := ExtractFromEnvelopes("git:repo-infra-stack", "gen-1", "", envelopes)
+	if err != nil {
+		t.Fatalf("ExtractFromEnvelopes() error = %v", err)
+	}
+	if len(modules) != 6 {
+		t.Fatalf("len(modules) = %d, want 6; got %+v", len(modules), modules)
+	}
+	byName := make(map[string]terraformcatalog.ModuleDeclarationRow, len(modules))
+	for _, m := range modules {
+		if strings.Contains(m.Source, "${") || strings.Contains(m.NormalizedSource, "${") || strings.Contains(m.RawVersion, "${") {
+			t.Fatalf("module %q leaked raw interpolation: source=%q normalized=%q raw_version=%q", m.ModuleName, m.Source, m.NormalizedSource, m.RawVersion)
+		}
+		byName[m.ModuleName] = m
+	}
+
+	if got := byName["clean_git"]; got.Source != "git::https://github.com/acme/tf-modules.git//vpc?ref=v1.2.3" || got.RawVersion != "v1.2.3" || got.SpecKind != terraformcatalog.SpecKindExact {
+		t.Fatalf("clean_git = %+v", got)
+	}
+	if got := byName["git_interpolated_ref"]; got.Source != "git::git@github.com:acme/tf-modules.git//wrapper" || got.NormalizedSource != "github.com/acme/tf-modules//wrapper" || got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved || got.VersionMajor != nil {
+		t.Fatalf("git_interpolated_ref = %+v", got)
+	}
+	if got := byName["git_literal_ref_with_interpolated_param"]; got.Source != "git::https://github.com/acme/tf-modules.git//net?ref=v2.0.0" || got.RawVersion != "v2.0.0" || got.SpecKind != terraformcatalog.SpecKindExact {
+		t.Fatalf("git_literal_ref_with_interpolated_param = %+v", got)
+	}
+	if got := byName["registry_interpolated_version"]; got.Source != "tfr:///terraform-aws-modules/vpc/aws" || got.NormalizedSource != "terraform-aws-modules/vpc/aws" || got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved {
+		t.Fatalf("registry_interpolated_version = %+v", got)
+	}
+	if got := byName["local_repo_root_helper"]; got.Source != "./modules/network" || got.NormalizedSource != "./modules/network" || got.SourceKind != terraformcatalog.ModuleSourceKindLocal {
+		t.Fatalf("local_repo_root_helper = %+v", got)
+	}
+	if got := byName["clean_source_interpolated_version_field"]; got.RawVersion != "" || got.SpecKind != terraformcatalog.SpecKindUnresolved {
+		t.Fatalf("clean_source_interpolated_version_field = %+v", got)
 	}
 }

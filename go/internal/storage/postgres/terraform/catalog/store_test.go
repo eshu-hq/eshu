@@ -16,13 +16,15 @@ import (
 
 type recordingTx struct {
 	execs      []string
+	execArgs   [][]any
 	summaries  []string
 	committed  bool
 	rolledBack bool
 }
 
-func (t *recordingTx) ExecContext(ctx context.Context, query string, _ ...any) (sql.Result, error) {
+func (t *recordingTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	t.execs = append(t.execs, query)
+	t.execArgs = append(t.execArgs, append([]any(nil), args...))
 	t.summaries = append(t.summaries, db.QuerySummaryFromContext(ctx))
 	return nil, nil
 }
@@ -365,11 +367,11 @@ func TestReaderGrantPredicateAppliedAcrossAllReadQueries(t *testing.T) {
 	}
 }
 
-// TestReaderModuleQueriesExcludeUnresolvedInterpolationSources is the Wave 1A
-// (#13585) regression for dormant `${feature.*}` catalog rows: every module
-// read must exclude rows whose normalized_source still carries an unresolved
-// `${` interpolation, while never filtering on the raw source (a clean
-// `?ref=${...}` row normalizes cleanly and must stay visible).
+// TestReaderModuleQueriesExcludeUnresolvedInterpolationSources verifies that
+// every module read query (ungrouped plain + selective CTE, grouped by source /
+// source_version / repo, excluded counts, and consumer counts) excludes rows
+// carrying raw `${` HCL interpolation tokens in normalized_source, source, or
+// raw_version (#13678).
 func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) {
 	t.Parallel()
 
@@ -382,6 +384,9 @@ func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) 
 			t.Fatalf("ListModules(group_by=%s): %v", gb, err)
 		}
 	}
+	if _, err := reader.ListModules(ctx, ModuleFilter{GroupBy: GroupByNone, SourceKind: ModuleSourceKindGit, RepoID: "repo-infra-stack"}); err != nil {
+		t.Fatalf("ListModules(selective CTE): %v", err)
+	}
 	if _, err := reader.CountExcludedModules(ctx, ModuleFilter{VersionBounds: []int{5}}); err != nil {
 		t.Fatalf("CountExcludedModules(): %v", err)
 	}
@@ -389,17 +394,148 @@ func TestReaderModuleQueriesExcludeUnresolvedInterpolationSources(t *testing.T) 
 		t.Fatalf("ListModuleConsumerCounts(): %v", err)
 	}
 
-	if len(q.queries) != 6 {
-		t.Fatalf("query count = %d, want 6 module reads", len(q.queries))
+	if len(q.queries) != 7 {
+		t.Fatalf("query count = %d, want 7 module reads", len(q.queries))
 	}
 	for _, rq := range q.queries {
-		if !strings.Contains(rq.query, "d.normalized_source NOT LIKE '%${%'") {
-			t.Fatalf("query %s missing unresolved-interpolation exclusion on normalized_source:\n%s", rq.summary, rq.query)
-		}
-		if strings.Contains(rq.query, "d.source NOT LIKE") || strings.Contains(rq.query, "d.raw_version NOT LIKE") {
-			t.Fatalf("query %s filters on raw source/version instead of normalized_source only:\n%s", rq.summary, rq.query)
+		for _, predicate := range []string{
+			"d.normalized_source NOT LIKE '%${%'",
+			"d.source NOT LIKE '%${%'",
+			"d.raw_version NOT LIKE '%${%'",
+		} {
+			if !strings.Contains(rq.query, predicate) {
+				t.Fatalf("query %s missing unresolved-interpolation predicate %q:\n%s", rq.summary, predicate, rq.query)
+			}
 		}
 	}
+}
+
+// TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations proves
+// that Writer.ReplaceScopeGeneration purges prior scope-generation rows and
+// never inserts module rows carrying unresolved `${...}` or `{{...}}` tokens
+// in source, normalized_source, or raw_version while preserving clean rows.
+func TestWriterReplaceScopeGenerationFiltersUnresolvedModuleInterpolations(t *testing.T) {
+	t.Parallel()
+
+	t.Run("mixed batch persists only clean rows after slice delete", func(t *testing.T) {
+		t.Parallel()
+		tx := &recordingTx{}
+		writer := NewWriter(&recordingBeginner{tx: tx})
+		maj, minV, pat := 1, 2, 3
+		err := writer.ReplaceScopeGeneration(
+			context.Background(),
+			"git:repo-infra-stack",
+			"gen-1",
+			nil,
+			[]ModuleDeclarationRow{
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       10,
+					ModuleName:       "clean_vpc",
+					Source:           "git::https://github.com/acme/tf-modules.git//vpc?ref=v1.2.3",
+					NormalizedSource: "github.com/acme/tf-modules//vpc",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "v1.2.3",
+					SpecKind:         SpecKindExact,
+					VersionMajor:     &maj,
+					VersionMinor:     &minV,
+					VersionPatch:     &pat,
+				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       20,
+					ModuleName:       "dirty_source_ref",
+					Source:           "git::git@github.com:acme/tf-modules.git//wrapper?ref=${feature.version.value}",
+					NormalizedSource: "github.com/acme/tf-modules//wrapper",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "",
+					SpecKind:         SpecKindUnresolved,
+				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       30,
+					ModuleName:       "dirty_normalized",
+					Source:           "git::${feature.mod.value}//vpc",
+					NormalizedSource: "${feature.mod.value}//vpc",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "",
+					SpecKind:         SpecKindUnresolved,
+				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       40,
+					ModuleName:       "dirty_version",
+					Source:           "git::https://github.com/acme/tf-modules.git//net",
+					NormalizedSource: "github.com/acme/tf-modules//net",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "${var.net_version}",
+					SpecKind:         SpecKindUnresolved,
+				},
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       50,
+					ModuleName:       "dirty_template",
+					Source:           "{{ .ModuleSource }}",
+					NormalizedSource: "{{ .ModuleSource }}",
+					SourceKind:       ModuleSourceKindLocal,
+					RawVersion:       "",
+					SpecKind:         SpecKindUnresolved,
+				},
+			},
+		)
+		if err != nil {
+			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+		}
+		if len(tx.execs) != 4 {
+			t.Fatalf("exec count = %d, want 4 (lock + 2 deletes + 1 module insert)", len(tx.execs))
+		}
+		if !strings.Contains(tx.execs[2], "DELETE FROM terraform_module_declarations WHERE scope_id = $1 AND generation_id = $2") {
+			t.Fatalf("exec[2] = %q, want module slice delete", tx.execs[2])
+		}
+		insertArgs := tx.execArgs[3]
+		if len(insertArgs) != 14 {
+			t.Fatalf("module insert args len = %d, want 14 (exactly 1 clean row); args = %#v", len(insertArgs), insertArgs)
+		}
+		if got := insertArgs[5]; got != "clean_vpc" {
+			t.Fatalf("inserted module_name = %#v, want clean_vpc", got)
+		}
+	})
+
+	t.Run("all-interpolated batch deletes stale slice and inserts nothing", func(t *testing.T) {
+		t.Parallel()
+		tx := &recordingTx{}
+		writer := NewWriter(&recordingBeginner{tx: tx})
+		err := writer.ReplaceScopeGeneration(
+			context.Background(),
+			"git:repo-infra-stack",
+			"gen-2",
+			nil,
+			[]ModuleDeclarationRow{
+				{
+					RepoID:           "repo-infra-stack",
+					RelativePath:     "main.tf",
+					LineNumber:       10,
+					ModuleName:       "dirty_git",
+					Source:           "git::git@github.com:acme/tf-modules.git//wrapper?ref=${local.ref}",
+					NormalizedSource: "github.com/acme/tf-modules//wrapper",
+					SourceKind:       ModuleSourceKindGit,
+					RawVersion:       "${local.ref}",
+					SpecKind:         SpecKindUnresolved,
+				},
+			},
+		)
+		if err != nil {
+			t.Fatalf("ReplaceScopeGeneration() error = %v", err)
+		}
+		if len(tx.execs) != 3 {
+			t.Fatalf("exec count = %d, want 3 (lock + 2 deletes, 0 inserts)", len(tx.execs))
+		}
+	})
 }
 
 // TestWriterReplaceScopeGenerationRetractsStaleModuleRows proves a

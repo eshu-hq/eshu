@@ -84,9 +84,10 @@ func (w *Writer) ReplaceScopeGeneration(
 		}
 	}
 
-	for start := 0; start < len(modules); start += writeBatchSize {
-		end := min(start+writeBatchSize, len(modules))
-		if err := insertModuleBatch(ctx, tx, scopeID, generationID, modules[start:end]); err != nil {
+	cleanModules := filterCleanModuleRows(modules)
+	for start := 0; start < len(cleanModules); start += writeBatchSize {
+		end := min(start+writeBatchSize, len(cleanModules))
+		if err := insertModuleBatch(ctx, tx, scopeID, generationID, cleanModules[start:end]); err != nil {
 			return err
 		}
 	}
@@ -96,6 +97,26 @@ func (w *Writer) ReplaceScopeGeneration(
 	}
 	committed = true
 	return nil
+}
+
+func filterCleanModuleRows(rows []ModuleDeclarationRow) []ModuleDeclarationRow {
+	if len(rows) == 0 {
+		return nil
+	}
+	clean := make([]ModuleDeclarationRow, 0, len(rows))
+	for _, row := range rows {
+		if hasUnresolvedModuleInterpolation(row.Source) ||
+			hasUnresolvedModuleInterpolation(row.NormalizedSource) ||
+			hasUnresolvedModuleInterpolation(row.RawVersion) {
+			continue
+		}
+		clean = append(clean, row)
+	}
+	return clean
+}
+
+func hasUnresolvedModuleInterpolation(s string) bool {
+	return strings.Contains(s, "${") || strings.Contains(s, "{{")
 }
 
 func insertProviderBatch(

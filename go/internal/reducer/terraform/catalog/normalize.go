@@ -298,31 +298,50 @@ func ProviderLocalName(rawName, normalizedSource string) string {
 
 // ClassifyModuleSource classifies a Terraform/Terragrunt module source into
 // registry, git, or local, returns its canonical normalized_source, and
-// extracts any ?ref=<value> pin on git URLs or ?version=<value> pin on
+// extracts any literal ?ref=<value> pin on git URLs or ?version=<value> pin on
 // registry / Terragrunt tfr:/// sources. Unresolved template or interpolation
-// expressions in the source path itself are rejected with empty results.
+// expressions in the source path, host, userinfo, or subdir are rejected with
+// empty results; unresolved interpolations in ?ref= or ?version= pins are
+// cleared so callers keep the clean module source with an unresolved version.
 func ClassifyModuleSource(raw string) (normalized string, sourceKind string, versionRef string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", "", ""
 	}
-	if remainder, ok := localModuleSourceRemainder(trimmed); ok {
+	if remainder, fromHelper, ok := localModuleSourceRemainder(trimmed); ok {
 		if placeholderPattern.MatchString(remainder) {
 			return "", "", ""
+		}
+		if fromHelper {
+			return normalizeHelperLocalModuleSource(remainder), terraformcatalog.ModuleSourceKindLocal, ""
 		}
 		return normalizeLocalModuleSource(trimmed), terraformcatalog.ModuleSourceKindLocal, ""
 	}
 	if isGitModuleSource(trimmed) {
+		beforeQ, _, _ := strings.Cut(trimmed, "?")
+		if placeholderPattern.MatchString(beforeQ) {
+			return "", "", ""
+		}
 		norm, ref := normalizeGitModuleSource(trimmed)
 		if norm == "" || placeholderPattern.MatchString(norm) {
 			return "", "", ""
 		}
+		if placeholderPattern.MatchString(ref) {
+			ref = ""
+		}
 		return norm, terraformcatalog.ModuleSourceKindGit, ref
 	}
 	if isRegistryModuleSource(trimmed) {
+		beforeQ, _, _ := strings.Cut(trimmed, "?")
+		if placeholderPattern.MatchString(beforeQ) {
+			return "", "", ""
+		}
 		norm, ver := normalizeRegistryModuleSource(trimmed)
 		if norm == "" || placeholderPattern.MatchString(norm) {
 			return "", "", ""
+		}
+		if placeholderPattern.MatchString(ver) {
+			ver = ""
 		}
 		return norm, terraformcatalog.ModuleSourceKindRegistry, ver
 	}
@@ -332,9 +351,38 @@ func ClassifyModuleSource(raw string) (normalized string, sourceKind string, ver
 	return trimmed, terraformcatalog.ModuleSourceKindLocal, ""
 }
 
-func localModuleSourceRemainder(s string) (string, bool) {
+// sanitizeModuleSource returns a persisted source string free of unresolved
+// interpolation tokens. Clean raw sources are preserved verbatim; sources whose
+// query string or local path helper contained an interpolation are normalized
+// to their clean base plus any literal version/ref pin.
+func sanitizeModuleSource(raw, normalized, sourceKind, versionRef string) string {
+	trimmed := strings.TrimSpace(raw)
+	if !placeholderPattern.MatchString(trimmed) {
+		return trimmed
+	}
+	switch sourceKind {
+	case terraformcatalog.ModuleSourceKindLocal:
+		return normalized
+	case terraformcatalog.ModuleSourceKindGit:
+		beforeQ, _, _ := strings.Cut(trimmed, "?")
+		if versionRef != "" && !placeholderPattern.MatchString(versionRef) {
+			return beforeQ + "?ref=" + versionRef
+		}
+		return beforeQ
+	case terraformcatalog.ModuleSourceKindRegistry:
+		beforeQ, _, _ := strings.Cut(trimmed, "?")
+		if versionRef != "" && !placeholderPattern.MatchString(versionRef) {
+			return beforeQ + "?version=" + versionRef
+		}
+		return beforeQ
+	default:
+		return normalized
+	}
+}
+
+func localModuleSourceRemainder(s string) (remainder string, fromHelper bool, ok bool) {
 	if strings.HasPrefix(s, "./") || strings.HasPrefix(s, "../") || strings.HasPrefix(s, "/") {
-		return s, true
+		return s, false, true
 	}
 	for _, helper := range []string{
 		"${path.module}",
@@ -345,10 +393,21 @@ func localModuleSourceRemainder(s string) (string, bool) {
 		"${path_relative_to_include()}",
 	} {
 		if strings.HasPrefix(s, helper) {
-			return s[len(helper):], true
+			return s[len(helper):], true, true
 		}
 	}
-	return "", false
+	return "", false, false
+}
+
+func normalizeHelperLocalModuleSource(remainder string) string {
+	rel := strings.TrimLeft(strings.TrimSpace(remainder), "/")
+	if rel == "" {
+		return "."
+	}
+	if strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "./") {
+		return normalizeLocalModuleSource(rel)
+	}
+	return normalizeLocalModuleSource("./" + rel)
 }
 
 func normalizeLocalModuleSource(s string) string {

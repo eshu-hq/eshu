@@ -110,7 +110,8 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
-	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[]) AND d.normalized_source NOT LIKE '%${%'")
+	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
+	b.addCond(unresolvedModuleInterpolationExclusionSQL)
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
 	query := `SELECT d.normalized_source, COUNT(DISTINCT NULLIF(d.repo_id, '')) AS consumer_count
@@ -192,8 +193,14 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
+// unresolvedModuleInterpolationExclusionSQL excludes module declaration rows
+// carrying raw HCL `${...}` interpolation tokens in normalized_source, source,
+// or raw_version across every ungrouped, grouped, excluded-count, and
+// consumer-count read (#13678).
+const unresolvedModuleInterpolationExclusionSQL = "d.normalized_source NOT LIKE '%${%' AND d.source NOT LIKE '%${%' AND d.raw_version NOT LIKE '%${%'"
+
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
-	b.addCond("d.normalized_source NOT LIKE '%${%'")
+	b.addCond(unresolvedModuleInterpolationExclusionSQL)
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}

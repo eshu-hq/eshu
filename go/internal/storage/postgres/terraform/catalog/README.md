@@ -33,11 +33,13 @@ migration `452_terraform_catalog_declarations.sql`).
   sufficient for the bound; `range`, `unresolved`, and under-specified `partial`
   rows are excluded and counted by `CountExcludedProviders` /
   `CountExcludedModules`.
-- **Unresolved-interpolation read exclusion:** module reads (`ListModules`,
-  `CountExcludedModules`, `ListModuleConsumerCounts`) exclude rows whose
-  `normalized_source` still carries an unresolved `${` interpolation
-  (`d.normalized_source NOT LIKE '%${%'`), while never filtering raw `source`
-  so clean `?ref=${...}` rows stay visible.
+- **Unresolved-interpolation write/read exclusion:** `Writer.ReplaceScopeGeneration`
+  replaces the `(scope_id, generation_id)` slice atomically and skips any
+  module row carrying raw `${` or `{{` interpolation tokens in `source`,
+  `normalized_source`, or `raw_version`. Every module read (`ListModules`
+  ungrouped and grouped, `CountExcludedModules`, `ListModuleConsumerCounts`)
+  excludes `d.normalized_source NOT LIKE '%${%' AND d.source NOT LIKE '%${%'
+  AND d.raw_version NOT LIKE '%${%'`.
 - **Query telemetry labels:** every query stamps `db.WithQuerySummary` onto the
   context (`terraform_catalog.*`).
 

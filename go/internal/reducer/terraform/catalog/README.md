@@ -35,8 +35,12 @@ Implements `DomainTerraformCatalogProjection` (`terraform_catalog_projection`,
   any store write so the reducer queue dead-letters the intent rather than
   silently dropping applied providers.
 - `extractModules` skips fixture directories (`examples/`, `example/`,
-  `testdata/`, `fixtures/`, `__fixtures__/`) and `ClassifyModuleSource` rejects
-  unresolved template/interpolation paths.
+  `testdata/`, `fixtures/`, `__fixtures__/`); `ClassifyModuleSource` rejects
+  unresolved template/interpolation expressions in module source paths, hosts,
+  userinfo, or subdirs, clears interpolated `?ref=` / `?version=` query pins
+  (and `version` fields) to unresolved empty strings, and normalizes static
+  local path helpers (`${get_repo_root()}`, `${path.module}`, etc.) so
+  persisted rows never retain raw `${...}` tokens.
 
 ## Verification
 
