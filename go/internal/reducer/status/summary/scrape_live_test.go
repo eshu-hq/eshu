@@ -64,7 +64,7 @@ func (p *recordingPool) coordinatorCount() int {
 		for _, marker := range []string{
 			"configuration->'scan_interval'",
 			"FROM workflow_runs\nGROUP BY status",
-			"FROM workflow_work_items\nGROUP BY status",
+			"SELECT status, COUNT(*) AS count\nFROM workflow_work_items",
 			"FROM workflow_run_completeness\nGROUP BY status",
 			"AS active_claim_count,\n    (SELECT COUNT(*)",
 			"recent_failed_runs",
@@ -235,19 +235,20 @@ func TestScrapeStatementInventoryOnAnEmptyStoreLive(t *testing.T) {
 	onTotal, onActive, onCoordinator := inventory(scrapeSelection(), true)
 	t.Logf("statements per scrape on an empty store: before=%d (active-work %d, coordinator %d), reader off=%d (%d, %d), reader on=%d (%d, %d)",
 		beforeTotal, beforeActive, beforeCoordinator, offTotal, offActive, offCoordinator, onTotal, onActive, onCoordinator)
-	// 27: the 26 of before #10882 plus the one source-pacing latch read the live
-	// coordinator read issues whether or not the per-source leg is configured
-	// (one indexed read of the small workflow_claim_pacing table), so an engaged
-	// latch stays visible on a process without the thresholds.
-	if beforeTotal != 27 || beforeActive != 1 || beforeCoordinator != 8 {
-		t.Fatalf("before = %d statements, %d active-work, %d coordinator; want 27, 1 and 8", beforeTotal, beforeActive, beforeCoordinator)
+	// 25: the 24 after the Wave 2 excision removed the two retired
+	// aws_freshness_triggers reads plus the one source-pacing latch read the
+	// live coordinator read issues whether or not the per-source leg is
+	// configured (one indexed read of the small workflow_claim_pacing table),
+	// so an engaged latch stays visible on a process without the thresholds.
+	if beforeTotal != 25 || beforeActive != 1 || beforeCoordinator != 8 {
+		t.Fatalf("before = %d statements, %d active-work, %d coordinator; want 25, 1 and 8", beforeTotal, beforeActive, beforeCoordinator)
 	}
-	if offTotal != 21 || offActive != 0 || offCoordinator != 0 {
-		t.Fatalf("reader off = %d statements, %d active-work, %d coordinator; want 21 (the 17 stored-serve statements plus the four probe reads), 0 and 0",
+	if offTotal != 19 || offActive != 0 || offCoordinator != 0 {
+		t.Fatalf("reader off = %d statements, %d active-work, %d coordinator; want 19 (the 15 stored-serve statements plus the four probe reads), 0 and 0",
 			offTotal, offActive, offCoordinator)
 	}
-	if onTotal != 17 || onActive != 0 || onCoordinator != 0 {
-		t.Fatalf("reader on = %d statements, %d active-work, %d coordinator; want 17 (the active-work and the eight coordinator statements are replaced by a clock and a row read for each of the two models), 0 and 0",
+	if onTotal != 15 || onActive != 0 || onCoordinator != 0 {
+		t.Fatalf("reader on = %d statements, %d active-work, %d coordinator; want 15 (the active-work and the eight coordinator statements are replaced by a clock and a row read for each of the two models), 0 and 0",
 			onTotal, onActive, onCoordinator)
 	}
 }

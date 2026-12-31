@@ -49,7 +49,7 @@ func isLiveCoordinatorStatement(query string) bool {
 	for _, marker := range []string{
 		"configuration->'scan_interval'",
 		"FROM workflow_runs\nGROUP BY status",
-		"FROM workflow_work_items\nGROUP BY status",
+		"SELECT status, COUNT(*) AS count\nFROM workflow_work_items",
 		"FROM workflow_run_completeness\nGROUP BY status",
 		"AS active_claim_count,\n    (SELECT COUNT(*)",
 		"recent_failed_runs",

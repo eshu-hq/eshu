@@ -63,7 +63,7 @@ func TestStatusMetricsServeTheStoredCoordinatorWithItsOwnMarker(t *testing.T) {
 			}
 			return &fake.Rows{}, true
 		case strings.Contains(query, "configuration->'scan_interval'"), strings.Contains(query, "WITH workflow_collector_backpressure"),
-			strings.Contains(query, "FROM workflow_runs\nGROUP BY status"), strings.Contains(query, "FROM workflow_work_items\nGROUP BY status"):
+			strings.Contains(query, "FROM workflow_runs\nGROUP BY status"), strings.Contains(query, "SELECT status, COUNT(*) AS count\nFROM workflow_work_items"):
 			liveRuns++
 		}
 		return &fake.Rows{}, true
