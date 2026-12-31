@@ -116,8 +116,8 @@ Postgres and Neo4j instances using production seams:
   spurious dead letters, and the queue drains once pressure releases.
 - **Fault injection**: proves lease-expiry reclaim, retry with backoff, and
   idempotent replay converge together. Across 134 cells; the other 133 are
-  sharded across 15 CI jobs (the fault-free baseline repeated per shard, so CI
-  executes 148 cell runs for the 134-cell matrix), each live-reducer run
+  sharded across 15 CI jobs (the fault-free baseline repeated per shard, so
+  CI executes 148 cell runs for the 134-cell matrix), each live-reducer run
   injects a fault — mid-claim worker kill, forced lease expiry, transient
   graph-write failure, backend restart mid-drain, redelivery of a completed
   unit, and per-family variants — and must converge to the identical
