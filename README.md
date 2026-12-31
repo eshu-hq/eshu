@@ -242,7 +242,7 @@ versions and check release notes before upgrading).
 | Area | Status |
 | --- | --- |
 | Local Docker Compose stack | Supported path for local evaluation and development with Neo4j + Postgres ([eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) |
-| Kubernetes (Helm) | Chart `0.5.3` (`oci://ghcr.io/eshu-hq/charts/eshu --version 0.5.3`); see [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
+| Kubernetes (Helm) | Chart `0.6.0` (`oci://ghcr.io/eshu-hq/charts/eshu --version 0.6.0`); see [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Graph backend | Neo4j is the only validated deployed graph backend (embedded graph backend is unvalidated) |
 | HTTP API & MCP server | Supported (`eshu-api`, `eshu-mcp` `v0.3.2`) |
 | Standalone CLI & core binaries | User CLI in [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`), zero-Docker local SQLite MCP in [`eshu-local`](https://github.com/eshu-hq/eshu-local), 7 pure-Go data-plane/operator binaries in this repo (`CMD ["eshu-ingester"]`) |

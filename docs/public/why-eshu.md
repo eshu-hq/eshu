@@ -143,7 +143,7 @@ cloud re-platforming plans, and trace dependencies across 13 ecosystems.
   telemetry, read-only collectors (Vault reads metadata only; Terraform state
   redacts secrets), MIT-licensed open source.
 - **Honest maturity limits:** Eshu is pre-release `0.x` software (Helm chart
-  `0.5.3`; pin versions and start with an evaluation). Neo4j is the only
+  `0.6.0`; pin versions and start with an evaluation). Neo4j is the only
   supported deployed graph backend (an embedded local graph backend is not currently
   validated).
   Check [Collector and reducer readiness](reference/collector-reducer-readiness.md)
