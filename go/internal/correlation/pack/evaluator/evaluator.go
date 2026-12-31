@@ -93,11 +93,59 @@ func prepareFacts(p pack.Pack, facts []Fact) ([]Fact, error) {
 	return sorted, nil
 }
 
+// admitFanoutByLeft counts how many admit rules consume each extract_key rule
+// via a match rule. Every record emitted by such an extract_key rule produces
+// at least that many distinct admission_decision intents (decision IDs include
+// admit rule, left rule, scope, fact ID, and for_each ord), so exceeding
+// limits.max_intents during extraction can never succeed downstream.
+func (r *run) admitFanoutByLeft() map[string]int {
+	byMatch := make(map[string]int)
+	for _, rule := range r.p.Rules {
+		if rule.Kind == pack.RuleKindAdmit {
+			byMatch[rule.Match]++
+		}
+	}
+	byLeft := make(map[string]int)
+	for _, rule := range r.p.Rules {
+		if rule.Kind == pack.RuleKindMatch {
+			if n := byMatch[rule.Name]; n > 0 {
+				byLeft[rule.Left] += n
+			}
+		}
+	}
+	return byLeft
+}
+
+func (r *run) checkDecisionLimit() error {
+	total := 0
+	for _, rule := range r.p.Rules {
+		if rule.Kind == pack.RuleKindAdmit {
+			total += len(r.matches[rule.Match])
+			if total > r.p.Limits.MaxIntents {
+				return fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			}
+		}
+	}
+	return nil
+}
+
 func (r *run) execute() (Result, error) {
+	fanoutByLeft := r.admitFanoutByLeft()
+	plannedDecisions := 0
 	for _, rule := range r.p.Rules {
 		if rule.Kind == pack.RuleKindExtractKey {
-			r.records[rule.Name] = r.extract(rule)
-			r.stats.Records += len(r.records[rule.Name])
+			fanout := fanoutByLeft[rule.Name]
+			maxRecords := -1
+			if fanout > 0 {
+				maxRecords = (r.p.Limits.MaxIntents - plannedDecisions) / fanout
+			}
+			recs, err := r.extract(rule, maxRecords)
+			if err != nil {
+				return Result{}, err
+			}
+			r.records[rule.Name] = recs
+			r.stats.Records += len(recs)
+			plannedDecisions += len(recs) * fanout
 		}
 	}
 	for _, ix := range r.p.Indexes {
@@ -107,6 +155,9 @@ func (r *run) execute() (Result, error) {
 		if rule.Kind == pack.RuleKindMatch {
 			r.matches[rule.Name] = r.match(rule)
 		}
+	}
+	if err := r.checkDecisionLimit(); err != nil {
+		return Result{}, err
 	}
 	cands := r.admitAll()
 	intents, err := r.emitAll(cands)

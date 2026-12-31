@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/rand"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -902,5 +903,61 @@ func TestEvaluateResolveTiesBoundsCompetingWith(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestEvaluateFailsFastOnIntentLimitBeforeMaterializingRecords proves that a
+// legal pack whose for_each fan-out exceeds limits.max_intents returns
+// ErrIntentLimit during extraction/admission instead of materializing hundreds
+// of thousands of records and decisions first.
+func TestEvaluateFailsFastOnIntentLimitBeforeMaterializingRecords(t *testing.T) {
+	const (
+		factCount   = 2_000
+		tagsPerFact = 200 // 400,000 records if materialized without early bound
+		maxIntents  = 10
+	)
+	p := pack.Pack{
+		APIVersion:   "correlation-pack/v1",
+		Metadata:     pack.Metadata{Name: "early-intent-bound", Version: "1.0.0", Domain: "test"},
+		TiePolicy:    pack.TieAbstainAmbiguous,
+		TruthCeiling: pack.TruthLevelDerived,
+		Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: factCount + 10, MaxForEach: 256, MaxMatches: 16, MaxIntents: maxIntents},
+		Inputs: []pack.Input{
+			{Name: "left", FactKind: "left_fact", Scope: pack.ScopeCross},
+		},
+		Rules: []pack.Rule{
+			{
+				Name:    "left_key",
+				Kind:    pack.RuleKindExtractKey,
+				Input:   "left",
+				ForEach: &pack.ForEach{Path: "fact.attributes.tags", As: "tag", Max: 256},
+				Key:     &pack.Expr{Ref: "tag"},
+			},
+			{Name: "join", Kind: pack.RuleKindMatch, Left: "left_key", MaxMatches: ptr(16)},
+			{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
+		},
+		Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+	}
+
+	tags := make([]any, tagsPerFact)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("tag-%03d", i)
+	}
+	facts := make([]evaluator.Fact, factCount)
+	for i := range facts {
+		facts[i] = fact("left_fact", "s1", fmt.Sprintf("f-%04d", i), map[string]any{"tags": tags})
+	}
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := evaluator.Evaluate(p, facts)
+	runtime.ReadMemStats(&after)
+
+	if !errors.Is(err, evaluator.ErrIntentLimit) {
+		t.Fatalf("Evaluate() error = %v, want %v", err, evaluator.ErrIntentLimit)
+	}
+	allocatedMB := float64(after.TotalAlloc-before.TotalAlloc) / (1024 * 1024)
+	if allocatedMB > 50 {
+		t.Fatalf("Evaluate() allocated %.1f MB before returning ErrIntentLimit (want <= 50 MB; records/decisions must not be fully materialized)", allocatedMB)
 	}
 }

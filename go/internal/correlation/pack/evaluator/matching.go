@@ -4,6 +4,8 @@
 package evaluator
 
 import (
+	"fmt"
+
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
@@ -62,8 +64,11 @@ func factEnvValue(f *Fact) map[string]any {
 }
 
 // extract runs one extract_key rule over the facts of its input kind. Facts are
-// already in sorted order, so output order is deterministic.
-func (r *run) extract(rule pack.Rule) []record {
+// already in sorted order, so output order is deterministic. When maxRecords >=
+// 0 (the rule feeds at least one admit rule), extract fails fast with
+// ErrIntentLimit before materializing records that are guaranteed to exceed
+// limits.max_intents downstream.
+func (r *run) extract(rule pack.Rule, maxRecords int) ([]record, error) {
 	in := r.inputs[rule.Input]
 	var out []record
 	for i := range r.facts {
@@ -73,6 +78,9 @@ func (r *run) extract(rule pack.Rule) []record {
 		}
 		base := env{"fact": factEnvValue(f)}
 		if rule.ForEach == nil {
+			if maxRecords >= 0 && len(out) >= maxRecords {
+				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			}
 			out = append(out, r.keyRecord(rule, f, base, 0, "", nil))
 			continue
 		}
@@ -81,16 +89,25 @@ func (r *run) extract(rule pack.Rule) []record {
 		list, isList := asList(raw)
 		switch {
 		case !ok || !isList:
+			if maxRecords >= 0 && len(out) >= maxRecords {
+				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			}
 			out = append(out, record{rule: rule.Name, fact: f, problem: ReasonKeyUnresolved})
 		case len(list) > min(fe.Max, r.p.Limits.MaxForEach):
+			if maxRecords >= 0 && len(out) >= maxRecords {
+				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			}
 			out = append(out, record{rule: rule.Name, fact: f, problem: ReasonForEachOverflow})
 		default:
+			if maxRecords >= 0 && len(out)+len(list) > maxRecords {
+				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			}
 			for ord, elem := range list {
 				out = append(out, r.keyRecord(rule, f, base.with(fe.As, elem), ord, fe.As, elem))
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (r *run) keyRecord(rule pack.Rule, f *Fact, e env, ord int, name string, elem any) record {
