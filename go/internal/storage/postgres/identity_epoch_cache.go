@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -455,7 +456,7 @@ func (c *IdentityEpochCache) leadSnapshot(
 			c.finish(flight, nil)
 			return nil, ctxErr
 		}
-		var probeErr identitySnapshotProbeError
+		var probeErr containerimage.IdentitySnapshotProbeError
 		if errors.As(err, &probeErr) {
 			c.inst.IdentityCachePassthroughTotal.Add(ctx, 1,
 				metric.WithAttributes(telemetry.AttrReason(identityDiscardProbeError)))

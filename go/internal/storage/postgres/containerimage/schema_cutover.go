@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
-const containerImageIdentityCutoverSchemaSQL = `
+// CutoverSchemaSQL defines the container_image_identity_cutovers marker
+// table, claim-epoch advancement trigger, cutover marker guard trigger, legacy
+// fact guard triggers, and legacy cleanup partial index.
+const CutoverSchemaSQL = `
 DO $migration$
 BEGIN
     EXECUTE $ddl$

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage_test
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #7916 disposable PostgreSQL 18 proof that a pending first generation without an active predecessor defers its reducer intent without counting an attempt, then replays after actual projector Ack creates the activation epoch; enrolled in the live-postgres-readiness runner
@@ -16,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -82,7 +85,7 @@ INSERT INTO fact_work_items (
 	}
 
 	now := time.Now().UTC()
-	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, owner, time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 3
 	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
@@ -103,12 +106,12 @@ INSERT INTO fact_work_items (
 	if intent.GenerationID != generationID {
 		t.Fatalf("claimed generation = %q, want %q", intent.GenerationID, generationID)
 	}
-	store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+	store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	writeCalls := new(int)
 	handler := containerimage.ContainerImageIdentityHandler{
 		FactLoader:      epochBarrierFactLoader{},
 		Writer:          epochBarrierWriter{store: store, writes: writeCalls},
-		GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
+		GenerationCheck: pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db}),
 	}
 	logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, generationID, intent.IntentID, "before_reducer")
 	_, handleErr := handler.Handle(ctx, intent)
@@ -207,7 +210,7 @@ INSERT INTO fact_work_items (
 		logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, generationID, intent.IntentID, "repeated_deferral")
 	}
 
-	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, projectorOwner, time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: db}, projectorOwner, time.Minute)
 	// #11015: freeze the projector clock on the test clock so the activation
 	// wake's visible_at is ordered against the same clock the reducer claims
 	// observe, instead of relying on wall-clock skew staying under a minute.
@@ -331,7 +334,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-failed-probe", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "reducer-7916-failed-probe", time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 3
 	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
@@ -348,11 +351,11 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 	if err != nil || !claimed {
 		t.Fatalf("claim = (%v, %v)", claimed, err)
 	}
-	store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+	store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	writeCalls := new(int)
 	handler := containerimage.ContainerImageIdentityHandler{
 		FactLoader: epochBarrierFactLoader{}, Writer: epochBarrierWriter{store: store, writes: writeCalls},
-		GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
+		GenerationCheck: pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db}),
 	}
 	_, firstErr := handler.Handle(ctx, intent)
 	var pending reducercontract.GenerationNotYetActiveError
@@ -363,7 +366,7 @@ VALUES ($1, $2, $3, 'projector', 'source_local', 'running',
 		t.Fatal(err)
 	}
 	logFirstGenerationBarrierSnapshot(t, ctx, db, scopeID, generationID, intent.IntentID, "before_projector_failure")
-	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector-7916-failed-probe", time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: db}, "projector-7916-failed-probe", time.Minute)
 	// #11015: freeze the projector clock on the test clock so the terminal
 	// Fail wake's visible_at is ordered against the same clock the reducer
 	// claim observes, instead of relying on wall-clock skew staying under

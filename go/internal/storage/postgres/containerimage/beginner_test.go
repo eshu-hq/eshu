@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage
 
 import (
 	"context"
 	"database/sql"
 	"testing"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -33,6 +34,9 @@ func TestContainerImageIdentityBeginnerAdaptsPostgresTransaction(t *testing.T) {
 	}
 	if !innerTx.committed {
 		t.Fatal("inner transaction was not committed")
+	}
+	if !factwrite.CanProbeOwners(containerImageIdentityTx{}) {
+		t.Fatal("containerImageIdentityTx cannot run the fact owner probe")
 	}
 }
 

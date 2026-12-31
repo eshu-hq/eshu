@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
@@ -13,6 +14,8 @@ import (
 	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
@@ -302,4 +305,67 @@ func (s FactStore) FoldPythonReachabilityFiles(
 		payloadValues,
 		fold,
 	)
+}
+
+// ListRunningScannerImageFactsPage reads one bounded page of currently active
+// runtime evidence from enabled producers.
+func (s FactStore) ListRunningScannerImageFactsPage(
+	ctx context.Context,
+	afterFactID string,
+	limit int,
+) ([]facts.Envelope, error) {
+	return containerimage.ListRunningScannerImageFactsPage(ctx, s.database, afterFactID, limit)
+}
+
+// ProbeContainerIdentityEpoch returns the identity epoch the next
+// container_image_identity run would read (#10878).
+func (s *FactStore) ProbeContainerIdentityEpoch(
+	ctx context.Context,
+) (reducercontract.ContainerIdentityReopenEpoch, error) {
+	return containerimage.ProbeContainerIdentityEpoch(ctx, s.env())
+}
+
+func (s *FactStore) probeIdentityEpoch(ctx context.Context) (identityEpoch, error) {
+	epoch, err := containerimage.ProbeIdentityEpoch(ctx, s.env())
+	if err != nil {
+		return identityEpoch{}, err
+	}
+	return identityEpochFromActive(epoch), nil
+}
+
+func (s *FactStore) loadIdentityFactsWithEpochSnapshot(
+	ctx context.Context,
+	recordProbeDuration func(time.Duration),
+) ([]facts.Envelope, identityEpoch, error) {
+	loaded, epoch, err := containerimage.LoadIdentityFactsWithEpochSnapshot(ctx, s.env(), recordProbeDuration)
+	if err != nil {
+		return nil, identityEpoch{}, err
+	}
+	return loaded, identityEpochFromActive(epoch), nil
+}
+
+func (s *FactStore) supportsIdentityReadSnapshot() bool {
+	if !s.impactStaticSnapshot && s.lsnReader != nil {
+		return true
+	}
+	return databaseSupportsReadOnlyRepeatableRead(s.database)
+}
+
+func databaseSupportsReadOnlyRepeatableRead(database db.ExecQueryer) bool {
+	if instrumented, ok := database.(*InstrumentedDB); ok {
+		if instrumented == nil {
+			return false
+		}
+		return databaseSupportsReadOnlyRepeatableRead(instrumented.Inner)
+	}
+	_, ok := database.(db.ReadOnlyRepeatableReadBeginner)
+	return ok
+}
+
+func identityEpochFromActive(epoch activefacts.Epoch) identityEpoch {
+	return identityEpoch{
+		count:             epoch.Count,
+		maxObservedAt:     epoch.MaxObservedAt,
+		activeFingerprint: epoch.ActiveFingerprint,
+	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
@@ -84,7 +85,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.worker, "runtime-writer")
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
 	coordinatorStore := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
-	sourceStore := RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
+	sourceStore := pgcontainerimage.RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "skipgen",
 		[]vulnconfig.RunningImageObservation{
 			{

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
@@ -113,7 +114,7 @@ func (tx *supplyChainImpactRoutingTx) QueryContext(_ context.Context, query stri
 	case protectedStaticFactsByPayloadQuery, protectedStaticFactsByPayloadCursorQuery:
 		r.calls = append(r.calls, supplyChainImpactRoutedCall{Label: "python_fold_snapshot", Args: args})
 		return &queueFakeRows{rows: r.pythonFoldPayloadRows(args)}, nil
-	case listCurrentContainerImageIdentitySupportFactsQuery:
+	case activefacts.ListCurrentContainerImageIdentitySupportFactsQuery:
 		r.calls = append(r.calls, supplyChainImpactRoutedCall{Label: "identity", Args: args})
 		cursor, limit := args[5].(string), args[6].(int)
 		var rows [][]any
@@ -221,7 +222,7 @@ func supplyChainImpactRoutedFactRow(id, kind string) []any {
 
 // supplyChainImpactSupportID builds a parseable identity support fact ID.
 func supplyChainImpactSupportID(n int) string {
-	return fmt.Sprintf("%s%x:%x:%064x", containerImageIdentitySupportFactIDPrefix, "scope-a", fmt.Sprintf("%06d", n), n)
+	return fmt.Sprintf("%s%x:%x:%064x", activefacts.ContainerImageIdentitySupportFactIDPrefix, "scope-a", fmt.Sprintf("%06d", n), n)
 }
 
 // callsFor returns the calls with one label.

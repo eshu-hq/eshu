@@ -67,16 +67,6 @@ func fenceWork(generationID string) projector.ScopeGenerationWork {
 	}
 }
 
-func generationState(t *testing.T, database *sql.DB, generationID string) string {
-	t.Helper()
-	var status string
-	if err := database.QueryRow(`SELECT status FROM scope_generations WHERE generation_id = $1`,
-		generationID).Scan(&status); err != nil {
-		t.Fatalf("read generation %s: %v", generationID, err)
-	}
-	return status
-}
-
 // heartbeatProofDB returns a fresh proof schema seeded with scope-hb, whose
 // published generation is gen-pub. seedSQL adds the generation under test and
 // its running projector row.
@@ -374,42 +364,6 @@ INSERT INTO ingestion_scopes (
 	}
 }
 
-// seedClaimMaintenanceWork inserts one generation and its projector work row.
-// age orders ingested_at and updated_at; claimUntil is relative to now.
-func seedClaimMaintenanceWork(
-	t *testing.T,
-	database *sql.DB,
-	scopeID, generationID, generationStatus, workStatus string,
-	age time.Duration,
-	claimUntil *time.Duration,
-) {
-	t.Helper()
-	at := time.Now().UTC().Add(-age)
-	if _, err := database.Exec(`
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status
-) VALUES ($1, $2, 'push', $3, $3, $4)
-`, generationID, scopeID, at, generationStatus); err != nil {
-		t.Fatalf("insert generation %s: %v", generationID, err)
-	}
-	var until any
-	owner := any(nil)
-	if claimUntil != nil {
-		until = time.Now().UTC().Add(*claimUntil)
-		owner = "other-worker"
-	}
-	if _, err := database.Exec(`
-INSERT INTO fact_work_items (
-    work_item_id, scope_id, generation_id, stage, domain, status,
-    attempt_count, lease_owner, claim_until, visible_at, payload,
-    created_at, updated_at, last_attempt_at
-) VALUES ($1, $2, $3, 'projector', 'source_local', $4, 1, $5, $6, $7,
-          '{}'::jsonb, $7, $7, $7)
-`, projectorqueue.ProjectorWorkItemID(scopeID, generationID), scopeID, generationID, workStatus, owner, until, at); err != nil {
-		t.Fatalf("insert work %s: %v", generationID, err)
-	}
-}
-
 func seedProjectorSourceFairnessScope(
 	t *testing.T,
 	ctx context.Context,
@@ -502,19 +456,6 @@ type supersededClaimRow struct {
 	workItemID string
 	status     string
 	claimUntil *time.Duration
-}
-
-// workState reads status, failure_class, and lease owner for one work row.
-func workState(t *testing.T, database *sql.DB, scopeID, generationID string) (string, string, string) {
-	t.Helper()
-	var status string
-	var failureClass, owner sql.NullString
-	if err := database.QueryRow(`
-SELECT status, failure_class, lease_owner FROM fact_work_items WHERE work_item_id = $1
-`, projectorqueue.ProjectorWorkItemID(scopeID, generationID)).Scan(&status, &failureClass, &owner); err != nil {
-		t.Fatalf("read work %s: %v", generationID, err)
-	}
-	return status, failureClass.String, owner.String
 }
 
 // claimDeadlockProofAdminDSN resolves the administrative DSN openClaimDeadlockProofDB

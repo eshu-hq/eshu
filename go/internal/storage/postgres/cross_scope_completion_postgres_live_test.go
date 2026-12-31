@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 
@@ -330,8 +331,8 @@ WHERE work_item_id = $1
 // comparison, not a canned verdict.
 func identitySuppressionLiveWriter(db *sql.DB) containerimage.PostgresContainerImageIdentitySupportWriter {
 	return containerimage.PostgresContainerImageIdentitySupportWriter{
-		ActivationLookup: NewContainerImageIdentityScopeStateStore(SQLDB{DB: db}),
-		ClaimedExecer:    ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
+		ActivationLookup: pgcontainerimage.NewContainerImageIdentityScopeStateStore(SQLDB{DB: db}),
+		ClaimedExecer:    pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
 	}
 }
 

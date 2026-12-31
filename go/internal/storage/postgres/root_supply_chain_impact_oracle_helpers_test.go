@@ -117,8 +117,8 @@ func walkSupplyChainImpactRetiredOracle(
 	identityCursor := ""
 	for {
 		args := []any{filter.SubjectDigests, filter.ImageRefs, filter.RepositoryIDs, filter.RepositoryIDs, filter.RepositoryIDs, identityCursor, listFactsByKindPageSize}
-		statements = append(statements, supplyChainImpactRecordedStatement{Query: listCurrentContainerImageIdentitySupportFactsQuery, Args: args})
-		page := supplyChainImpactOracleQueryRows(t, ctx, database, listCurrentContainerImageIdentitySupportFactsQuery, args)
+		statements = append(statements, supplyChainImpactRecordedStatement{Query: activefacts.ListCurrentContainerImageIdentitySupportFactsQuery, Args: args})
+		page := supplyChainImpactOracleQueryRows(t, ctx, database, activefacts.ListCurrentContainerImageIdentitySupportFactsQuery, args)
 		identity = append(identity, page...)
 		if len(page) < listFactsByKindPageSize {
 			break

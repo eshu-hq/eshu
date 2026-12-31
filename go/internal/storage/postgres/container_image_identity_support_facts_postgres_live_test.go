@@ -424,3 +424,33 @@ func cleanupContainerImageIdentitySupportFactsLive(
 		t.Fatalf("clean support-grain scope: %v", err)
 	}
 }
+
+func seedContainerImageIdentityHeldSupportScope(
+	t *testing.T,
+	db *sql.DB,
+	scopeID string,
+	generationID string,
+) {
+	t.Helper()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	if _, err := db.Exec(`
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, payload
+) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', '{}'::jsonb)
+`, scopeID, now); err != nil {
+		t.Fatalf("seed held-support scope: %v", err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload
+) VALUES ($2, $1, 'test', $3, $3, 'active', '{}'::jsonb)
+`, scopeID, generationID, now); err != nil {
+		t.Fatalf("seed held-support generation: %v", err)
+	}
+	if _, err := db.Exec(`
+UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1
+`, scopeID, generationID); err != nil {
+		t.Fatalf("activate held-support generation: %v", err)
+	}
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package containerimage_test
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason #7916 disposable PostgreSQL 18 proof that actual sequential and batch reducer Service.Run dispatches defer first-generation work while an unrelated ready scope progresses, then replay after projector Ack; enrolled in the live-postgres-readiness runner
@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
+	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -61,7 +64,7 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 			)
 			seedFirstGenerationServiceScopes(t, ctx, db, pendingScope, pendingGen, readyScope, readyGen, projOwner)
 			now := time.Now().UTC()
-			queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-service-"+mode.name, time.Minute)
+			queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "reducer-7916-service-"+mode.name, time.Minute)
 			queue.RetryDelay = time.Second
 			queue.MaxAttempts = 2
 			queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
@@ -78,12 +81,12 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 					t.Fatalf("enqueue %s = (%+v, %v), want one", row.scopeID, result, err)
 				}
 			}
-			store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+			store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 			writes := new(int)
 			handler := containerimage.ContainerImageIdentityHandler{
 				FactLoader:      epochBarrierFactLoader{},
 				Writer:          epochBarrierWriter{store: store, writes: writes},
-				GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
+				GenerationCheck: pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db}),
 			}
 			var pendingHandlerCalls, readyHandlerCalls atomic.Int32
 			spy := reducerregistry.HandlerFunc(func(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
@@ -109,7 +112,7 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 			if err != nil {
 				t.Fatalf("new reducer runtime: %v", err)
 			}
-			runtime.GenerationCheck = NewGenerationFreshnessCheck(SQLDB{DB: db})
+			runtime.GenerationCheck = pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db})
 			service := engine.Service{
 				PollInterval: time.Second, WorkSource: queue, WorkSink: queue, Executor: runtime,
 				Workers: mode.workers, BatchClaimSize: 2,
@@ -155,7 +158,7 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 				}
 				assertNoFirstGenerationReducerDeadLetters(t, ctx, db, pendingScope)
 			}
-			projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, projOwner, time.Minute)
+			projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: db}, projOwner, time.Minute)
 			if err := projectorQueue.Ack(ctx, projector.ScopeGenerationWork{
 				Scope:        scope.IngestionScope{ScopeID: pendingScope},
 				Generation:   scope.ScopeGeneration{GenerationID: pendingGen, ScopeID: pendingScope},
@@ -250,7 +253,7 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 	seedContainerImageIdentityAckScope(t, ctx, db, scopeID)
 	seedClaimMaintenanceWork(t, db, scopeID, olderGen, "pending", "pending", 2*time.Hour, nil)
 	now := time.Now().UTC()
-	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "reducer-7916-superseded", time.Minute)
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "reducer-7916-superseded", time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 2
 	queue.ClaimDomains = []reducercontract.Domain{reducer.DomainContainerImageIdentity}
@@ -266,12 +269,12 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 	if err != nil || !claimed {
 		t.Fatalf("claim older intent = (%v, %v)", claimed, err)
 	}
-	store := NewContainerImageIdentityScopeStateStore(SQLDB{DB: db})
+	store := pgcontainerimage.NewContainerImageIdentityScopeStateStore(postgres.SQLDB{DB: db})
 	writes := new(int)
 	handler := containerimage.ContainerImageIdentityHandler{
 		FactLoader:      epochBarrierFactLoader{},
 		Writer:          epochBarrierWriter{store: store, writes: writes},
-		GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
+		GenerationCheck: pgingestion.NewGenerationFreshnessCheck(postgres.SQLDB{DB: db}),
 	}
 	_, pendingErr := handler.Handle(ctx, intent)
 	var notActive reducercontract.GenerationNotYetActiveError
@@ -282,7 +285,7 @@ func TestContainerImageIdentityFirstGenerationSupersededWhileNullLive(t *testing
 		t.Fatalf("defer older reducer intent: %v", err)
 	}
 	seedClaimMaintenanceWork(t, db, scopeID, newerGen, "pending", "pending", time.Hour, nil)
-	projectorQueue := projectorqueue.NewProjectorQueue(SQLDB{DB: db}, "projector-7916-superseded", time.Minute)
+	projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: db}, "projector-7916-superseded", time.Minute)
 	// #11015: freeze the projector clock on the test clock so the
 	// Claim-sweep wake's visible_at is ordered against the same clock the
 	// reducer claim observes, instead of relying on wall-clock skew staying

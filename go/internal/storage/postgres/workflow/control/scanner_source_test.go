@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -102,8 +102,8 @@ func TestRunningImageSourceStoreSplitClaimPlaneRouting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			startQ := &fakeRunningImageQueryer{rows: &fakeRunningImageRows{vals: []int64{42}}}
-			store := postgres.RunningImageSourceStore{DB: startQ, SplitClaimPlane: tc.splitClaimPlane}
-			fence, err := store.StartCollection(context.Background(), postgres.RunningImageCollectionStart{
+			store := pgcontainerimage.RunningImageSourceStore{DB: startQ, SplitClaimPlane: tc.splitClaimPlane}
+			fence, err := store.StartCollection(context.Background(), pgcontainerimage.RunningImageCollectionStart{
 				ProducerInstanceID: "k8s-1",
 				SourceScopeID:      "kubernetes://prod",
 				FreshGenerationID:  "gen-1",
@@ -117,7 +117,7 @@ func TestRunningImageSourceStoreSplitClaimPlaneRouting(t *testing.T) {
 
 			pubQ := &fakeRunningImageQueryer{rows: &fakeRunningImageRows{vals: []int64{9}}}
 			store.DB = pubQ
-			epoch, err := store.PublishGeneration(context.Background(), postgres.RunningImagePublication{
+			epoch, err := store.PublishGeneration(context.Background(), pgcontainerimage.RunningImagePublication{
 				ProducerInstanceID: "k8s-1",
 				SourceScopeID:      "kubernetes://prod",
 				SourceGenerationID: "gen-1",

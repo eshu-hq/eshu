@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
@@ -77,7 +78,7 @@ func TestScannerImageTargetHostedBoundaryAndGrantRevocationLive(t *testing.T) {
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
 	coordinatorStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.coordinator.db})
 	workerStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.worker.db})
-	sourceStore := postgres.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
+	sourceStore := pgcontainerimage.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "hosted",
 		[]vulnconfig.RunningImageObservation{
 			{

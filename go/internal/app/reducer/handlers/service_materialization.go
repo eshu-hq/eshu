@@ -8,6 +8,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
@@ -61,9 +62,9 @@ func ContainerImageIdentityWriterFor(
 		return nil
 	}
 	return identity.PostgresContainerImageIdentitySupportWriter{
-		ActivationLookup:  postgres.NewContainerImageIdentityScopeStateStore(database),
-		HeldSupportLoader: postgres.NewContainerImageIdentityHeldSupportStore(database),
-		ClaimedExecer:     postgres.ContainerImageIdentityClaimedExecer{DB: database},
+		ActivationLookup:  pgcontainerimage.NewContainerImageIdentityScopeStateStore(database),
+		HeldSupportLoader: pgcontainerimage.NewContainerImageIdentityHeldSupportStore(database),
+		ClaimedExecer:     pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: database},
 	}
 }
 

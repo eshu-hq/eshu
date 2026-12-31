@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
@@ -76,9 +77,9 @@ func newCloudReopenOrderingHarness(t *testing.T) cloudReopenOrderingHarness {
 		handler: containerimage.ContainerImageIdentityHandler{
 			FactLoader: NewFactStore(adapter),
 			Writer: containerimage.PostgresContainerImageIdentitySupportWriter{
-				ActivationLookup:  NewContainerImageIdentityScopeStateStore(adapter),
-				HeldSupportLoader: NewContainerImageIdentityHeldSupportStore(adapter),
-				ClaimedExecer:     ContainerImageIdentityClaimedExecer{DB: adapter},
+				ActivationLookup:  pgcontainerimage.NewContainerImageIdentityScopeStateStore(adapter),
+				HeldSupportLoader: pgcontainerimage.NewContainerImageIdentityHeldSupportStore(adapter),
+				ClaimedExecer:     pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: adapter},
 			},
 		},
 	}

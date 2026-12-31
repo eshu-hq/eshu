@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
@@ -53,7 +54,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.coordinator, "authority-control")
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.worker, "runtime-writer")
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
-	sourceStore := RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
+	sourceStore := pgcontainerimage.RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
 	mkObservation := func(object, slot, repo, reference, observationDigest, generation string) vulnconfig.RunningImageObservation {
 		return vulnconfig.RunningImageObservation{
 			ProducerClass:      vulnconfig.RunningImageProducerKubernetesPod,
@@ -69,7 +70,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 		[]vulnconfig.RunningImageObservation{
 			mkObservation("pod-a", "regular:c-a", "team/alpha", "registry.example.invalid/team/alpha:release", digest, "matrixgen"),
 		})
-	unpubFence, err := sourceStore.StartCollection(ctx, RunningImageCollectionStart{
+	unpubFence, err := sourceStore.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		FreshGenerationID: "matrixunpub", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -80,7 +81,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unpubReceipt, err := sourceStore.StagePage(ctx, RunningImagePage{
+	unpubReceipt, err := sourceStore.StagePage(ctx, pgcontainerimage.RunningImagePage{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		SourceGenerationID: "matrixunpub", CollectionFence: unpubFence,
 		DeliveryID: "delivery-matrixunpub", PageIndex: 0,

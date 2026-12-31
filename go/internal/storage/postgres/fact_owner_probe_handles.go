@@ -15,13 +15,9 @@ import (
 // through factwrite.OwnerProbeQueryer. TestFactOwnerWriteHandlesCanProbe pins
 // them and TestEveryTransactionWrapperIsAFactOwnerWriteHandle fails when a new
 // db.Transaction wrapper is added without being listed. The AWS drift
-// admission transaction carries its own QueryFactOwners in aws/drift, and the
-// supply-chain impact writer transaction carries its own in supply/winners.
-
-// QueryFactOwners lends the owner probe a read on this transaction.
-func (tx containerImageIdentityTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return tx.tx.QueryContext(ctx, query, args...)
-}
+// admission transaction carries its own QueryFactOwners in aws/drift, the
+// container-image identity transaction carries its own in containerimage, and
+// the supply-chain impact writer transaction carries its own in supply/winners.
 
 // QueryFactOwners lends the owner probe a read on this transaction.
 func (t serviceMaterializationTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {

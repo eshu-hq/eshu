@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 )
 
 // Real-Postgres proofs for reducerFactBatchInsertQuery's ON CONFLICT semantics
@@ -84,13 +85,13 @@ func containerImageIdentityFenceLiveWriter(
 	db *sql.DB,
 ) containerimage.PostgresContainerImageIdentityWriter {
 	adapter := SQLDB{DB: db}
-	cutoverStore := NewContainerImageIdentityCutoverStore(adapter)
+	cutoverStore := pgcontainerimage.NewContainerImageIdentityCutoverStore(adapter)
 	return containerimage.PostgresContainerImageIdentityWriter{
 		DB:                  adapter,
-		Beginner:            ContainerImageIdentityBeginner{Beginner: adapter},
+		Beginner:            pgcontainerimage.ContainerImageIdentityBeginner{Beginner: adapter},
 		CutoverLookup:       cutoverStore,
 		LegacyCleanupLookup: cutoverStore,
-		ClaimedExecer:       ContainerImageIdentityClaimedExecer{DB: adapter},
+		ClaimedExecer:       pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: adapter},
 	}
 }
 

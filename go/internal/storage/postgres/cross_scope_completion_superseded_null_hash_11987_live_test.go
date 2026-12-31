@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -199,7 +200,7 @@ ON CONFLICT (singleton) DO UPDATE SET identity_format = 'digest_v3', cutover_at 
 		t.Fatalf("set digest_v3 cutover: %v", err)
 	}
 	writer := containerimage.PostgresContainerImageIdentitySupportWriter{
-		ClaimedExecer: ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
+		ClaimedExecer: pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
 		Now:           func() time.Time { return now },
 	}
 	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)

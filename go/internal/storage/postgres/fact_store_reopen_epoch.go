@@ -9,6 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
@@ -26,14 +27,14 @@ func (s *FactStore) ProbeKubernetesTopologyReopenEpoch(
 	if s.database == nil {
 		return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("fact store database is required")
 	}
-	var probed identityEpoch
+	var probed activefacts.Epoch
 	if s.lsnReader != nil && !s.impactStaticSnapshot {
 		minLSN, err := pgshared.ResolveCurrentPrimaryWALMinLSN(ctx, s.database)
 		if err != nil {
 			return reducercontract.KubernetesTopologyReopenEpoch{}, fmt.Errorf("probe kubernetes topology epoch: %w", err)
 		}
 		err = s.lsnReader.ReadAtOrAfterLSN(ctx, minLSN, func(attemptCtx context.Context, queryer db.Queryer) error {
-			attempt, probeErr := queryEpochWithQuery(attemptCtx, queryer, pgshared.ProbeKubernetesTopologyReopenEpochQuery)
+			attempt, probeErr := activefacts.QueryEpochWithQuery(attemptCtx, queryer, pgshared.ProbeKubernetesTopologyReopenEpochQuery)
 			if probeErr != nil {
 				return probeErr
 			}
@@ -45,17 +46,17 @@ func (s *FactStore) ProbeKubernetesTopologyReopenEpoch(
 		}
 	} else {
 		var err error
-		probed, err = queryEpochWithQuery(ctx, s.database, pgshared.ProbeKubernetesTopologyReopenEpochQuery)
+		probed, err = activefacts.QueryEpochWithQuery(ctx, s.database, pgshared.ProbeKubernetesTopologyReopenEpochQuery)
 		if err != nil {
 			return reducercontract.KubernetesTopologyReopenEpoch{}, err
 		}
 	}
 	epoch := reducercontract.KubernetesTopologyReopenEpoch{
-		EpochCount:       int64(probed.count),
-		EpochFingerprint: probed.activeFingerprint,
+		EpochCount:       int64(probed.Count),
+		EpochFingerprint: probed.ActiveFingerprint,
 	}
-	if !probed.maxObservedAt.IsZero() {
-		at := probed.maxObservedAt.UTC()
+	if !probed.MaxObservedAt.IsZero() {
+		at := probed.MaxObservedAt.UTC()
 		epoch.EpochMaxObservedAt = &at
 	}
 	return epoch, nil

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -108,7 +109,7 @@ ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = EXCLUDED.active_gene
 	}
 
 	writer := containerimage.PostgresContainerImageIdentitySupportWriter{
-		ClaimedExecer: ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
+		ClaimedExecer: pgcontainerimage.ContainerImageIdentityClaimedExecer{DB: SQLDB{DB: db}},
 		Now:           func() time.Time { return now },
 	}
 	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, owner, time.Minute)

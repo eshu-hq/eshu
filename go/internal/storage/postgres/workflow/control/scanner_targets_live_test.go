@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -55,7 +56,7 @@ func TestScannerImageTargetAdmissionAndCompletionLive(t *testing.T) {
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
 	coordinatorStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.coordinator.db})
 	workerStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.worker.db})
-	sourceStore := postgres.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
+	sourceStore := pgcontainerimage.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
 	digest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	rejectDigest := "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "proof-generation",
@@ -769,7 +770,7 @@ func TestScannerImageTargetConcurrentCrossInstanceAdmissionLive(t *testing.T) {
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.worker, "runtime-writer")
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
 	coordinatorStore := control.NewWorkflowControlStore(postgres.SQLDB{DB: principals.coordinator.db})
-	sourceStore := postgres.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
+	sourceStore := pgcontainerimage.RunningImageSourceStore{DB: postgres.SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "race",
 		[]vulnconfig.RunningImageObservation{
 			{
@@ -1082,11 +1083,11 @@ func mustSeedScannerProofPolicy(t *testing.T, admin *sql.DB, ctx context.Context
 // mustStageScannerProofGeneration stages and publishes one terminal page of
 // manifest observations through the producer principal and returns the
 // observation IDs in intake order.
-func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *sql.DB, source postgres.RunningImageSourceStore,
+func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *sql.DB, source pgcontainerimage.RunningImageSourceStore,
 	now time.Time, generation string, observations []vulnconfig.RunningImageObservation,
 ) []int64 {
 	t.Helper()
-	fence, err := source.StartCollection(ctx, postgres.RunningImageCollectionStart{
+	fence, err := source.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		FreshGenerationID: generation, ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -1097,7 +1098,7 @@ func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *s
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt, err := source.StagePage(ctx, postgres.RunningImagePage{
+	receipt, err := source.StagePage(ctx, pgcontainerimage.RunningImagePage{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		SourceGenerationID: generation, CollectionFence: fence,
 		DeliveryID: "delivery-" + generation, PageIndex: 0,
@@ -1112,7 +1113,7 @@ func mustStageScannerProofGeneration(t *testing.T, ctx context.Context, admin *s
 		t.Fatalf("stage page status = %q, want accepted", receipt.Status)
 	}
 	manifest := sha256.Sum256([]byte("0:" + receipt.RequestSHA256))
-	if _, err := source.PublishGeneration(ctx, postgres.RunningImagePublication{
+	if _, err := source.PublishGeneration(ctx, pgcontainerimage.RunningImagePublication{
 		ProducerInstanceID: "source-instance", SourceScopeID: "source-scope",
 		SourceGenerationID: generation, CollectionFence: fence,
 		ExpectedPages: 1, ExpectedSlots: len(observations),

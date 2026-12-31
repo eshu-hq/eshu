@@ -105,18 +105,6 @@ TABLE = {
             "TestWorkflowClaimClassColumnsRoundTrip",
             "TestWorkflowClaimClassColumnsBackfill",
         ),
-        "go/internal/storage/postgres/container_image_identity_epoch_barrier_live_test.go": (
-            "TestContainerImageIdentityEpochBarrierDefersPendingLive",
-            "TestContainerImageIdentityActivationEpochMissIsSentinelLive",
-        ),
-        "go/internal/storage/postgres/container_image_identity_first_generation_live_test.go": (
-            "TestContainerImageIdentityFirstGenerationEpochBarrierLive",
-            "TestContainerImageIdentityFirstGenerationFailureExitsLive",
-        ),
-        "go/internal/storage/postgres/container_image_identity_first_generation_service_live_test.go": (
-            "TestContainerImageIdentityFirstGenerationServiceDispatchLive",
-            "TestContainerImageIdentityFirstGenerationSupersededWhileNullLive",
-        ),
         "go/internal/storage/postgres/content_files_generation_tag_live_test.go": (
             "TestReducerContentionGateContentGenerationTagAheadWriteReadsDirty",
             "TestReducerContentionGateContentGenerationTagActivatedTagReadsClean",

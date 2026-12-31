@@ -22,6 +22,7 @@ import (
 	scannerimagehost "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgcontainerimage "github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -70,7 +71,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	coordStore := scannerimage.NewStore(coordDB, coordDB)
 	workerDB := postgres.SQLDB{DB: worker.db}
 	workerStore := scannerimage.NewStore(workerDB, nil)
-	producerStore := postgres.RunningImageSourceStore{
+	producerStore := pgcontainerimage.RunningImageSourceStore{
 		DB:              postgres.SQLDB{DB: producer.db},
 		SplitClaimPlane: true,
 	}
@@ -82,7 +83,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	driftedDomainsJSON := []byte(`[{"authorization_domain":"ecr-prod","registry":"registry.example.invalid","base_url":"https://drifted.example.invalid"}]`)
 
 	// 1. Producer start_running_image_collection_v2 fails closed before collector_instance epochs are synced.
-	if _, err := producerStore.StartCollection(ctx, postgres.RunningImageCollectionStart{
+	if _, err := producerStore.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		FreshGenerationID: "prod-gen-fail", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -106,7 +107,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	assertZeroSplitPlaneRows()
 
 	// 3. Producer publish_running_image_generation_v2 fails closed if instance epoch flips inactive mid-collection.
-	fenceRevoked, err := producerStore.StartCollection(ctx, postgres.RunningImageCollectionStart{
+	fenceRevoked, err := producerStore.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		FreshGenerationID: "prod-gen-revoked", ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -121,7 +122,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	if err != nil || resRev.Status != "accepted" {
 		t.Fatalf("StagePage(mid-collection) = (%+v, %v)", resRev, err)
 	}
-	manifestRev, err := postgres.RunningImageManifestSHA256([]string{resRev.RequestSHA256})
+	manifestRev, err := pgcontainerimage.RunningImageManifestSHA256([]string{resRev.RequestSHA256})
 	if err != nil {
 		t.Fatalf("RunningImageManifestSHA256: %v", err)
 	}
@@ -130,7 +131,7 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SyncInstanceAuthorityEpochs(producer inactive): %v", err)
 	}
-	if _, err := producerStore.PublishGeneration(ctx, postgres.RunningImagePublication{
+	if _, err := producerStore.PublishGeneration(ctx, pgcontainerimage.RunningImagePublication{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		SourceGenerationID: "prod-gen-revoked", CollectionFence: fenceRevoked,
 		ExpectedPages: 1, ExpectedSlots: 1, ManifestSHA256: manifestRev,
@@ -403,12 +404,12 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 func mustStageAndPublishV2(
 	t *testing.T,
 	ctx context.Context,
-	store postgres.RunningImageSourceStore,
+	store pgcontainerimage.RunningImageSourceStore,
 	now time.Time,
 	genID, digest string,
 ) {
 	t.Helper()
-	fence, err := store.StartCollection(ctx, postgres.RunningImageCollectionStart{
+	fence, err := store.StartCollection(ctx, pgcontainerimage.RunningImageCollectionStart{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		FreshGenerationID: genID, ProducerClass: vulnconfig.RunningImageProducerKubernetesPod,
 		ObservationClass: vulnconfig.RunningImageClassRunningContainer,
@@ -423,11 +424,11 @@ func mustStageAndPublishV2(
 	if err != nil || res.Status != "accepted" {
 		t.Fatalf("StagePage(v1) = (%+v, %v)", res, err)
 	}
-	manifest, err := postgres.RunningImageManifestSHA256([]string{res.RequestSHA256})
+	manifest, err := pgcontainerimage.RunningImageManifestSHA256([]string{res.RequestSHA256})
 	if err != nil {
 		t.Fatalf("RunningImageManifestSHA256: %v", err)
 	}
-	epoch, err := store.PublishGeneration(ctx, postgres.RunningImagePublication{
+	epoch, err := store.PublishGeneration(ctx, pgcontainerimage.RunningImagePublication{
 		ProducerInstanceID: "k8s-prod", SourceScopeID: "kubernetes://prod",
 		SourceGenerationID: genID, CollectionFence: fence,
 		ExpectedPages: 1, ExpectedSlots: 1, ManifestSHA256: manifest,
@@ -438,8 +439,8 @@ func mustStageAndPublishV2(
 	}
 }
 
-func sampleProducerPage(genID string, fence int64, digest string) postgres.RunningImagePage {
-	return postgres.RunningImagePage{
+func sampleProducerPage(genID string, fence int64, digest string) pgcontainerimage.RunningImagePage {
+	return pgcontainerimage.RunningImagePage{
 		ProducerInstanceID: "k8s-prod",
 		SourceScopeID:      "kubernetes://prod",
 		SourceGenerationID: genID,

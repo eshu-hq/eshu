@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -460,6 +461,338 @@ func TestProbeIdentityEpochLSNFencedRoutingAndFallback(t *testing.T) {
 		}
 		if len(primaryLSNDB.queries) != 1 || !strings.Contains(primaryLSNDB.queries[0].query, "pg_current_wal_lsn") {
 			t.Fatalf("expected 1 primary WAL LSN capture query, got %+v", primaryLSNDB.queries)
+		}
+	})
+}
+
+// TestIdentityEpochCacheProbeEpochMonotonicAndMinSeqFloor proves probeEpoch
+// assigns strictly advancing sequence numbers when minSeq is below probeSeq+1
+// and advances probeSeq up to minSeq when a caller requires a higher floor so
+// concurrent peers with the same floor coalesce onto one DB probe.
+func TestIdentityEpochCacheProbeEpochMonotonicAndMinSeqFloor(t *testing.T) {
+	t.Parallel()
+
+	q := newProbeCoalesceQueryer(1)
+	close(q.loadGate)
+	store := newFactStoreWithCache(q, 0)
+	cache := store.identityCache
+
+	_, seq1, err := cache.probeEpoch(context.Background(), store, 0)
+	if err != nil {
+		t.Fatalf("first probeEpoch error = %v", err)
+	}
+	if seq1 != 1 {
+		t.Fatalf("first probeEpoch seq = %d, want 1", seq1)
+	}
+	<-q.probeStarted
+
+	_, seq2, err := cache.probeEpoch(context.Background(), store, 0)
+	if err != nil {
+		t.Fatalf("second probeEpoch error = %v", err)
+	}
+	if seq2 != 2 {
+		t.Fatalf("second probeEpoch seq = %d, want 2", seq2)
+	}
+	<-q.probeStarted
+
+	gate := make(chan struct{})
+	q.probeGates[3] = gate
+	type probeRes struct {
+		seq uint64
+		err error
+	}
+	c1 := make(chan probeRes, 1)
+	go func() {
+		_, seq, pErr := cache.probeEpoch(context.Background(), store, 10)
+		c1 <- probeRes{seq: seq, err: pErr}
+	}()
+	select {
+	case n := <-q.probeStarted:
+		if n != 3 {
+			close(gate)
+			t.Fatalf("probe call = %d, want 3", n)
+		}
+	case <-time.After(5 * time.Second):
+		close(gate)
+		t.Fatal("probe #3 never started")
+	}
+
+	c2 := make(chan probeRes, 1)
+	go func() {
+		_, seq, pErr := cache.probeEpoch(context.Background(), store, 10)
+		c2 <- probeRes{seq: seq, err: pErr}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for cache.inFlightProbeWaiters() < 2 {
+		if time.Now().After(deadline) {
+			close(gate)
+			t.Fatalf("waiters on minSeq=10 probe = %d, want 2 (probeCalls=%d)", cache.inFlightProbeWaiters(), q.probeCalls.Load())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(gate)
+
+	r1 := <-c1
+	r2 := <-c2
+	if r1.err != nil || r2.err != nil {
+		t.Fatalf("minSeq=10 probe errors = (%v, %v), want nil", r1.err, r2.err)
+	}
+	if r1.seq != 10 || r2.seq != 10 {
+		t.Fatalf("minSeq=10 probe seqs = (%d, %d), want (10, 10)", r1.seq, r2.seq)
+	}
+	if got := q.probeCalls.Load(); got != 3 {
+		t.Fatalf("total DB probe calls = %d, want 3", got)
+	}
+}
+
+type blockingCancelProbeQueryer struct {
+	started chan int64
+	release chan struct{}
+	calls   atomic.Int64
+}
+
+func (q *blockingCancelProbeQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected ExecContext")
+}
+
+func (q *blockingCancelProbeQueryer) QueryContext(ctx context.Context, _ string, _ ...any) (db.Rows, error) {
+	n := q.calls.Add(1)
+	q.started <- n
+	if n == 1 {
+		// Deliberately wait on release instead of ctx.Done so the caller's
+		// cancellation path runs before runProbeFlight's finishProbe.
+		<-q.release
+		return nil, ctx.Err()
+	}
+	return &queueFakeRows{rows: [][]any{{
+		int64(2),
+		sql.NullTime{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+		"fp-fresh",
+	}}}, nil
+}
+
+// TestIdentityEpochCacheProbeCancelOnlyClearsMatchingFlight proves that
+// cancelling the last waiter of an in-flight probe clears c.probeFlight only
+// when that flight is still the active probeFlight (never clobbering a newer
+// post-barrier probeFlight, and always clearing the cancelled current slot).
+func TestIdentityEpochCacheProbeCancelOnlyClearsMatchingFlight(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cancelling superseded pre-barrier probe preserves active post-barrier probe", func(t *testing.T) {
+		t.Parallel()
+
+		q := newProbeCoalesceQueryer(1)
+		p1Gate := make(chan struct{})
+		p2Gate := make(chan struct{})
+		q.probeGates[1] = p1Gate
+		q.probeGates[2] = p2Gate
+		close(q.loadGate)
+		store := newFactStoreWithCache(q, 0)
+		cache := store.identityCache
+
+		ctx1, cancel1 := context.WithCancel(context.Background())
+		c1Err := make(chan error, 1)
+		go func() {
+			_, _, err := cache.probeEpoch(ctx1, store, 0)
+			c1Err <- err
+		}()
+		select {
+		case <-q.probeStarted:
+		case <-time.After(5 * time.Second):
+			close(p1Gate)
+			close(p2Gate)
+			t.Fatal("pre-barrier probe P1 never started")
+		}
+
+		// Advance the barrier and install a newer post-barrier probe P2.
+		cache.finish(&identityFlight{done: make(chan struct{})}, nil)
+		c2Err := make(chan error, 1)
+		go func() {
+			_, _, err := cache.probeEpoch(context.Background(), store, 0)
+			c2Err <- err
+		}()
+		select {
+		case n := <-q.probeStarted:
+			if n != 2 {
+				close(p1Gate)
+				close(p2Gate)
+				t.Fatalf("post-barrier probe call = %d, want 2", n)
+			}
+		case <-time.After(5 * time.Second):
+			close(p1Gate)
+			close(p2Gate)
+			t.Fatal("post-barrier probe P2 never started")
+		}
+
+		// Cancel P1's sole waiter while P2 is c.probeFlight: P2 must remain
+		// registered so a peer post-barrier caller still coalesces onto P2.
+		cancel1()
+		if err := <-c1Err; !errors.Is(err, context.Canceled) {
+			close(p1Gate)
+			close(p2Gate)
+			t.Fatalf("P1 waiter err = %v, want context.Canceled", err)
+		}
+		if got := cache.inFlightProbeWaiters(); got != 1 {
+			close(p1Gate)
+			close(p2Gate)
+			t.Fatalf("in-flight waiters after cancelling superseded P1 = %d, want 1 (P2 preserved)", got)
+		}
+
+		c3Err := make(chan error, 1)
+		go func() {
+			_, _, err := cache.probeEpoch(context.Background(), store, 0)
+			c3Err <- err
+		}()
+		deadline := time.Now().Add(5 * time.Second)
+		for cache.inFlightProbeWaiters() < 2 {
+			if time.Now().After(deadline) {
+				close(p1Gate)
+				close(p2Gate)
+				t.Fatalf("peer failed to coalesce onto preserved P2 (waiters=%d calls=%d)",
+					cache.inFlightProbeWaiters(), q.probeCalls.Load())
+			}
+			time.Sleep(time.Millisecond)
+		}
+
+		close(p2Gate)
+		close(p1Gate)
+		if err := <-c2Err; err != nil {
+			t.Fatalf("P2 leader err = %v", err)
+		}
+		if err := <-c3Err; err != nil {
+			t.Fatalf("P2 peer err = %v", err)
+		}
+		if got := q.probeCalls.Load(); got != 2 {
+			t.Fatalf("DB probe calls = %d, want 2", got)
+		}
+	})
+
+	t.Run("cancelling sole waiter of current probe clears active slot immediately", func(t *testing.T) {
+		t.Parallel()
+
+		q := &blockingCancelProbeQueryer{
+			started: make(chan int64, 4),
+			release: make(chan struct{}),
+		}
+		defer close(q.release)
+		store := newFactStoreWithCache(q, 0)
+		cache := store.identityCache
+
+		ctx1, cancel1 := context.WithCancel(context.Background())
+		c1Err := make(chan error, 1)
+		go func() {
+			_, _, err := cache.probeEpoch(ctx1, store, 0)
+			c1Err <- err
+		}()
+		select {
+		case <-q.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("probe #1 never started")
+		}
+
+		cancel1()
+		if err := <-c1Err; !errors.Is(err, context.Canceled) {
+			t.Fatalf("caller 1 err = %v, want context.Canceled", err)
+		}
+		cache.mu.Lock()
+		leaked := cache.probeFlight
+		cache.mu.Unlock()
+		if leaked != nil {
+			t.Fatalf("c.probeFlight remained set after sole waiter cancel, want nil")
+		}
+
+		freshCtx, cancelFresh := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancelFresh()
+		ep, _, err := cache.probeEpoch(freshCtx, store, 0)
+		if err != nil {
+			t.Fatalf("fresh caller after cancel err = %v, want nil", err)
+		}
+		if ep.count != 2 || ep.activeFingerprint != "fp-fresh" {
+			t.Fatalf("fresh caller epoch = %+v, want count=2 fp-fresh", ep)
+		}
+		if got := q.calls.Load(); got != 2 {
+			t.Fatalf("DB probe calls = %d, want 2", got)
+		}
+	})
+}
+
+type abortingProbeQueryer struct {
+	goexit   bool
+	panicMsg string
+}
+
+func (q abortingProbeQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errors.New("unexpected ExecContext")
+}
+
+func (q abortingProbeQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	if q.goexit {
+		runtime.Goexit()
+	}
+	if q.panicMsg != "" {
+		panic(q.panicMsg)
+	}
+	return nil, errors.New("unconfigured abortingProbeQueryer")
+}
+
+// TestIdentityEpochCacheRunProbeFlightAbortedReleasesWaiters proves both
+// abnormal exits of runProbeFlight (runtime.Goexit and panic) close pf.done,
+// clear c.probeFlight, and surface a descriptive error rather than stranding
+// waiters.
+func TestIdentityEpochCacheRunProbeFlightAbortedReleasesWaiters(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Goexit marks probe aborted and closes done", func(t *testing.T) {
+		t.Parallel()
+
+		store := newFactStoreWithCache(abortingProbeQueryer{goexit: true}, 0)
+		cache := store.identityCache
+		probeCtx, cancel := context.WithCancel(context.Background())
+		pf := &identityProbeFlight{
+			seq:           1,
+			done:          make(chan struct{}),
+			activeWaiters: 1,
+			cancel:        cancel,
+		}
+		cache.mu.Lock()
+		cache.probeFlight = pf
+		cache.mu.Unlock()
+
+		exited := make(chan struct{})
+		go func() {
+			defer close(exited)
+			cache.runProbeFlight(probeCtx, store, pf)
+		}()
+		<-exited
+
+		select {
+		case <-pf.done:
+		default:
+			t.Fatal("pf.done was not closed after runtime.Goexit inside probe")
+		}
+		if pf.err == nil || !strings.Contains(pf.err.Error(), "aborted before it finished") {
+			t.Fatalf("pf.err = %v, want aborted-before-finished error", pf.err)
+		}
+		if got := cache.inFlightProbeWaiters(); got != 0 {
+			t.Fatalf("in-flight probe waiters = %d, want 0", got)
+		}
+		if probeCtx.Err() == nil {
+			t.Fatal("probeCtx was not cancelled when finishProbe ran after Goexit")
+		}
+	})
+
+	t.Run("panic marks probe failed and releases waiter", func(t *testing.T) {
+		t.Parallel()
+
+		store := newFactStoreWithCache(abortingProbeQueryer{panicMsg: "probe boom"}, 0)
+		cache := store.identityCache
+
+		_, _, err := cache.probeEpoch(context.Background(), store, 0)
+		if err == nil || !strings.Contains(err.Error(), "identity epoch probe panic: probe boom") {
+			t.Fatalf("probeEpoch panic err = %v, want panic message", err)
+		}
+		if got := cache.inFlightProbeWaiters(); got != 0 {
+			t.Fatalf("in-flight probe waiters after panic = %d, want 0", got)
 		}
 	})
 }

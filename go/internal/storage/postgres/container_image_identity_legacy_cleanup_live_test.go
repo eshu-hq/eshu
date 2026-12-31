@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/containerimage"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -46,7 +47,7 @@ func TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive(
 	)
 	insertContainerImageIdentityCutoverMarker(t, ctx, db, scopeID, generationID)
 
-	store := NewContainerImageIdentityCutoverStore(SQLDB{DB: db})
+	store := containerimage.NewContainerImageIdentityCutoverStore(SQLDB{DB: db})
 	complete, err := store.ContainerImageIdentityLegacyCleanupComplete(
 		ctx,
 		scopeID,
