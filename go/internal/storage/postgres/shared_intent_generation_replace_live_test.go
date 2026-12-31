@@ -413,6 +413,22 @@ SELECT target_entity_id FROM relationship_candidates WHERE generation_id = $1 AN
 			t.Fatalf("remaining evidence count = %d, want 2 (kept module + unrelated)", len(remaining))
 		}
 
+		// Advance scope_generations + ingestion_scopes.active_generation_id
+		// without activating relationship_generations (matches production when
+		// source_local succeeds without enqueuing deployment_mapping).
+		advanceOrphanScopeGeneration := func(sc, ag string) {
+			if _, err := db.ExecContext(ctx, `
+UPDATE scope_generations SET status = 'superseded', superseded_at = clock_timestamp()
+WHERE scope_id = $1 AND status = 'active'`, sc); err != nil {
+				t.Fatalf("supersede active scope generation of %s: %v", sc, err)
+			}
+			seedContainerImageIdentityAckGeneration(t, ctx, db, sc, ag)
+			if _, err := db.ExecContext(ctx,
+				`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, sc, ag); err != nil {
+				t.Fatalf("point scope %s at generation %s: %v", sc, ag, err)
+			}
+		}
+
 		// Part B: RetractOrphanedSupersededCrossRepoDependencies retracts a
 		// superseded generation's orphaned repo_dependency acceptance when the
 		// active generation completed source_local with no deployment_mapping
@@ -428,12 +444,41 @@ VALUES ($1, $2, 'repo_dependency:' || $1, $3, $4, $4)`,
 			orphanScope, orphanRepo, oldGen, w.at.Add(-time.Hour)); err != nil {
 			t.Fatalf("seed orphan acceptance: %v", err)
 		}
-		advanceFingerprintGateScopeGeneration(t, ctx, db, orphanScope, activeGen)
+		advanceOrphanScopeGeneration(orphanScope, activeGen)
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
 VALUES ('wi-13678-proj', $1, $2, 'projector', 'source_local', 'succeeded', $3, $3)`,
 			orphanScope, activeGen, w.at); err != nil {
 			t.Fatalf("seed orphan projector work item: %v", err)
+		}
+
+		// Recovery case: acceptance already advanced and retract:repo intent is
+		// pending under active generation, but relationship_generations still
+		// holds the old generation active (crash window between replace and
+		// activate). Must activate without rewriting the intent.
+		recoverScope := "git:13678-recover"
+		recoverRepo := "repo-13678-recover"
+		recoverOldGen := "gen-13678-rec-old"
+		recoverActiveGen := "gen-13678-rec-active"
+		seedFingerprintGateScope(t, ctx, db, fingerprintGateScope{scopeID: recoverScope, genID: recoverOldGen, repoID: recoverRepo})
+		advanceOrphanScopeGeneration(recoverScope, recoverActiveGen)
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO shared_projection_acceptance (scope_id, acceptance_unit_id, source_run_id, generation_id, accepted_at, updated_at)
+VALUES ($1, $2, 'repo_dependency:' || $1, $3, $4, $4)`,
+			recoverScope, recoverRepo, recoverActiveGen, w.at); err != nil {
+			t.Fatalf("seed recover acceptance: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO shared_projection_intents (intent_id, projection_domain, partition_key, scope_id, acceptance_unit_id, repository_id, source_run_id, generation_id, partition_hash, payload, created_at)
+VALUES ('int-13678-recover', 'repo_dependency', $1, $2, $3, $3, 'repo_dependency:' || $2, $4, '1', '{}'::jsonb, $5)`,
+			"retract:repo:"+recoverRepo, recoverScope, recoverRepo, recoverActiveGen, w.at); err != nil {
+			t.Fatalf("seed recover pending retract intent: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('wi-13678-rec-proj', $1, $2, 'projector', 'source_local', 'succeeded', $3, $3)`,
+			recoverScope, recoverActiveGen, w.at); err != nil {
+			t.Fatalf("seed recover projector work item: %v", err)
 		}
 
 		// Negative controls: scopes with (a) a deployment_mapping work item on
@@ -450,7 +495,7 @@ INSERT INTO shared_projection_acceptance (scope_id, acceptance_unit_id, source_r
 VALUES ($1, $2, 'repo_dependency:' || $1, $3, $4, $4)`, sc, rp, og, w.at.Add(-time.Hour)); err != nil {
 				t.Fatalf("seed neg acceptance %s: %v", suffix, err)
 			}
-			advanceFingerprintGateScopeGeneration(t, ctx, db, sc, ag)
+			advanceOrphanScopeGeneration(sc, ag)
 			return sc, rp, og, ag
 		}
 		// (a) Has deployment_mapping on active generation.
@@ -487,14 +532,14 @@ VALUES ('int-13678-neg', 'repo_dependency', $1, $2, $3, $3, 'repo_dependency:' |
 
 		retracted, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(
 			ctx, SQLDB{DB: db},
-			[]string{orphanScope, negDMScope, negIngestScope, negIntentScope, w.reader.scopeID},
+			[]string{orphanScope, recoverScope, negDMScope, negIngestScope, negIntentScope, w.reader.scopeID},
 			nil, w.at,
 		)
 		if err != nil {
 			t.Fatalf("RetractOrphanedSupersededCrossRepoDependencies() error = %v", err)
 		}
-		if retracted != 1 {
-			t.Fatalf("retracted = %d, want 1 (only orphanScope; negatives must stay untouched)", retracted)
+		if retracted != 2 {
+			t.Fatalf("retracted = %d, want 2 (orphanScope + recoverScope; negatives must stay untouched)", retracted)
 		}
 		var acceptedGen string
 		if err := db.QueryRowContext(ctx, `
@@ -516,8 +561,28 @@ WHERE scope_id = $1 AND generation_id = $2 AND partition_key = $3 AND completed_
 		if retractCount != 1 {
 			t.Fatalf("pending retract intent count = %d, want 1", retractCount)
 		}
-		// Second pass is an idempotent 0-row no-op.
-		if retracted2, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(ctx, SQLDB{DB: db}, []string{orphanScope}, nil, w.at); err != nil || retracted2 != 0 {
+		// Both orphanScope and recoverScope must activate their active
+		// generation in relationship_generations (and supersede the old one) so
+		// GateOnActive admits repo_dependency_projection instead of parking as
+		// a torn write.
+		relStore := pgrel.NewRelationshipStore(SQLDB{DB: db})
+		for _, tc := range []struct {
+			name, scope, oldGen, activeGen string
+		}{
+			{"orphan", orphanScope, oldGen, activeGen},
+			{"recover", recoverScope, recoverOldGen, recoverActiveGen},
+		} {
+			active, err := relStore.IsGenerationActive(ctx, tc.activeGen)
+			if err != nil || !active {
+				t.Fatalf("%s active generation %q IsGenerationActive = (%v, %v), want (true, nil)", tc.name, tc.activeGen, active, err)
+			}
+			oldActive, err := relStore.IsGenerationActive(ctx, tc.oldGen)
+			if err != nil || oldActive {
+				t.Fatalf("%s old generation %q IsGenerationActive = (%v, %v), want (false, nil)", tc.name, tc.oldGen, oldActive, err)
+			}
+		}
+		// Second pass is an idempotent 0-row no-op for both scopes.
+		if retracted2, err := pgrel.RetractOrphanedSupersededCrossRepoDependencies(ctx, SQLDB{DB: db}, []string{orphanScope, recoverScope}, nil, w.at); err != nil || retracted2 != 0 {
 			t.Fatalf("repeat RetractOrphanedSupersededCrossRepoDependencies = (%d, %v), want (0, nil)", retracted2, err)
 		}
 	})
