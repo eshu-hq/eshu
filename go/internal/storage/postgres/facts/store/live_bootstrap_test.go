@@ -9,9 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -174,4 +177,57 @@ func TestQueueFakeRowsScanAdvancesOnError(t *testing.T) {
 	if rows.Next() {
 		t.Fatal("Next() = true after the only row was scanned")
 	}
+}
+
+func TestApplyBootstrapDelegatesToShippingTrackedBootstrap(t *testing.T) {
+	t.Parallel()
+
+	const wantNilDBErr = "postgres SQLDB requires a database handle"
+
+	for _, tc := range []struct {
+		name string
+		call func() error
+	}{
+		{
+			name: "ApplyBootstrap_with_SQLDB",
+			call: func() error { return ApplyBootstrap(context.Background(), SQLDB{}) },
+		},
+		{
+			name: "ApplyBootstrap_with_pgshared_SQLDB",
+			call: func() error { return ApplyBootstrap(context.Background(), pgshared.SQLDB{}) },
+		},
+		{
+			name: "ApplyBootstrapWithoutContentSearchIndexes_with_SQLDB",
+			call: func() error { return ApplyBootstrapWithoutContentSearchIndexes(context.Background(), SQLDB{}) },
+		},
+		{
+			name: "ApplyBootstrapWithoutContentSearchIndexes_with_pgshared_SQLDB",
+			call: func() error { return ApplyBootstrapWithoutContentSearchIndexes(context.Background(), pgshared.SQLDB{}) },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.call()
+			if err == nil || !strings.Contains(err.Error(), wantNilDBErr) {
+				t.Fatalf("%s error = %v, want error containing %q (shipping postgres.SQLDB tracked bootstrap path)", tc.name, err, wantNilDBErr)
+			}
+		})
+	}
+
+	t.Run("ApplyBootstrapWithoutContentSearchIndexes_uses_deferred_definitions", func(t *testing.T) {
+		t.Parallel()
+		exec := &liveBootstrapTestExec{schema: "public"}
+		if err := ApplyBootstrapWithoutContentSearchIndexes(context.Background(), exec); err != nil {
+			t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes: %v", err)
+		}
+		deferredDefs := postgres.BootstrapDefinitionsWithoutContentSearchIndexes()
+		if len(exec.executed) != len(deferredDefs) {
+			t.Fatalf("executed %d statements, want %d deferred definitions", len(exec.executed), len(deferredDefs))
+		}
+		for i, def := range deferredDefs {
+			if exec.executed[i] != def.SQL {
+				t.Fatalf("executed[%d] (%s) did not match postgres.BootstrapDefinitionsWithoutContentSearchIndexes()", i, def.Path)
+			}
+		}
+	})
 }

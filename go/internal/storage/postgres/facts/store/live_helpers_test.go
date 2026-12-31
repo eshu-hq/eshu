@@ -16,7 +16,7 @@ import (
 )
 
 type (
-	SQLDB      = pgshared.SQLDB
+	SQLDB      = postgres.SQLDB
 	SQLTx      = pgshared.SQLTx
 	Definition = migrations.Definition
 )
@@ -29,12 +29,18 @@ func BootstrapStatements() []string {
 	return postgres.BootstrapStatements()
 }
 
-func ApplyBootstrap(ctx context.Context, exec db.ExecQueryer) error {
-	return applyLiveBootstrapWith(ctx, exec)
+func ApplyBootstrap(ctx context.Context, exec db.Executor) error {
+	if shared, ok := exec.(pgshared.SQLDB); ok {
+		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: shared.DB})
+	}
+	return postgres.ApplyBootstrap(ctx, exec)
 }
 
-func ApplyBootstrapWithoutContentSearchIndexes(ctx context.Context, exec db.ExecQueryer) error {
-	return applyLiveBootstrapWith(ctx, exec)
+func ApplyBootstrapWithoutContentSearchIndexes(ctx context.Context, exec db.Executor) error {
+	if shared, ok := exec.(pgshared.SQLDB); ok {
+		return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: shared.DB})
+	}
+	return postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, exec)
 }
 
 func ApplyDefinitions(ctx context.Context, exec db.Executor, defs []Definition) error {
