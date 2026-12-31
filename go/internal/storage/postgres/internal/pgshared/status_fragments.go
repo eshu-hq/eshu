@@ -52,8 +52,14 @@ const ActiveFactWorkItemsScopeJoinWhere = `
 // generations older than the 7-day failed-generation retention window whose
 // owning scope has no active generation, has no live work in progress, and is
 // either a one-shot vulnerability_intelligence scope or a repository scope no
-// longer selected upstream (#13681). Callers bind $1 as asOf (timestamptz) and
-// negate it inside AND NOT (...) alongside ActiveFactWorkItemsScopeJoinWhere.
+// longer selected upstream (#13681). The repository arm intentionally keys on
+// live repository_selection_observations: DeleteExpiredObservations preserves
+// not_listed rows while their selector marker remains active (#7840), and if a
+// selector is abandoned and its observations are swept the predicate fails
+// closed by counting the unobserved repository again rather than silently
+// suppressing it (unfiltered dead-letter rows also remain visible via admin
+// operations drilldown). Callers bind $1 as asOf (timestamptz) and negate it
+// inside AND NOT (...) alongside ActiveFactWorkItemsScopeJoinWhere.
 const AbandonedHistoricalFailedWorkItemsPredicateSQL = `work.stage IN ('reducer', 'projector')
     AND work.status IN ('failed', 'dead_letter')
     AND scope_state.active_generation_id IS NULL

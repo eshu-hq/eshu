@@ -614,11 +614,11 @@ func TestSupersededProjectorDeadLettersExcludedWhileActiveTriggersDegradedLive(t
 
 // TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive is
 // the #13681 regression proof for workflow coordinator status and backpressure:
-// pending workflow_work_items belonging to disabled/non-claiming/deactivated
-// collector_instances or sitting unclaimed past the 7-day TTL are excluded
-// from pending counts, oldest_pending_age_seconds, and backpressure, while
-// pending items for active claiming instances within the 7-day window still
-// report accurately and trigger stalled health past StallAfter.
+// pending workflow_work_items belonging to disabled, non-claiming, or
+// deactivated collector_instances are excluded at any age and orphaned rows
+// absent from collector_instances are excluded once older than 7 days, while
+// pending rows on live enabled, claims-enabled instances remain counted at any
+// age (including >7 days) and trigger stalled health past StallAfter.
 func TestWorkflowPendingExcludesDeactivatedAndAbandonedWhileActiveReportsLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {

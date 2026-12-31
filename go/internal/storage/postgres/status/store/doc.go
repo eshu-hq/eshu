@@ -23,9 +23,17 @@
 // pending shared-projection intents and lease-only active
 // shared-projection lanes in domain backlog aggregates, exclude
 // unleased reducer and projector rows on inactive generations from live
-// readiness while preserving durable audit rows, and exclude pending
-// workflow work items belonging to disabled/non-claiming/deactivated
-// collector instances or past the 7-day abandoned-pending window.
+// readiness while preserving durable audit rows, exclude superseded
+// failed generations and abandoned (>7-day, never-activated, zero live
+// work) failed generations/dead letters on one-shot
+// vulnerability_intelligence scopes and non-selected repository scopes
+// (failing closed whenever a repository has no live selection
+// observation, while unfiltered admin dead-letter drilldown preserves
+// audit visibility), and exclude pending workflow work items belonging
+// to disabled, non-claiming, or deactivated collector instances as well
+// as orphaned pending rows (absent from collector_instances) older than
+// 7 days while keeping pending rows on live enabled, claims-enabled
+// instances visible at any age.
 //
 // Helpers shared with the root package — the active fact-work-item CTE
 // family, the active collector scopes CTE, and the retention hash —
