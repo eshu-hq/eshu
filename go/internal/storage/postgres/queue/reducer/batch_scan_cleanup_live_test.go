@@ -459,23 +459,27 @@ FROM generate_series(0, 9999) AS i`, t0)
 	oldQuery := frozenPreScanCleanupClaim(t)
 	now := t0.Add(4 * time.Hour)
 	args := []any{now, nil, "cleanup-explain", now.Add(time.Minute), 16}
-	// Warm each side once, then take the median execution time of five warm
-	// runs: single-shot wall time on a shared host is noise, buffers and
-	// scan counts are taken from the final run where they are stable.
-	median := func(query, mode string) (scanCleanupPlanStats, float64) {
-		scanCleanupExplain(ctx, t, db, query, mode, args)
-		var last scanCleanupPlanStats
-		execs := make([]float64, 0, 5)
-		for range 5 {
-			last = scanCleanupExplain(ctx, t, db, query, mode, args)
-			execs = append(execs, last.execution)
-		}
-		slices.Sort(execs)
-		return last, execs[len(execs)/2]
-	}
+	// Warm both sides once, then run five interleaved before/after pairs and
+	// take the median execution time of each side: interleaving cancels
+	// shared-host CPU bursts that otherwise skew back-to-back loops, while
+	// buffers and scan counts are taken from the final run where they are
+	// deterministic.
 	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
-		before, beforeMs := median(oldQuery, mode)
-		after, afterMs := median(ClaimReducerWorkBatchQuery, mode)
+		scanCleanupExplain(ctx, t, db, oldQuery, mode, args)
+		scanCleanupExplain(ctx, t, db, ClaimReducerWorkBatchQuery, mode, args)
+		var before, after scanCleanupPlanStats
+		beforeExecs := make([]float64, 0, 5)
+		afterExecs := make([]float64, 0, 5)
+		for range 5 {
+			before = scanCleanupExplain(ctx, t, db, oldQuery, mode, args)
+			beforeExecs = append(beforeExecs, before.execution)
+			after = scanCleanupExplain(ctx, t, db, ClaimReducerWorkBatchQuery, mode, args)
+			afterExecs = append(afterExecs, after.execution)
+		}
+		slices.Sort(beforeExecs)
+		slices.Sort(afterExecs)
+		beforeMs := beforeExecs[len(beforeExecs)/2]
+		afterMs := afterExecs[len(afterExecs)/2]
 		t.Logf("%s BEFORE root_shared_hit=%d fact_shared_hit=%d fact_scans=%d planning_ms=%.3f execution_ms=%.3f",
 			mode, before.rootHit, before.factHit, before.factScans, before.planning, beforeMs)
 		t.Logf("%s AFTER  root_shared_hit=%d fact_shared_hit=%d fact_scans=%d planning_ms=%.3f execution_ms=%.3f",

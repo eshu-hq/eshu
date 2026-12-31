@@ -96,6 +96,15 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 		`ALTER TABLE status_summary_snapshots SET (autovacuum_enabled = false, toast.autovacuum_enabled = false)`); err != nil {
 		t.Fatalf("disable autovacuum for the proof table: %v", err)
 	}
+	// Analyze the fresh bootstrap database once and wait for any background
+	// autovacuum worker in this database to clear its backend_xmin before
+	// round 1 starts. Otherwise an autovacuum worker analyzing sibling
+	// bootstrap tables pins OldestXmin mid-round and blocks intra-page HOT
+	// pruning on status_summary_snapshots (#13734).
+	if _, err := database.ExecContext(ctx, `ANALYZE`); err != nil {
+		t.Fatalf("analyze proof database: %v", err)
+	}
+	waitForClearProofDBXmin(t, ctx, database)
 
 	// Two rounds of 2,000 upserts, each followed by VACUUM. The first round
 	// shows the size after the writer's churn; the second shows that the size
@@ -130,6 +139,7 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 				t.Fatalf("upsert %d = %v, %v, want true, nil", i, advanced, err)
 			}
 		}
+		waitForClearProofDBXmin(t, ctx, database)
 		if _, err := database.ExecContext(ctx, `VACUUM status_summary_snapshots`); err != nil {
 			t.Fatalf("VACUUM: %v", err)
 		}
@@ -267,4 +277,31 @@ func explainReadBuffers(ctx context.Context, t *testing.T, database *sql.DB, mod
 		t.Errorf("model read plan root reads %q, want only status_summary_snapshots", plans[0].Plan.Relation)
 	}
 	return plans[0].Plan.Hit, plans[0].Plan.Read, plans[0].Serialization.Hit, plans[0].Serialization.Read
+}
+
+// waitForClearProofDBXmin waits until no other backend or autovacuum worker in
+// the disposable proof database holds a backend_xmin snapshot that would pin
+// OldestXmin and block intra-page HOT pruning or VACUUM (#13734).
+func waitForClearProofDBXmin(t *testing.T, ctx context.Context, database *sql.DB) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			t.Fatalf("wait for clear backend_xmin: %v", ctx.Err())
+		}
+		var active int
+		if err := database.QueryRowContext(ctx, `
+			SELECT count(*)
+			FROM pg_stat_activity
+			WHERE pid <> pg_backend_pid()
+			  AND backend_xmin IS NOT NULL
+			  AND datname = current_database()
+		`).Scan(&active); err != nil {
+			t.Fatalf("query pg_stat_activity backend_xmin: %v", err)
+		}
+		if active == 0 {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }

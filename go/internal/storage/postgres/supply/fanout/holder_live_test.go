@@ -40,7 +40,11 @@ func fanOutLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	// Route the proof through the family switch explicitly; the disposable
 	// database itself resolves inside the opener.
 	_ = supplyChainImpactLiveDSN(t, "#9695 holder fan-out proof")
-	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Second)
+	// Under -race on 2-vCPU CI runners, the 260-holder sequential seed drain in
+	// TestSuppressionFanOutCappedContinuationSurvivesNewerGenerationLive runs
+	// ~410-440s inside a 1400s step timeout. Use 12m so the helper context never
+	// cuts off a healthy -race proof before the step deadline.
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	t.Cleanup(cancel)
 	db := openAdvisorySuppressionIsolatedDB(t)
 	db.SetMaxOpenConns(24)

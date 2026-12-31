@@ -101,6 +101,10 @@ func TestReducerContentionGateSecurityAlertReconciliationImpactFenceUnderContent
 				case reducer.DomainSupplyChainImpact:
 					time.Sleep(15 * time.Millisecond) // the producer's work
 					loaders[intent.ScopeID].writeImpact(intent.ScopeID)
+					// Mark local work finished before Ack releases the
+					// PostgreSQL lease; leaving after Ack lets a second
+					// worker legitimately claim the scope before leave runs.
+					leave(intent.ScopeID)
 					runErr = queue.Ack(ctx, intent, reducercontract.Result{})
 					if runErr == nil {
 						remaining.Add(-1)
@@ -108,6 +112,9 @@ func TestReducerContentionGateSecurityAlertReconciliationImpactFenceUnderContent
 				case reducer.DomainSecurityAlertReconciliation:
 					handler := impactWaitHandler(workerDB, loaders[intent.ScopeID], writer, true, nil)
 					result, handleErr := handler.Handle(ctx, intent)
+					// Mark local work finished before Fail/Ack releases the
+					// PostgreSQL lease so overlap tracking mirrors lease hold.
+					leave(intent.ScopeID)
 					if handleErr != nil {
 						if failureClassName(handleErr) != securityalert.ImpactNotReadyFailureClass {
 							runErr = fmt.Errorf("handle %s: unexpected error %w", intent.ScopeID, handleErr)
@@ -119,9 +126,9 @@ func TestReducerContentionGateSecurityAlertReconciliationImpactFenceUnderContent
 						remaining.Add(-1)
 					}
 				default:
+					leave(intent.ScopeID)
 					runErr = fmt.Errorf("unexpected domain %s", intent.Domain)
 				}
-				leave(intent.ScopeID)
 				if runErr != nil {
 					errs <- runErr
 					return
