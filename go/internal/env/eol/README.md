@@ -85,7 +85,7 @@ endoflife.date product; last release 2.3.1.Final, 2012), entries are marked
 
 ## Snapshot refresh
 
-`scripts/refresh-eol-snapshot.sh` re-fetches the eight upstream
+`scripts/generate/refresh-eol-snapshot.sh` re-fetches the eight upstream
 endoflife.date product files (`nodejs`, `go`, `python`, `ruby`, `php`, `rust`,
 `terraform`, `dotnet`), writes `snapshot_date`, runs the package tests to
 validate the fetch, and prints the size for the PR description.

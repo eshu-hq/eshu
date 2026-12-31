@@ -173,4 +173,4 @@ cd go && go test ./internal/storage/postgres \
   -count=1
 ```
 
-End-to-end: `scripts/verify-graph-rebuild-from-facts.sh`.
+End-to-end: `scripts/verify/graph-rebuild-from-facts.sh`.

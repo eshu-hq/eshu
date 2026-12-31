@@ -30,7 +30,7 @@ import (
 // reopen of the succeeded row, its reclaim and ack, and a non-retryable
 // fail to dead_letter on a second row, recording each observed statement
 // outcome for TraceReducerLease validation (#12387). The in-memory records
-// are asserted exactly here; scripts/verify-formal-specs.sh
+// are asserted exactly here; scripts/verify/formal-specs.sh
 // --trace-validate checks the same emission against the TLA+ model when
 // ESHU_TLA_TRACE_OUT is set.
 func TestReducerLeaseTLATraceLive(t *testing.T) {
@@ -135,7 +135,7 @@ func TestReducerLeaseTLATraceLive(t *testing.T) {
 		t.Fatalf("reducer trace records:\n got: %+v\nwant: %+v", got, want)
 	}
 	if rec.path != "" {
-		t.Logf("reducer NDJSON trace written to %s; validate with: bash scripts/verify-formal-specs.sh --trace-validate TraceReducerLease %s", rec.path, rec.path)
+		t.Logf("reducer NDJSON trace written to %s; validate with: bash scripts/verify/formal-specs.sh --trace-validate TraceReducerLease %s", rec.path, rec.path)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestProjectorGenerationTLATraceLive(t *testing.T) {
 		t.Fatalf("projector trace records:\n got: %+v\nwant: %+v", got, want)
 	}
 	if rec.path != "" {
-		t.Logf("projector NDJSON trace written to %s; validate with: bash scripts/verify-formal-specs.sh --trace-validate TraceProjectorGeneration %s", rec.path, rec.path)
+		t.Logf("projector NDJSON trace written to %s; validate with: bash scripts/verify/formal-specs.sh --trace-validate TraceProjectorGeneration %s", rec.path, rec.path)
 	}
 }
 

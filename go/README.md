@@ -90,8 +90,8 @@ with separate jobs:
 - `doc.go` for the godoc contract (`go doc ./<pkg>`).
 - `README.md` for the architectural and operational lens humans read.
 
-`scripts/verify-package-docs.sh` enforces that changed packages carry both
-files, and `scripts/check-docs-stale.sh` warns when source moves under a stale
+`scripts/verify/package-docs.sh` enforces that changed packages carry both
+files, and `scripts/verify/check-docs-stale.sh` warns when source moves under a stale
 `README.md`/`doc.go` pair.
 
 ## Dependencies

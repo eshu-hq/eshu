@@ -21,7 +21,7 @@ RE_SH_SOURCE = re.compile(r"^(?:source|\.)\s+(['\"]?)([^\s'\"#;&|)]+)\1(?:\s|\)|
 RE_SH_SOURCE_DIRNAME = re.compile(r"^(?:source|\.)\s+\"\$\(dirname\s+[^)]+\)(/[^\s\"#;&|]+)\"(?:\s|\)|$)")
 RE_SH_VAR_ONLY = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
 RE_SH_ENV_PREFIX = (
-    r"(?:env\s+(?:-u\s+[A-Za-z_][A-Za-z0-9_]*\s+|-[A-TV-Za-tv-z][A-Za-z]*\s+|-u[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
+    r"(?:env\s+(?:-u\s+[A-Za-z_][A-Za-z0-9_]*\s+|-[A-TV-Za-tv-z][A-Za-z]*\s+|-u[A-Za-z_][A-Za-z0-9_]*\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*|"
     r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)+)?"
 )
 RE_SH_EXEC = re.compile(
@@ -190,8 +190,12 @@ def _logical_sh_lines(text):
 def _sh_refs(text, inherited_assigned=None):
     sourced, other = set(), set()
     assigned = dict(inherited_assigned or {})
-    first_assigned = dict(inherited_assigned or {})
-    deferred_sourced_vars, deferred_exec_vars = set(), set()
+    sourced_vars = {}
+
+    def _record_sourced(tok):
+        sourced.add(tok)
+        sourced_vars.setdefault(tok, []).append(dict(assigned))
+
     for code in _logical_sh_lines(text):
         for raw_part in _split_sh_segments(code):
             part = RE_SH_CMD_SUBST_PREFIX.sub("", raw_part.strip()).strip()
@@ -201,7 +205,7 @@ def _sh_refs(text, inherited_assigned=None):
             if m:
                 tok = _clean_sh_token(m.group(1).lstrip("/"))
                 if tok:
-                    sourced.add(tok)
+                    _record_sourced(tok)
                 continue
             m = RE_SH_SOURCE.match(part)
             if m:
@@ -209,13 +213,11 @@ def _sh_refs(text, inherited_assigned=None):
                 if vm:
                     var = vm.group(1)
                     if var in assigned:
-                        sourced.add(assigned[var])
-                    else:
-                        deferred_sourced_vars.add(var)
+                        _record_sourced(assigned[var])
                 else:
                     tok = _clean_sh_token(m.group(2))
                     if tok:
-                        sourced.add(tok)
+                        _record_sourced(tok)
                 continue
             m = RE_SH_DELEGATE_EXEC.match(part)
             if m:
@@ -225,13 +227,11 @@ def _sh_refs(text, inherited_assigned=None):
                     if vm:
                         var = vm.group(1)
                         if var in assigned:
-                            sourced.add(assigned[var])
-                        else:
-                            deferred_sourced_vars.add(var)
+                            _record_sourced(assigned[var])
                     else:
                         tok = _clean_sh_token(m.group(2))
                         if tok:
-                            sourced.add(tok)
+                            _record_sourced(tok)
                 continue
             m = RE_SH_EXEC.match(part)
             if m:
@@ -243,8 +243,6 @@ def _sh_refs(text, inherited_assigned=None):
                     var = vm.group(1)
                     if var in assigned:
                         other.add(assigned[var])
-                    else:
-                        deferred_exec_vars.add(var)
                 else:
                     tok = _clean_sh_token(m.group(2))
                     if tok:
@@ -255,7 +253,6 @@ def _sh_refs(text, inherited_assigned=None):
                 tok = _clean_sh_token(m.group(3))
                 if tok:
                     assigned[m.group(1)] = tok
-                    first_assigned.setdefault(m.group(1), tok)
                 continue
             m = RE_SH_DIRECT.match(part)
             if m:
@@ -268,15 +265,7 @@ def _sh_refs(text, inherited_assigned=None):
                 var = m.group(2)
                 if var in assigned:
                     other.add(assigned[var])
-                else:
-                    deferred_exec_vars.add(var)
-    for var in deferred_sourced_vars:
-        if var in first_assigned:
-            sourced.add(first_assigned[var])
-    for var in deferred_exec_vars:
-        if var in first_assigned:
-            other.add(first_assigned[var])
-    return sourced, other, assigned
+    return sourced, other, sourced_vars
 
 
 def _iter_str_args(node):
@@ -384,12 +373,13 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
 
     reached = set(seed_tests)
     frontier = set(seed_tests)
-    inherited_vars = {}
+    inherited_snapshots = {}
+    seen_sh_runs = set()
     for depth in range(max_depth):
         if not frontier:
             break
         nxt = set()
-        for rel in frontier:
+        for rel in sorted(frontier):
             text = all_scripts.get(rel, "")
             if not text:
                 continue
@@ -407,24 +397,39 @@ def filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git, batch_
                             reached.add(target)
                             nxt.add(target)
             else:
-                sourced, other, assigned = _sh_refs(text, inherited_vars.get(rel))
-                for tok in sourced:
-                    for target in resolve_token(tok, rel):
-                        if target.startswith("scripts/tests/"):
-                            if not (is_test and depth == 0):
-                                continue
-                            inherited_vars.setdefault(target, {}).update(assigned)
-                        if target not in reached:
-                            reached.add(target)
-                            nxt.add(target)
-                if is_test:
-                    for tok in other:
+                snapshots = inherited_snapshots.get(rel) or [{}]
+                for snap in snapshots:
+                    run_key = (rel, tuple(sorted(snap.items())))
+                    if run_key in seen_sh_runs:
+                        continue
+                    seen_sh_runs.add(run_key)
+                    sourced, other, sourced_vars = _sh_refs(text, snap)
+                    for tok in sorted(sourced):
+                        tok_snaps = sourced_vars.get(tok) or [{}]
                         for target in resolve_token(tok, rel):
                             if target.startswith("scripts/tests/"):
-                                continue
-                            if target not in reached:
+                                if not (is_test and depth == 0):
+                                    continue
+                                target_snaps = inherited_snapshots.setdefault(target, [])
+                                added_snap = False
+                                for s in tok_snaps:
+                                    if s not in target_snaps:
+                                        target_snaps.append(s)
+                                        added_snap = True
+                                if target not in reached or added_snap:
+                                    reached.add(target)
+                                    nxt.add(target)
+                            elif target not in reached:
                                 reached.add(target)
                                 nxt.add(target)
+                    if is_test:
+                        for tok in sorted(other):
+                            for target in resolve_token(tok, rel):
+                                if target.startswith("scripts/tests/"):
+                                    continue
+                                if target not in reached:
+                                    reached.add(target)
+                                    nxt.add(target)
         frontier = nxt
 
     return [u for u in uncovered if u not in reached]
