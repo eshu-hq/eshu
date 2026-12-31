@@ -135,11 +135,12 @@ func (r *run) execute() (Result, error) {
 	for _, rule := range r.p.Rules {
 		if rule.Kind == pack.RuleKindExtractKey {
 			fanout := fanoutByLeft[rule.Name]
-			maxRecords := -1
+			maxIntentRecords := -1
 			if fanout > 0 {
-				maxRecords = (r.p.Limits.MaxIntents - plannedDecisions) / fanout
+				maxIntentRecords = (r.p.Limits.MaxIntents - plannedDecisions) / fanout
 			}
-			recs, err := r.extract(rule, maxRecords)
+			maxTotalRecords := pack.HardMaxRecords - r.stats.Records
+			recs, err := r.extract(rule, maxIntentRecords, maxTotalRecords)
 			if err != nil {
 				return Result{}, err
 			}

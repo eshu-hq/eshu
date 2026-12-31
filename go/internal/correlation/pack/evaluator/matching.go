@@ -64,11 +64,21 @@ func factEnvValue(f *Fact) map[string]any {
 }
 
 // extract runs one extract_key rule over the facts of its input kind. Facts are
-// already in sorted order, so output order is deterministic. When maxRecords >=
-// 0 (the rule feeds at least one admit rule), extract fails fast with
-// ErrIntentLimit before materializing records that are guaranteed to exceed
-// limits.max_intents downstream.
-func (r *run) extract(rule pack.Rule, maxRecords int) ([]record, error) {
+// already in sorted order, so output order is deterministic. Every extract rule
+// is bounded by maxTotalRecords (pack.HardMaxRecords across the run, returning
+// ErrInputLimit), and rules that feed at least one admit rule are additionally
+// bounded by maxIntentRecords (remaining limits.max_intents budget, returning
+// ErrIntentLimit) before materializing excess records.
+func (r *run) extract(rule pack.Rule, maxIntentRecords, maxTotalRecords int) ([]record, error) {
+	checkCap := func(nextCount int) error {
+		if maxIntentRecords >= 0 && nextCount > maxIntentRecords {
+			return fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+		}
+		if nextCount > maxTotalRecords {
+			return fmt.Errorf("%w: extracted records exceed hard cap %d", ErrInputLimit, pack.HardMaxRecords)
+		}
+		return nil
+	}
 	in := r.inputs[rule.Input]
 	var out []record
 	for i := range r.facts {
@@ -78,8 +88,8 @@ func (r *run) extract(rule pack.Rule, maxRecords int) ([]record, error) {
 		}
 		base := env{"fact": factEnvValue(f)}
 		if rule.ForEach == nil {
-			if maxRecords >= 0 && len(out) >= maxRecords {
-				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			if err := checkCap(len(out) + 1); err != nil {
+				return nil, err
 			}
 			out = append(out, r.keyRecord(rule, f, base, 0, "", nil))
 			continue
@@ -89,21 +99,22 @@ func (r *run) extract(rule pack.Rule, maxRecords int) ([]record, error) {
 		list, isList := asList(raw)
 		switch {
 		case !ok || !isList:
-			if maxRecords >= 0 && len(out) >= maxRecords {
-				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			if err := checkCap(len(out) + 1); err != nil {
+				return nil, err
 			}
 			out = append(out, record{rule: rule.Name, fact: f, problem: ReasonKeyUnresolved})
 		case len(list) > min(fe.Max, r.p.Limits.MaxForEach):
-			if maxRecords >= 0 && len(out) >= maxRecords {
-				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			if err := checkCap(len(out) + 1); err != nil {
+				return nil, err
 			}
 			out = append(out, record{rule: rule.Name, fact: f, problem: ReasonForEachOverflow})
 		default:
-			if maxRecords >= 0 && len(out)+len(list) > maxRecords {
-				return nil, fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
+			if err := checkCap(len(out) + len(list)); err != nil {
+				return nil, err
 			}
 			for ord, elem := range list {
-				out = append(out, r.keyRecord(rule, f, base.with(fe.As, elem), ord, fe.As, elem))
+				base[fe.As] = elem
+				out = append(out, r.keyRecord(rule, f, base, ord, fe.As, elem))
 			}
 		}
 	}

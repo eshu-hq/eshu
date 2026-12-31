@@ -76,7 +76,12 @@ confidence, so a rejected or abstained candidate stays visible.
 - Two decisions that produce the same intent identity with different content
   fail the run with `ErrIntentCollision`. Identical content is deduplicated.
 - The intent bound counts admission_decision intents too, and exceeding it
-  returns an error with no partial result.
+  returns an error with no partial result. Extract rules that feed at least one
+  admit rule fail fast with `ErrIntentLimit` during extraction when their
+  decision fanout would exceed `limits.max_intents`, and all extract rules
+  (including index sources and unconsumed matches) are capped at
+  `pack.HardMaxRecords` (100,000 total extracted records per run, failing
+  closed with `ErrInputLimit`).
 
 ## Related docs
 

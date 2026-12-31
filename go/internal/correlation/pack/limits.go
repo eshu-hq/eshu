@@ -12,6 +12,10 @@ const (
 	HardMaxIntents         = 10000
 	HardMaxExpressionDepth = 8
 	HardMaxInputFacts      = 100000
+	// HardMaxRecords caps total extracted records across all extract_key rules
+	// in one Evaluate run so for_each fan-out on index-source or unconsumed
+	// rules cannot multiply HardMaxInputFacts by HardMaxForEach.
+	HardMaxRecords = 100000
 
 	// HardMaxRegexLength bounds one regex_extract pattern.
 	HardMaxRegexLength = 256

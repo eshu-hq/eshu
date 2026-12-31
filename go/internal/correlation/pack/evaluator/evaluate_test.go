@@ -961,3 +961,58 @@ func TestEvaluateFailsFastOnIntentLimitBeforeMaterializingRecords(t *testing.T) 
 		t.Fatalf("Evaluate() allocated %.1f MB before returning ErrIntentLimit (want <= 50 MB; records/decisions must not be fully materialized)", allocatedMB)
 	}
 }
+
+// TestEvaluateBoundsIntentlessExtractRecords proves that extract_key rules with
+// no admit consumer (index sources or unconsumed matches) cannot materialize
+// unbounded for_each records: total extracted records fail closed with
+// ErrInputLimit at pack.HardMaxRecords.
+func TestEvaluateBoundsIntentlessExtractRecords(t *testing.T) {
+	t.Parallel()
+
+	const (
+		factCount   = 1_000
+		tagsPerFact = 200 // 200,000 records > HardMaxRecords (100,000)
+	)
+	p := pack.Pack{
+		APIVersion:   "correlation-pack/v1",
+		Metadata:     pack.Metadata{Name: "bounded-intentless-extract", Version: "1.0.0", Domain: "test"},
+		TiePolicy:    pack.TieAbstainAmbiguous,
+		TruthCeiling: pack.TruthLevelDerived,
+		Limits:       pack.Limits{MaxRules: 8, MaxExpressionDepth: 4, MaxInputFacts: factCount + 10, MaxForEach: 256, MaxMatches: 16, MaxIntents: 100},
+		Inputs: []pack.Input{
+			{Name: "small", FactKind: "small_fact", Scope: pack.ScopeCross},
+			{Name: "big", FactKind: "big_fact", Scope: pack.ScopeCross},
+		},
+		Indexes: []pack.Index{
+			{Name: "by_tag", Rule: "big_key", ConflictPolicy: pack.ConflictMarkAmbiguous},
+		},
+		Rules: []pack.Rule{
+			{Name: "small_key", Kind: pack.RuleKindExtractKey, Input: "small", Key: &pack.Expr{Ref: "fact.id"}},
+			{
+				Name:    "big_key",
+				Kind:    pack.RuleKindExtractKey,
+				Input:   "big",
+				ForEach: &pack.ForEach{Path: "fact.attributes.tags", As: "tag", Max: 256},
+				Key:     &pack.Expr{Ref: "tag"},
+			},
+			{Name: "join", Kind: pack.RuleKindMatch, Left: "small_key", Index: "by_tag", MaxMatches: ptr(4)},
+			{Name: "admit", Kind: pack.RuleKindAdmit, Match: "join", When: &pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.id"}}, Confidence: ptr(0.9), MinConfidence: ptr(0.8)},
+		},
+		Retraction: pack.Retraction{Key: &pack.Expr{Ref: "left.id"}},
+	}
+
+	tags := make([]any, tagsPerFact)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("tag-%03d", i)
+	}
+	facts := make([]evaluator.Fact, 0, factCount+1)
+	facts = append(facts, fact("small_fact", "s1", "s-1", nil))
+	for i := range factCount {
+		facts = append(facts, fact("big_fact", "s1", fmt.Sprintf("b-%04d", i), map[string]any{"tags": tags}))
+	}
+
+	_, err := evaluator.Evaluate(p, facts)
+	if !errors.Is(err, evaluator.ErrInputLimit) {
+		t.Fatalf("Evaluate() error = %v, want %v (intentless/index extract rule must not exceed HardMaxRecords)", err, evaluator.ErrInputLimit)
+	}
+}
