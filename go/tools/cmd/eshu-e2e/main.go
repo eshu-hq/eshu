@@ -29,15 +29,16 @@ type cliOptions struct {
 	updateManifest   bool
 	verifyCorpusOnly bool
 
-	noDocker      bool
-	keep          bool
-	postgresImage string
-	neo4jImage    string
-	postgresDSN   string
-	neo4jURI      string
-	neo4jUser     string
-	neo4jPassword string
-	neo4jDatabase string
+	noDocker                bool
+	allowExternalDBMutation bool
+	keep                    bool
+	postgresImage           string
+	neo4jImage              string
+	postgresDSN             string
+	neo4jURI                string
+	neo4jUser               string
+	neo4jPassword           string
+	neo4jDatabase           string
 
 	skipSatellites  bool
 	localSatellites bool
@@ -68,7 +69,8 @@ func parseFlags(args []string, stderr io.Writer) (cliOptions, error) {
 	fs.BoolVar(&o.updateManifest, "update-manifest", false, "Update the fixture manifest digests for controlled maintenance (never use during normal verification)")
 	fs.BoolVar(&o.verifyCorpusOnly, "verify-corpus-only", false, "Verify (or update) the corpus manifest and exit without starting backing services")
 
-	fs.BoolVar(&o.noDocker, "no-docker", false, "Connect to externally managed Postgres and Neo4j services instead of starting Docker containers")
+	fs.BoolVar(&o.noDocker, "no-docker", false, "Connect to externally managed disposable Postgres and Neo4j services instead of starting Docker containers (requires -allow-external-db-mutation)")
+	fs.BoolVar(&o.allowExternalDBMutation, "allow-external-db-mutation", false, "Acknowledge that -no-docker mutates the target Postgres schema and roles (creates eshu_api_read and revokes CREATE on schema public); only use against a disposable test database")
 	fs.BoolVar(&o.keep, "keep", false, "Keep Docker containers and working directory on exit for debugging")
 	fs.StringVar(&o.postgresImage, "postgres-image", envOrDefault("POSTGRES_IMAGE", stack.DefaultPostgresImage), "Postgres Docker image for isolated runs")
 	fs.StringVar(&o.neo4jImage, "neo4j-image", envOrDefault("NEO4J_IMAGE", stack.DefaultNeo4jImage), "Neo4j Docker image for isolated runs")
@@ -97,6 +99,12 @@ func parseFlags(args []string, stderr io.Writer) (cliOptions, error) {
 
 	if err := fs.Parse(args); err != nil {
 		return cliOptions{}, err
+	}
+	if o.updateManifest && !o.verifyCorpusOnly {
+		return cliOptions{}, errors.New("-update-manifest is only permitted with -verify-corpus-only so a live gating run cannot self-update its pinned corpus digests")
+	}
+	if o.noDocker && !o.verifyCorpusOnly && !o.allowExternalDBMutation {
+		return cliOptions{}, errors.New("-no-docker mutates Postgres schema and roles (creates eshu_api_read and revokes public CREATE); target a disposable database and pass -allow-external-db-mutation to confirm")
 	}
 	return o, nil
 }

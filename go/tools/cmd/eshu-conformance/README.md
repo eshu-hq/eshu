@@ -22,9 +22,10 @@ cd go/tools && go run ./cmd/eshu-conformance replay
 ### `determinism`
 
 Runs the multi-worker (`-workers 1,2,4`) determinism matrix against freshly
-provisioned isolated Postgres and Neo4j containers (or external endpoints with
-`-no-docker`), asserting byte-identical canonical Neo4j graph digests and
-identical durable dead-letter sets.
+provisioned isolated Postgres and Neo4j containers, asserting byte-identical
+canonical Neo4j graph digests and identical durable dead-letter sets.
+`-no-docker` is restricted to single-cell runs (`-workers N -dead-letters=false`)
+because an externally managed database is not wiped between cells.
 
 ```bash
 cd go/tools && go run ./cmd/eshu-conformance determinism -workers 1,2,4 -projects 4 -resources 16

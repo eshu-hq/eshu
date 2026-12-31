@@ -76,3 +76,20 @@ func TestRunVerifyCorpusOnlyUpdateAndTamperFailClosed(t *testing.T) {
 		t.Fatalf("expected ErrDigestMismatch, got: %v", err)
 	}
 }
+
+func TestParseFlagsRejectsUpdateManifestWithoutVerifyCorpusOnly(t *testing.T) {
+	var stderr bytes.Buffer
+	if _, err := parseFlags([]string{"-update-manifest"}, &stderr); err == nil {
+		t.Fatal("expected parseFlags to reject -update-manifest without -verify-corpus-only")
+	}
+}
+
+func TestParseFlagsRequiresExternalDBMutationAckForNoDocker(t *testing.T) {
+	var stderr bytes.Buffer
+	if _, err := parseFlags([]string{"-no-docker", "-postgres-dsn", "postgres://x", "-neo4j-uri", "bolt://x"}, &stderr); err == nil {
+		t.Fatal("expected parseFlags to reject -no-docker without -allow-external-db-mutation")
+	}
+	if _, err := parseFlags([]string{"-no-docker", "-allow-external-db-mutation", "-postgres-dsn", "postgres://x", "-neo4j-uri", "bolt://x"}, &stderr); err != nil {
+		t.Fatalf("expected -no-docker with -allow-external-db-mutation to parse cleanly, got: %v", err)
+	}
+}

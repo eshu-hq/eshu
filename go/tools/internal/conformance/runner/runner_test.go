@@ -123,3 +123,34 @@ func TestBuildDeltaRetractionCassettesSplitsProjectA(t *testing.T) {
 		}
 	}
 }
+
+func TestNoDockerRejectsMultiCellDeterminismAndLiveFaults(t *testing.T) {
+	if _, err := RunDeterminism(context.Background(), DeterminismOptions{
+		Workers:     []int{1, 2},
+		DeadLetters: false,
+		NoDocker:    true,
+	}); err == nil {
+		t.Fatal("RunDeterminism accepted multi-cell -no-docker, want error")
+	}
+
+	if _, err := RunDeterminism(context.Background(), DeterminismOptions{
+		Workers:     []int{1},
+		DeadLetters: true,
+		NoDocker:    true,
+	}); err == nil {
+		t.Fatal("RunDeterminism accepted -dead-letters with -no-docker, want error")
+	}
+
+	if _, err := RunFaultInjection(context.Background(), FaultInjectionOptions{
+		NoDocker: true,
+	}); err == nil {
+		t.Fatal("RunFaultInjection accepted live cells with -no-docker, want error")
+	}
+}
+
+func TestPerfContractCheckFailsClosedOnUnreadableRepoRoot(t *testing.T) {
+	res := runPerfContractCheck(t.TempDir())
+	if res.Status != StatusFailed {
+		t.Fatalf("runPerfContractCheck(empty temp dir) status = %q, want %q", res.Status, StatusFailed)
+	}
+}

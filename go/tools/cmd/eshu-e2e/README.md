@@ -23,11 +23,15 @@ Run against local sibling satellite checkouts (`../eshu-{api,mcp,cli,collector-g
 (cd go/tools && go run ./cmd/eshu-e2e -local-satellites)
 ```
 
-Run against CI-managed Postgres and Neo4j service containers:
+Run against CI-managed disposable Postgres and Neo4j service containers
+(`-no-docker` mutates Postgres schema and roles, including creating
+`eshu_api_read` and revoking public `CREATE`, so `-allow-external-db-mutation`
+is required and the target database must be disposable):
 
 ```bash
 (cd go/tools && go run ./cmd/eshu-e2e \
   -no-docker \
+  -allow-external-db-mutation \
   -postgres-dsn "$ESHU_POSTGRES_DSN" \
   -neo4j-uri "$NEO4J_URI" \
   -neo4j-user neo4j \

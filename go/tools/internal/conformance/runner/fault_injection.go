@@ -151,6 +151,9 @@ func RunFaultInjection(ctx context.Context, opts FaultInjectionOptions) (SuiteRe
 
 	cells := SelectFaultCells(opts.Shard)
 	needsLive, needsFaultBinary := classifySelectedCells(cells)
+	if opts.NoDocker && needsLive {
+		return report, errors.New("-no-docker is not supported for live fault-injection cells (each cell requires a fresh isolated database and container lifecycle to prevent cross-cell state contamination)")
+	}
 
 	env := &faultRunEnv{opts: opts}
 	if needsLive {
@@ -390,6 +393,14 @@ func (e *faultRunEnv) runWorkerKillMidClaim(ctx context.Context) (string, error)
 
 	if _, err := stack.WaitForCleanDrain(ctx, db, e.opts.DrainTimeout, projector, reducerAfter); err != nil {
 		return "", fmt.Errorf("drain after SIGKILL failed: %w\n--- reducer-after tail ---\n%s", err, reducerAfter.TailLog(25))
+	}
+	retried, err := stack.CountRetriedReducerRows(ctx, db, gcpMaterializationDomain)
+	if err != nil {
+		return "", fmt.Errorf("count retried rows after SIGKILL: %w", err)
+	}
+	if retried <= e.baselineRetried {
+		return "", fmt.Errorf("non-vacuity check failed: observed %d claimed row(s) before SIGKILL, but retried reducer rows did not increase over baseline (%d <= %d)",
+			claimed, retried, e.baselineRetried)
 	}
 	_ = projector.Stop()
 	_ = reducerAfter.Stop()

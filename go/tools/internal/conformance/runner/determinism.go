@@ -59,6 +59,9 @@ func (o *DeterminismOptions) applyDefaults() error {
 	if o.Teeth && len(o.Workers) < 2 {
 		return errors.New("determinism-teeth verification requires at least two worker counts")
 	}
+	if o.NoDocker && (len(o.Workers) > 1 || o.DeadLetters) {
+		return errors.New("-no-docker cannot run multi-cell determinism matrices (external Postgres/Neo4j state is not wiped between cells, which would make cross-worker comparisons vacuous); omit -no-docker for isolated Docker cells or pass a single -workers value with -dead-letters=false")
+	}
 	if o.Projects <= 0 {
 		o.Projects = 8
 	}

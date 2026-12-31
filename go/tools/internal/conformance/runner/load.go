@@ -122,9 +122,16 @@ func runPerfContractCheck(repoRoot string) CheckResult {
 		}
 	}
 	if repoRoot == "" {
-		if root, err := stack.FindRepoRoot(""); err == nil {
-			repoRoot = root
+		root, err := stack.FindRepoRoot("")
+		if err != nil {
+			return CheckResult{
+				Name:       "perf-contract-thresholds",
+				Status:     StatusFailed,
+				DurationMs: time.Since(start).Milliseconds(),
+				Error:      fmt.Sprintf("locate repository root to verify published performance contract docs: %v", err),
+			}
 		}
+		repoRoot = root
 	}
 
 	docCache := map[string]string{}
