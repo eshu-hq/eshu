@@ -286,9 +286,157 @@ func TestKubernetesWorkloadMaterializationPartialSnapshotWarningGatedRetraction(
 		}
 	})
 
+	t.Run("partial_snapshot_with_canonical_gvr_non_workload_warnings_retracts", func(t *testing.T) {
+		t.Parallel()
+		pod := kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))
+		pod.ObservedAt = t2
+		writer := &recordingKubernetesWorkloadNodeWriter{}
+		handler := KubernetesWorkloadMaterializationHandler{
+			FactLoader: &kindFilteringFactLoader{envelopes: []facts.Envelope{
+				pod,
+				kubernetesWarningEnvelope("w-rbac", "prod-eks", "forbidden_resource", "rbac.authorization.k8s.io/v1/clusterroles"),
+				kubernetesWarningEnvelope("w-net", "prod-eks", "forbidden_resource", "networking.k8s.io/v1/ingresses"),
+				kubernetesWarningEnvelope("w-core", "prod-eks", "forbidden_resource", "core/v1/nodes"),
+				kubernetesWarningEnvelope("w-eso", "prod-eks", "forbidden_resource", "external-secrets.io/v1/externalsecrets"),
+				kubernetesWarningEnvelope("w-gw", "prod-eks", "partial_list", "gateway.networking.k8s.io/v1/gateways"),
+			}},
+			NodeWriter: writer,
+		}
+		res, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:     "intent-partial-gvr-safe",
+			ScopeID:      "k8s://prod-eks",
+			GenerationID: "gen-2",
+			Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+			Payload:      map[string]any{"cluster_id": "prod-eks"},
+			EnqueuedAt:   t2,
+			AvailableAt:  t2,
+		})
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(writer.retractCalls) != 1 {
+			t.Fatalf("retractCalls = %d, want 1 for canonical GVR non-workload warnings", len(writer.retractCalls))
+		}
+		if !strings.Contains(res.EvidenceSummary, "reconciliation=applied_partial") {
+			t.Fatalf("EvidenceSummary = %q, want reconciliation=applied_partial", res.EvidenceSummary)
+		}
+	})
+
+	t.Run("partial_snapshot_blocks_retract_on_canonical_gvr_workload_malformed_or_unknown_group_warnings", func(t *testing.T) {
+		t.Parallel()
+		unsafeGVRs := []string{
+			"apps/v1/deployments", // SDK v0.3.0 canonical warning payload token
+			"apps/v1/replicasets",
+			"apps/v1/statefulsets",
+			"apps/v1/daemonsets",
+			"core/v1/pods",
+			"core/v1/namespaces",
+			"batch/v1/jobs",
+			"batch/v1/cronjobs",
+			"custom.example.com/v1/services",
+			"rbac.authorization.k8s.io//clusterroles",
+			"/v1/nodes",
+			"core/v1/",
+			"rbac.authorization.k8s.io/v1",
+			"rbac.authorization.k8s.io/v1/clusterroles/extra",
+		}
+		for _, scope := range unsafeGVRs {
+			t.Run(scope, func(t *testing.T) {
+				t.Parallel()
+				writer := &recordingKubernetesWorkloadNodeWriter{}
+				handler := KubernetesWorkloadMaterializationHandler{
+					FactLoader: &kindFilteringFactLoader{envelopes: []facts.Envelope{
+						kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout")),
+						kubernetesWarningEnvelope("w-safe", "prod-eks", "forbidden_resource", "rbac.authorization.k8s.io/v1/clusterroles"),
+						kubernetesWarningEnvelope("w-unsafe", "prod-eks", "forbidden_resource", scope),
+					}},
+					NodeWriter: writer,
+				}
+				res, err := handler.Handle(context.Background(), reducercontract.Intent{
+					IntentID:     "intent-partial-gvr-unsafe",
+					ScopeID:      "k8s://prod-eks",
+					GenerationID: "gen-2",
+					Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+					Payload:      map[string]any{"cluster_id": "prod-eks"},
+					EnqueuedAt:   t2,
+					AvailableAt:  t2,
+				})
+				if err != nil {
+					t.Fatalf("Handle() error = %v", err)
+				}
+				if len(writer.retractCalls) != 0 {
+					t.Fatalf("gvr %q: retractCalls = %d, want 0", scope, len(writer.retractCalls))
+				}
+				if !strings.Contains(res.EvidenceSummary, "reconciliation=suppressed_partial_warning") {
+					t.Fatalf("gvr %q: EvidenceSummary = %q, want reconciliation=suppressed_partial_warning", scope, res.EvidenceSummary)
+				}
+			})
+		}
+	})
+
+	t.Run("partial_snapshot_blocks_retract_when_warning_cluster_id_mismatches", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name     string
+			warnings []facts.Envelope
+		}{
+			{
+				name: "foreign_safe_scope_only",
+				warnings: []facts.Envelope{
+					kubernetesWarningEnvelope("w-foreign", "other-cluster", "forbidden_resource", "crossplane_composites"),
+				},
+			},
+			{
+				name: "foreign_invalid_owner_reference",
+				warnings: []facts.Envelope{
+					kubernetesWarningEnvelope("w-foreign-owner", "other-cluster", "invalid_owner_reference", "functionrevision"),
+				},
+			},
+			{
+				name: "mixed_local_and_foreign_safe_warnings",
+				warnings: []facts.Envelope{
+					kubernetesWarningEnvelope("w-local", "prod-eks", "forbidden_resource", "crossplane_composites"),
+					kubernetesWarningEnvelope("w-foreign", "other-cluster", "forbidden_resource", "clusterroles"),
+				},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				writer := &recordingKubernetesWorkloadNodeWriter{}
+				envelopes := append(
+					[]facts.Envelope{kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout"))},
+					tc.warnings...,
+				)
+				handler := KubernetesWorkloadMaterializationHandler{
+					FactLoader: &kindFilteringFactLoader{envelopes: envelopes},
+					NodeWriter: writer,
+				}
+				res, err := handler.Handle(context.Background(), reducercontract.Intent{
+					IntentID:     "intent-partial-foreign-warning",
+					ScopeID:      "k8s://prod-eks",
+					GenerationID: "gen-2",
+					Domain:       reducercontract.DomainKubernetesWorkloadMaterialization,
+					Payload:      map[string]any{"cluster_id": "prod-eks"},
+					EnqueuedAt:   t2,
+					AvailableAt:  t2,
+				})
+				if err != nil {
+					t.Fatalf("Handle() error = %v", err)
+				}
+				if len(writer.retractCalls) != 0 {
+					t.Fatalf("%s: retractCalls = %d, want 0 for foreign-cluster warning", tc.name, len(writer.retractCalls))
+				}
+				if !strings.Contains(res.EvidenceSummary, "reconciliation=suppressed_partial_warning") {
+					t.Fatalf("%s: EvidenceSummary = %q, want reconciliation=suppressed_partial_warning", tc.name, res.EvidenceSummary)
+				}
+			})
+		}
+	})
+
 	t.Run("can_retract_partial_workloads_rejects_empty_warnings", func(t *testing.T) {
 		t.Parallel()
-		if canRetractPartialWorkloads(nil) || canRetractPartialWorkloads([]workloadCollectionWarning{}) {
+		if canRetractPartialWorkloads("prod-eks", nil) || canRetractPartialWorkloads("prod-eks", []workloadCollectionWarning{}) {
 			t.Fatal("canRetractPartialWorkloads(empty) = true, want false")
 		}
 	})

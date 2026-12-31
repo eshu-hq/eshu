@@ -60,9 +60,10 @@ const kubernetesWorkloadEvidenceSource = "reducer/kubernetes-workloads"
 
 // KubernetesWorkloadNodeWriter persists canonical KubernetesWorkload graph nodes
 // from extracted node rows and retracts absent prior-generation workload nodes
-// on complete cluster snapshots. Implementations MUST be idempotent by node uid
-// (the collector-emitted object_id) so reducer retries and duplicate facts
-// converge on one node rather than duplicating or fabricating graph state.
+// on complete and warning-gated partial cluster snapshots. Implementations MUST
+// be idempotent by node uid (the collector-emitted object_id) so reducer
+// retries and duplicate facts converge on one node rather than duplicating or
+// fabricating graph state.
 type KubernetesWorkloadNodeWriter interface {
 	WriteKubernetesWorkloadNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
 	RetractStaleKubernetesWorkloadNodes(ctx context.Context, clusterID, scopeID, generationID, maxSourceOrderKey, evidenceSource string) error
@@ -440,16 +441,18 @@ func workloadRetractOrderKeyFence(envelopes []facts.Envelope, intentEnqueuedAt t
 }
 
 type workloadCollectionWarning struct {
+	clusterID     string
 	reason        string
 	resourceScope string
 }
 
-// nonWorkloadPartialWarningScopes is the closed allowlist of kubernetes_live
-// collector warning resource_scope values whose RBAC denial, unavailability,
-// or partial list cannot affect kubernetes_live.pod_template completeness.
-// All seven workload scopes (pods, deployments, replicasets, statefulsets,
-// daemonsets, jobs, cronjobs), namespaces, blank scopes, and unknown scopes
-// are intentionally absent so partial-snapshot retraction fails closed.
+// nonWorkloadPartialWarningScopes is the closed allowlist of bare
+// kubernetes_live collector warning resource_scope values emitted by
+// eshu-collector-kubernetes-live whose RBAC denial, unavailability, or partial
+// list cannot affect kubernetes_live.pod_template completeness. All seven
+// workload scopes (pods, deployments, replicasets, statefulsets, daemonsets,
+// jobs, cronjobs), namespaces, blank scopes, and unknown scopes are
+// intentionally absent so partial-snapshot retraction fails closed.
 var nonWorkloadPartialWarningScopes = map[string]struct{}{
 	"applications":                 {},
 	"applicationsets":              {},
@@ -487,6 +490,47 @@ var nonWorkloadPartialWarningScopes = map[string]struct{}{
 	"secretstores":                 {},
 	"serviceaccounts":              {},
 	"services":                     {},
+}
+
+// nonWorkloadPartialWarningGroupResources is the closed allowlist of canonical
+// "<group>/<resource>" pairs accepted when a warning resource_scope uses the
+// SDK's "<group>/<version>/<resource>" token shape. Standard workload groups
+// (core/pods, apps/deployments, apps/replicasets, apps/statefulsets,
+// apps/daemonsets, batch/jobs, batch/cronjobs), core/namespaces, and unknown
+// API groups are excluded and fail closed.
+var nonWorkloadPartialWarningGroupResources = map[string]struct{}{
+	"apiextensions.crossplane.io/compositeresourcedefinitions": {},
+	"argoproj.io/applications":                                 {},
+	"argoproj.io/applicationsets":                              {},
+	"argoproj.io/appprojects":                                  {},
+	"autoscaling/horizontalpodautoscalers":                     {},
+	"core/configmaps":                                          {},
+	"core/nodes":                                               {},
+	"core/persistentvolumeclaims":                              {},
+	"core/persistentvolumes":                                   {},
+	"core/serviceaccounts":                                     {},
+	"core/services":                                            {},
+	"external-secrets.io/clustersecretstores":                  {},
+	"external-secrets.io/externalsecrets":                      {},
+	"external-secrets.io/secretstores":                         {},
+	"gateway.networking.k8s.io/gateways":                       {},
+	"gateway.networking.k8s.io/grpcroutes":                     {},
+	"gateway.networking.k8s.io/httproutes":                     {},
+	"grafana.integreatly.org/grafanadashboards":                {},
+	"grafana.integreatly.org/grafanafolders":                   {},
+	"helm.toolkit.fluxcd.io/helmreleases":                      {},
+	"karpenter.k8s.aws/ec2nodeclasses":                         {},
+	"karpenter.sh/nodepools":                                   {},
+	"kustomize.toolkit.fluxcd.io/kustomizations":               {},
+	"networking.k8s.io/ingresses":                              {},
+	"networking.k8s.io/networkpolicies":                        {},
+	"pkg.crossplane.io/configurations":                         {},
+	"policy/poddisruptionbudgets":                              {},
+	"rbac.authorization.k8s.io/clusterrolebindings":            {},
+	"rbac.authorization.k8s.io/clusterroles":                   {},
+	"rbac.authorization.k8s.io/rolebindings":                   {},
+	"rbac.authorization.k8s.io/roles":                          {},
+	"secrets-store.csi.x-k8s.io/secretproviderclasses":         {},
 }
 
 func validateWorkloadClusterID(clusterID string, rows []map[string]any) error {
@@ -537,6 +581,7 @@ func extractKubernetesWorkloadWarnings(
 			continue
 		}
 		warnings = append(warnings, workloadCollectionWarning{
+			clusterID:     strings.TrimSpace(decoded.ClusterID),
 			reason:        strings.TrimSpace(decoded.Reason),
 			resourceScope: strings.TrimSpace(payload.DerefString(decoded.ResourceScope)),
 		})
@@ -566,35 +611,52 @@ func decideWorkloadReconciliation(
 	if len(warnings) == 0 {
 		return false, "not_requested"
 	}
-	if !canRetractPartialWorkloads(warnings) {
+	if !canRetractPartialWorkloads(clusterID, warnings) {
 		return false, "suppressed_partial_warning"
 	}
 	return true, "applied_partial"
 }
 
-func canRetractPartialWorkloads(warnings []workloadCollectionWarning) bool {
+func canRetractPartialWorkloads(clusterID string, warnings []workloadCollectionWarning) bool {
 	if len(warnings) == 0 {
 		return false
 	}
 	for _, w := range warnings {
-		if !warningAllowsPartialWorkloadRetract(w) {
+		if !warningAllowsPartialWorkloadRetract(clusterID, w) {
 			return false
 		}
 	}
 	return true
 }
 
-func warningAllowsPartialWorkloadRetract(w workloadCollectionWarning) bool {
+func warningAllowsPartialWorkloadRetract(clusterID string, w workloadCollectionWarning) bool {
+	// Every warning in a partial cluster snapshot must belong to this exact
+	// cluster before it can authorize retraction of this cluster's workloads.
+	if w.clusterID != clusterID {
+		return false
+	}
 	// invalid_owner_reference is emitted by the live collector only after
 	// emitting the workload's pod_template fact (for an unindexed controller
 	// kind on an owner edge), so it never omits a KubernetesWorkload node.
 	if w.reason == "invalid_owner_reference" {
 		return true
 	}
-	if w.resourceScope == "" {
+	return warningScopeIsAllowedNonWorkload(w.resourceScope)
+}
+
+func warningScopeIsAllowedNonWorkload(scope string) bool {
+	if scope == "" {
 		return false
 	}
-	_, allowed := nonWorkloadPartialWarningScopes[w.resourceScope]
+	if !strings.Contains(scope, "/") {
+		_, allowed := nonWorkloadPartialWarningScopes[scope]
+		return allowed
+	}
+	parts := strings.Split(scope, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return false
+	}
+	_, allowed := nonWorkloadPartialWarningGroupResources[parts[0]+"/"+parts[2]]
 	return allowed
 }
 

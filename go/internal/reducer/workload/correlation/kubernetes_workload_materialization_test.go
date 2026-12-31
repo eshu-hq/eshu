@@ -565,7 +565,7 @@ func TestKubernetesWorkloadMaterializationReconcilesCompleteSnapshotsAndFencesRe
 		}
 	})
 
-	t.Run("partial_snapshot_never_retracts", func(t *testing.T) {
+	t.Run("partial_snapshot_without_warnings_never_retracts", func(t *testing.T) {
 		t.Parallel()
 		writer := &recordingKubernetesWorkloadNodeWriter{}
 		handler := KubernetesWorkloadMaterializationHandler{
