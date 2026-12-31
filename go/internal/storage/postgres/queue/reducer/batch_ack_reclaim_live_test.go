@@ -12,10 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -275,26 +272,23 @@ func openReducerAckReclaimProofDB(t *testing.T) *sql.DB {
 	return db
 }
 
-// reducerAckReclaimDisposableDSN returns a DSN for the disposable database db
-// points at, derived from the administrative DSN by swapping in the current
-// database name. The production expiry helper shells out to psql, so it needs
-// the disposable address as text rather than the test's *sql.DB.
-func reducerAckReclaimDisposableDSN(t *testing.T, ctx context.Context, adminDSN string, db *sql.DB) string {
-	t.Helper()
-	var databaseName string
-	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&databaseName); err != nil {
-		t.Fatalf("read disposable database name: %v", err)
-	}
-	// A hand-exported DSN may carry a trailing space or newline; trim at
-	// this consumer too, matching the OpenDisposableDatabase call site.
-	parsed, err := url.Parse(strings.TrimSpace(adminDSN))
-	if err != nil {
-		t.Fatalf("parse administrative DSN: %v", err)
-	}
-	parsed.Path = "/" + databaseName
-	parsed.RawPath = ""
-	return parsed.String()
-}
+// expireReducerClaimsLockOrderedSQL forces claim_until = now() on claimed or
+// running reducer rows in AckBatch's lock order (work_item_id COLLATE "C",
+// FOR NO KEY UPDATE), matching the Go conformance fault helper
+// (go/tools/internal/conformance/runner/fault_helpers.go) after #13729 retired
+// scripts/lib/ifa/fault-reclaim-assert.sh.
+const expireReducerClaimsLockOrderedSQL = `
+WITH expiring AS MATERIALIZED (
+	SELECT work_item_id
+	  FROM fact_work_items
+	 WHERE stage = 'reducer'
+	   AND status IN ('claimed', 'running')
+	 ORDER BY work_item_id COLLATE "C"
+	 FOR NO KEY UPDATE
+)
+UPDATE fact_work_items
+   SET claim_until = now()
+ WHERE work_item_id IN (SELECT work_item_id FROM expiring)`
 
 // TestReducerQueueExpiryInterleaveLive controls the handler-to-ACK boundary
 // while exercising production claim, heartbeat, ACK, and fault-expiry SQL.
@@ -338,29 +332,22 @@ func TestReducerQueueExpiryInterleaveLive(t *testing.T) {
 					t.Fatalf("ACK before expiry: %v", err)
 				}
 			}
-			var schema string
-			if err := db.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-				t.Fatal(err)
-			}
-			cwd, err := os.Getwd()
+			res, err := db.ExecContext(ctx, expireReducerClaimsLockOrderedSQL)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("lock-ordered lease expiry: %v", err)
 			}
-			helper := filepath.Join(cwd, "../../../../../../scripts/lib/ifa/fault-reclaim-assert.sh")
-			command := exec.CommandContext(ctx, "bash", "-c", `source "$1"; ifa_det_pg() { psql "$3" -v ON_ERROR_STOP=1 -Atc "$4"; }; ifa_fault_expire_reducer_claims proof 0 "$2" unused`, "proof", helper, reducerAckReclaimDisposableDSN(t, ctx, os.Getenv("ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN"), db))
-			command.Env = append(os.Environ(), "PGOPTIONS=-c search_path="+schema)
-			output, err := command.CombinedOutput()
+			affected, err := res.RowsAffected()
 			if err != nil {
-				t.Fatalf("production expiry helper: %v: %s", err, output)
+				t.Fatalf("lock-ordered lease expiry rows affected: %v", err)
 			}
-			want := "UPDATE 0"
+			want := int64(0)
 			if held {
-				want = "UPDATE 1"
+				want = 1
 			}
-			if strings.TrimSpace(string(output)) != want {
-				t.Fatalf("expiry result=%q want %q", output, want)
+			if affected != want {
+				t.Fatalf("expiry rows affected = %d, want %d", affected, want)
 			}
-			t.Logf("claimed poll=%d; production expiry=%s", observed, strings.TrimSpace(string(output)))
+			t.Logf("claimed poll=%d; lock-ordered expiry updated=%d", observed, affected)
 			if !held {
 				return
 			}

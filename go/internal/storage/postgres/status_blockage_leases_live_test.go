@@ -231,8 +231,18 @@ WHERE work_item_id IN (SELECT 'nb-lease-' || i FROM generate_series(1, 200) AS i
 		if err := tx.QueryRowContext(ctx, "EXPLAIN (FORMAT JSON) "+activeWorkSummaryQuery, statusSemanticsAsOf).Scan(&plan); err != nil {
 			t.Fatalf("explain: %v", err)
 		}
-		if strings.Contains(plan, "hashed SubPlan") || !strings.Contains(plan, "SubPlan") {
-			t.Fatalf("with hash memory below the lease set, the plan must use an unhashed SubPlan; got:\n%s", plan)
+		var parsed []struct {
+			Plan map[string]any `json:"Plan"`
+		}
+		if err := json.Unmarshal([]byte(plan), &parsed); err != nil || len(parsed) != 1 {
+			t.Fatalf("decode plan: %v", err)
+		}
+		root := parsed[0].Plan
+		if _, missing := blockagePlanRoots(root); len(missing) > 0 {
+			t.Fatalf("summary plan has no %v subtree; got:\n%s", missing, plan)
+		}
+		if planFiltersByHashedSubPlan(root) || !planFiltersByUnhashedSubPlan(root) {
+			t.Fatalf("with hash memory below the lease set, the blockage subtree must use an unhashed SubPlan over inflight_leases; got:\n%s", plan)
 		}
 	})
 }
@@ -365,10 +375,21 @@ func blockagePlanRoots(plan map[string]any) (map[string]map[string]any, []string
 // eligible CTE whose Filter says "hashed SubPlan" and whose SubPlan child
 // scans inflight_leases. A hashed SubPlan anywhere else does not count.
 func planFiltersByHashedSubPlan(plan map[string]any) bool {
+	return planFiltersInflightLeasesSubPlan(plan, true)
+}
+
+// planFiltersByUnhashedSubPlan reports whether the blocked filter in
+// all_blocked probes an unhashed SubPlan over inflight_leases. Unrelated
+// hashed SubPlans elsewhere in activeWorkSummaryQuery do not affect this check.
+func planFiltersByUnhashedSubPlan(plan map[string]any) bool {
+	return planFiltersInflightLeasesSubPlan(plan, false)
+}
+
+func planFiltersInflightLeasesSubPlan(plan map[string]any, wantHashed bool) bool {
 	roots, _ := blockagePlanRoots(plan)
 	var found func(node map[string]any) bool
 	found = func(node map[string]any) bool {
-		if filter, _ := node["Filter"].(string); node["CTE Name"] == "eligible" && strings.Contains(filter, "hashed SubPlan") {
+		if filter, _ := node["Filter"].(string); node["CTE Name"] == "eligible" && strings.Contains(filter, "SubPlan") && strings.Contains(filter, "hashed SubPlan") == wantHashed {
 			for _, child := range planChildren(node) {
 				if child["Parent Relationship"] == "SubPlan" && child["CTE Name"] == "inflight_leases" {
 					return true
