@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
 
 // retirementFakeDB is a canned ExecQueryer: ExecContext records its query
@@ -257,5 +258,18 @@ func TestPreviewRetirementCounts(t *testing.T) {
 		if strings.Contains(lookup, banned) {
 			t.Fatalf("preview carries banned array-subquery shape %q:\n%s", banned, lookup)
 		}
+	}
+}
+
+// TestRetirementReasonOperatorRetiredMatchesStandalone pins the single-source
+// constant re-export between retirement/store and retirement.
+func TestRetirementReasonOperatorRetiredMatchesStandalone(t *testing.T) {
+	t.Parallel()
+
+	if RetirementReasonOperatorRetired != pgretirement.ScopeRetirementReasonOperatorRetired {
+		t.Fatalf("RetirementReasonOperatorRetired = %q, want %q", RetirementReasonOperatorRetired, pgretirement.ScopeRetirementReasonOperatorRetired)
+	}
+	if RetirementReasonOperatorRetired != "operator_retired" {
+		t.Fatalf("RetirementReasonOperatorRetired = %q, want operator_retired", RetirementReasonOperatorRetired)
 	}
 }
