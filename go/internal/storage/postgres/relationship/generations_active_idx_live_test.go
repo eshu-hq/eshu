@@ -21,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // relationshipGenerationsActive546SQL is the frozen pre-squash 546
@@ -390,9 +391,7 @@ func TestRelationshipGenerationsActiveIdxLive(t *testing.T) {
 		t.Fatalf("rebuild migration 546: %v", err)
 	}
 	assertRelationshipGenerationsActiveIndexState(t, ctx, db, true)
-	if _, err := db.ExecContext(ctx, "VACUUM ANALYZE relationship_generations"); err != nil {
-		t.Fatalf("vacuum analyze relationship_generations (after): %v", err)
-	}
+	postgresproof.WaitAllVisible(ctx, t, db, "relationship_generations")
 
 	var hubCount, smallCount int
 	if err := db.QueryRowContext(ctx, readerQueries[0].sql, "repo-hub").Scan(&hubCount); err != nil {

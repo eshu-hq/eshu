@@ -54,10 +54,15 @@ owns those steps after it receives the isolated connection.
   settings or runs `VACUUM (FREEZE)`; a proof that needs `Heap Fetches: 0`
   should also seed with `SET LOCAL synchronous_commit = on`.
 - `VisibilityDiagnostics` returns `relpages`/`relallvisible`/`reltuples` and
-  the possible horizon holders: same-database backends with `backend_xmin` or
-  `backend_xid`, this database's `pg_prepared_xacts`, and replication slots
-  with `xmin` or `catalog_xmin`. Finding none does not establish a cause
-  (visibility_report.go).
+  the possible horizon holders: same-database backends with `backend_xmin`,
+  `backend_xid`, or `backend_type = 'autovacuum worker'`, this database's
+  `pg_prepared_xacts`, and replication slots with `xmin` or `catalog_xmin`.
+  Finding none does not establish a cause (visibility_report.go).
+- `WaitClearXmin` waits until no other backend in the current database holds a
+  `backend_xmin` snapshot and no `autovacuum worker` remains attached, bounded
+  by `XminWaitTimeout` (10s). It verifies `pg_read_all_stats` membership first,
+  fails loudly on missing privilege, and fails with the horizon-holder report
+  on query error, cancellation, or timeout (xmin_wait.go).
 - `OpenBootstrapTemplate` builds one template database per (proof server,
   flavour) per test process with the caller's apply and caches it;
   `OpenBootstrapTemplateClone` (or the error-returning
@@ -97,7 +102,9 @@ log.
 `eshu`, and tests that use it must not issue `DROP SCHEMA` against its
 administrative connection. Its opt-in value must be exactly `1`, and the DSN's
 database must be exactly `postgres`. Its cleanup force-drops only a name it
-generated.
+generated. Callers that also invoke `WaitClearXmin` require `pg_read_all_stats`
+membership (or superuser) so `pg_stat_activity` exposes other sessions'
+`backend_xmin` and `backend_type`.
 
 `OpenIsolatedSchema` applies none of those checks. It creates its schema in
 whatever database the DSN names, installs `pg_trgm` there, and at cleanup runs

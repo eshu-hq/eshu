@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
+	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 // TestStatusSummaryBloatLive proves the one-row table stays small under the
@@ -96,6 +97,35 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 		`ALTER TABLE status_summary_snapshots SET (autovacuum_enabled = false, toast.autovacuum_enabled = false)`); err != nil {
 		t.Fatalf("disable autovacuum for the proof table: %v", err)
 	}
+	// Flush buffered migration stats from this backend into shared memory
+	// BEFORE running VACUUM ANALYZE; otherwise PostgreSQL's 500ms pgstat flush
+	// interval can deliver the migration's pg_catalog and role_acl_inventory
+	// insert counters into shared memory AFTER VACUUM ANALYZE finishes,
+	// triggering an autovacuum worker mid-round that pins OldestXmin and blocks
+	// intra-page HOT pruning on status_summary_snapshots (#13734).
+	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		t.Fatalf("flush migration stats before vacuum: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, `VACUUM ANALYZE`); err != nil {
+		t.Fatalf("vacuum analyze proof database: %v", err)
+	}
+	var canMaintainStatistic bool
+	if err := database.QueryRowContext(ctx,
+		`SELECT has_table_privilege(current_user, 'pg_catalog.pg_statistic', 'MAINTAIN')`,
+	).Scan(&canMaintainStatistic); err != nil {
+		t.Fatalf("check MAINTAIN privilege on pg_catalog.pg_statistic: %v", err)
+	}
+	if canMaintainStatistic {
+		if _, err := database.ExecContext(ctx, `VACUUM pg_catalog.pg_statistic`); err != nil {
+			t.Fatalf("vacuum pg_catalog.pg_statistic: %v", err)
+		}
+	} else {
+		t.Logf("skipping explicit VACUUM pg_catalog.pg_statistic: current_user lacks MAINTAIN privilege")
+	}
+	if _, err := database.ExecContext(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+		t.Fatalf("flush post-vacuum stats: %v", err)
+	}
+	postgresproof.WaitClearXmin(ctx, t, database)
 
 	// Two rounds of 2,000 upserts, each followed by VACUUM. The first round
 	// shows the size after the writer's churn; the second shows that the size
@@ -130,6 +160,7 @@ func runBloatProof(t *testing.T, makeRow func(i int) summary.Row, bounds bloatBo
 				t.Fatalf("upsert %d = %v, %v, want true, nil", i, advanced, err)
 			}
 		}
+		postgresproof.WaitClearXmin(ctx, t, database)
 		if _, err := database.ExecContext(ctx, `VACUUM status_summary_snapshots`); err != nil {
 			t.Fatalf("VACUUM: %v", err)
 		}

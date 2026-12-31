@@ -59,7 +59,9 @@
 // was not captured. The wait, and the report it fails with, let the next
 // failure name its cause. VisibilityDiagnostics returns the same report for a
 // failing assertion to log: the pg_class coverage and the possible horizon
-// holders.
+// holders. WaitClearXmin waits until no other backend in the current database
+// holds a backend_xmin snapshot and no autovacuum worker remains attached,
+// failing loudly if the proof role lacks pg_read_all_stats or on timeout.
 //
 // RaisePoolForConcurrentClaimers sizes a proof pool so concurrent claim
 // loops never serialize behind one connection: one pinned connection per

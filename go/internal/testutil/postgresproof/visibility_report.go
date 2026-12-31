@@ -18,6 +18,18 @@ const (
 	visibilityDiagnosticsTimeout = 5 * time.Second
 	// visibilityReportMaxRows caps each holder list in the report.
 	visibilityReportMaxRows = 20
+	// horizonBackendsQuery lists same-database backends that hold a snapshot or
+	// transaction ID, plus any attached autovacuum worker even while its
+	// backend_xmin is briefly NULL between tables so WaitClearXmin timeouts
+	// always name the worker they waited on.
+	horizonBackendsQuery = `SELECT pid, COALESCE(backend_type, ''), COALESCE(state, ''),
+       COALESCE(backend_xmin::text, ''), COALESCE(backend_xid::text, ''), xact_start, state_change,
+       COALESCE(wait_event_type || ':' || wait_event, ''), left(COALESCE(query, ''), 120)
+FROM pg_stat_activity
+WHERE datname = current_database() AND pid <> pg_backend_pid()
+  AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL OR backend_type = 'autovacuum worker')
+ORDER BY GREATEST(age(backend_xmin), age(backend_xid)) DESC NULLS LAST, pid
+LIMIT $1`
 )
 
 // backendHolder is a same-database backend with a snapshot or a transaction ID,
@@ -81,14 +93,7 @@ func readHorizonHolders(ctx context.Context, db *sql.DB) horizonHolders {
 	// One row past the cap tells the report that rows were omitted.
 	const limit = visibilityReportMaxRows + 1
 
-	holders.backends, err = queryHolders(ctx, db, `SELECT pid, COALESCE(backend_type, ''), COALESCE(state, ''),
-       COALESCE(backend_xmin::text, ''), COALESCE(backend_xid::text, ''), xact_start, state_change,
-       COALESCE(wait_event_type || ':' || wait_event, ''), left(COALESCE(query, ''), 120)
-FROM pg_stat_activity
-WHERE datname = current_database() AND pid <> pg_backend_pid()
-  AND (backend_xmin IS NOT NULL OR backend_xid IS NOT NULL)
-ORDER BY GREATEST(age(backend_xmin), age(backend_xid)) DESC, pid
-LIMIT $1`, limit, func(rows *sql.Rows, h *backendHolder) error {
+	holders.backends, err = queryHolders(ctx, db, horizonBackendsQuery, limit, func(rows *sql.Rows, h *backendHolder) error {
 		return rows.Scan(&h.pid, &h.backendType, &h.state, &h.backendXmin, &h.backendXid,
 			&h.xactStart, &h.stateChange, &h.waitEvent, &h.query)
 	})
@@ -149,29 +154,40 @@ func formatVisibilityReport(table string, stats visibilityStats, statsErr error,
 		fmt.Fprintf(&b, "pg_class %s: relpages=%d relallvisible=%d reltuples=%.0f",
 			table, stats.RelPages, stats.RelAllVisible, stats.RelTuples)
 	}
+	b.WriteByte('\n')
+	appendHorizonHolders(&b, holders)
+	return b.String()
+}
+
+func formatHorizonHoldersReport(holders horizonHolders) string {
+	var b strings.Builder
+	appendHorizonHolders(&b, holders)
+	return b.String()
+}
+
+func appendHorizonHolders(b *strings.Builder, holders horizonHolders) {
 	found := len(holders.backends) + len(holders.prepared) + len(holders.slots)
 	if found == 0 && len(holders.failures) == 0 {
-		b.WriteString("\nno same-database snapshot, prepared transaction or slot found; cause not established")
-		return b.String()
+		b.WriteString("no same-database snapshot, prepared transaction or slot found; cause not established")
+		return
 	}
-	b.WriteString("\npossible horizon holders:")
-	writeHolderRows(&b, "backend", holders.backends, func(h backendHolder) string {
+	b.WriteString("possible horizon holders:")
+	writeHolderRows(b, "backend", holders.backends, func(h backendHolder) string {
 		return fmt.Sprintf("pid=%d backend_type=%s state=%s backend_xmin=%s backend_xid=%s xact_start=%s state_change=%s wait_event=%s query=%q",
 			h.pid, h.backendType, h.state, h.backendXmin, h.backendXid,
 			formatReportTime(h.xactStart), formatReportTime(h.stateChange), h.waitEvent, h.query)
 	})
-	writeHolderRows(&b, "prepared transaction", holders.prepared, func(p preparedXact) string {
+	writeHolderRows(b, "prepared transaction", holders.prepared, func(p preparedXact) string {
 		return fmt.Sprintf("gid=%q transaction=%s prepared=%s",
 			p.gid, p.transaction, p.prepared.UTC().Format(time.RFC3339))
 	})
-	writeHolderRows(&b, "replication slot", holders.slots, func(s slotHolder) string {
+	writeHolderRows(b, "replication slot", holders.slots, func(s slotHolder) string {
 		return fmt.Sprintf("name=%s slot_type=%s database=%s active=%t xmin=%s catalog_xmin=%s",
 			s.name, s.slotType, s.database, s.active, s.xmin, s.catalogXmin)
 	})
 	for _, failure := range holders.failures {
 		b.WriteString("\n  " + failure)
 	}
-	return b.String()
 }
 
 func writeHolderRows[T any](b *strings.Builder, kind string, rows []T, format func(T) string) {
