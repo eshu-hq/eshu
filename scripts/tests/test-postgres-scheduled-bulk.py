@@ -51,7 +51,7 @@ class PostgresScheduledBulkPlanTests(unittest.TestCase):
         inventory = RUNNER.load_inventory()
         plans = BULK.verify_bulk_groups(inventory)
         golden = json.loads(self.GOLDEN_PLANS_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(len(golden), 29)
+        self.assertEqual(len(golden), 30)
         self.assertEqual(self._serialize_plans(plans), golden)
 
         # Seeded RED: dropping a single extra env key or preamble diverges from the frozen golden snapshot.

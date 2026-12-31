@@ -73,6 +73,7 @@ PACKAGES = {
     "disposable_deltaunion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/deltaunion",
     "readiness_b_freshness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness",
     "readiness_b_liveness": "github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness",
+    "facts_reader": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -165,6 +166,7 @@ DSNS = {
     "vault_readmodel": "ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DSN",
     "workitem_readmodel": "ESHU_WORK_ITEMS_READ_MODEL_PROOF_DSN",
     "alert_reconciliation_readmodel": "ESHU_SECURITY_ALERT_RECONCILIATION_STORE_PROOF_DSN",
+    "facts_reader": "ESHU_POSTGRES_DSN",
 }
 
 # #12262: the goal 5 current-state read model proof groups in the bulk leg.
@@ -241,6 +243,7 @@ DATABASES = {
     "vault_readmodel": "eshu_vault_readmodel_scheduled",
     "workitem_readmodel": "eshu_workitem_readmodel_scheduled",
     "alert_reconciliation_readmodel": "eshu_alert_reconciliation_readmodel_scheduled",
+    "facts_reader": "eshu_facts_reader_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -294,7 +297,7 @@ GROUP_LABELS = {
     "readiness_b_freshness": "readiness B freshness",
     "readiness_b_liveness": "readiness B liveness",
 }
-BULK_GROUP_TIMEOUTS = {"secret_lines": "8m", "crossplane": "7m", "infra_inventory": "7m"}
+BULK_GROUP_TIMEOUTS = {"secret_lines": "8m", "crossplane": "7m", "infra_inventory": "7m", "facts_reader": "15m"}
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "claim_reducer": "10m", "ack_family_reducer": "10m",
                         "fanout_ingestion": "15m", "fanout_clouddrift": "15m",
                         "disposable_deltaunion": "10m",
@@ -400,6 +403,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "workitem_readmodel": (1, 3),
     "alert_reconciliation_readmodel": (1, 1),
     "reducer_lock_session": (1, 1),
+    "facts_reader": (3, 11),
 }
 
 EXPECTED_POSTGRES_SERVICE = [

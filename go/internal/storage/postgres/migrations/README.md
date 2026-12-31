@@ -59,6 +59,25 @@ definitions plus one committed deferred-variant body:
   table can no longer shadow the tables the SECURITY DEFINER triggers write.
   Fails closed if `current_schema()` is NULL or a function is absent in
   `public`; warns and skips absent functions in isolated test schemas.
+- `008_fact_records_active_fact_kind_idx_parent.sql` -- metadata-only
+  `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
+  fact_records (domain_family, fact_kind, scope_id, generation_id,
+  observed_at, fact_id) WHERE is_tombstone = FALSE`. Leading with the
+  partition key `domain_family` keeps legacy partial expression indexes
+  immune to stale-statistics hijacking while matching `facts/reader`'s
+  baked-in single-family literal. The parent stays invalid until 017 attaches
+  every leaf.
+- `009`..`016` -- one bare `CREATE INDEX CONCURRENTLY IF NOT EXISTS` per
+  `domain_family` leaf (`fact_records_<family>_active_fact_kind_idx`). Each
+  file is a sole concurrent-index statement so bootstrap disables
+  `lock_timeout` and the build does not block that leaf's writers.
+- `017_fact_records_active_fact_kind_idx_attach.sql` -- guarded
+  `ALTER INDEX ... ATTACH PARTITION` for all eight leaves, with
+  `to_regclass(format('%I.%I', current_schema(), '<index_name>'))` catalog
+  lookups and fail-closed `RAISE EXCEPTION` if the parent or any leaf index
+  is missing. Serves `facts/reader`'s generic cross-scope reads.
+  The 25 bespoke per-domain partial indexes on `fact_records` are scheduled
+  for retirement once this generic index covers those reads.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned
