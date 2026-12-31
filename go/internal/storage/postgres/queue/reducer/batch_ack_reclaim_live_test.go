@@ -274,9 +274,9 @@ func openReducerAckReclaimProofDB(t *testing.T) *sql.DB {
 
 // expireReducerClaimsLockOrderedSQL forces claim_until = now() on claimed or
 // running reducer rows in AckBatch's lock order (work_item_id COLLATE "C",
-// FOR NO KEY UPDATE), matching the Go conformance fault helper
-// (go/tools/internal/conformance/runner/fault_helpers.go) after #13729 retired
-// scripts/lib/ifa/fault-reclaim-assert.sh.
+// FOR NO KEY UPDATE), reproducing the statement scripts/lib/ifa/fault-reclaim-assert.sh
+// issued before #13729 retired that script; the Go conformance runner's
+// expireHeldLease helper is narrower (one epoch-fenced row, now() - interval '5 seconds').
 const expireReducerClaimsLockOrderedSQL = `
 WITH expiring AS MATERIALIZED (
 	SELECT work_item_id
