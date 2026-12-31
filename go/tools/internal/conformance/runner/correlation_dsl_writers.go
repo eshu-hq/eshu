@@ -427,20 +427,23 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 	if !found {
 		return fmt.Errorf("retract scope_ids = %v, want %s", scopeIDs, correlationDSLWriterScope)
 	}
-	var scopeClause, evidenceClause, packClause, actionClause string
+	var scopeClause, evidenceClause, packClause, actionClause, whereAnchor, matchAnchor string
 	switch {
 	case strings.Contains(stmt.Cypher, "DELETE rel"):
 		actionClause = "\nDELETE rel"
+		whereAnchor = fmt.Sprintf("source.%s IN $source_ids", correlationDSLIdentityKey)
 		scopeClause = "rel.scope_id IN $scope_ids"
 		evidenceClause = "rel.evidence_source = $evidence_source"
 		packClause = "rel.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "DETACH DELETE"):
 		actionClause = "\nDETACH DELETE"
+		matchAnchor = fmt.Sprintf("{%s: row.%s})", correlationDSLIdentityKey, correlationDSLIdentityKey)
 		scopeClause = "n.scope_id IN $scope_ids"
 		evidenceClause = "n.evidence_source = $evidence_source"
 		packClause = "n.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "REMOVE "):
 		actionClause = "\nREMOVE "
+		whereAnchor = fmt.Sprintf("n.%s IN $node_ids", correlationDSLIdentityKey)
 		scopeClause = fmt.Sprintf("n.%sscope_id IN $scope_ids", propPrefix)
 		evidenceClause = fmt.Sprintf("n.%sevidence_source = $evidence_source", propPrefix)
 		packClause = fmt.Sprintf("n.%srule_pack = $rule_pack", propPrefix)
@@ -450,6 +453,12 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 	whereStart := strings.Index(stmt.Cypher, "\nWHERE ")
 	if whereStart < 0 {
 		return fmt.Errorf("retract cypher missing WHERE clause:\n%s", stmt.Cypher)
+	}
+	if matchAnchor != "" {
+		head := stmt.Cypher[:whereStart]
+		if !strings.Contains(head, "UNWIND $rows AS row") || !strings.Contains(head, matchAnchor) {
+			return fmt.Errorf("retract cypher missing UNWIND/MATCH id anchor %q:\n%s", matchAnchor, stmt.Cypher)
+		}
 	}
 	rest := stmt.Cypher[whereStart+len("\nWHERE "):]
 	actionIdx := strings.Index(rest, actionClause)
@@ -473,7 +482,11 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 		}
 		conjuncts[trimmed] = struct{}{}
 	}
-	for _, clause := range []string{scopeClause, evidenceClause, packClause} {
+	required := []string{scopeClause, evidenceClause, packClause}
+	if whereAnchor != "" {
+		required = append([]string{whereAnchor}, required...)
+	}
+	for _, clause := range required {
 		if _, ok := conjuncts[clause]; !ok {
 			return fmt.Errorf("retract cypher WHERE clause missing conjunctive fence %q:\n%s", clause, stmt.Cypher)
 		}
