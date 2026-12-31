@@ -171,6 +171,77 @@ func TestListActiveFactsByKindsOrdersByKindThenKeyset(t *testing.T) {
 	}
 }
 
+func TestListActiveFactsByKindsOrdersDeltaMergedRowsByKindThenKeyset(t *testing.T) {
+	t.Parallel()
+
+	deltaRepo := row("repo-delta", "s1", "g1-d", "repository", epoch.Add(10*time.Second))
+	deltaRepo[15] = []byte(`{"delta_generation":true}`)
+
+	activeByKind := map[string][][]any{
+		"alpha": {
+			row("a-s1-delta", "s1", "g1-d", "alpha", epoch.Add(4*time.Second)),
+			row("a-s2-active", "s2", "g2-a", "alpha", epoch.Add(1*time.Second)),
+		},
+		"beta": {
+			row("b-s1-delta", "s1", "g1-d", "beta", epoch.Add(2*time.Second)),
+		},
+	}
+	baseByKind := map[string][][]any{
+		"alpha": {
+			row("a-s1-base", "s1", "g1-b", "alpha", epoch.Add(3*time.Second)),
+		},
+		"beta": {
+			row("b-s1-base", "s1", "g1-b", "beta", epoch),
+		},
+	}
+
+	activeCalls := map[string]int{}
+	baseCalls := map[string]int{}
+	q := &fake.ExecQueryer{}
+	q.Routes = []fake.Route{func(query string, args []any) (*fake.Rows, bool) {
+		switch {
+		case isTargetsQuery(query):
+			return &fake.Rows{Data: [][]any{{"s1", "g1-d", "base-sha", "union-sha", `["g1-b"]`, false}}}, true
+		case strings.Contains(query, "unnest($1::text[], $2::text[]) AS target(scope_id, union_base_commit_sha)"):
+			return &fake.Rows{Data: [][]any{{"s1", "g1-b", "completed"}}}, true
+		case query == overlay.InputsQuery:
+			return &fake.Rows{Data: [][]any{deltaRepo}}, true
+		case strings.Contains(query, "unnest($7"):
+			kind, _ := args[1].(string)
+			baseCalls[kind]++
+			if baseCalls[kind] > 1 {
+				return &fake.Rows{}, true
+			}
+			return &fake.Rows{Data: baseByKind[kind]}, true
+		case strings.Contains(query, "FROM fact_records AS fact"):
+			kind, _ := args[1].(string)
+			activeCalls[kind]++
+			if activeCalls[kind] > 1 {
+				return &fake.Rows{}, true
+			}
+			return &fake.Rows{Data: activeByKind[kind]}, true
+		}
+		return &fake.Rows{}, true
+	}}
+
+	// overlay.BaseWithRefusals returns merged rows ordered by (observed_at,
+	// fact_id) — b-s1-base, a-s2-active, b-s1-delta, a-s1-base, a-s1-delta —
+	// so ListActiveFactsByKinds must re-establish (fact_kind, scope_id,
+	// generation_id, observed_at, fact_id) order via sortByKeyset(merged).
+	got, err := New(Env{DB: q, PageSize: 10}).ListActiveFactsByKinds(context.Background(), []string{"beta", "alpha"})
+	if err != nil {
+		t.Fatalf("ListActiveFactsByKinds() error = %v", err)
+	}
+	want := []string{"a-s1-base", "a-s1-delta", "a-s2-active", "b-s1-base", "b-s1-delta"}
+	gotIDs := make([]string, len(got))
+	for i, e := range got {
+		gotIDs[i] = e.FactID
+	}
+	if !slices.Equal(gotIDs, want) {
+		t.Fatalf("merged fact order = %v, want %v (fact_kind, scope_id, generation_id, observed_at, fact_id)", gotIDs, want)
+	}
+}
+
 func TestSharedSnapshotReadsDeltaTargetsOnceAcrossInputs(t *testing.T) {
 	t.Parallel()
 

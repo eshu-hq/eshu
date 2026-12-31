@@ -59,4 +59,8 @@ func TestFactRecordsActiveFactKindIndexMigrations(t *testing.T) {
 	if strings.Count(attach, "ATTACH PARTITION") != 8 {
 		t.Fatalf("017 attach migration ATTACH PARTITION count = %d, want 8", strings.Count(attach, "ATTACH PARTITION"))
 	}
+	strippedAttach := sqlLineCommentPattern.ReplaceAllString(attach, "")
+	if strings.Count(strippedAttach, "RAISE EXCEPTION") != 16 {
+		t.Fatalf("017 attach migration RAISE EXCEPTION count = %d, want 16 (missing parent and missing leaf guards across 8 partitions)", strings.Count(strippedAttach, "RAISE EXCEPTION"))
+	}
 }

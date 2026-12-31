@@ -209,10 +209,11 @@ func TestListActiveFactsByKindsFoldsDeltaOverBaseLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListActiveFactsByKinds() error = %v", err)
 	}
-	got := factIDs(rows)
-	slices.Sort(got)
-	if want := []string{"base-b", "delta-a"}; !slices.Equal(got, want) {
-		t.Fatalf("rows = %v, want %v: delta replaces base-a, tombstone removes base-c, base-b survives", got, want)
+	if !slices.IsSortedFunc(rows, compareKeyset) {
+		t.Fatalf("delta-merged rows are not ordered by (fact_kind, scope_id, generation_id, observed_at, fact_id): %v", factIDs(rows))
+	}
+	if got, want := factIDs(rows), []string{"base-b", "delta-a"}; !slices.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v in keyset order: delta replaces base-a, tombstone removes base-c, base-b survives", got, want)
 	}
 }
 

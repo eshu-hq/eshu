@@ -160,7 +160,7 @@ tests:
   - file: go/internal/storage/postgres/facts/reader/bootstrap_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL proof that ApplyBootstrap is idempotent through migration 017, CheckStatusReadiness passes, and a concurrent fact_records writer is not blocked by the 008-017 index builds"
+    reason: "#13745 postgres-scheduled facts_reader group; live PostgreSQL proof that ApplyBootstrap is idempotent through migration 017, CheckStatusReadiness passes, 017 fails closed on a missing leaf index, and a concurrent fact_records writer is not blocked by the concurrent leaf index build (010)"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/facts/reader/plan_live_test.go
     tag: ~

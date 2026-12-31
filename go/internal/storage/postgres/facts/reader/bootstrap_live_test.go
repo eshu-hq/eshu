@@ -39,6 +39,32 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 	if got := mustCount(t, db, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
 		t.Fatalf("attached leaf indexes = %d, want 8", got)
 	}
+	var parentValid bool
+	if err := db.QueryRowContext(ctx, `SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`).Scan(&parentValid); err != nil {
+		t.Fatalf("read parent index validity: %v", err)
+	}
+	if !parentValid {
+		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 017")
+	}
+
+	t.Run("migration_017_fails_closed_when_leaf_index_is_missing", func(t *testing.T) {
+		incomplete := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader017fail", func(ctx context.Context, db *sql.DB) error {
+			return applyLiveSchemaThrough(ctx, db, "015_fact_records_reducer_derived_active_fact_kind_idx.sql")
+		})
+		var attachSQL string
+		for _, def := range migrations.BootstrapDefinitions() {
+			if def.Path == migrations.CurrentPath {
+				attachSQL = def.SQL
+				break
+			}
+		}
+		if attachSQL == "" {
+			t.Fatalf("missing migration %s", migrations.CurrentPath)
+		}
+		if _, err := incomplete.ExecContext(ctx, attachSQL); err == nil {
+			t.Fatal("executing migration 017 with missing leaf 016 succeeded, want fail-closed RAISE EXCEPTION")
+		}
+	})
 }
 
 // TestConcurrentFactWriterDuringActiveFactKindIndexBuildLive holds a DML
@@ -134,5 +160,12 @@ SELECT EXISTS (
 	}
 	if got := mustCount(t, db, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
 		t.Fatalf("attached leaf indexes = %d, want 8", got)
+	}
+	var parentValid bool
+	if err := db.QueryRowContext(ctx, `SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`).Scan(&parentValid); err != nil {
+		t.Fatalf("read parent index validity: %v", err)
+	}
+	if !parentValid {
+		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 017")
 	}
 }
