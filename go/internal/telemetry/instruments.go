@@ -3748,15 +3748,15 @@ type Instruments struct {
 	// means stacks read state no indexed repository owns.
 	TerraformRemoteStateResolution metric.Int64Counter
 
-	// RelationshipGenerationRetractions counts what a same-generation rerun
-	// took back out of relationship storage (issue #12724), labeled by kind:
-	// remote_state_evidence_deleted (stale TERRAFORM_REMOTE_STATE evidence rows
-	// the deferred backfill deleted), remote_state_retract_skipped_stale_index
-	// (readers whose index snapshot predates their current generation, so no
-	// delete ran), and from deployment_mapping resolved_pruned,
-	// candidates_pruned, intents_pruned (rows of the generation the new
-	// resolution no longer produces) and retract_reopened (repo_dependency
-	// retract intents reopened so the graph drops the pruned edges).
+	// RelationshipGenerationRetractions counts what a relationship rerun or
+	// maintenance pass took back out of relationship storage (#12724, #13678),
+	// labeled by kind: remote_state_evidence_deleted (stale remote-state rows
+	// deleted), remote_state_retract_skipped_stale_index (stale index skips),
+	// terraform_module_source_evidence_deleted (stale module-source rows
+	// deleted on fully-loaded partitions),
+	// orphaned_superseded_cross_repo_retracted (superseded acceptance retracted
+	// when active gen lacks deployment_mapping), and from deployment_mapping
+	// resolved_pruned, candidates_pruned, intents_pruned, and retract_reopened.
 	RelationshipGenerationRetractions metric.Int64Counter
 
 	// ArgoCDApplicationSetTemplateSource counts the ApplicationSet template
@@ -8840,7 +8840,7 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	inst.RelationshipGenerationRetractions, err = meter.Int64Counter(
 		"eshu_dp_relationship_generation_retractions_total",
 		metric.WithDescription(
-			"Total rows and items a same-generation relationship rerun retracted, by kind (remote_state_evidence_deleted, remote_state_retract_skipped_stale_index, resolved_pruned, candidates_pruned, intents_pruned, retract_reopened)",
+			"Total rows and items a relationship rerun or maintenance pass retracted, by kind (remote_state_evidence_deleted, remote_state_retract_skipped_stale_index, terraform_module_source_evidence_deleted, orphaned_superseded_cross_repo_retracted, resolved_pruned, candidates_pruned, intents_pruned, retract_reopened)",
 		),
 	)
 	if err != nil {

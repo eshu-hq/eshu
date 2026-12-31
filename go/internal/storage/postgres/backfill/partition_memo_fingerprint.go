@@ -22,7 +22,9 @@ import (
 //   - 1: initial catalog-only partition memo fingerprint (#3624, #5483).
 //   - 2: reject unresolved Terraform interpolation module sources and tighten
 //     local-path bare-token matching against short/generic tokens (#13678).
-const RelationshipDiscoveryLogicVersion = 2
+//   - 3: retract stale TERRAFORM_MODULE_SOURCE evidence rows on fully-loaded
+//     partitions so tightened #13678 rules purge pre-fix evidence (#13678).
+const RelationshipDiscoveryLogicVersion = 3
 
 // DeferredCatalogFingerprint is a stable digest over the shared catalog-derived
 // $1/$2 query parameters (BuildDeferredScopedFactQueryParams) that every

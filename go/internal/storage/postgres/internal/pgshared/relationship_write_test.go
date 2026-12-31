@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
@@ -40,6 +41,10 @@ func (e *relationshipWriteExecutor) ExecContext(_ context.Context, query string,
 		return e.results[idx], nil
 	}
 	return relationshipWriteResult{affected: 1}, nil
+}
+
+func (*relationshipWriteExecutor) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	return nil, errors.New("QueryContext not expected")
 }
 
 func TestRelationshipDigestAndCandidateID(t *testing.T) {
@@ -242,5 +247,49 @@ func TestDomainFamiliesForFactKindsAndPagingParity(t *testing.T) {
 	if !strings.Contains(ProbeKubernetesTopologyReopenEpochQuery, "kubernetes_topology_materialization") ||
 		!strings.Contains(SuccessorGuardCountQuery, "fact_records") {
 		t.Fatal("shared reopen epoch or successor guard query missing expected table reference")
+	}
+}
+
+func TestRetractTerraformModuleSourceEvidenceBindsKindAndWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	exec := &relationshipWriteExecutor{results: []sql.Result{relationshipWriteResult{affected: 2}}}
+	kept := relationships.EvidenceFact{
+		EvidenceKind:     relationships.EvidenceKindTerraformModuleSource,
+		RelationshipType: relationships.RelUsesModule,
+		SourceRepoID:     "repo:src",
+		TargetRepoID:     "repo:mod",
+		Confidence:       0.98,
+		Rationale:        "real module",
+	}
+	deleted, err := RetractTerraformModuleSourceEvidence(ctx, exec, "gen-1", "repo:src", []relationships.EvidenceFact{kept})
+	if err != nil {
+		t.Fatalf("RetractTerraformModuleSourceEvidence() error = %v", err)
+	}
+	if deleted != 2 || len(exec.calls) != 1 {
+		t.Fatalf("deleted=%d calls=%d, want 2 and 1", deleted, len(exec.calls))
+	}
+	call := exec.calls[0]
+	if call.Query != RetractTerraformRemoteStateEvidenceSQL {
+		t.Fatalf("query = %q, want RetractTerraformRemoteStateEvidenceSQL", call.Query)
+	}
+	if call.Args[0] != "gen-1" ||
+		call.Args[1] != string(relationships.RelUsesModule) ||
+		call.Args[2] != string(relationships.EvidenceKindTerraformModuleSource) ||
+		call.Args[3] != "repo:src" {
+		t.Fatalf("args = %#v, want (gen-1, USES_MODULE, TERRAFORM_MODULE_SOURCE, repo:src)", call.Args[:4])
+	}
+	if _, err := RetractTerraformModuleSourceEvidence(ctx, exec, " ", "repo:src", nil); err == nil {
+		t.Fatal("expected validation error for blank generationID")
+	}
+	boom := errors.New("delete failed")
+	if _, err := RetractTerraformModuleSourceEvidence(ctx, &relationshipWriteExecutor{err: boom}, "gen-1", "repo:src", nil); !errors.Is(err, boom) {
+		t.Fatalf("error = %v, want wrapped %v", err, boom)
+	}
+	raErr := errors.New("rows affected failed")
+	raExec := &relationshipWriteExecutor{results: []sql.Result{relationshipWriteResult{err: raErr}}}
+	if _, err := RetractTerraformModuleSourceEvidence(ctx, raExec, "gen-1", "repo:src", nil); !errors.Is(err, raErr) {
+		t.Fatalf("rows affected error = %v, want wrapped %v", err, raErr)
 	}
 }

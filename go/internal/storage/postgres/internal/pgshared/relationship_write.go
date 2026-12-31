@@ -367,32 +367,16 @@ func RetractTerraformRemoteStateEvidence(
 	generationID, sourceRepoID string,
 	keep []relationships.EvidenceFact,
 ) (int64, error) {
-	if strings.TrimSpace(generationID) == "" || strings.TrimSpace(sourceRepoID) == "" {
-		return 0, fmt.Errorf("retract terraform_remote_state evidence: generation and source repository are required")
-	}
-	keepIDs := make([]string, 0, len(keep))
-	for _, fact := range keep {
-		id, _, err := EvidenceFactID(generationID, fact)
-		if err != nil {
-			return 0, err
-		}
-		keepIDs = append(keepIDs, id)
-	}
-	result, err := database.ExecContext(ctx, RetractTerraformRemoteStateEvidenceSQL,
+	return retractEvidenceByKind(
+		ctx,
+		database,
+		"terraform_remote_state",
 		generationID,
-		string(relationships.RelReadsConfigFrom),
-		string(relationships.EvidenceKindTerraformRemoteState),
 		sourceRepoID,
-		keepIDs,
+		relationships.RelReadsConfigFrom,
+		relationships.EvidenceKindTerraformRemoteState,
+		keep,
 	)
-	if err != nil {
-		return 0, fmt.Errorf("retract terraform_remote_state evidence for generation %q: %w", generationID, err)
-	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("retract terraform_remote_state evidence rows affected: %w", err)
-	}
-	return deleted, nil
 }
 
 // EvidenceStore adapts a db.ExecQueryer to backfill.EvidenceStore without

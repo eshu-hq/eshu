@@ -30,6 +30,11 @@ type EvidenceStore interface {
 	// matched by the same content-addressed evidence_id the upsert writes, so
 	// a pass that keeps every row deletes nothing.
 	RetractTerraformRemoteStateEvidence(ctx context.Context, generationID, sourceRepoID string, keep []relationships.EvidenceFact) (int64, error)
+	// RetractTerraformModuleSourceEvidence deletes TERRAFORM_MODULE_SOURCE
+	// USES_MODULE rows sourced at sourceRepoID under generationID that are not
+	// in keep, and returns the rows deleted (issue #13678). Called only for
+	// partitions whose source facts were loaded in full in this pass.
+	RetractTerraformModuleSourceEvidence(ctx context.Context, generationID, sourceRepoID string, keep []relationships.EvidenceFact) (int64, error)
 }
 
 // PhaseStore publishes graph-projection phase rows. It is the seam through
@@ -117,6 +122,13 @@ type Store struct {
 	// separate from Instruments because the partition-scoped pass runs this
 	// Store with nil Instruments and passes its own.
 	remoteStateRetractionInstruments *telemetry.Instruments
+	// moduleSourceRetraction is the set of partitions whose full source facts
+	// were loaded in this pass and are eligible for TERRAFORM_MODULE_SOURCE
+	// stale-row retraction (#13678). Nil retracts nothing.
+	moduleSourceRetraction TerraformModuleSourceRetraction
+	// moduleSourceRetractionInstruments records the module-source retraction
+	// counter on both the whole and targeted passes.
+	moduleSourceRetractionInstruments *telemetry.Instruments
 }
 
 // NewStore builds a Store over database, adopting the transaction beginner

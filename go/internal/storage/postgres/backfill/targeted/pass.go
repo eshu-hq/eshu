@@ -283,9 +283,13 @@ func (s Store) RunDeferredRelationshipMaintenanceForPartitions(
 
 	// Every affected reader's remote-state evidence was resolved forward over
 	// all its reads, so its stale rows under the observed generation are
-	// retracted in its batch (#12724).
+	// retracted in its batch (#12724). Partitions whose source facts loaded in
+	// full (closure.load minus skipped and parked) also retract stale
+	// TERRAFORM_MODULE_SOURCE evidence (#13678).
 	s.Backfill = s.Backfill.WithTerraformRemoteStateRetraction(
-		backfill.TerraformRemoteStateRetractionFor(remoteState, repoIDSet(closure.affectedRepos)), instruments)
+		backfill.TerraformRemoteStateRetractionFor(remoteState, repoIDSet(closure.affectedRepos)), instruments).
+		WithTerraformModuleSourceRetraction(
+			backfill.TerraformModuleSourceRetractionForTargeted(closure.load, skipped, parked), instruments)
 	// The write revises skipped with its inserted rows (#7636; nil stays nil)
 	// and owes the other contributing partitions before its memo (#11728).
 	written, err := s.writeTargetedMaintenanceEvidence(ctx, closure, evidenceBySourceRepo, snapshot, catalogFingerprint, skipped)

@@ -5,10 +5,174 @@ package relationship
 
 import (
 	"context"
+	"fmt"
+	"log"
+	"strings"
+	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
+	crossrepocontract "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	evidencecontract "github.com/eshu-hq/eshu/go/internal/contract/evidence"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// RetractionKindOrphanedSupersededCrossRepo is the bounded kind label recorded
+// on eshu_dp_relationship_generation_retractions_total when maintenance emits
+// a retract:repo:<repo_id> intent for an active repository generation that has
+// no deployment_mapping work item while shared_projection_acceptance still
+// points at a superseded generation (#13678).
+const RetractionKindOrphanedSupersededCrossRepo = "orphaned_superseded_cross_repo_retracted"
+
+const listOrphanedSupersededCrossRepoSQL = `
+SELECT DISTINCT s.scope_id, acc.acceptance_unit_id, s.active_generation_id
+FROM ingestion_scopes AS s
+JOIN scope_generations AS sg
+  ON sg.scope_id = s.scope_id
+ AND sg.generation_id = s.active_generation_id
+ AND sg.status = 'active'
+JOIN shared_projection_acceptance AS acc
+  ON acc.scope_id = s.scope_id
+ AND acc.source_run_id = 'repo_dependency:' || s.scope_id
+ AND acc.generation_id <> s.active_generation_id
+WHERE s.scope_kind = 'repository'
+  AND s.scope_id = ANY($1::text[])
+  AND EXISTS (
+    SELECT 1
+    FROM fact_work_items AS p
+    WHERE p.scope_id = s.scope_id
+      AND p.generation_id = s.active_generation_id
+      AND p.stage = 'projector'
+      AND p.domain = 'source_local'
+      AND p.status = 'succeeded'
+  )
+  AND NOT EXISTS (
+    SELECT 1
+    FROM fact_work_items AS dm
+    WHERE dm.scope_id = s.scope_id
+      AND dm.generation_id = s.active_generation_id
+      AND dm.stage = 'reducer'
+      AND dm.domain = $2
+  )
+  AND NOT EXISTS (
+    SELECT 1
+    FROM shared_projection_intents AS cur
+    WHERE cur.scope_id = s.scope_id
+      AND cur.generation_id = s.active_generation_id
+      AND cur.projection_domain = 'repo_dependency'
+      AND cur.source_run_id = 'repo_dependency:' || s.scope_id
+  )
+ORDER BY s.scope_id, acc.acceptance_unit_id
+`
+
+type orphanedSupersededCrossRepoTarget struct {
+	scopeID            string
+	acceptanceUnitID   string
+	activeGenerationID string
+}
+
+// RetractOrphanedSupersededCrossRepoDependencies checks the bounded scopeIDs
+// window for active repository generations whose source_local projection
+// succeeded with no deployment_mapping work item while
+// shared_projection_acceptance for repo_dependency:<scope_id> still points at a
+// superseded generation (#13678). For each such scope it writes one idempotent
+// retract:repo:<repo_id> intent under the active generation and advances
+// shared_projection_acceptance via ReplaceRepoDependencyGenerationIntents so
+// RepoDependencyProjectionRunner deletes stale superseded resolver/cross-repo
+// edges from Neo4j. Returns 0 without opening a write transaction at steady
+// state.
+func RetractOrphanedSupersededCrossRepoDependencies(
+	ctx context.Context,
+	database db.ExecQueryer,
+	scopeIDs []string,
+	instruments *telemetry.Instruments,
+	now time.Time,
+) (int64, error) {
+	if database == nil || len(scopeIDs) == 0 {
+		return 0, nil
+	}
+	rows, err := database.QueryContext(
+		ctx,
+		listOrphanedSupersededCrossRepoSQL,
+		array.StringArray(scopeIDs),
+		string(reducercontract.DomainDeploymentMapping),
+	)
+	if err != nil {
+		return 0, fmt.Errorf("list orphaned superseded cross-repo dependencies: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var targets []orphanedSupersededCrossRepoTarget
+	for rows.Next() {
+		var t orphanedSupersededCrossRepoTarget
+		if err := rows.Scan(&t.scopeID, &t.acceptanceUnitID, &t.activeGenerationID); err != nil {
+			return 0, fmt.Errorf("scan orphaned superseded cross-repo target: %w", err)
+		}
+		if strings.TrimSpace(t.scopeID) == "" || strings.TrimSpace(t.acceptanceUnitID) == "" || strings.TrimSpace(t.activeGenerationID) == "" {
+			continue
+		}
+		targets = append(targets, t)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("iterate orphaned superseded cross-repo targets: %w", err)
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	writer := intents.NewSharedIntentAcceptanceWriterWithInstruments(database, instruments)
+	var retracted int64
+	for _, target := range targets {
+		sourceRunID := "repo_dependency:" + target.scopeID
+		retractRow := sharedintent.Build(sharedintent.Input{
+			ProjectionDomain: reducercontract.DomainRepoDependency,
+			PartitionKey:     fmt.Sprintf("retract:repo:%s", target.acceptanceUnitID),
+			ScopeID:          target.scopeID,
+			AcceptanceUnitID: target.acceptanceUnitID,
+			RepositoryID:     target.acceptanceUnitID,
+			SourceRunID:      sourceRunID,
+			GenerationID:     target.activeGenerationID,
+			Payload: map[string]any{
+				"repo_id":         target.acceptanceUnitID,
+				"action":          "retract",
+				"evidence_source": evidencecontract.CrossRepoEvidenceSource,
+				"generation_id":   target.activeGenerationID,
+			},
+			CreatedAt: now,
+		})
+		if _, err := writer.ReplaceRepoDependencyGenerationIntents(ctx, crossrepocontract.RepoDependencyGenerationReplace[sharedintent.Row]{
+			ScopeID:      target.scopeID,
+			GenerationID: target.activeGenerationID,
+			SourceRunID:  sourceRunID,
+			RetractRows:  []sharedintent.Row{retractRow},
+		}); err != nil {
+			return retracted, fmt.Errorf("retract orphaned superseded cross-repo edges for scope %q: %w", target.scopeID, err)
+		}
+		retracted++
+		if instruments != nil && instruments.RelationshipGenerationRetractions != nil {
+			instruments.RelationshipGenerationRetractions.Add(
+				ctx, 1, metric.WithAttributes(telemetry.AttrKind(RetractionKindOrphanedSupersededCrossRepo)),
+			)
+		}
+		log.Printf(
+			"deferred_backfill_orphaned_cross_repo_retracted scope_id=%q repo_id=%q generation_id=%q",
+			target.scopeID, target.acceptanceUnitID, target.activeGenerationID,
+		)
+	}
+	return retracted, nil
+}
 
 // UpsertEvidenceFacts persists evidence facts for a generation in bounded
 // multi-row INSERT batches.
@@ -39,4 +203,15 @@ func (s *RelationshipStore) RetractTerraformRemoteStateEvidence(
 	keep []relationships.EvidenceFact,
 ) (int64, error) {
 	return pgshared.RetractTerraformRemoteStateEvidence(ctx, s.database, generationID, sourceRepoID, keep)
+}
+
+// RetractTerraformModuleSourceEvidence deletes the TERRAFORM_MODULE_SOURCE
+// USES_MODULE rows sourced at sourceRepoID under generationID whose
+// evidence_id is not one of keep's (#13678).
+func (s *RelationshipStore) RetractTerraformModuleSourceEvidence(
+	ctx context.Context,
+	generationID, sourceRepoID string,
+	keep []relationships.EvidenceFact,
+) (int64, error) {
+	return pgshared.RetractTerraformModuleSourceEvidence(ctx, s.database, generationID, sourceRepoID, keep)
 }

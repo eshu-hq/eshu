@@ -76,6 +76,16 @@
 // never mutated. Deleted rows count as changed rows, which un-skips the memo
 // and reopens the reader's items like an insert.
 //
+// Terraform module-source evidence follows the same retraction contract on
+// partitions whose source facts were loaded in full (#13678): both the whole
+// pass (TerraformModuleSourceRetractionForSnapshot, when non-degraded) and the
+// targeted pass (TerraformModuleSourceRetractionForTargeted, excluding
+// memo-skipped and parked partitions) install Store.WithTerraformModuleSourceRetraction
+// so EvidenceStore.RetractTerraformModuleSourceEvidence deletes stale
+// TERRAFORM_MODULE_SOURCE USES_MODULE rows outside the pass's keep set,
+// counts deleted rows as changed (reopening deployment_mapping), and records
+// terraform_module_source_evidence_deleted.
+//
 // One oversized partition cannot fail the pass (#11536). When a
 // partition's own fact load breaches the fact-load budget — a byte-budget
 // breach on the streaming loaders, or the raw SQLSTATE 57014 the deferred

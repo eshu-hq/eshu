@@ -177,9 +177,102 @@ func (s Store) WithTerraformRemoteStateRetraction(plan TerraformRemoteStateRetra
 // Bounded kind labels for eshu_dp_relationship_generation_retractions_total
 // recorded by the deferred backfill.
 const (
-	RetractionKindRemoteStateEvidenceDeleted = "remote_state_evidence_deleted"
-	RetractionKindRemoteStateSkippedStale    = "remote_state_retract_skipped_stale_index"
+	RetractionKindRemoteStateEvidenceDeleted           = "remote_state_evidence_deleted"
+	RetractionKindRemoteStateSkippedStale              = "remote_state_retract_skipped_stale_index"
+	RetractionKindTerraformModuleSourceEvidenceDeleted = "terraform_module_source_evidence_deleted"
 )
+
+// TerraformModuleSourceRetraction is the set of (scope_id, generation_id)
+// partitions whose full source facts were loaded in this pass (neither skipped
+// by the partition memo gate nor parked on the fact-load budget), so their
+// discovered TERRAFORM_MODULE_SOURCE facts are authoritative and stale rows
+// from older discovery rules can be retracted safely (#13678).
+type TerraformModuleSourceRetraction map[ScopeGenerationPartition]struct{}
+
+// TerraformModuleSourceRetractionForSnapshot builds the whole-pass
+// TERRAFORM_MODULE_SOURCE retraction set from snapshotGenerations minus any
+// memo-skipped partitions (#13678). A nil snapshot returns an empty plan.
+func TerraformModuleSourceRetractionForSnapshot(
+	snapshotGenerations map[string]string,
+	skipped map[ScopeGenerationPartition]struct{},
+) TerraformModuleSourceRetraction {
+	plan := TerraformModuleSourceRetraction{}
+	for scopeID, generationID := range snapshotGenerations {
+		p := ScopeGenerationPartition{ScopeID: scopeID, GenerationID: generationID}
+		if _, isSkipped := skipped[p]; isSkipped {
+			continue
+		}
+		plan[p] = struct{}{}
+	}
+	return plan
+}
+
+// TerraformModuleSourceRetractionForTargeted builds the partition-scoped
+// TERRAFORM_MODULE_SOURCE retraction set from closure.load minus memo-skipped
+// and budget-parked partitions (#13678).
+func TerraformModuleSourceRetractionForTargeted(
+	loaded, skipped, parked map[ScopeGenerationPartition]struct{},
+) TerraformModuleSourceRetraction {
+	plan := TerraformModuleSourceRetraction{}
+	for p := range loaded {
+		if _, isSkipped := skipped[p]; isSkipped {
+			continue
+		}
+		if _, isParked := parked[p]; isParked {
+			continue
+		}
+		plan[p] = struct{}{}
+	}
+	return plan
+}
+
+// WithTerraformModuleSourceRetraction returns a copy of s whose batch writer
+// retracts stale TERRAFORM_MODULE_SOURCE USES_MODULE rows for partitions in
+// plan (#13678) and records eshu_dp_relationship_generation_retractions_total
+// through instruments.
+func (s Store) WithTerraformModuleSourceRetraction(
+	plan TerraformModuleSourceRetraction,
+	instruments *telemetry.Instruments,
+) Store {
+	s.moduleSourceRetraction = plan
+	s.moduleSourceRetractionInstruments = instruments
+	return s
+}
+
+// retractStaleTerraformModuleSourceEvidence deletes repoID's stale
+// TERRAFORM_MODULE_SOURCE USES_MODULE rows under partition when partition's
+// source facts were loaded in full in this pass (#13678). Memo-skipped and
+// parked partitions are absent from s.moduleSourceRetraction and untouched.
+func (s Store) retractStaleTerraformModuleSourceEvidence(
+	ctx context.Context,
+	store EvidenceStore,
+	repoID string,
+	partition ScopeGenerationPartition,
+	evidence []relationships.EvidenceFact,
+) (int64, error) {
+	if _, loaded := s.moduleSourceRetraction[partition]; !loaded {
+		return 0, nil
+	}
+	keep := make([]relationships.EvidenceFact, 0, len(evidence))
+	for _, fact := range evidence {
+		if fact.EvidenceKind == relationships.EvidenceKindTerraformModuleSource &&
+			fact.RelationshipType == relationships.RelUsesModule {
+			keep = append(keep, fact)
+		}
+	}
+	deleted, err := store.RetractTerraformModuleSourceEvidence(ctx, partition.GenerationID, repoID, keep)
+	if err != nil {
+		return 0, fmt.Errorf("retract stale terraform_module_source evidence for repo %q: %w", repoID, err)
+	}
+	if deleted > 0 {
+		recordRetraction(ctx, s.moduleSourceRetractionInstruments, RetractionKindTerraformModuleSourceEvidenceDeleted, deleted)
+		log.Printf(
+			"deferred_backfill_terraform_module_source_retracted source_repo_id=%q generation_id=%q deleted=%d kept=%d",
+			repoID, partition.GenerationID, deleted, len(keep),
+		)
+	}
+	return deleted, nil
+}
 
 // retractStaleTerraformRemoteStateEvidence deletes repoID's stale
 // TERRAFORM_REMOTE_STATE rows under generationID, the reader's active

@@ -10,7 +10,10 @@
 //     corpus-wide and per-item restricted completeness fences; and records and
 //     invalidates correlation reopen fingerprints with completion-driven wakes.
 //   - [RelationshipBackstopStore] drives the bounded relationship drift
-//     backstop across sharded active repositories (`backstop.Runner`).
+//     backstop across sharded active repositories (`backstop.Runner`) and
+//     retracts orphaned superseded-generation cross-repo dependencies via
+//     [RetractOrphanedSupersededCrossRepoDependencies] when an active
+//     repository generation completes source_local without deployment_mapping.
 //   - Generation authority and completeness lookup adapters
 //     ([NewRelationshipGenerationActiveLookup],
 //     [NewRelationshipGenerationsCompleteLookup],

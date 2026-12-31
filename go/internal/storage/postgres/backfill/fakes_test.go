@@ -249,8 +249,10 @@ type recordingEvidenceStore struct {
 	calls []evidenceCall
 	// retracts records RetractTerraformRemoteStateEvidence calls (#12724) and
 	// retractDeleted is the row count each call reports deleted.
-	retracts       []retractCall
-	retractDeleted int64
+	retracts                   []retractCall
+	retractDeleted             int64
+	moduleSourceRetracts       []retractCall
+	moduleSourceRetractDeleted int64
 }
 
 type retractCall struct {
@@ -266,6 +268,15 @@ func (r *recordingEvidenceStore) RetractTerraformRemoteStateEvidence(
 	defer r.mu.Unlock()
 	r.retracts = append(r.retracts, retractCall{generationID: generationID, sourceRepoID: sourceRepoID, keep: keep})
 	return r.retractDeleted, nil
+}
+
+func (r *recordingEvidenceStore) RetractTerraformModuleSourceEvidence(
+	_ context.Context, generationID, sourceRepoID string, keep []relationships.EvidenceFact,
+) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moduleSourceRetracts = append(r.moduleSourceRetracts, retractCall{generationID: generationID, sourceRepoID: sourceRepoID, keep: keep})
+	return r.moduleSourceRetractDeleted, nil
 }
 
 type evidenceCall struct {
