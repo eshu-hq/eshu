@@ -1,10 +1,12 @@
 # Go Runtime
 
-The Go module owns the core Eshu runtime binaries and packages: the core `eshu`
-administrative/local-supervisor CLI, headless `eshu-core-api`, ingester,
-reducer, projector, bootstrap runners, webhook intake, derived planner,
-component extension host, local SQLite code-graph utilities, storage adapters,
-and pure API/MCP wire-contract metadata.
+The Go module owns the 7 pure-Go core Eshu runtime binaries (`eshu-admin`,
+`eshu-ingester`, `eshu-bootstrap-index`, `eshu-reducer`,
+`eshu-collector-component-extension`, `eshu-derived-planner`, and
+`eshu-bootstrap-data-plane`) and internal packages: ingestion, source-local
+projection, cross-source reduction, bootstrap runners, derived planning,
+component extension hosting, storage adapters, and pure API/MCP wire-contract
+metadata.
 
 User-facing query, discovery, analysis, onboarding, security-scan, and report
 CLI commands ship from the standalone `eshu-hq/eshu-cli` repository. Standalone
@@ -69,18 +71,18 @@ flowchart LR
   reducer --> cypher
   cypher --> graph[(Neo4j graph)]
   facts --> postgres[(postgres)]
-  coreapi[eshu-core-api] --> postgres
   api[eshu-api satellite] --> graph
   api --> postgres
   mcp[eshu-mcp-server satellite] -->|HTTP tool calls| api
 ```
 
-`eshu-core-api` (`cmd/core-api`) is the headless core daemon opening bounded
-Postgres only: it runs admin bootstrap seeding, background OIDC session
-refresh, probes (`/health`, `/readyz`, `/metrics`), and optional internal
-commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux. In
-local workspace mode, the core `eshu` supervisor starts standalone `eshu-api`
-and points `eshu-mcp-server` at it.
+`eshu-ingester` (`cmd/ingester`) is the core image's default command
+(`CMD ["eshu-ingester"]`) and hosts source-local projection alongside the
+optional commit-claim (`:8089`) and webhook intake listeners. Standalone
+`eshu-api` (`eshu-hq/eshu-api`) owns all HTTP query, auth/session lifecycle,
+Ask Eshu, and OpenAPI routes against Postgres and Neo4j; `eshu-admin`
+(`cmd/eshu-admin`) is the core operator CLI, while user-facing CLI commands
+ship from `eshu-cli` and zero-Docker local SQLite MCP ships from `eshu-local`.
 
 ## Per-package documentation convention
 

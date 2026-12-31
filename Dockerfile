@@ -1,6 +1,6 @@
 # Multi-stage build for the Eshu core image (Go-only). Three stages:
-# `xx` (cross-compilation helpers), `builder` (the 8 core binaries), and
-# `runtime` (the shipped image). This image ships only the 8 core
+# `xx` (cross-compilation helpers), `builder` (the 7 core binaries), and
+# `runtime` (the shipped image). This image ships only the 7 core
 # binaries built below; satellites (eshu-mcp, eshu-api,
 # eshu-collector-git) and the E2E mock IdPs are published as their own
 # images and are mounted or run alongside by the deployment, never
@@ -27,7 +27,7 @@ ARG ESHU_VERSION=dev
 # instead of materializing an empty string.
 ARG SOURCE_DATE_EPOCH
 
-# git for module fetches; all 8 core binaries compile pure-Go with
+# git for module fetches; all 7 core binaries compile pure-Go with
 # CGO_ENABLED=0 (tree-sitter/CGO parsing lives in the out-of-tree
 # eshu-collector-git satellite, provided externally at deploy time).
 RUN apk add --no-cache git
@@ -41,7 +41,7 @@ RUN cd go && GONOSUMDB='*' GONOSUMCHECK='*' go mod download
 # Copy Go source.
 COPY go/ ./go/
 
-# Build all 8 core Go binaries pure-Go (CGO_ENABLED=0). xx-go sets GOOS
+# Build all 7 core Go binaries pure-Go (CGO_ENABLED=0). xx-go sets GOOS
 # and GOARCH for the target platform; tree-sitter/CGO parsing lives in
 # the out-of-tree eshu-collector-git satellite, which the deployment
 # mounts and points ESHU_COLLECTOR_GIT_SATELLITE_BINARY at.
@@ -99,7 +99,7 @@ RUN apk add --no-cache git openssh-client curl "c-ares>=1.34.9-r0" \
     "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
     "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
-# Copy the 8 core Go binaries. Nothing else is bundled: satellites and
+# Copy the 7 core Go binaries. Nothing else is bundled: satellites and
 # mock IdPs ship as their own images.
 COPY --from=builder /go-bin/ /usr/local/bin/
 

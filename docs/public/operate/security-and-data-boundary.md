@@ -26,8 +26,9 @@ checks, see [Hosted Governance Posture](hosted-governance.md).
 
 ## 2. Read-Only Collector Trust Boundary
 
-All 20 optional collectors are **off by default**. When enabled, each collector
-is structurally constrained to observe and emit typed facts:
+All 21 optional collectors and 1 experimental collector are **off by default**
+(23 collectors total, including the 1 core Git collector). When enabled, each
+collector is structurally constrained to observe and emit typed facts:
 
 ```mermaid
 flowchart LR
@@ -68,8 +69,10 @@ flowchart LR
 
 ## 4. Authentication, Authorization, and Audit
 
-- **Enterprise SSO and MFA (MIT-licensed).** The Console supports OIDC, SAML,
-  GitHub SSO, local accounts, and TOTP MFA out of the box.
+- **SSO and MFA (MIT-licensed).** The Console supports OIDC, SAML, GitHub SSO,
+  local accounts, and TOTP MFA out of the box. SCIM v2 directory provisioning
+  and dedicated SIEM log streaming are not yet shipped (planned roadmap items);
+  audit events are stored durably in Postgres and emitted via structured logs.
 - **Fail-closed HTTP and MCP auth.** Shared deployments require authenticated
   requests (OIDC/SAML sessions, scoped API/MCP bearer tokens, or shared keys);
   unauthenticated HTTP MCP startup fails closed unless explicitly overridden

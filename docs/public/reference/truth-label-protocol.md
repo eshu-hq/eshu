@@ -23,7 +23,8 @@ High-authority capabilities (transitive call graphs, call-chain paths, dead-code
 | `basis` | `authoritative_graph`, `semantic_facts`, `content_index`, `hybrid`, `runtime_state`, or `no_backend_read` (always `level: fallback`; currently emitted only on empty-grant pages of `code/language-query`, `code/imports/investigate`, `repositories/by-language`, and `repositories/language-inventory` — not a universal marker for every no-read path). |
 | `backend`, `reason` | Optional graph backend (`neo4j`, the only supported value) and human-readable explanation. |
 | `freshness` | `{state, observed_at?, detail?, cause?, next_check?}` where `state` is `fresh`, `stale`, `building`, or `unavailable`. |
-| `omissions` | Additive list of `{section, detail, total}` (`detail`: `"omitted"` or `"handles"`, `total`: pre-cut count) set by `trace_deployment_chain`, workload/service context, and `POST /api/v0/code/dead-code/cross-repo` when `evidence_detail=handles` or `sections` selects a subset. Never read an absent key listed here as "none exist". |
+| `truncated` | Optional boolean set to `true` when the answer is a page of held rows and the rest can be read by paging (for example, MCP response-budget paging alongside `data.next_offset`); omitted on the wire when `false`. |
+| `omissions` | Additive list of `{section, detail, total}` (`detail`: `"omitted"`, `"handles"`, or `"response_byte_budget"`; `total`: pre-cut count) set by `trace_deployment_chain`, workload/service context, `POST /api/v0/code/dead-code/cross-repo`, or MCP response-budget paging when a section is omitted, projected to handle rows, or cut to fit the response byte budget. Never read an absent key listed here as "none exist". |
 
 ### Freshness Causality (`Stale is not wrong`)
 
@@ -37,12 +38,14 @@ When an answer is not `fresh`, handlers holding proof may attach a closed `cause
 | `missing_collector_completion` | Collector has not reported a completed run. |
 | `content_coverage_unavailable` | Content coverage is not yet indexed for the scope. |
 | `unsupported_profile` | Active profile cannot serve authoritative truth. |
+| `retention_expired` | Requested history was pruned by a retention policy. |
+| `pending_search_vector` | Outstanding search-vector build sweep still has pending scopes for semantic/hybrid search. |
 
 Staleness is distinct from correctness (`level`/`basis`). Present stale answers with their `cause` and `next_check`; vary caches/ETags on request payload, `truth.level`, and `truth.freshness.state`.
 
 ### Error Codes and Authorization vs. Evidence Truth
 
-Query error codes: `unsupported_capability`, `ambiguous`, `unauthenticated`, `invalid_argument`, `not_found`, `permission_denied`, `backend_timeout`, `backend_unavailable`, `index_building`, `scope_not_found`, `capability_degraded`, `overloaded`, `internal_error`, `documentation_read_model_unavailable`.
+Query error codes: `unsupported_capability`, `ambiguous`, `unauthenticated`, `invalid_argument`, `not_found`, `permission_denied`, `backend_timeout`, `backend_unavailable`, `index_building`, `scope_not_found`, `service_not_found`, `capability_degraded`, `overloaded`, `internal_error`, `documentation_read_model_unavailable`, `component_registry_unavailable`.
 
 Keep three axes strictly separate:
 - **Caller authorization:** `unauthenticated`, `permission_denied`, out-of-grant repo selectors -> `not_found` (no existence leak), empty-grant tokens -> bounded empty/zero shape.
@@ -63,7 +66,7 @@ Closed, strictly ordered vocabulary (`go/internal/contract/truth/deployment_tier
 
 | Tier | Wire string | `Rank()` | Qualifies | Does not qualify |
 | --- | --- | ---: | --- | --- |
-| Runtime Confirmed | `runtime_confirmed` | 4 | Exact `reducer_kubernetes_correlation` row (`RUNS_IMAGE`) matching declared image; cloud-observed running instance; or for `supply_chain_impact`, a query-time `CloudResource` graph probe (`aws_resource` ECS task / image Lambda) whose `running_image_digest` equals the finding's subject digest (gated by Postgres owner ledger active generation + scope grants; surfaces ARNs in `cloud_runtime_resource_refs`). Calibrated at `0.95`. | Config-materialized `WorkloadInstance` rows (`materialized_runtime_instances`), `DEPLOYMENT_SOURCE`/`DEPLOYS_FROM` edges, config environments. |
+| Runtime Confirmed | `runtime_confirmed` | 4 | Exact `reducer_kubernetes_correlation` row (`RUNS_IMAGE`) matching declared image; cloud-observed running instance; or for `supply_chain_impact`, either a query-time `CloudResource` graph probe (`aws_resource` ECS task / image Lambda whose `running_image_digest` equals the finding's subject digest, gated by Postgres owner ledger active generation + scope grants and surfaced in `cloud_runtime_resource_refs`) or a query-time Kubernetes runtime probe (`RUNS_IMAGE` exact subject-digest edge from `KubernetesWorkload` to `ContainerImage`/`ContainerImageIndex`/`ContainerImageDescriptor`, verified against current authorized Kubernetes workload inventory and surfaced in `kubernetes_runtime_workload_refs`). Calibrated at `0.95`. | Config-materialized `WorkloadInstance` rows (`materialized_runtime_instances`), `DEPLOYMENT_SOURCE`/`DEPLOYS_FROM` edges, config environments. |
 | Provenance CI/CD Declared | `provenance_ci_declared` | 3 | `exact`/`derived` CI/CD run correlation, deployment attestation, or deployment-linked OCI image identity. | Config-only instances/sources or live Kubernetes observations. |
 | Declared Ref | `declared_ref` | 2 | Named ref deployed via `DEPLOYS_REF` edge (*constant defined; no producer wired yet — fail-closed*). | Live, CI/CD, or config-only evidence. |
 | Config Only | `config_only` | 1 | Config-materialized `WorkloadInstance`, `DEPLOYMENT_SOURCE`/`DEPLOYS_FROM`, or config environments. | Live or CI/CD-declared evidence. |
@@ -73,8 +76,8 @@ Closed, strictly ordered vocabulary (`go/internal/contract/truth/deployment_tier
 | Surface | Field | Route | Notes / Known gaps |
 | --- | --- | --- | --- |
 | `trace_deployment_chain` | `deployment_fact_summary.deployment_truth_tier` | `POST /api/v0/impact/trace-deployment-chain` | Maps legacy `overall_confidence_reason`: `live_runtime_observation` -> `runtime_confirmed`; `materialized_runtime_instances`, `canonical_deployment_sources`, `config_only_evidence` -> `config_only`; `no_deployment_evidence` -> omitted. |
-| `supply_chain_impact` | `findings[].deployment_truth_tier` | `GET /api/v0/supply-chain/impact/findings` | Differentiates `runtime_confirmed` (via owner-ledger-gated `CloudResource` probe), `provenance_ci_declared`, and `config_only` on the findings-list read. |
-| Service story | `deployment_overview.deployment_truth_tier` | `GET /api/v0/services/{name}/story` | Known gap: `hasLiveEvidence` and `hasDeploymentSources` are currently `false`, so a live workload may report `config_only` or no tier on service story. |
+| `supply_chain_impact` | `findings[].deployment_truth_tier` | `GET /api/v0/supply-chain/impact/findings` | Differentiates `runtime_confirmed` (via owner-ledger-gated `CloudResource` probe or authorized exact-digest Kubernetes runtime probe), `provenance_ci_declared`, and `config_only` on the findings-list read. |
+| Service story | `deployment_overview.deployment_truth_tier` | `GET /api/v0/services/{name}/story` | Computes `hasLiveEvidence` from matching live Kubernetes workload observations (or explicit live-evidence flags) and `hasDeploymentSources` from `deployment_sources`, `provisioning_source_chains`, `deployment_evidence`, and `ci_cd_evidence` deployments, classifying `runtime_confirmed` or `config_only` accordingly. |
 
 ### Version Resolution Reuse (`version_resolution_tier`)
 

@@ -110,7 +110,7 @@ standalone `eshu-local` companion binary (delegated from `eshu local` in
 
 ## See what runs where
 
-The core `ghcr.io/eshu-hq/eshu` image ships only its 8 core binaries and
+The core `ghcr.io/eshu-hq/eshu` image ships only its 7 pure-Go core binaries and
 defaults to `CMD ["eshu-ingester"]`. `eshu-api`, `eshu-mcp`, and
 `eshu-collector-git` run from their own satellite images. The table maps each
 runtime to the image it runs from, the repository that owns its source, and

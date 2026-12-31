@@ -9,7 +9,7 @@ supported module versions.
 
 The core Eshu release (a bare `vX.Y.Z` tag that publishes the Docker image and
 CLI binaries) is cut from this repository. The core `ghcr.io/eshu-hq/eshu`
-image ships only its 12 core binaries and defaults to `CMD ["eshu-core-api"]`;
+image ships only its 7 pure-Go core binaries and defaults to `CMD ["eshu-ingester"]`;
 `eshu-api`, `eshu-mcp`, and `eshu-collector-git` run from their own satellite
 images. The deployment Helm chart is released
 from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).

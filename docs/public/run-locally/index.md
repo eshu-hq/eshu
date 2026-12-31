@@ -90,10 +90,11 @@ filesystem (never `/mnt/c`) before running `./scripts/install-local-binaries.sh`
     with Neo4j for routine local development. (Workspaces with a legacy
     PostgreSQL 16 data directory fail closed with manual reset instructions.)
 
-Do not use `go install .../cmd/eshu@latest` — `go/go.mod` contains local
-`replace` directives and plain `go install` omits the `eshu-`-prefixed runtime
-binaries on `PATH`. From a checkout (requires outbound GitHub access to build
-pinned `eshu-api` and `eshu-mcp-server` satellites into `GOBIN` or
+Do not use `go install github.com/eshu-hq/eshu/go/cmd/eshu-admin@latest` — the
+user-facing `eshu` CLI ships from [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
+(`scripts/install.sh`), and plain `go install` omits the `eshu-`-prefixed
+runtime binaries on `PATH`. From a checkout (requires outbound GitHub access to
+build pinned `eshu-api` and `eshu-mcp-server` satellites into `GOBIN` or
 `$(go env GOPATH)/bin`):
 
 ```bash
