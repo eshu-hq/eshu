@@ -9,7 +9,7 @@ import re
 import sys
 
 from postgres_scheduled_contract import (
-    ADMIN_ENVS, DATABASES, DSNS, IMAGE, MIN_GROUP_COUNTS, PACKAGES, PR_PATHS,
+    ADMIN_ENVS, BULK_GROUP_TIMEOUTS, DATABASES, DSNS, IMAGE, MIN_GROUP_COUNTS, PACKAGES, PR_PATHS,
     GROUP_LABELS, QUEUE_GROUP_TIMEOUTS, READINESS_GROUPS,
     STORAGE_GROUPS,
 )
@@ -18,17 +18,18 @@ from postgres_scheduled_actions import (
     expand_actions as expand_reviewed_actions,
 )
 from postgres_scheduled_artifacts import assemble_proof_bundle, verify_artifact_sources
+from postgres_scheduled_bulk import verify_bulk_groups
 from reducer_contention_events import verify_events as verify_go_events
 from postgres_scheduled_fragments import load_inventory as load_fragments, inventory_digest
 from postgres_scheduled_manifest import build_manifest as build_source_bound_manifest
 from postgres_scheduled_matrix import (
-    root_storage_groups, verify_aggregate_bundle, verify_leg_uploads,
+    NON_BULK_GROUPS, root_storage_groups, verify_aggregate_bundle, verify_leg_uploads,
     verify_root_storage_builds,
 )
 from postgres_scheduled_workflow import (
     JOB_ORDER, LEG_JOBS, SERVICE_JOBS, job_blocks, named_step,
-    verify_canonical_workflow, verify_proof_step_exact, verify_setup_steps,
-    verify_trigger as verify_workflow_trigger,
+    verify_bulk_loop_step, verify_canonical_workflow, verify_proof_step_exact,
+    verify_setup_steps, verify_trigger as verify_workflow_trigger,
 )
 
 
@@ -40,10 +41,6 @@ GROUP_TIMEOUTS = {
     # About 2x the slowest -race run (462 s, #11185). The group runs first in
     # its leg, so a hang still hits this before the 40 min job cap.
     "claim": "15m",
-    "secret_lines": "8m",
-    "ack_family": "10m",
-    "crossplane": "7m",
-    "infra_inventory": "7m",
     "freshness_links_scale": "30m",
     "freshness_links_a": "10m",
     "freshness_links_b": "10m",
@@ -60,8 +57,11 @@ GROUP_TIMEOUTS = {
     "fanout": "15m",
     # #12614: the scaled trust-chain proof (1M decoy rows) adds ~91 s under
     # -race locally; keep 10m timeout on its trustchain package group.
-    "disposable_storage": "10m", "trustchain": "10m",
+    "disposable_storage": "10m",
+    "trustchain": "10m",
+    "ack_family": "10m",
 }
+GROUP_TIMEOUTS.update(BULK_GROUP_TIMEOUTS)
 GROUP_TIMEOUTS.update(QUEUE_GROUP_TIMEOUTS)
 
 
@@ -125,23 +125,19 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
     setup_steps = re.split(r"(?m)^      - name:", blocks["scheduled-setup"])
     aggregate_steps = re.split(r"(?m)^      - name:", blocks["scheduled-aggregate"])
     verify_setup_steps(setup_steps)
+    bulk_steps = re.split(r"(?m)^      - name:", blocks["scheduled-bulk"])
+    _, bulk_loop_step = named_step(bulk_steps, "Run bulk proof loop")
+    verify_bulk_loop_step(bulk_loop_step)
+    verify_bulk_groups(inventory)
     for group, package in PACKAGES.items():
-        # Packages in the nested go/tools module (#13507) run from go/tools,
-        # one level deeper than parent-module packages run from go/.
-        if "/go/tools/" in package:
-            package_path = "./" + package.split("/go/tools/", 1)[1]
-            scripts_prefix = "../../scripts"
-            git_prefix = "../.."
-        else:
-            package_path = "./" + package.split("/go/", 1)[1]
-            scripts_prefix = "../scripts"
-            git_prefix = ".."
+        if group not in NON_BULK_GROUPS:
+            group_selector(inventory, group)
+            continue
+        package_path = "./" + package.split("/go/", 1)[1]
+        scripts_prefix = "../scripts"
+        git_prefix = ".."
         timeout = GROUP_TIMEOUTS.get(group, "6m")
-        arguments = (
-            " -args -containerimage-bootstrap=1"
-            " -containerimage-database=eshu_containerimage_scheduled"
-            if group == "containerimage" else ""
-        )
+        arguments = ""
         selector_line = (
             f'selector="$(python3 {scripts_prefix}/lib/postgres_scheduled_runner.py '
             f'--selector --group {group})"'
@@ -248,10 +244,12 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             DSNS, DATABASES, ADMIN_ENVS,
         )
     scheduled_text = "".join(blocks[job] for job in JOB_ORDER)
-    if scheduled_text.count("set -euo pipefail") != len(PACKAGES) + 1:
+    if scheduled_text.count("set -euo pipefail") != len(NON_BULK_GROUPS) + 2:
         raise ValueError("every scheduled package step requires fail-closed shell")
     all_steps = re.split(r"(?m)^      - name:", expanded)
     for group, database in DATABASES.items():
+        if group not in NON_BULK_GROUPS:
+            continue
         label = GROUP_LABELS.get(group, group)
         create_index, create_step = named_step(all_steps, f"Create fresh {label} database")
         expected_create = (

@@ -109,4 +109,4 @@ non_gate_workflows:
   - file: deploy-root-docs.yml
     reason: "docs site deploy, not a PR gate"
   - file: reducer-contention-gate.yml
-    reason: "4-hourly/manual deep PostgreSQL reducer contention & supply-chain proofs; moved off per-PR and per-push main runs"
+    reason: "Nightly/manual deep PostgreSQL reducer contention & supply-chain proofs; moved off per-PR and per-push main runs"

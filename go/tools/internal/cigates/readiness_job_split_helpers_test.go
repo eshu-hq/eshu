@@ -9,27 +9,10 @@ import (
 )
 
 func checkReadinessCleanup(job readinessJob) string {
-	starts, stops := 0, 0
 	for _, step := range job.Steps {
-		switch strings.TrimSpace(step.Run) {
-		case readinessFixtureStart:
-			starts++
-			if step.If != "" || step.ContinueOnError != "" {
-				return "standby start must run unconditionally without waiving failure"
-			}
-		case readinessFixtureStop:
-			stops++
-			if step.If != readinessCleanupSelection || step.ContinueOnError != "" {
-				return "standby cleanup must run on every shard-leg outcome"
-			}
-		default:
-			if strings.Contains(step.Run, "/live-postgres-standby-fixture.sh ") {
-				return "standby fixture must carry the shard suffix so parallel legs cannot collide"
-			}
+		if strings.Contains(step.Run, "live-postgres-standby-fixture.sh") {
+			return "retired standby fixture must not be invoked in readiness shards"
 		}
-	}
-	if starts != 1 || stops != 1 {
-		return "each shard leg must start and stop its disposable standby exactly once"
 	}
 	return ""
 }

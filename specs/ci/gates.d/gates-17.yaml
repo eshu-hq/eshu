@@ -111,10 +111,10 @@ gates:
   # for the job-ownership drift check instead of an unowned job.
 
   - id: live-postgres-readiness-run
-    name: Live PostgreSQL readiness (4-hourly)
+    name: Live PostgreSQL readiness (nightly)
     category: exactness
     layer: secondary
-    purpose: "4-hourly/manual deep PostgreSQL readiness EXPLAIN and correctness proofs; hermetic and shard legs feed this aggregate."
+    purpose: "Nightly/manual deep PostgreSQL readiness EXPLAIN and correctness proofs; hermetic and shard legs feed this aggregate."
     tier: ci-heavy
     blocking: false
     triggers:
@@ -131,10 +131,10 @@ gates:
     ci_only_reason: "scheduled/manual only; moved off per-PR and per-push main runs to eliminate CI burn and broken-window advisory noise"
 
   - id: live-postgres-readiness-hermetic-run
-    name: Live PostgreSQL readiness hermetic (4-hourly)
+    name: Live PostgreSQL readiness hermetic (nightly)
     category: exactness
     layer: secondary
-    purpose: "Hermetic readiness registration checks that accompany the 4-hourly live PostgreSQL readiness proofs."
+    purpose: "Hermetic readiness registration checks that accompany the nightly live PostgreSQL readiness proofs."
     tier: ci-heavy
     blocking: false
     triggers:

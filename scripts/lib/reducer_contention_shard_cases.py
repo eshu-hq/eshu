@@ -78,14 +78,34 @@ def build(events, shards):
             with self.assertRaisesRegex(ValueError, expected):
                 events.verify_shards(repo, events.load_inventory(), data)
 
-        def test_a_filter_that_drifts_from_the_shard_file_is_refused(self) -> None:
-            """RED: an alternative moved in the data but not in the workflow is drift."""
+        def test_a_stale_alternative_is_refused(self) -> None:
+            """RED: an alternative matching zero root storage/postgres Go tests fails closed."""
 
-            def move(data: dict) -> None:
-                alt = data["shards"][0]["alternatives"].pop()
-                data["shards"][2]["alternatives"].append(alt)
+            def add_stale(data: dict) -> None:
+                data["shards"][0]["alternatives"].append({"pattern": "TestNonExistentStaleProofLive", "seconds": 1.0})
 
-            self.check(move, "drifts from the shard file")
+            self.check(add_stale, "stale shard alternative")
+
+        def test_a_shard_selecting_zero_inventory_tests_is_refused(self) -> None:
+            """RED: a shard with no inventory tests would fail events verification in CI."""
+
+            def empty_shard(data: dict) -> None:
+                pat = "TestDeferredBackfillPublishesOncePerPartitionAcrossBatches"
+                for shard in data["shards"]:
+                    shard["alternatives"] = [a for a in shard["alternatives"] if a["pattern"] != pat]
+                data["shards"][0]["alternatives"] = [{"pattern": pat, "seconds": 0.2}]
+
+            self.check(empty_shard, "selects zero enrolled inventory tests")
+
+        def test_a_stale_extra_pattern_is_refused(self) -> None:
+            """RED: a stale STEP_EXTRA_PATTERNS test name fails closed."""
+            bad = dict(shards.STEP_EXTRA_PATTERNS)
+            bad["Run shared intents package proofs"] = (
+                *bad["Run shared intents package proofs"],
+                "TestNonExistentRelocatedExtraProofLive",
+            )
+            with self.assertRaisesRegex(ValueError, "stale STEP_EXTRA_PATTERNS"):
+                shards.verify_step_extra_patterns(repo, extra_patterns=bad)
 
         def test_a_shard_over_budget_is_refused(self) -> None:
             """RED: a shard whose measured sum passes the budget share must be rebalanced."""

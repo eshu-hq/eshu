@@ -27,6 +27,13 @@ cat >"${seed_dir}/bin/go" <<'EOF'
 [[ "$*" == *"-json"* ]] || { echo 'missing -json' >&2; exit 9; }
 [[ "$*" == *"-count=1"* ]] || { echo 'missing -count=1' >&2; exit 9; }
 for arg in "$@"; do [[ "${arg}" == ./* ]] && pkg="${arg}"; done
+if [[ "${PWD}" == */go/tools ]]; then
+  [[ "${pkg}" != ./tools/* ]] || { echo "tools module package not stripped: ${pkg}" >&2; exit 9; }
+  pkg="./tools/${pkg#./}"
+elif [[ "${pkg}" == ./tools/* ]]; then
+  echo "tools package ${pkg} invoked outside go/tools (pwd=${PWD})" >&2
+  exit 9
+fi
 key="${pkg//[^a-z]/_}"
 [[ -f "${ESHU_FAKE_DIR}/${key}.names" ]] || { echo "unexpected package ${pkg}" >&2; exit 9; }
 EOF
@@ -45,7 +52,6 @@ EOF
 cat >>"${seed_dir}/bin/go" <<'EOF'
 while read -r var; do
   case "${var}" in
-    ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN) want="${ESHU_EXPECTED_READER_DSN:-}" ;;
     *_DSN) want="${ESHU_EXPECTED_DSN:-}" ;;
     ESHU_NEO4J_URI) want="${ESHU_EXPECTED_NEO4J_URI:-}" ;;
     ESHU_NEO4J_USERNAME) want="${ESHU_EXPECTED_NEO4J_USERNAME:-}" ;;
@@ -65,21 +71,16 @@ exit 0
 EOF
 chmod +x "${seed_dir}/bin/go"
 # The fake environment follows generated DSN, disposable, and opt-in lists.
-# Enrolled _DISPOSABLE twins expand to both names; twinless/reader DSNs pass through as named (schema isolation, no disposable flag).
+# Enrolled _DISPOSABLE twins expand to both names; twinless DSNs pass through as named (schema isolation, no disposable flag).
 # shellcheck source=scripts/lib/common/live-postgres-readiness-env.sh
 source "${repo_root}/scripts/lib/common/live-postgres-readiness-env.sh"
 for var in "${READINESS_DSN_VARS[@]}"; do
-  case "${var}" in
-    *_READ_DSN) printf '%s\n' "${var}" >>"${fake}/envs" ;;
-    *)
-      twin="${var%_DSN}_DISPOSABLE"
-      if [[ " ${READINESS_DISPOSABLE_VARS[*]} " == *" ${twin} "* ]]; then
-        printf '%s\n%s\n' "${var}" "${twin}" >>"${fake}/envs"
-      else
-        printf '%s\n' "${var}" >>"${fake}/envs"
-      fi
-      ;;
-  esac
+  twin="${var%_DSN}_DISPOSABLE"
+  if [[ " ${READINESS_DISPOSABLE_VARS[*]} " == *" ${twin} "* ]]; then
+    printf '%s\n%s\n' "${var}" "${twin}" >>"${fake}/envs"
+  else
+    printf '%s\n' "${var}" >>"${fake}/envs"
+  fi
 done
 for var in "${READINESS_OPT_IN_VARS[@]}"; do
   printf '%s\n' "${var}" >>"${fake}/envs"
@@ -92,13 +93,11 @@ done
 export ESHU_FAKE_DIR="${fake}"
 export ESHU_FAKE_EVENTS="${repo_root}/scripts/lib/live_postgres_readiness_fake_go_events.py"
 export ESHU_EXPECTED_DSN='postgres://postgres:local-test@127.0.0.1:15432/postgres?sslmode=disable'
-export ESHU_EXPECTED_READER_DSN='postgres://postgres:local-test@127.0.0.1:15433/postgres?sslmode=disable'
 export ESHU_EXPECTED_NEO4J_URI='neo4j://127.0.0.1:17687'
 export ESHU_EXPECTED_NEO4J_USERNAME='neo4j'
 export ESHU_EXPECTED_NEO4J_PASSWORD='local-test-neo4j'
 while read -r var; do
   case "${var}" in
-    ESHU_TEST_CONTENT_INDEX_POSTGRES_READ_DSN) export "${var}=${ESHU_EXPECTED_READER_DSN}" ;;
     *_DSN) export "${var}=${ESHU_EXPECTED_DSN}" ;;
     ESHU_NEO4J_URI) export "${var}=${ESHU_EXPECTED_NEO4J_URI}" ;;
     ESHU_NEO4J_USERNAME) export "${var}=${ESHU_EXPECTED_NEO4J_USERNAME}" ;;
@@ -126,8 +125,6 @@ load_proofs() {
   [[ "${#packages[@]}" -gt 0 && "${#proofs[@]}" -gt 0 ]] || fail "list-packages produced no proofs from $1"
 }
 load_proofs "${checker}"
-[[ " ${proofs[*]} " == *"./internal/query|TestCodeTopicFleetCapacityEndpointPostgresLive"* ]] ||
-  fail "code-topic fleet endpoint proof is not enrolled"
 first_pkg="${packages[0]}"
 last_pkg="${packages[$((${#packages[@]} - 1))]}"
 total="${#proofs[@]}"
@@ -268,10 +265,12 @@ while read -r var; do
 done < <(rg -v '^(ESHU_NEO4J_|ESHU_GRAPH_BACKEND)' "${fake}/envs")
 out="$(env ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE=0 bash "${runner}" 2>&1)" && fail "opt-in 0 passed"
 [[ "${out}" == *"ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE"* ]] || fail "opt-in 0 not named: ${out}"
-out="$(env -u ESHU_IAC_INVENTORY_LIVE bash "${runner}" 2>&1)" && fail "missing IaC opt-in passed"
-[[ "${out}" == *"ESHU_IAC_INVENTORY_LIVE"* ]] || fail "missing IaC opt-in not named: ${out}"
-out="$(env ESHU_IAC_INVENTORY_LIVE=0 bash "${runner}" 2>&1)" && fail "wrong IaC opt-in passed"
-[[ "${out}" == *"ESHU_IAC_INVENTORY_LIVE"* ]] || fail "wrong IaC opt-in not named: ${out}"
+for var in "${READINESS_OPT_IN_VARS[@]}"; do
+  out="$(env -u "${var}" bash "${runner}" 2>&1)" && fail "missing opt-in ${var} passed"
+  [[ "${out}" == *"${var}"* ]] || fail "missing opt-in ${var} not named: ${out}"
+  out="$(env "${var}=0" bash "${runner}" 2>&1)" && fail "wrong opt-in ${var} passed"
+  [[ "${out}" == *"${var}"* ]] || fail "wrong opt-in ${var} not named: ${out}"
+done
 
 # Without a Neo4j backend the runner degrades: the graph proofs are excused
 # (absence or skip passes, a failure still fails) and the summary names
@@ -380,8 +379,8 @@ out="$(python3 "${checker}" verify-ledger "${seed_dir}/ledger-wrong-runner.yaml"
 # and the real go/ sources. First, a verifier that drops a package the ledger
 # and Go sources still carry must fail the run before any go test starts (RED).
 tree="${seed_dir}/tree"
-mkdir -p "${tree}/scripts/lib" "${tree}/specs"
-cp "${runner}" "${tree}/scripts/"
+mkdir -p "${tree}/scripts/run" "${tree}/scripts/lib/common" "${tree}/specs"
+cp "${runner}" "${tree}/scripts/run/"
 cp "${repo_root}/scripts/lib/live_postgres_readiness_events.py" "${tree}/scripts/lib/"
 cp "${repo_root}/scripts/lib/live_postgres_readiness_gen_scan.py" "${tree}/scripts/lib/"
 cp "${repo_root}/scripts/lib/live_tests_registry.py" "${tree}/scripts/lib/"
@@ -390,11 +389,11 @@ cp "${repo_root}/scripts/lib/live_tests_registry.py" "${tree}/scripts/lib/"
 # tree takes every one; the tree runner sources its env lists from its own
 # root, which is why env.sh is copied too.
 cp "${repo_root}"/scripts/lib/live_postgres_readiness_inventory*.py "${tree}/scripts/lib/"
-cp "${repo_root}/scripts/lib/common/live-postgres-readiness-env.sh" "${tree}/scripts/lib/"
+cp "${repo_root}/scripts/lib/common/live-postgres-readiness-env.sh" "${tree}/scripts/lib/common/"
 cp "${repo_root}/scripts/lib/live_postgres_readiness_records.py" "${tree}/scripts/lib/"
 cp "${checker}" "${tree}/scripts/lib/"
 ln -s "${repo_root}/go" "${tree}/go"
-tree_runner="${tree}/scripts/$(basename "${runner}")"
+tree_runner="${tree}/scripts/run/$(basename "${runner}")"
 tree_checker="${tree}/scripts/lib/$(basename "${checker}")"
 # The seeded edits below land in the generated per-package table that
 # carries the last enrolled proof, found by content so a table move cannot
@@ -405,27 +404,36 @@ last_proof_module="$(rg -lF -- "\"${last_proof}\"" "${repo_root}"/scripts/lib/li
   fail "expected exactly one inventory module to carry ${last_proof}: ${last_proof_module}"
 tree_inventory="${tree}/scripts/lib/$(basename "${last_proof_module}")"
 cp "${flat_ledger}" "${tree}/specs/live-tests.v1.yaml"
-# A stale reviewed consumer source pin must stop the real runner before the
-# fake Go sees a package. The clean map is restored for the existing seeds.
+# A tampered helper proof map must stop the real runner before fake Go runs.
 helper_map="${tree}/scripts/lib/live_postgres_readiness_inventory_helpers.py"
 cp "${helper_map}" "${helper_map}.clean"
-python3 - "${helper_map}" <<'PY_HELPER_PIN'
+helper_mode="$(python3 - "${helper_map}" <<'PY_HELPER_PIN'
 from pathlib import Path
 import re
 import sys
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 match = re.search(r'"consumer_sha256": "([0-9a-f]{64})"', source)
-assert match, "no consumer pin in the generated helper map"
-old = match.group(1)
-assert source.count(old) == 1
-path.write_text(source.replace(old, "0" * 64), encoding="utf-8")
+if match:
+    old = match.group(1)
+    assert source.count(old) == 1
+    path.write_text(source.replace(old, "0" * 64), encoding="utf-8")
+    print("pin")
+else:
+    path.write_text('HELPER_PROOFS = {"go/seeded_unexpected_helper_test.go": {}}\n', encoding="utf-8")
+    print("map")
 PY_HELPER_PIN
+)"
 : >"${fake}/calls"
 runner="${tree_runner}"
-out="$(run_runner)" && fail "stale helper consumer pin passed the runner"
-[[ "${out}" == *"helper proof source changed"* && "${out}" == *"ledger selection is invalid"* ]] ||
-  fail "helper dependency drift failed for another reason: ${out}"
+out="$(run_runner)" && fail "tampered helper proof map passed the runner"
+if [[ "${helper_mode}" == "pin" ]]; then
+  [[ "${out}" == *"helper proof source changed"* && "${out}" == *"ledger selection is invalid"* ]] ||
+    fail "helper dependency drift failed for another reason: ${out}"
+else
+  [[ "${out}" == *"helper proof map differs"* && "${out}" == *"ledger selection is invalid"* ]] ||
+    fail "helper map drift failed for another reason: ${out}"
+fi
 [[ ! -s "${fake}/calls" ]] || fail "go test ran before helper dependency rejection"
 runner="${repo_root}/scripts/run/live-postgres-readiness-tests.sh"
 mv "${helper_map}.clean" "${helper_map}"

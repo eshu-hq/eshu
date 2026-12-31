@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prove CI image overrides reach the Dockerfile and standby build consumers.
+# Prove CI image overrides reach the Dockerfile and build consumers.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${root}"
@@ -10,10 +10,6 @@ for variable in ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
     failures=$((failures + 1))
   fi
 done
-if ! rg -q 'image=.*ESHU_LIVE_POSTGRES_IMAGE' scripts/ci/live-postgres-standby-fixture.sh; then
-  printf 'FAIL: standby fixture ignores CI image override\n' >&2
-  failures=$((failures + 1))
-fi
 # Check the actual workflow environment, including callers outside the five
 # direct Compose workflows. A correct helper is insufficient if CI omits pins.
 for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests; do

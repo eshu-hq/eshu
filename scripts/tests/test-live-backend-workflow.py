@@ -86,6 +86,7 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-live-backend-shards.py",
                     "scripts/tests/test-live-backend-lifecycle.py",
                     "scripts/tests/test-live-backend-workflow.py",
+                    "scripts/tests/test-postgres-scheduled-bulk.py",
                     "scripts/tests/test-postgres-scheduled-contract.py",
                     "scripts/tests/test-postgres-scheduled-workflow.py",
                     "scripts/tests/test-postgres-scheduled-preambles.py",
@@ -93,6 +94,9 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-postgres-scheduled-matrix.py",
                     "scripts/tests/test-postgres-scheduled-fragments.py",
                     "scripts/tests/test-postgres-scheduled-ledger-policy.py",
+                    "scripts/tests/test-reducer-contention-events.py",
+                    "scripts/tests/test-reducer-contention-shard-cases.py",
+                    "scripts/tests/test-reducer-contention-split-cases.py",
                     "scripts/tests/test-ifa-scheduled-events.py",
                     "scripts/tests/test-ifa-scheduled-manifest.py",
                     "scripts/tests/test-ifa-scheduled-bundle.py",
@@ -110,7 +114,16 @@ class FanInTest(unittest.TestCase):
                                     cwd=ROOT, check=False,
                                     env=dict(os.environ, PATH=str(root), PROBE_CALLS=str(calls)))
             self.assertEqual(result.returncode, 0)
-            self.assertEqual(calls.read_text().splitlines(), expected)
+            local_probes = calls.read_text().splitlines()
+            self.assertEqual(local_probes, expected)
+        workflow = (ROOT / ".github/workflows/live-backend-tests.yml").read_text()
+        mirror = workflow.split("  static-mirror:\n", 1)[1].split("\n  live-backend-shards:\n", 1)[0]
+        after_ledger = mirror.split("Verify live-postgres readiness registration drift", 1)[1]
+        hosted_probes = re.findall(
+            r"(?:^|\s)(?:bash|python3)\s+(scripts/(?:verify|tests)/[^\s\"']+)",
+            after_ledger,
+        )
+        self.assertEqual(hosted_probes, local_probes)
 
     def test_static_mirror_runs_the_readiness_drift_gate(self) -> None:
         """The hosted mirror runs the drift gate and its self-test unguarded (#11816)."""

@@ -72,6 +72,7 @@ workflows:
   - scripts/tests/test-replay-tier-source-integrity.py
   - scripts/lib/reducer_contention_events.py
   - scripts/lib/reducer_contention_shard_cases.py
+  - scripts/lib/reducer_contention_split_cases.py
   - scripts/lib/reducer_contention_shards.json
   - scripts/lib/reducer_contention_shards.py
   - scripts/lib/reducer_contention_inventory.json
@@ -79,6 +80,8 @@ workflows:
   - .github/workflows/e2e-tests.yml
   - scripts/tests/test-reducer-contention-events.py
   - scripts/tests/test-reducer-contention-ledger-policy.py
+  - scripts/tests/test-reducer-contention-shard-cases.py
+  - scripts/tests/test-reducer-contention-split-cases.py
   - scripts/lib/postgres_scheduled_runner.py
   - scripts/lib/postgres_scheduled_workflow.py
   - scripts/lib/postgres_scheduled_envs.py
@@ -89,12 +92,15 @@ workflows:
   - scripts/lib/postgres_scheduled_inventory.d/**
   - scripts/lib/postgres_scheduled_fragments.py
   - scripts/lib/postgres_scheduled_artifacts.py
+  - scripts/lib/postgres_scheduled_bulk.py
   - scripts/lib/postgres_scheduled_matrix.py
   - scripts/lib/postgres_scheduled_preambles.py
   - scripts/lib/postgres_scheduled_actions.py
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
+  - scripts/tests/test-postgres-scheduled-bulk-plans.golden.json
+  - scripts/tests/test-postgres-scheduled-bulk.py
   - scripts/tests/test-postgres-scheduled-contract.py
   - scripts/tests/test-postgres-scheduled-fragments.py
   - scripts/tests/test-postgres-scheduled-matrix.py

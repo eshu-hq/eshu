@@ -6,6 +6,7 @@ package winners
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -144,18 +145,28 @@ var postgresContentionGateStepPattern = regexp.MustCompile(`go test \./internal/
 // stress step's filter.
 func reducerContentionGateRunFilters(t *testing.T, workflow string) []string {
 	t.Helper()
-	expression := regexp.MustCompile(`-run '([^']+)'`)
+	literalExpr := regexp.MustCompile(`-run '([^']+)'`)
+	dynamicExpr := regexp.MustCompile(`reducer_contention_shards\.py --selector --step '([^']+)'`)
 	steps := regexp.MustCompile(`(?m)^      - name:`).Split(workflow, -1)
 	var filters []string
 	for _, step := range steps {
 		if !postgresContentionGateStepPattern.MatchString(step) {
 			continue
 		}
-		match := expression.FindStringSubmatch(step)
-		if len(match) != 2 {
-			t.Fatal("a Postgres proof step has no single-quoted -run filter; this guard cannot read it")
+		if match := literalExpr.FindStringSubmatch(step); len(match) == 2 {
+			filters = append(filters, match[1])
+			continue
 		}
-		filters = append(filters, match[1])
+		if match := dynamicExpr.FindStringSubmatch(step); len(match) == 2 {
+			script := filepath.Join("..", "..", "..", "..", "..", "..", "scripts", "lib", "reducer_contention_shards.py")
+			out, err := exec.Command("python3", script, "--selector", "--step", match[1]).CombinedOutput()
+			if err != nil {
+				t.Fatalf("resolve contention selector for %q: %v: %s", match[1], err, string(out))
+			}
+			filters = append(filters, strings.TrimSpace(string(out)))
+			continue
+		}
+		t.Fatal("a Postgres proof step has neither a literal -run filter nor a dynamic --selector --step call")
 	}
 	if len(filters) == 0 {
 		t.Fatal("the reducer contention gate no longer runs a -run filter; this guard cannot read it")
