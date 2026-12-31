@@ -340,7 +340,7 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/cypher/canonical/writer/retract.go|go/internal/storage/cypher/canonical/writer/retract.go'
 	'go/internal/storage/cypher/canonical/writer/delta_retract.go|go/internal/storage/cypher/canonical/writer/delta_retract.go'
 	'go/internal/storage/cypher/canonical/node/retract_labels.go|go/internal/storage/cypher/canonical/node/retract_labels.go'
-	'go/internal/storage/postgres/code_call_intent_writer.go|go/internal/storage/postgres/code_call_intent_writer.go'
+	'go/internal/storage/postgres/code/valueflow/call_intent_writer.go|go/internal/storage/postgres/code/valueflow/call_intent_writer.go'
 	'go/internal/storage/postgres/active_fact_reads_overlay.go|go/internal/storage/postgres/active_fact_reads_overlay.go'
 	'go/internal/storage/postgres/facts/active/code_call_symbols.go|go/internal/storage/postgres/facts/active/code_call_symbols.go'
 	'go/internal/storage/postgres/facts_filtered.go|go/internal/storage/postgres/facts_filtered.go'

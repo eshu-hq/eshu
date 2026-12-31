@@ -7,9 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/drifted_bucket_skip_live_test.go": (
-            "TestDriftedPathologicalBucketSkippedLive",
-        ),
         "go/internal/storage/postgres/ecs_binding_declaration_census_live_test.go": (
             "TestECSBindingCensusReadsActiveDeclarationsLive",
             "TestECSBindingCensusCeilingReportsIncompleteLive",

@@ -38,6 +38,7 @@ import (
 	pgcloudownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -62,7 +63,7 @@ type defaultHandlersInput struct {
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
 	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
-	projectedSourceEdgeStore         postgres.ProjectedSourceEdgeStore
+	projectedSourceEdgeStore         valueflow.ProjectedSourceEdgeStore
 	semanticEntityWriter             *entity.SemanticEntityWriter
 	workQueue                        reducerqueue.ReducerQueue
 	delegatedAdminAccounts           map[string]struct{}
@@ -84,7 +85,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 	incompleteScopes := pgrel.NewRelationshipGenerationsIncompleteScopesLookup(in.relationshipStore)
 	resolutionProducer := postgres.NewResolutionProducerLookup(in.database)
 	admissionDecisionWriter := handlers.NewAdmissionDecisionWriter(in.database)
-	codeCallIntentWriter := postgres.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)
+	codeCallIntentWriter := valueflow.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)
 	repoDependencyIntentWriter := intentsstore.NewSharedIntentAcceptanceWriterWithInstruments(in.database, in.instruments)
 
 	return registry.DefaultHandlers{

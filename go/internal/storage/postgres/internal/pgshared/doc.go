@@ -54,7 +54,12 @@
 // (UncoveredProjectionWritersQuery), the changed-since classification
 // fragments (ChangedSinceClassificationCTEs and kin), the graph-projection
 // phase-state DDL (GraphProjectionPhaseStateSchemaSQL), the fact_records
-// insert width (ColumnsPerFactRow), the classified factschema decode helpers
+// insert width (ColumnsPerFactRow), the shared fact_records payload-value
+// paging SQL (FactEnvelopeSelectColumns, ProtectedStaticScopeFactPredicate,
+// ListFactsByKindAndPayloadValueQuery,
+// ListFactsByKindAndPayloadValueCursorQuery,
+// ProtectedStaticFactsByPayloadQuery,
+// ProtectedStaticFactsByPayloadCursorQuery), the classified factschema decode helpers
 // (FactDecodeError, NewFactDecodeError, FactschemaEnvelope,
 // DefaultSchemaMajorVersion, PersistedVersionlessSchemaVersion), and the EC2
 // acceptance-unit prefix (EC2InstanceNodeAcceptanceUnitPrefix).

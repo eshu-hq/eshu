@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,6 +82,7 @@ func TestCodeValueFlowStaleCleanupRunnerForConfig(t *testing.T) {
 	require.NotNil(t, enabled)
 	require.Equal(t, time.Hour, enabled.Config.PollInterval)
 	require.NotNil(t, enabled.LeaseManager)
+	require.IsType(t, valueflow.CodeValueFlowCurrentGenerationStore{}, enabled.CurrentGenerations)
 }
 
 type stubCodeValueFlowStaleCleanupWriter struct{}

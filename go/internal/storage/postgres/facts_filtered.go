@@ -51,23 +51,7 @@ func scanFactEnvelopeRows(rows db.Rows, capacity int, errPrefix string) ([]facts
 	return loaded, nil
 }
 
-const factEnvelopeSelectColumns = `
-    fact_id,
-    scope_id,
-    generation_id,
-    fact_kind,
-    stable_fact_key,
-    schema_version,
-    collector_kind,
-    fencing_token,
-    source_confidence,
-    source_system,
-    source_fact_key,
-    COALESCE(source_uri, ''),
-    COALESCE(source_record_id, ''),
-    observed_at,
-    is_tombstone,
-    payload`
+const factEnvelopeSelectColumns = pgshared.FactEnvelopeSelectColumns
 
 // listFactsByKindQuery loads the first bounded page in one round trip so small
 // scope generations (< listFactsByKindPageSize rows) finish in a single query.
@@ -125,10 +109,7 @@ ORDER BY observed_at ASC, fact_id ASC
 // receipts and derived scan facts from result receipts in the same snapshot.
 // This predicate is evaluated on both key discovery and chunk hydration as
 // well as direct-scope payload-value pages.
-const protectedStaticScopeFactPredicate = `scope_id NOT LIKE 'image://derived/%'
-  AND fact_kind NOT IN ('vulnerability.cve', 'vulnerability.affected_package',
-                        'vulnerability.affected_product', 'vulnerability.epss_score',
-                        'vulnerability.known_exploited')`
+const protectedStaticScopeFactPredicate = pgshared.ProtectedStaticScopeFactPredicate
 
 var (
 	protectedStaticFactsByKindQuery = strings.Replace(listFactsByKindQuery,
@@ -139,44 +120,18 @@ var (
 		"WHERE fact_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND fact_id =", 1)
 )
 
-// The first page and the cursor pages are separate statements on purpose.
-//
-// Every fact in a generation carries the same observed_at, so a page can only
-// be bounded by fact_id, and that bound is only usable as an index qual when
-// the row comparison is a plain predicate. Folding both cases into one
-// statement with `$6::timestamptz IS NULL OR (observed_at, fact_id) > (...)`
-// demotes the comparison to a filter under a generic plan -- where prepared
-// database/sql statements land -- and makes pagination quadratic (#6154).
-const listFactsByKindAndPayloadValueQuery = `
-SELECT` + factEnvelopeSelectColumns + `
-FROM fact_records
-WHERE scope_id = $1
-  AND generation_id = $2
-  AND fact_kind = $3
-  AND payload ->> $4 = ANY($5::text[])
-  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
-ORDER BY observed_at ASC, fact_id ASC
-LIMIT $6
-`
-
-const listFactsByKindAndPayloadValueCursorQuery = `
-SELECT` + factEnvelopeSelectColumns + `
-FROM fact_records
-WHERE scope_id = $1
-  AND generation_id = $2
-  AND fact_kind = $3
-  AND payload ->> $4 = ANY($5::text[])
-  AND (observed_at, fact_id) > ($6::timestamptz, $7::text)
-  AND domain_family IN (` + allDomainFamiliesPredicateLiteral + `)
-ORDER BY observed_at ASC, fact_id ASC
-LIMIT $8
-`
+// The first page and the cursor pages are separate statements on purpose
+// (#6154); the SQL text is single-sourced in internal/pgshared so root
+// filtered readers and code/valueflow's Python reachability folder share one
+// statement definition.
+const (
+	listFactsByKindAndPayloadValueQuery       = pgshared.ListFactsByKindAndPayloadValueQuery
+	listFactsByKindAndPayloadValueCursorQuery = pgshared.ListFactsByKindAndPayloadValueCursorQuery
+)
 
 var (
-	protectedStaticFactsByPayloadQuery = strings.Replace(listFactsByKindAndPayloadValueQuery,
-		"WHERE scope_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND scope_id =", 1)
-	protectedStaticFactsByPayloadCursorQuery = strings.Replace(listFactsByKindAndPayloadValueCursorQuery,
-		"WHERE scope_id =", "WHERE "+protectedStaticScopeFactPredicate+"\n  AND scope_id =", 1)
+	protectedStaticFactsByPayloadQuery       = pgshared.ProtectedStaticFactsByPayloadQuery
+	protectedStaticFactsByPayloadCursorQuery = pgshared.ProtectedStaticFactsByPayloadCursorQuery
 )
 
 // ListFactsByKind loads fact envelopes for one scope generation and a bounded

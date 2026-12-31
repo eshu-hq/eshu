@@ -101,20 +101,19 @@ the concrete adapters stay here.
   Reads require scope, embedding model, and vector index version, join through
   `ingestion_scopes.active_generation_id`, cap pages at 500 rows, and return
   deterministic document ordering.
-- `FunctionSummaryStore` / `NewFunctionSummaryStore` — additive durable
-  persistence for value-flow `summary.Snapshot` rows keyed by
-  generation-independent `FunctionID`. Upserts are idempotent on `function_id`
-  and reject blank repo components so future cross-repo recomposition cannot
-  silently collide.
-- `FunctionSourceStore` / `NewFunctionSourceStore` — durable value-flow source
-  ports keyed by FunctionID and parameter index; repository replacements delete
-  stale rows before idempotent upsert.
-- `FunctionGraphIDStore` / `NewFunctionGraphIDStore` — durable FunctionID to
-  graph UID mapping for post-summary `TAINT_FLOWS_TO` projection.
-- `ValueFlowFixpointComponentStore` / `NewValueFlowFixpointComponentStore` —
-  durable solved weak-component results keyed by the reducer's content-derived
-  component key. Loads are bounded to requested keys and writes converge through
-  `ON CONFLICT (component_key) DO UPDATE`.
+- `code/functions`: `functions.FunctionSummaryStore`, `functions.FunctionSourceStore`,
+  `functions.FunctionGraphIDStore` (durable value-flow summary, source-port,
+  and graph-UID stores), and `functions.SourceFactLoader` /
+  `functions.SummaryFactLoader` (raw fact-envelope loaders).
+- `code/valueflow`: `valueflow.ValueFlowFixpointComponentStore` (bounded
+  solved weak-component cache converging on `component_key`),
+  `valueflow.ValueFlowProgramInputStore`, `valueflow.CodeValueFlowBackfillStateStore`,
+  `valueflow.CodeValueFlowCurrentGenerationStore`,
+  `valueflow.ProjectedSourceEdgeStore`, and `valueflow.TaintEvidenceLoader` /
+  `valueflow.InterprocEvidenceLoader`.
+- `code/drifted`: `drifted.PostgresCodeDriftedEvidenceLoader` and
+  `drifted.PostgresCodeDriftedFindingStore` — LSH-nominated drifted-pair
+  candidate loading and active drifted finding reads.
 
 **Queue stores**
 
@@ -250,8 +249,8 @@ the concrete adapters stay here.
 - `SharedIntentAcceptanceWriter` / `NewSharedIntentAcceptanceWriter` — writes
   intent acceptance rows; `NewSharedIntentAcceptanceWriterWithInstruments` adds
   metrics
-- `CodeCallIntentWriter` / `NewCodeCallIntentWriter` — type alias for
-  `SharedIntentAcceptanceWriter`
+- `valueflow.CodeCallIntentWriter` / `valueflow.NewCodeCallIntentWriter`
+  (`code/valueflow`) — type alias for `SharedIntentAcceptanceWriter`
 - `SharedProjectionAcceptanceStore` / `NewSharedProjectionAcceptanceStore`
 
 **Status**
@@ -387,7 +386,9 @@ the concrete adapters stay here.
   `tenantstore.TenantWorkspaceGrantSchemaSQL`,
   `IdentitySubjectSchemaSQL`,
   `search.EshuSearchVectorMetadataSchemaSQL`, `search.EshuSearchVectorValuesSchemaSQL`,
-  `FunctionSummarySchemaSQL`
+  `functions.FunctionSummarySchemaSQL`, `functions.FunctionSourceSchemaSQL`,
+  `functions.FunctionGraphIDSchemaSQL`, `valueflow.ValueFlowFixpointComponentSchemaSQL`,
+  `valueflow.CodeValueFlowBackfillStateSchemaSQL`, `valueflow.ProjectedSourceEdgeSchemaSQL`
 
 **IaC reachability**
 

@@ -11,7 +11,8 @@ for entry in \
   'go/internal/storage/postgres/ingestion/store.go' \
   'go/internal/storage/postgres/ingestion/queries.go' \
   'go/internal/storage/postgres/ingestion/flux_cross_repo_telemetry.go' \
-  'go/internal/storage/postgres/relationship/reopen_correlation.go'; do
+  'go/internal/storage/postgres/relationship/reopen_correlation.go' \
+  'go/internal/storage/postgres/code/valueflow/call_intent_writer.go'; do
   rg -Fq "${entry}" "${lib}"
 done
 if rg -Fq 'scripts/lib/ifa_family_registry/' "${lib}"; then

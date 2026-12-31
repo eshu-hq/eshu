@@ -3,7 +3,12 @@
 
 package graph
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+)
 
 // TestHandlesRouteEndpointPresenceGateEnabledDefaultsOn verifies the
 // handles_route endpoint-presence gate (#2809) is wired by default — so
@@ -98,5 +103,29 @@ func TestNewEndpointPresenceWiringsGatesIndependently(t *testing.T) {
 				t.Fatalf("handles_route pair wired = %v, want %v", gotHandlesRoute, tc.wantHandlesRoute)
 			}
 		})
+	}
+}
+
+// TestSeedProjectedSourceLedgersReturnsValueFlowStore verifies startup ledger
+// seeding uses code/valueflow's backfill state and projected-source stores.
+func TestSeedProjectedSourceLedgersReturnsValueFlowStore(t *testing.T) {
+	t.Parallel()
+
+	database := &fake.ExecQueryer{
+		Routes: []fake.Route{
+			func(_ string, _ []any) (*fake.Rows, bool) {
+				return &fake.Rows{Data: [][]any{{true}}}, true
+			},
+		},
+	}
+	store, err := SeedProjectedSourceLedgers(database, stubCypherReader{})
+	if err != nil {
+		t.Fatalf("SeedProjectedSourceLedgers() error = %v, want nil", err)
+	}
+	if err := store.PruneForScopes(context.Background(), "reducer/example-source", []string{"scope-1"}); err != nil {
+		t.Fatalf("store.PruneForScopes() error = %v, want nil", err)
+	}
+	if len(database.Queries) == 0 {
+		t.Fatal("SeedProjectedSourceLedgers() issued no backfill state checks, want at least one")
 	}
 }

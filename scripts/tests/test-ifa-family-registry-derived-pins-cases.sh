@@ -218,6 +218,10 @@ if not any(c.startswith("go/internal/projector/container/") for c in citations_b
     missing.append("built_from: missing go/internal/projector/container/ citation")
 if "go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go" not in citations_by_family.get("kubernetes_correlation", []):
     missing.append("kubernetes_correlation: missing edge/writer/kubernetes/correlation/writer.go citation")
+if "go/internal/storage/postgres/code/valueflow/interproc_evidence_loader.go" not in citations_by_family.get("code_interproc_evidence", []):
+    missing.append("code_interproc_evidence: missing code/valueflow/interproc_evidence_loader.go citation")
+if "go/internal/storage/postgres/code/valueflow/taint_evidence_loader.go" not in citations_by_family.get("code_taint_evidence", []):
+    missing.append("code_taint_evidence: missing code/valueflow/taint_evidence_loader.go citation")
 
 if missing:
     for item in missing:

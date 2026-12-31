@@ -419,6 +419,7 @@ class ScheduledProofTest(unittest.TestCase):
             "go/internal/storage/postgres/relationship/schema.go",
             "go/internal/storage/postgres/internal/pgshared/locked_write_batch.go",
             "go/internal/storage/postgres/internal/pgshared/sleep.go",
+            "go/internal/storage/postgres/code/valueflow/call_intent_writer.go",
         ):
             with self.subTest(moved_file=moved_file):
                 self.assertTrue(

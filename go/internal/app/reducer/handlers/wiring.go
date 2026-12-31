@@ -34,7 +34,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/drifted"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/functions"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
@@ -191,7 +194,7 @@ func BuildDriftHandlers(
 		// Code drifted-pair adapters (issue #6837): the band-nominated
 		// candidate loader plus the durable finding writer. Both non-nil
 		// registers DomainCodeDrifted; the logger is optional.
-		DriftedCandidateLoader: postgres.PostgresCodeDriftedEvidenceLoader{
+		DriftedCandidateLoader: drifted.PostgresCodeDriftedEvidenceLoader{
 			DB: database, Tracer: tracer, Logger: logger,
 		},
 		DriftedFindingWriter: divergence.PostgresCodeDriftedWriter{DB: database},
@@ -433,10 +436,11 @@ func BuildCodeEvidenceHandlers(
 	graphReader readport.GraphQuery,
 	logger *slog.Logger,
 ) registry.CodeEvidenceHandlers {
-	functionSummaryStore := postgres.NewFunctionSummaryStore(database)
-	functionSourceStore := postgres.NewFunctionSourceStore(database)
-	functionGraphIDStore := postgres.NewFunctionGraphIDStore(database)
-	valueFlowFixpointComponentStore := postgres.NewValueFlowFixpointComponentStore(database)
+	functionSummaryStore := functions.NewFunctionSummaryStore(database)
+	functionSourceStore := functions.NewFunctionSourceStore(database)
+	functionGraphIDStore := functions.NewFunctionGraphIDStore(database)
+	functionSummaryFactLoader := functions.NewSummaryFactLoader(factStore)
+	valueFlowFixpointComponentStore := valueflow.NewValueFlowFixpointComponentStore(database)
 	codeInterprocLedger := taintstore.NewCodeInterprocProjectedEdgeStore(database)
 	codeTaintLedger := taintstore.NewCodeTaintEvidenceProjectedNodeStore(database)
 	valueFlowFixpointProjector := newValueFlowFixpointProjector(
@@ -450,18 +454,18 @@ func BuildCodeEvidenceHandlers(
 	)
 	valueFlowFixpointProjector.Ledger = codeInterprocLedger
 	return registry.CodeEvidenceHandlers{
-		CodeTaintEvidenceLoader:              factStore,
+		CodeTaintEvidenceLoader:              valueflow.NewTaintEvidenceLoader(factStore),
 		CodeTaintEvidenceWriter:              graphWriters.CodeTaintEvidence,
 		RuntimeDeclarationWriter:             graphWriters.RuntimeDeclaration,
 		AdvisoryGroupWinnersReader:           factStore,
 		AdvisoryGroupWriter:                  graphWriters.AdvisoryGroup,
-		CodeInterprocEvidenceLoader:          factStore,
+		CodeInterprocEvidenceLoader:          valueflow.NewInterprocEvidenceLoader(factStore),
 		CodeInterprocEvidenceWriter:          graphWriters.CodeInterprocEvidence,
-		CodeFunctionSummaryLoader:            factStore,
+		CodeFunctionSummaryLoader:            functionSummaryFactLoader,
 		CodeFunctionSummaryWriter:            functionSummaryStore,
-		CodeFunctionSourceLoader:             factStore,
+		CodeFunctionSourceLoader:             functions.NewSourceFactLoader(factStore),
 		CodeFunctionSourceWriter:             functionSourceStore,
-		CodeFunctionGraphIDLoader:            factStore,
+		CodeFunctionGraphIDLoader:            functionSummaryFactLoader,
 		CodeFunctionGraphIDWriter:            functionGraphIDStore,
 		ValueFlowFixpointProjector:           valueFlowFixpointProjector,
 		ValueFlowInputsLiveness:              reducerqueue.ValueFlowInputsLivenessStore{DB: database},

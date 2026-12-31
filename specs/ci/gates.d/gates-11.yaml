@@ -142,7 +142,7 @@ gates:
       - "go/internal/projector/runtime/stages.go"
       - "go/cmd/ingester/main.go"
       - "go/cmd/ingester/wiring.go"
-      - "go/internal/storage/postgres/code_call_intent_writer.go"
+      - "go/internal/storage/postgres/code/valueflow/call_intent_writer.go"
       - "go/internal/storage/postgres/active_fact_reads_overlay.go"
       - "go/internal/storage/postgres/facts/active/code_call_symbols.go"
       - "go/internal/storage/postgres/facts_filtered.go"
