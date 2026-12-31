@@ -320,9 +320,9 @@ func TestReducerSupersededNullActiveEvalPlanQualAndConcurrencyLive(t *testing.T)
 // TestActiveFactWorkItemsNullActiveSupersededParityLive proves both
 // activeFactWorkItemsCTE (materialized) and activeFactWorkItemsPerRowCTE
 // (per-row), plus QueueObserverStore.QueueDepths and readActiveWorkSummary,
-// hide unleased reducer rows on retired scopes while keeping claimed,
-// projector, failed-generation, pending-generation, and dangling-pointer rows
-// visible.
+// hide unleased reducer and projector rows on retired scopes (#11703, #13681)
+// while keeping claimed, failed-generation, pending-generation, and
+// dangling-pointer rows visible.
 func TestActiveFactWorkItemsNullActiveSupersededParityLive(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
 	if dsn == "" {
@@ -371,7 +371,7 @@ func TestActiveFactWorkItemsNullActiveSupersededParityLive(t *testing.T) {
 	if strings.Join(mat, ",") != strings.Join(perRow, ",") {
 		t.Fatalf("active work forms disagree:\n materialized: %v\n per-row:      %v", mat, perRow)
 	}
-	wantVisible := []string{"w-dang-pending", "w-fail-pending", "w-pend-pending", "w-ret-claimed", "w-ret-proj"}
+	wantVisible := []string{"w-dang-pending", "w-fail-pending", "w-pend-pending", "w-ret-claimed"}
 	if strings.Join(mat, ",") != strings.Join(wantVisible, ",") {
 		t.Fatalf("visible active_fact_work_items = %v, want %v", mat, wantVisible)
 	}
@@ -389,7 +389,7 @@ func TestActiveFactWorkItemsNullActiveSupersededParityLive(t *testing.T) {
 	if got := depths["reducer"]["in_flight"]; got != 1 {
 		t.Fatalf("QueueDepths()[reducer][in_flight] = %d, want 1 (retired claimed stays visible)", got)
 	}
-	if got := depths["projector"]["pending"]; got != 1 {
-		t.Fatalf("QueueDepths()[projector][pending] = %d, want 1 (projector stays visible)", got)
+	if got := depths["projector"]["pending"]; got != 0 {
+		t.Fatalf("QueueDepths()[projector][pending] = %d, want 0 (retired superseded projector hidden)", got)
 	}
 }

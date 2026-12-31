@@ -214,3 +214,25 @@ func TestReadWorkflowCoordinatorRecentFailuresDefaultsWindow(t *testing.T) {
 		t.Fatalf("recent failures Window = %v, want default %v", got.Window, defaultCoordinatorRecentFailureWindow)
 	}
 }
+
+func TestWorkflowStatusQueriesExcludeDeactivatedAndAbandonedPendingWorkItems(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"workflowCoordinatorWorkItemStatusCountsQuery": workflowCoordinatorWorkItemStatusCountsQuery,
+		"workflowCoordinatorClaimSnapshotQuery":        workflowCoordinatorClaimSnapshotQuery,
+		"WorkflowCollectorBackpressureQuery":           WorkflowCollectorBackpressureQuery,
+	} {
+		for _, want := range []string{
+			"INTERVAL '7 days'",
+			"FROM collector_instances AS inst",
+			"NOT inst.enabled",
+			"NOT inst.claims_enabled",
+			"inst.deactivated_at IS NOT NULL",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s missing stale/deactivated pending filter fragment %q:\n%s", name, want, query)
+			}
+		}
+	}
+}

@@ -83,7 +83,7 @@ active_fact_work_items AS (
     ON stale_generation.scope_id = work.scope_id
    AND stale_generation.generation_id = work.generation_id
   WHERE NOT (
-    work.stage = 'reducer'
+    work.stage IN ('reducer', 'projector')
     AND work.status IN ('pending', 'retrying', 'failed', 'dead_letter')
     AND (
       (

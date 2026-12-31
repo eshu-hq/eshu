@@ -76,7 +76,7 @@ func (q *coordQueryer) QueryContext(ctx context.Context, query string, args ...a
 func isOtherCoordinatorStatement(query string) bool {
 	for _, marker := range []string{
 		"FROM workflow_runs\nGROUP BY status",
-		"FROM workflow_work_items\nGROUP BY status",
+		"FROM workflow_work_items\nWHERE status <> 'pending'",
 		"FROM workflow_run_completeness\nGROUP BY status",
 		"recent_failed_runs",
 		"last_failure_class,\n    COUNT(*) AS count\nFROM workflow_work_items",

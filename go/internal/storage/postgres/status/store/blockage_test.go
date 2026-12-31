@@ -34,7 +34,7 @@ func TestReducerQueueBlockagesReportAWSRelationshipReadinessWait(t *testing.T) {
 		"FROM fact_work_items AS work",
 		"FROM ingestion_scopes AS scope",
 		"WHERE generation.generation_id = scope.active_generation_id",
-		"work.stage = 'reducer'",
+		"work.stage IN ('reducer', 'projector')",
 		"work.status IN ('pending', 'retrying', 'failed', 'dead_letter')",
 		"stale_generation.ingested_at < scope_state.active_ingested_at",
 		"stale_generation.generation_id < scope_state.present_active_generation_id",

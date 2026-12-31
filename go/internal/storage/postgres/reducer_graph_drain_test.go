@@ -37,7 +37,7 @@ func TestReducerGraphDrainHasActiveReducerGraphWork(t *testing.T) {
 		"FROM fact_work_items",
 		"JOIN ingestion_scopes AS scope",
 		"scope.active_generation_id = active_generation.generation_id",
-		"work.stage = 'reducer'",
+		"work.stage IN ('reducer', 'projector')",
 		"work.status IN ('pending', 'retrying', 'failed', 'dead_letter')",
 		"stale_generation.ingested_at < active_generation.ingested_at",
 		"stale_generation.generation_id < active_generation.generation_id",

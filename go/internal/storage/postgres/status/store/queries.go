@@ -395,16 +395,17 @@ const ActiveWorkSummaryModeCTE = `fact_work_summary_mode AS MATERIALIZED (
 
 // ActiveWorkSummaryScopeStateCTEs narrows activeFactWorkItemsScopeStateCTE's
 // LATERAL active-generation probe in the grouped branch to scopes that actually
-// carry reducer rows in ('pending', 'retrying', 'failed', 'dead_letter') — the
-// only rows whose stale-generation predicate in activeFactWorkItemsScopeJoinWhere
-// reads present_active_generation_id or active_ingested_at (#11233). Every
-// ingestion_scopes row still enters active_fact_work_items_scope_state so
-// fact_work_history_counts retains all history scopes, and the detail branch
-// skips the candidate prefilter via its one-time grouped filter.
+// carry reducer or projector rows in ('pending', 'retrying', 'failed',
+// 'dead_letter') — the only rows whose stale-generation predicate in
+// activeFactWorkItemsScopeJoinWhere reads present_active_generation_id or
+// active_ingested_at (#11233, #13681). Every ingestion_scopes row still enters
+// active_fact_work_items_scope_state so fact_work_history_counts retains all
+// history scopes, and the detail branch skips the candidate prefilter via its
+// one-time grouped filter.
 const ActiveWorkSummaryScopeStateCTEs = `active_work_stale_candidate_scopes AS MATERIALIZED (
   SELECT DISTINCT scope_id
   FROM fact_work_items
-  WHERE stage = 'reducer'
+  WHERE stage IN ('reducer', 'projector')
     AND status IN ('pending', 'retrying', 'failed', 'dead_letter')
     AND ` + activeWorkSummaryGrouped + `
 ),

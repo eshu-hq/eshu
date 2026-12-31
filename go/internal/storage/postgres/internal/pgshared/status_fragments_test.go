@@ -47,7 +47,7 @@ func TestActiveFactWorkItemsFragmentsKeepStaleFilter(t *testing.T) {
 		t.Error("ActiveFactWorkItemsScopeStateCTE missing its materialized declaration")
 	}
 	for _, want := range []string{
-		"work.stage = 'reducer'",
+		"work.stage IN ('reducer', 'projector')",
 		"work.status IN ('pending', 'retrying', 'failed', 'dead_letter')",
 		"stale_generation.ingested_at < scope_state.active_ingested_at",
 		"scope_state.active_generation_id IS NULL",

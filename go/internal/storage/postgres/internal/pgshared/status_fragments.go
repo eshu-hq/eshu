@@ -11,12 +11,14 @@ import (
 // ActiveFactWorkItemsScopeJoinWhere is the shared generation join and filter
 // for fact_work_items reads. It needs the active_fact_work_items_scope_state
 // CTE earlier in the same WITH list and requires the work item's generation
-// to belong to its scope. It hides only unleased reducer rows on a generation
-// older than the scope's active one (older ingested_at, or equal ingested_at
-// with a smaller generation_id). Claimed/running rows stay visible so a live
-// stale worker remains diagnosable instead of disappearing. The root package
-// and the status store leaf share it verbatim so observer and status reads
-// cannot drift.
+// to belong to its scope. It hides unleased reducer and projector rows on a
+// generation older than the scope's active one (older ingested_at, or equal
+// ingested_at with a smaller generation_id) or on a retired scope whose
+// active_generation_id is NULL and generation status is superseded (#13681).
+// Claimed/running rows stay visible so a live stale worker remains diagnosable
+// instead of disappearing, and active-generation failures or dead letters stay
+// visible so real degradation still surfaces. The root package and the status
+// store leaf share it verbatim so observer and status reads cannot drift.
 const ActiveFactWorkItemsScopeJoinWhere = `
   JOIN active_fact_work_items_scope_state AS scope_state
     ON scope_state.scope_id = work.scope_id
@@ -24,7 +26,7 @@ const ActiveFactWorkItemsScopeJoinWhere = `
     ON stale_generation.scope_id = work.scope_id
    AND stale_generation.generation_id = work.generation_id
   WHERE NOT (
-    work.stage = 'reducer'
+    work.stage IN ('reducer', 'projector')
     AND work.status IN ('pending', 'retrying', 'failed', 'dead_letter')
     AND (
       (
@@ -174,7 +176,7 @@ active_fact_work_items AS (
     ON scope.active_generation_id = active_generation.generation_id
    AND active_generation.scope_id = work.scope_id
   WHERE NOT (
-    work.stage = 'reducer'
+    work.stage IN ('reducer', 'projector')
     AND work.status IN ('pending', 'retrying', 'failed', 'dead_letter')
     AND (
       (

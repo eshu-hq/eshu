@@ -87,7 +87,7 @@ active_fact_work_items AS MATERIALIZED (
     ON stale_generation.scope_id = work.scope_id
    AND stale_generation.generation_id = work.generation_id
   WHERE NOT (
-    work.stage = 'reducer'
+    work.stage IN ('reducer', 'projector')
     AND work.status IN ('pending', 'retrying', 'failed', 'dead_letter')
     AND (
       (
@@ -459,5 +459,7 @@ ORDER BY section, ordinal
 // row in reducerClaimReadinessRequirementsSQL, #12231's
 // kubernetes_topology_materialization row, and #12462's
 // cloud_resource_ownership_correlation row there; re-derived for #12919's
-// shared #12876 observability-only exemption in the blockage fragment).
-const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "f2a989e2c552058c982be55430b4c1a693fea4d092a24b2310230d40bc82acdb"
+// shared #12876 observability-only exemption in the blockage fragment;
+// re-derived for #13681's inclusion of stage = 'projector' in
+// activeFactWorkItemsScopeJoinWhere).
+const activeWorkSummaryPreHistoryGroupsOracleSHA256 = "cb8588709fd09c281e987ad3afbfd715e74ee84ec9b9ce1e23e3b05bb956a7c3"

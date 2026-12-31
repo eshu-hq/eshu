@@ -38,9 +38,11 @@ func TestActiveWorkSummaryOracleIsThePinnedBaseline(t *testing.T) {
 // row in reducerClaimReadinessRequirementsSQL, #12231's
 // kubernetes_topology_materialization row, and #12462's
 // Re-pinned for #12919's shared #12876 observability-only exemption in the
-// blockage fragment, and #11233's grouped active_work_stale_candidate_scopes
-// prefilter on active_fact_work_items_scope_state.
-const activeWorkSummaryQuerySHA256 = "08a823ea57af007cb0bff5dc9f2e78a95be3e3393d8725c471887f9874237ba6"
+// blockage fragment, #11233's grouped active_work_stale_candidate_scopes
+// prefilter on active_fact_work_items_scope_state, and #13681's inclusion of
+// stage = 'projector' in the superseded-generation filter and stale candidate
+// prefilter.
+const activeWorkSummaryQuerySHA256 = "8e0ce234af2968852262c697f62bdea91b9a82c213ab9adbf9de535f73239ce7"
 
 // TestActiveWorkSummaryQueryIsThePinnedRender keeps the calibrated production
 // statement equal to the reviewed render.

@@ -54,11 +54,11 @@ func claimPlaneGitInstance() workflowv1.CollectorInstance {
 
 func TestCoordinatorSummarySourceSHA256Unchanged(t *testing.T) {
 	t.Parallel()
-	// Pinned before the claim-plane cutover (#13558): the stored
-	// coordinator_snapshot format is unchanged, so eshu-api keeps decoding
-	// rows this writer stores. Any drift here must be a deliberate format
-	// change, never a side effect of the split-DB read.
-	const want = "2caf4d871f4a523b386eaddd09eec9067d0ed42958d549ed061fd88945693f36"
+	// Pinned for the #13681 deactivated/stale pending workflow_work_items
+	// filter (previously 2caf4d87... before #13681): keep eshu-api's
+	// CoordinatorSummarySourceSHA256 in lockstep so both repos agree on the
+	// stored coordinator_snapshot definition.
+	const want = "882225cd12f85a64bca41efe24d8d48738bc0e3ae1ad0491f1c56128aa757a2d"
 	if got := CoordinatorSummarySourceSHA256(); got != want {
 		t.Fatalf("CoordinatorSummarySourceSHA256() = %q, want pinned %q", got, want)
 	}

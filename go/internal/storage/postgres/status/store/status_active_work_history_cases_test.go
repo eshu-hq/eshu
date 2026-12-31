@@ -176,13 +176,13 @@ func historyEdgeCases() []historyCase {
 			asOf: historyEdgeAsOf,
 			seed: staleShimRows,
 			expect: []historyExpectation{
-				{"stage", 0, "", "4"},
+				{"stage", 0, "", "3"},
 				{"queue", 1, "total_count", "7"},
-				{"queue", 1, "outstanding_count", "3"},
-				{"queue", 1, "pending_count", "2"},
+				{"queue", 1, "outstanding_count", "2"},
+				{"queue", 1, "pending_count", "1"},
 				{"stage", 1, "stage", `"novel"`},
 				{"stage", 1, "status", `"mystery"`},
-				{"stage", 4, "status", `"running"`},
+				{"stage", 3, "status", `"running"`},
 			},
 		},
 		{
@@ -192,10 +192,11 @@ func historyEdgeCases() []historyCase {
 				staleShimRows(ctx, t, conn)
 				historyExec(ctx, t, conn, `UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = 'sa'`)
 			},
-			// #11703 hides unleased reducer rows on superseded generations (w-old, w-tie-low)
-			// when active_generation_id IS NULL while keeping pending-generation (w-tie-high),
-			// running (w-old-running), and projector (w-proj-old) rows visible.
-			expect: []historyExpectation{{"queue", 1, "outstanding_count", "3"}},
+			// #11703/#13681 hide unleased reducer and projector rows on superseded
+			// generations (w-old, w-tie-low, w-proj-old) when active_generation_id IS NULL
+			// while keeping pending-generation (w-tie-high) and running (w-old-running)
+			// rows visible.
+			expect: []historyExpectation{{"queue", 1, "outstanding_count", "2"}},
 		},
 		{
 			name: "dangling_active_pointer",
