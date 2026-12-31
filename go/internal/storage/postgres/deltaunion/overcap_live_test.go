@@ -14,11 +14,12 @@ import (
 )
 
 // This file is enrolled in the PR-triggered postgres-scheduled
-// disposable_storage group (#11734), separate from delta_union_live_test.go,
-// which carries the readiness-scheduled (cron/dispatch) row. The
-// disposable_storage job sets ESHU_TEST_DELTA_UNION_POSTGRES_DSN with its
-// DISPOSABLE opt-in instead of ESHU_POSTGRES_TEST_DSN, so bridge that pair
-// onto the shared opener; local runs keep using ESHU_POSTGRES_TEST_DSN.
+// disposable_deltaunion group (#11734), separate from
+// deltaunion/union_live_test.go, which carries the live-postgres-readiness
+// (cron/dispatch) row. The disposable_deltaunion job sets
+// ESHU_TEST_DELTA_UNION_POSTGRES_DSN with its DISPOSABLE opt-in instead of
+// ESHU_POSTGRES_TEST_DSN, so bridge that pair onto the shared opener; local
+// runs keep using ESHU_POSTGRES_TEST_DSN.
 func openDeltaUnionOverCapLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	t.Helper()
 

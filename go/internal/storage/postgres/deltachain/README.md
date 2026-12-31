@@ -14,10 +14,10 @@ delta bases.
   `go/internal/projector`, `go/internal/storage/postgres/db`,
   `go/internal/storage/postgres/freshness/links`, and `go/pkg/log`.
 - Never imports the parent `go/internal/storage/postgres` package.
-- Consumed by `go/internal/storage/postgres` (`delta_union_base.go`,
-  `delta_union.go`, `facts/overlay/overlay.go`, `changed_since.go`,
+- Consumed by `go/internal/storage/postgres/deltaunion` (`base.go`, `union.go`),
+  `go/internal/storage/postgres` (`facts/overlay/overlay.go`, `changed_since.go`,
   `changed_since_sql.go`, `eshu_search_document.go`, `successor_guard.go`,
-  `generation_projected_commit.go`, `facts.go`) and
+  `generation_projected_commit.go`, `facts.go`), and
   `go/internal/storage/postgres/supply/chain/index` (`asset.go`).
 
 ## Contract

@@ -6,7 +6,7 @@ package freshness
 // DSN-gated DB-integration proof for RepositoryFreshnessStore (issue #5148,
 // follow-up from the #5143 cold review, P2 runtime-proof-gap).
 //
-// RepositoryFreshnessStore's composite SQL (repository_freshness_sql.go) was
+// RepositoryFreshnessStore's composite SQL (freshness/repository_sql.go) was
 // unit-tested only against a fakeQueryer that returns canned rows regardless
 // of the query text. Real-DB semantics -- the latest_generations join
 // resolution, the DB-level succeeded-status exclusion in
@@ -56,7 +56,7 @@ package freshness
 // span, or log is added; this store already records
 // eshu_dp_repository_freshness_query_duration_seconds and
 // eshu_dp_repository_freshness_query_errors_total on every read
-// (repository_freshness.go), which cover this query unchanged.
+// (freshness/repository.go), which cover this query unchanged.
 //
 // Split across two files to stay under the repository's 500-line file cap:
 // this file holds the DSN gate and TestReadRepositoryFreshnessLiveDB's
