@@ -59,10 +59,11 @@ func ValidateEdgeType(edgeType string) error {
 }
 
 // ValidateIdentityKeys verifies that keys is a non-empty, deduplicated slice
-// of static identifiers matching one complete uniqueness or node-key group
-// returned by graph.IdentityKeyGroupsForLabel(label) (order-insensitive).
-// Partial subsets (for example Function{name}) and cross-group combinations
-// (for example Repository{id, path}) fail closed.
+// of static identifiers matching one complete uniqueness, node-key, or
+// uid-lookup (Rationale) key group returned by
+// graph.IdentityKeyGroupsForLabel(label) (order-insensitive). Partial subsets
+// (for example Function{name}) and cross-group combinations (for example
+// Repository{id, path}) fail closed.
 func ValidateIdentityKeys(label string, keys []string) error {
 	if err := ValidateLabel(label); err != nil {
 		return err
@@ -120,19 +121,54 @@ func ValidateRowToken(row map[string]any, field string, vocabulary map[string]st
 	return sourcecypher.ValidateStaticGraphToken(row, field, vocabulary, label)
 }
 
-func validateNonEmptyIdentityValue(row map[string]any, rowKey string, rowIdx int, kind string, target string) (any, error) {
-	val, present := row[rowKey]
+const (
+	identityValueOK = iota
+	identityValueMissing
+	identityValueBlank
+	identityValueNestedMap
+)
+
+func isBlankString(s string) bool {
+	if len(s) == 0 {
+		return true
+	}
+	if s[0] > ' ' && s[0] < 0x80 {
+		return false
+	}
+	return strings.TrimSpace(s) == ""
+}
+
+func classifyIdentityValue(val any, present bool) int {
 	if !present || val == nil {
-		return nil, fmt.Errorf("%s row %d (%s): missing required identity key %q", kind, rowIdx, target, rowKey)
+		return identityValueMissing
 	}
 	if str, ok := val.(string); ok {
-		if str == "" || strings.TrimSpace(str) == "" {
-			return nil, fmt.Errorf("%s row %d (%s): identity key %q must not be blank", kind, rowIdx, target, rowKey)
+		if isBlankString(str) {
+			return identityValueBlank
 		}
-		return val, nil
+		return identityValueOK
 	}
 	if isNestedMapValue(val) {
-		return nil, fmt.Errorf("%s row %d (%s): identity key %q must not be a nested map", kind, rowIdx, target, rowKey)
+		return identityValueNestedMap
+	}
+	return identityValueOK
+}
+
+func identityValueError(code int, rowKey string, rowIdx int, kind string, target string) error {
+	switch code {
+	case identityValueMissing:
+		return fmt.Errorf("%s row %d (%s): missing required identity key %q", kind, rowIdx, target, rowKey)
+	case identityValueBlank:
+		return fmt.Errorf("%s row %d (%s): identity key %q must not be blank", kind, rowIdx, target, rowKey)
+	default:
+		return fmt.Errorf("%s row %d (%s): identity key %q must not be a nested map", kind, rowIdx, target, rowKey)
+	}
+}
+
+func validateNonEmptyIdentityValue(row map[string]any, rowKey string, rowIdx int, kind string, target string) (any, error) {
+	val, present := row[rowKey]
+	if code := classifyIdentityValue(val, present); code != identityValueOK {
+		return nil, identityValueError(code, rowKey, rowIdx, kind, target)
 	}
 	return val, nil
 }

@@ -68,13 +68,13 @@ func TestGenericEdgeWriterMatchMatchMergeAndProvenance(t *testing.T) {
 		"rel.actions = row.actions",
 		"rel.resolution_mode = row.resolution_mode",
 		"rel.optional_note = row.optional_note",
-		"rel.scope_id = row.scope_id",
-		"rel.generation_id = row.generation_id",
-		"rel.evidence_source = row.evidence_source",
-		"rel.truth_level = row.truth_level",
-		"rel.source_fact_id = row.source_fact_id",
-		"rel.rule_pack = row.rule_pack",
-		"rel.rule_pack_version = row.rule_pack_version",
+		"rel.scope_id = $scope_id",
+		"rel.generation_id = $generation_id",
+		"rel.evidence_source = $evidence_source",
+		"rel.truth_level = $truth_level",
+		"rel.source_fact_id = $source_fact_id",
+		"rel.rule_pack = $rule_pack",
+		"rel.rule_pack_version = $rule_pack_version",
 	} {
 		if !strings.Contains(stmt.Cypher, want) {
 			t.Fatalf("edge upsert cypher missing %q:\n%s", want, stmt.Cypher)
@@ -89,15 +89,152 @@ func TestGenericEdgeWriterMatchMatchMergeAndProvenance(t *testing.T) {
 	if _, hasAttr := got["attributes"]; hasAttr {
 		t.Fatal("attributes leaked into edge row parameters")
 	}
+	if _, intact := rows[0]["attributes"]; !intact {
+		t.Fatal("WriteEdges mutated caller input row by removing attributes")
+	}
 	if val, ok := got["optional_note"]; !ok || val != nil {
 		t.Fatalf("nested map optional_note = (%#v, %v), want (nil, true)", val, ok)
 	}
 	if got["resolution_mode"] != "exact" {
 		t.Fatalf("defaulted resolution_mode = %#v, want exact", got["resolution_mode"])
 	}
-	if got[PropTruthLevel] != "derived" || got[PropScopeID] != "aws:123:us-east-1:s3" {
-		t.Fatalf("provenance mismatch: %+v", got)
+	if stmt.Parameters[PropTruthLevel] != "derived" ||
+		stmt.Parameters[PropScopeID] != "aws:123:us-east-1:s3" ||
+		stmt.Parameters[PropGenerationID] != "gen-1" ||
+		stmt.Parameters[PropEvidenceSource] != "reducer/s3-external-grant" ||
+		stmt.Parameters[PropSourceFactID] != "fact-s3-1" ||
+		stmt.Parameters[PropRulePack] != "aws-s3-external-grant" ||
+		stmt.Parameters[PropRulePackVersion] != "1.0.0" {
+		t.Fatalf("statement provenance mismatch: %+v", stmt.Parameters)
 	}
+}
+
+func TestGenericEdgeWriterPerRowProvenanceOverridesAndExplicitNil(t *testing.T) {
+	t.Parallel()
+
+	spec := EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "CloudResource",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           string(edgetype.CanAssume),
+	}
+
+	t.Run("batch constant explicit nil optional provenance", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingGroupExecutor{}
+		w := NewGenericEdgeWriter(exec, 500)
+		err := w.WriteEdges(
+			context.Background(),
+			spec,
+			[]map[string]any{{"source_uid": "s1", "target_uid": "t1"}},
+			Provenance{ScopeID: "scope-1", EvidenceSource: "reducer/iam", TruthLevel: TruthLevelExact},
+		)
+		if err != nil {
+			t.Fatalf("WriteEdges() error = %v", err)
+		}
+		stmt := exec.groupCalls[0][0]
+		for _, optKey := range []string{PropGenerationID, PropSourceFactID, PropRulePack, PropRulePackVersion} {
+			if val, present := stmt.Parameters[optKey]; !present || val != nil {
+				t.Errorf("stmt.Parameters[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
+			}
+		}
+	})
+
+	t.Run("per-row optional provenance override backfills earlier rows", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingGroupExecutor{}
+		w := NewGenericEdgeWriter(exec, 500)
+		rows := []map[string]any{
+			{"source_uid": "s0", "target_uid": "t0"},
+			{
+				"source_uid":        "s1",
+				"target_uid":        "t1",
+				"generation_id":     " row-gen-1 ",
+				"source_fact_id":    "row-fact-1",
+				"rule_pack":         "row-pack",
+				"rule_pack_version": "2.0.0",
+			},
+			{"source_uid": "s2", "target_uid": "t2", "source_fact_id": "   "},
+		}
+		err := w.WriteEdges(
+			context.Background(),
+			spec,
+			rows,
+			Provenance{
+				ScopeID:        "scope-1",
+				EvidenceSource: "reducer/iam",
+				TruthLevel:     TruthLevelDerived,
+				RulePack:       "default-pack",
+			},
+		)
+		if err != nil {
+			t.Fatalf("WriteEdges() error = %v", err)
+		}
+		stmt := exec.groupCalls[0][0]
+		for _, want := range []string{
+			"rel.scope_id = $scope_id",
+			"rel.evidence_source = $evidence_source",
+			"rel.truth_level = $truth_level",
+			"rel.generation_id = row.generation_id",
+			"rel.source_fact_id = row.source_fact_id",
+			"rel.rule_pack = row.rule_pack",
+			"rel.rule_pack_version = row.rule_pack_version",
+		} {
+			if !strings.Contains(stmt.Cypher, want) {
+				t.Fatalf("row-prov cypher missing %q:\n%s", want, stmt.Cypher)
+			}
+		}
+		if stmt.Parameters[PropScopeID] != "scope-1" ||
+			stmt.Parameters[PropEvidenceSource] != "reducer/iam" ||
+			stmt.Parameters[PropTruthLevel] != string(TruthLevelDerived) {
+			t.Fatalf("invariant statement provenance mismatch: %+v", stmt.Parameters)
+		}
+		gotRows := stmt.Parameters["rows"].([]map[string]any)
+		if len(gotRows) != 3 {
+			t.Fatalf("len(rows) = %d, want 3", len(gotRows))
+		}
+		// Row 0 backfilled with batch defaults + explicit nil.
+		if gotRows[0][PropRulePack] != "default-pack" {
+			t.Errorf("row[0].rule_pack = %#v, want default-pack", gotRows[0][PropRulePack])
+		}
+		for _, nilKey := range []string{PropGenerationID, PropSourceFactID, PropRulePackVersion} {
+			if val, present := gotRows[0][nilKey]; !present || val != nil {
+				t.Errorf("row[0][%q] = (%#v, present=%v), want explicit (nil, true)", nilKey, val, present)
+			}
+		}
+		// Row 1 carries trimmed per-row overrides.
+		if gotRows[1][PropGenerationID] != "row-gen-1" ||
+			gotRows[1][PropSourceFactID] != "row-fact-1" ||
+			gotRows[1][PropRulePack] != "row-pack" ||
+			gotRows[1][PropRulePackVersion] != "2.0.0" {
+			t.Errorf("row[1] overrides mismatch: %+v", gotRows[1])
+		}
+		// Row 2 blank override falls back to explicit nil / batch default.
+		if gotRows[2][PropRulePack] != "default-pack" {
+			t.Errorf("row[2].rule_pack = %#v, want default-pack", gotRows[2][PropRulePack])
+		}
+		if val, present := gotRows[2][PropSourceFactID]; !present || val != nil {
+			t.Errorf("row[2].source_fact_id = (%#v, present=%v), want explicit (nil, true)", val, present)
+		}
+		// Caller input not mutated.
+		if rows[1]["generation_id"] != " row-gen-1 " {
+			t.Fatalf("caller row[1][generation_id] was mutated to %#v", rows[1]["generation_id"])
+		}
+	})
+
+	t.Run("unicode whitespace and non-ASCII identity values", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingExecutor{}
+		w := NewGenericEdgeWriter(exec, 500)
+		prov := Provenance{ScopeID: "s1", EvidenceSource: "reducer/iam", TruthLevel: TruthLevelExact}
+		if err := w.WriteEdges(context.Background(), spec, []map[string]any{{"source_uid": "\u00a0", "target_uid": "t1"}}, prov); err == nil {
+			t.Fatal("WriteEdges(NBSP source_uid) = nil, want blank error")
+		}
+		if err := w.WriteEdges(context.Background(), spec, []map[string]any{{"source_uid": "α-1", "target_uid": "β-2"}}, prov); err != nil {
+			t.Fatalf("WriteEdges(non-ASCII valid ids) error = %v", err)
+		}
+	})
 }
 
 func TestGenericEdgeWriterValidationFailsClosed(t *testing.T) {
@@ -360,4 +497,122 @@ func TestValidateRowToken(t *testing.T) {
 	if _, err := ValidateRowToken(map[string]any{"relationship_type": "BAD TOKEN"}, "relationship_type", vocab, "edge type"); err == nil {
 		t.Fatal("ValidateRowToken(unsafe chars) = nil, want error")
 	}
+}
+
+func TestGenericEdgeWriterRowProvFastPathGuards(t *testing.T) {
+	t.Parallel()
+
+	prov := Provenance{
+		ScopeID:        "scope-1",
+		GenerationID:   "gen-batch",
+		EvidenceSource: "reducer/test",
+		TruthLevel:     TruthLevelExact,
+		RulePack:       "pack-batch",
+	}
+
+	cases := []struct {
+		name string
+		spec EdgeWriteSpec
+		row  map[string]any
+	}{
+		{
+			name: "property name overlaps source endpoint key",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				EdgeType:           string(edgetype.UsesProfile),
+				Properties:         []string{"source_uid"},
+			},
+			row: map[string]any{
+				"source_uid": "src-1",
+				"target_uid": "dst-1",
+				"rule_pack":  "override",
+			},
+		},
+		{
+			name: "source and target share row key",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				SourceRowKeys:      []string{"k"},
+				TargetRowKeys:      []string{"k"},
+				EdgeType:           string(edgetype.UsesProfile),
+			},
+			row: map[string]any{
+				"k":         "same-1",
+				"rule_pack": "override",
+			},
+		},
+		{
+			name: "endpoint row key named after optional provenance field",
+			spec: EdgeWriteSpec{
+				SourceLabel:        "CloudResource",
+				TargetLabel:        "CloudResource",
+				SourceIdentityKeys: []string{"uid"},
+				TargetIdentityKeys: []string{"uid"},
+				SourceRowKeys:      []string{"rule_pack"},
+				EdgeType:           string(edgetype.UsesProfile),
+			},
+			row: map[string]any{
+				"rule_pack":  "override",
+				"target_uid": "dst-1",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			exec := &recordingExecutor{}
+			w := NewGenericEdgeWriter(exec, 100)
+			if err := w.WriteEdges(context.Background(), tc.spec, []map[string]any{tc.row}, prov); err != nil {
+				t.Fatalf("WriteEdges(%s) error = %v", tc.name, err)
+			}
+			if len(exec.calls) != 1 {
+				t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+			}
+			cypher := exec.calls[0].Cypher
+			if !strings.Contains(cypher, "rel.rule_pack = row.rule_pack") {
+				t.Fatalf("Cypher = %s, want per-row provenance promotion with rel.rule_pack = row.rule_pack", cypher)
+			}
+			rows := exec.calls[0].Parameters["rows"].([]map[string]any)
+			if got := rows[0]["rule_pack"]; got != "override" {
+				t.Fatalf("rows[0][rule_pack] = %v, want override", got)
+			}
+		})
+	}
+
+	t.Run("batch generation_id wins without promoting to per-row provenance", func(t *testing.T) {
+		t.Parallel()
+		exec := &recordingExecutor{}
+		w := NewGenericEdgeWriter(exec, 100)
+		spec := EdgeWriteSpec{
+			SourceLabel:        "CloudResource",
+			TargetLabel:        "CloudResource",
+			SourceIdentityKeys: []string{"uid"},
+			TargetIdentityKeys: []string{"uid"},
+			EdgeType:           string(edgetype.UsesProfile),
+		}
+		err := w.WriteEdges(context.Background(), spec, []map[string]any{{
+			"source_uid":    "src-1",
+			"target_uid":    "dst-1",
+			"generation_id": "gen-row-ignored",
+		}}, prov)
+		if err != nil {
+			t.Fatalf("WriteEdges() error = %v", err)
+		}
+		if len(exec.calls) != 1 {
+			t.Fatalf("len(calls) = %d, want 1", len(exec.calls))
+		}
+		if !strings.Contains(exec.calls[0].Cypher, "rel.generation_id = $generation_id") {
+			t.Fatalf("Cypher = %s, want batch provenance mode rel.generation_id = $generation_id", exec.calls[0].Cypher)
+		}
+		if got := exec.calls[0].Parameters["generation_id"]; got != "gen-batch" {
+			t.Fatalf("Parameters[generation_id] = %v, want gen-batch", got)
+		}
+	})
 }
