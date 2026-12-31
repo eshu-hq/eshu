@@ -135,9 +135,9 @@ runs `Load`, compares handler field usage against
 loader, relationships, and replay surfaces, and validates bundled
 `correlation-pack/v1` YAML packs under `Paths.PacksDir` against the fact-kind
 registry, JSON Schemas, and registered graph contracts, returning any
-`Violation`s (with pack failures populating `FactKind`, `ViolationKind`, and
-`Location`). `Paths` fields default relative to `RepoRoot` through
-`ResolvePaths`, so most callers only need to supply the repository root.
+`Violation`s (with `ViolationKind` and `Location` set on every pack violation,
+and `FactKind` set whenever the violation is tied to a specific input fact
+kind). `Paths` fields default relative to `RepoRoot` through `ResolvePaths`, so most callers only need to supply the repository root.
 
 ## Registry v2 is additive, not required
 

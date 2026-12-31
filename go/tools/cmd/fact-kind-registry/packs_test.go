@@ -167,7 +167,7 @@ func TestCorrelationPackIntegrationInFactKindRegistry(t *testing.T) {
 		}
 	})
 
-	t.Run("pack consuming unconsumed kind does not falsely conflict with no-reducer disposition", func(t *testing.T) {
+	t.Run("pack consuming unconsumed kind fails closed in validateKindStates", func(t *testing.T) {
 		t.Parallel()
 		files := fixtureFiles()
 		files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
@@ -185,8 +185,46 @@ func TestCorrelationPackIntegrationInFactKindRegistry(t *testing.T) {
 		_, packBindings := discoverAndValidatePacks(root, "", sdkDir, families, &diags)
 		bindings = append(bindings, packBindings...)
 		diags = append(diags, validateContracts(root, sdkDir, families, bindings)...)
-		if err := diags.err(); err != nil {
-			t.Fatalf("pack consuming unconsumed kind should pass validateKindStates without claiming reducer consumption, got:\n%v", err)
+		err := diags.err()
+		if err == nil || !strings.Contains(err.Error(), `cannot declare Disposition "unconsumed"`) {
+			t.Fatalf("error = %v, want rejection when pack consumes unconsumed kind", err)
+		}
+	})
+
+	t.Run("pack consuming read_only kind requires citing the pack in NoReducerReason", func(t *testing.T) {
+		t.Parallel()
+		files := fixtureFiles()
+		files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+			"{Kind: \"test_warning\", PayloadSchemaDisposition: \"pending_sdk_bump\", PayloadSchemaReason: \"fixture\", Disposition: \"unconsumed\",\n\t\t\tNoReducerReason: \"warning only\",",
+			"{Kind: \"test_warning\", PayloadSchema: \"github.com/eshu-hq/eshu-sdk/factschema/schema/test_warning.v1.schema.json\", Disposition: \"read_only\",\n\t\t\tNoReducerReason: \"read by API only\",")
+		files["go/internal/correlation/pack/bundled/test/test_warning_pack.yaml"] = strings.ReplaceAll(fixturePackYAML,
+			"fact_kind: test_resource", "fact_kind: test_warning")
+		root := writeFixtureTree(t, files)
+		sdkDir := t.TempDir()
+		if err := writeTestFile(t, filepath.Join(sdkDir, "schema", "test_warning.v1.schema.json"), `{"type":"object","properties":{"arn":{"type":"string"}}}`); err != nil {
+			t.Fatal(err)
+		}
+
+		families, bindings, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		_, packBindings := discoverAndValidatePacks(root, "", sdkDir, families, &diags)
+		bindings = append(bindings, packBindings...)
+		diags = append(diags, validateContracts(root, sdkDir, families, bindings)...)
+		err := diags.err()
+		if err == nil || !strings.Contains(err.Error(), "without citing it in NoReducerReason") {
+			t.Fatalf("error = %v, want missing pack citation diagnostic", err)
+		}
+
+		// Positive control: citing the pack name in NoReducerReason passes.
+		files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+			"{Kind: \"test_warning\", PayloadSchemaDisposition: \"pending_sdk_bump\", PayloadSchemaReason: \"fixture\", Disposition: \"unconsumed\",\n\t\t\tNoReducerReason: \"warning only\",",
+			"{Kind: \"test_warning\", PayloadSchema: \"github.com/eshu-hq/eshu-sdk/factschema/schema/test_warning.v1.schema.json\", Disposition: \"read_only\",\n\t\t\tNoReducerReason: \"read by API and correlation pack test_logs_pack\",")
+		rootOK := writeFixtureTree(t, files)
+		familiesOK, bindingsOK, diagsOK := discoverDeclarations(rootOK, filepath.Join(rootOK, "go"))
+		_, packBindingsOK := discoverAndValidatePacks(rootOK, "", sdkDir, familiesOK, &diagsOK)
+		bindingsOK = append(bindingsOK, packBindingsOK...)
+		diagsOK = append(diagsOK, validateContracts(rootOK, sdkDir, familiesOK, bindingsOK)...)
+		if err := diagsOK.err(); err != nil {
+			t.Fatalf("read_only kind citing pack in NoReducerReason should pass, got:\n%v", err)
 		}
 	})
 
