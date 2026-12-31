@@ -68,7 +68,8 @@ func NewFactDecodeError(factKind string, err error) *FactDecodeError {
 // while treating persisted "0.0.0" as a versionless v1 payload.
 func FactschemaEnvelope(env facts.Envelope) factschema.Envelope {
 	schemaVersion := env.SchemaVersion
-	if schemaVersion == "" || schemaVersion == PersistedVersionlessSchemaVersion {
+	switch schemaVersion {
+	case "", PersistedVersionlessSchemaVersion:
 		schemaVersion = DefaultSchemaMajorVersion
 	}
 	return factschema.Envelope{
