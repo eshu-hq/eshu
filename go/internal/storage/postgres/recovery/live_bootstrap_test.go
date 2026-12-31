@@ -148,6 +148,25 @@ func TestApplyLiveBootstrapPublicOnlySelection(t *testing.T) {
 	})
 }
 
+func TestExecBaselineWithInstallsPgTrgmInPublicBeforeBaseline(t *testing.T) {
+	t.Parallel()
+
+	exec := &liveBootstrapTestExec{schema: "liveness_proof_pool_1"}
+	if err := execBaselineWith(context.Background(), exec); err != nil {
+		t.Fatalf("execBaselineWith: %v", err)
+	}
+	const wantTrgm = "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"
+	if len(exec.executed) < 3 {
+		t.Fatalf("executed %d statements, want search_path + pg_trgm + baseline", len(exec.executed))
+	}
+	if exec.executed[0] != "SET search_path TO liveness_proof_pool_1, public" {
+		t.Fatalf("stmt[0] = %q, want widened search_path", exec.executed[0])
+	}
+	if exec.executed[1] != wantTrgm {
+		t.Fatalf("stmt[1] = %q, want %q", exec.executed[1], wantTrgm)
+	}
+}
+
 func TestOpenLivenessProofDBDoesNotRequireDisposableOptIn(t *testing.T) {
 	t.Setenv("ESHU_POSTGRES_DISPOSABLE", "")
 	t.Setenv("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "")

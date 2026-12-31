@@ -25,11 +25,28 @@ type (
 )
 
 func execBaselineForTest(ctx context.Context, database *sql.DB) error {
-	return applyLiveBootstrap(ctx, database)
+	return execBaselineWith(ctx, pgshared.SQLDB{DB: database})
 }
 
-func applyLiveBootstrap(ctx context.Context, database *sql.DB) error {
-	return applyLiveBootstrapWith(ctx, pgshared.SQLDB{DB: database})
+func execBaselineWith(ctx context.Context, exec db.ExecQueryer) error {
+	// Install pg_trgm in public under the shared advisory lock and widen
+	// the session search_path to reach it: schema-only search_paths cannot
+	// resolve gin_trgm_ops, and a baseline CREATE EXTENSION would land in
+	// the first isolated schema and vanish on DROP or become unreachable
+	// from later pooled schemas.
+	currentSchema, err := queryLiveBootstrapSchema(ctx, exec)
+	if err != nil {
+		return err
+	}
+	if currentSchema != "" && currentSchema != "public" {
+		if _, err := exec.ExecContext(ctx, "SET search_path TO "+currentSchema+", public"); err != nil {
+			return fmt.Errorf("widen search_path for pg_trgm: %w", err)
+		}
+	}
+	if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"); err != nil {
+		return fmt.Errorf("install pg_trgm in public: %w", err)
+	}
+	return applyLiveBootstrapWith(ctx, exec)
 }
 
 func applyLiveBootstrapWith(ctx context.Context, exec db.ExecQueryer) error {
