@@ -56,11 +56,11 @@ const activeWorkSummaryColumns = `CASE WHEN work.status IN ('pending', 'claimed'
 const ActiveWorkDetailStatuses = `('pending', 'claimed', 'running', 'retrying', 'failed', 'dead_letter')`
 
 // activeWorkSummaryFromWhere fences the work input before the shared generation
-// join and abandoned-historical-failed exclusion (#7009, #13681). In the
-// grouped branch it keeps only ActiveWorkDetailStatuses rows; in the detail
-// branch it keeps every row.
-var activeWorkSummaryFromWhere = ActiveWorkSummaryWorkInput + pgshared.ActiveFactWorkItemsScopeJoinWhere +
-	"\n  AND NOT (\n    " + pgshared.AbandonedHistoricalFailedWorkItemsPredicateSQL + "\n  )"
+// join and abandoned-historical-failed exclusion (#7009, #13681).
+var activeWorkSummaryFromWhere = strings.Join([]string{
+	ActiveWorkSummaryWorkInput, pgshared.ActiveFactWorkItemsScopeJoinWhere,
+	"\n  AND NOT (\n    ", pgshared.AbandonedHistoricalFailedWorkItemsPredicateSQL, "\n  )",
+}, "")
 
 // ActiveWorkSummaryWorkInput is the fenced work input of
 // activeWorkSummaryFromWhere: the six detail statuses when the gate groups

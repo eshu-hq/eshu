@@ -67,11 +67,9 @@ func deferredCatalogFingerprintWithVersion(params DeferredScopedFactQueryParams,
 	sort.Strings(remoteURLs)
 
 	var builder strings.Builder
-	if logicVersion > 1 {
-		builder.WriteString("DiscoveryLogicVersion:")
-		builder.WriteString(strconv.Itoa(logicVersion))
-		builder.WriteByte('\x00')
-	}
+	builder.WriteString("DiscoveryLogicVersion:")
+	builder.WriteString(strconv.Itoa(logicVersion))
+	builder.WriteByte('\x00')
 	builder.WriteString("NonRepoIDLike:")
 	for _, term := range nonRepoIDLike {
 		builder.WriteString(term)

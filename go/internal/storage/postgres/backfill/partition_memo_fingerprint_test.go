@@ -137,7 +137,11 @@ func TestDeferredCatalogFingerprintIncludesDiscoveryLogicVersion(t *testing.T) {
 	}
 	v1 := deferredCatalogFingerprintWithVersion(params, 1)
 	vCurrent := DeferredCatalogFingerprint(params)
+	vNext := deferredCatalogFingerprintWithVersion(params, RelationshipDiscoveryLogicVersion+1)
 	if v1 == vCurrent {
 		t.Fatalf("fingerprint did not change between discovery logic version 1 and %d: %q", RelationshipDiscoveryLogicVersion, vCurrent)
+	}
+	if vCurrent == vNext {
+		t.Fatalf("fingerprint did not change between discovery logic version %d and %d: %q", RelationshipDiscoveryLogicVersion, RelationshipDiscoveryLogicVersion+1, vCurrent)
 	}
 }
