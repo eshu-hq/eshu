@@ -264,25 +264,22 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 		|| test_ifa_fault_shard_cases_fail "rationale graph-fault cell did not delegate to the generic fresh-domain-guard dispatcher"
 
 	# The old bespoke cells' wait_key and retry-baseline-variable literals
-	# (e.g. "rationale_materialization", "baseline_code_call_retried") moved
-	# one level further than the dispatcher: they are now registry DATA, not
-	# dispatcher code, in scripts/lib/ifa_family_registry/rows/. The
-	# dispatcher reads them generically (ifa_family_wait_key /
-	# ifa_family_retry_baseline_var); only the registry row still says which
-	# literal a given family binds to.
-	local code_call_registry_row rationale_registry_row
-	code_call_registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/02_code_calls.sh"
-	rationale_registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
-	[[ -f "${code_call_registry_row}" ]] || test_ifa_fault_shard_cases_fail "missing ${code_call_registry_row}"
-	[[ -f "${rationale_registry_row}" ]] || test_ifa_fault_shard_cases_fail "missing ${rationale_registry_row}"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_WAIT_KEY[code_calls]="code_call_materialization"' "${code_call_registry_row}" \
-		|| test_ifa_fault_shard_cases_fail "code_calls registry row does not bind wait_key to code_call_materialization"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_RETRY_BASELINE_VAR[code_calls]="baseline_code_call_retried"' "${code_call_registry_row}" \
-		|| test_ifa_fault_shard_cases_fail "code_calls registry row does not bind its retry-baseline variable to baseline_code_call_retried"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_WAIT_KEY[rationale_edges]="rationale_materialization"' "${rationale_registry_row}" \
-		|| test_ifa_fault_shard_cases_fail "rationale_edges registry row does not bind wait_key to rationale_materialization"
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_RETRY_BASELINE_VAR[rationale_edges]="baseline_rationale_retried"' "${rationale_registry_row}" \
-		|| test_ifa_fault_shard_cases_fail "rationale_edges registry row does not bind its retry-baseline variable to baseline_rationale_retried"
+	# live in specs/ifa-family-registry.v1.yaml and are read generically via
+	# scripts/lib/ifa/family-registry.sh.
+	local registry_spec="${repo_root}/specs/ifa-family-registry.v1.yaml"
+	[[ -f "${registry_spec}" ]] || test_ifa_fault_shard_cases_fail "missing ${registry_spec}"
+	(
+		# shellcheck source=scripts/lib/ifa/family-registry.sh
+		source "${repo_root}/scripts/lib/ifa/family-registry.sh"
+		[[ "$(ifa_family_wait_key code_calls)" == "code_call_materialization" ]] \
+			|| test_ifa_fault_shard_cases_fail "code_calls registry row does not bind wait_key to code_call_materialization"
+		[[ "$(ifa_family_retry_baseline_var code_calls)" == "baseline_code_call_retried" ]] \
+			|| test_ifa_fault_shard_cases_fail "code_calls registry row does not bind its retry-baseline variable to baseline_code_call_retried"
+		[[ "$(ifa_family_wait_key rationale_edges)" == "rationale_materialization" ]] \
+			|| test_ifa_fault_shard_cases_fail "rationale_edges registry row does not bind wait_key to rationale_materialization"
+		[[ "$(ifa_family_retry_baseline_var rationale_edges)" == "baseline_rationale_retried" ]] \
+			|| test_ifa_fault_shard_cases_fail "rationale_edges registry row does not bind its retry-baseline variable to baseline_rationale_retried"
+	)
 
 	# CI WIRING INTENT (migrated from a pin the workflow's shard rollout
 	# broke): before sharding, the fault-injection job ran as one step whose

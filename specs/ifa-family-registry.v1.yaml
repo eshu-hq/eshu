@@ -1,0 +1,1237 @@
+# Ifá materialized-edge family registry (v1).
+#
+# Single declarative source of truth for every materialized-edge family
+# exercised by the Ifá live gates (scripts/verify/ifa-determinism.sh and
+# scripts/verify/ifa-fault-injection.sh) and Go contract/coverage tests
+# (go/internal/reducer/ifa_family_registry_parse_test.go and
+# go/tools/internal/ifa/family_registry.go).
+#
+# Consolidates the former 88 per-family shell row and pin files (#13648).
+#
+# Load order matters: the first four entries preserve
+# scripts/verify/ifa-determinism.sh's pre-registry inline drive/assert order
+# (sql_relationships, code_calls, documentation_edges, rationale_edges).
+#
+# Schema per family entry:
+#   name                materialized_edges:<domain> family name
+#   blocker_kind        shared_intent_lock | runner_lease_hold |
+#                       table_lock:<tablename> | ack_barrier | statement_hold | none
+#   wait_stage          handler | runner | statement (omit only for kill-less shape)
+#   wait_key            fact_work_items.domain or shared_projection_intents.projection_domain
+#   shared_cell         1 if driven in determinism gate shared N={1,2,4} cell, else 0
+#   anchor              Cypher MERGE operation-match substring for graph-write faults
+#   cell_kind           generic | custom | none (actual gate dispatch reality)
+#   drive_fn            determinism-loop drive callback (optional; shared_cell=1 / generic)
+#   assert_fn           determinism-loop assert callback (optional; shared_cell=1 / generic)
+#   cassette_var        variable name in scripts/lib/ifa/family-fixtures.sh
+#   expected_var        variable name in scripts/lib/ifa/family-fixtures.sh
+#   shared_expected_var optional shared N-cell override variable name
+#   retry_baseline_var  retry-count baseline variable name (required for shared_intent_lock)
+#   fault_shared_drive  "1" if covered by drive_all_cassettes, "0" if self-driven
+#   handler_go_file     optional production handler Go file path
+#   fault_cells         ordered fault-injection cell names for this family
+#   citations           live repository paths backing blocker_kind/wait_key/anchor derivation
+
+version: "1"
+families:
+  - name: sql_relationships
+    blocker_kind: "none"
+    wait_stage: "handler"
+    wait_key: "sql_relationship_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:QUERIES_TABLE]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_det_drive_sql_baseline"
+    assert_fn: "ifa_det_assert_sql_baseline"
+    cassette_var: "sql_cassette"
+    expected_var: "sql_expected_edges"
+    fault_shared_drive: "1"
+    fault_cells:
+      - cell_killworker_sql
+      - cell_failgraphwrite_sql
+    citations:
+      - go/internal/reducer/code/sql/relationship/materialization.go
+      - go/internal/reducer/intent.go
+      - go/internal/storage/cypher/canonical.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-injection-sql-cells.sh
+      - scripts/lib/ifa/sql-delta-live.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-determinism.sh
+      - scripts/verify/ifa-fault-injection.sh
+  - name: code_calls
+    blocker_kind: "shared_intent_lock"
+    wait_stage: "handler"
+    wait_key: "code_call_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:CALLS]->(target)"
+    cell_kind: "generic"
+    drive_fn: "ifa_code_call_drive"
+    assert_fn: "ifa_code_call_assert"
+    cassette_var: "code_call_cassette"
+    expected_var: "code_call_expected_edges"
+    retry_baseline_var: "baseline_code_call_retried"
+    fault_shared_drive: "1"
+    handler_go_file: "go/internal/reducer/code/call/materialization/handler.go"
+    fault_cells:
+      - cell_killworker_code_calls
+      - cell_failgraphwrite_code_calls
+    citations:
+      - go/internal/reducer/code/call/materialization/handler.go
+      - go/internal/reducer/intent.go
+      - go/internal/storage/cypher/canonical/node/code_call_edges.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-generic-cells.sh
+      - scripts/lib/ifa/fault-injection-code-call-cells.sh
+      - scripts/lib/ifa/fault-injection-driver.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-determinism.sh
+  - name: documentation_edges
+    blocker_kind: "ack_barrier"
+    wait_stage: "handler"
+    wait_key: "documentation_materialization"
+    shared_cell: 1
+    anchor: "MERGE (section)-[rel:DOCUMENTS]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_documentation_drive"
+    assert_fn: "ifa_documentation_assert"
+    cassette_var: "documentation_cassette"
+    expected_var: "documentation_expected_edges"
+    fault_shared_drive: "1"
+    fault_cells:
+      - cell_killworker_documentation
+      - cell_failgraphwrite_documentation
+    citations:
+      - go/internal/reducer/code/dependency/documentation_edge_materialization.go
+      - go/internal/reducer/intent.go
+      - go/internal/storage/cypher/canonical/node/documentation_edges.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-injection-documentation-ack-setup.sh
+      - scripts/lib/ifa/fault-injection-driver.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/tests/test-ifa-fault-injection-documentation-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+  - name: rationale_edges
+    blocker_kind: "shared_intent_lock"
+    wait_stage: "handler"
+    wait_key: "rationale_materialization"
+    shared_cell: 1
+    anchor: "MERGE (rationale)-[rel:EXPLAINS]->(target)"
+    cell_kind: "generic"
+    drive_fn: "ifa_rationale_drive"
+    assert_fn: "ifa_rationale_assert"
+    cassette_var: "rationale_cassette"
+    expected_var: "rationale_expected_edges"
+    retry_baseline_var: "baseline_rationale_retried"
+    fault_shared_drive: "1"
+    handler_go_file: "go/internal/reducer/code/dependency/rationale_edge_materialization.go"
+    fault_cells:
+      - cell_killworker_rationale
+      - cell_failgraphwrite_rationale
+    citations:
+      - go/internal/reducer/code/dependency/rationale_edge_materialization.go
+      - go/internal/reducer/intent.go
+      - go/internal/storage/cypher/canonical/node/rationale_edges.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-generic-cells.sh
+      - scripts/lib/ifa/fault-injection-driver.sh
+      - scripts/lib/ifa/fault-injection-rationale-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-determinism.sh
+  - name: deployable_unit_edges
+    blocker_kind: "table_lock:admission_decisions"
+    wait_stage: "handler"
+    wait_key: "deployable_unit_correlation"
+    shared_cell: 0
+    anchor: "MERGE (source_repo)-[rel:CORRELATES_DEPLOYABLE_UNIT]->(deployment_repo)"
+    cell_kind: "custom"
+    cassette_var: "deployable_unit_cassette"
+    expected_var: "deployable_unit_expected_edges"
+    fault_shared_drive: "0"
+    fault_cells:
+      - cell_baseline_deployable_unit
+      - cell_killworker_deployable_unit
+      - cell_failgraphwrite_deployable_unit
+    citations:
+      - go/internal/reducer/intent.go
+      - go/internal/reducer/workload/correlation/deployable_unit.go
+      - go/internal/storage/cypher/canonical_deployable_unit_edges.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-generic-cells.sh
+      - scripts/lib/ifa/fault-injection-deployable-unit-cells.sh
+      - scripts/lib/ifa/fault-injection-deployable-unit-lock.sh
+      - scripts/lib/ifa/fault-injection-driver.sh
+      - scripts/tests/test-ifa-determinism-family-cases.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/tests/test-ifa-fault-injection-deployable-unit-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+  - name: codeowners_ownership_edges
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "codeowners_ownership"
+    shared_cell: 1
+    anchor: "MERGE (repo)-[rel:DECLARES_CODEOWNER {pattern: row.pattern, source_path: row.source_path}]->(team)"
+    cell_kind: "custom"
+    drive_fn: "ifa_codeowners_drive"
+    assert_fn: "ifa_codeowners_assert"
+    cassette_var: "codeowners_cassette"
+    expected_var: "codeowners_expected_edges"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/owners/handler.go"
+    fault_cells:
+      - cell_baseline_codeowners
+      - cell_killworker_codeowners
+      - cell_failgraphwrite_codeowners
+    citations:
+      - go/cmd/reducer/main.go
+      - go/internal/reducer/code/owners/handler.go
+      - go/internal/reducer/intent.go
+      - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
+      - go/internal/storage/cypher/canonical_codeowners_edges.go
+      - scripts/lib/ifa/codeowners-live.sh
+      - scripts/lib/ifa/family-fixtures.sh
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-injection-codeowners-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/tests/test-ifa-fault-injection-codeowners-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+  - name: inheritance_edges
+    blocker_kind: "shared_intent_lock"
+    wait_stage: "handler"
+    wait_key: "inheritance_materialization"
+    shared_cell: 1
+    anchor: "MERGE (child)-[rel:INHERITS]->(parent)"
+    cell_kind: "generic"
+    drive_fn: "ifa_inheritance_drive"
+    assert_fn: "ifa_inheritance_assert"
+    cassette_var: "inheritance_cassette"
+    expected_var: "inheritance_expected_edges"
+    retry_baseline_var: "baseline_inheritance_retried"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/inheritance/materialization.go"
+    fault_cells:
+      - cell_baseline_inheritance
+      - cell_killworker_inheritance
+      - cell_failgraphwrite_inheritance
+    citations:
+      - go/internal/reducer/code/inheritance/materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/intent.go
+      - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
+      - go/internal/storage/cypher/canonical/inheritance/edges.go
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: repo_dependency
+    blocker_kind: "shared_intent_lock"
+    wait_stage: "handler"
+    wait_key: "deployment_mapping"
+    shared_cell: 0
+    anchor: "MERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)"
+    cell_kind: "custom"
+    cassette_var: "repo_dependency_cassette"
+    expected_var: "repo_dependency_expected_edges"
+    retry_baseline_var: "baseline_deployment_mapping_retried"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/workload/cross/repo/resolution.go"
+    fault_cells:
+      - cell_baseline_repo_dependency
+      - cell_killworker_repo_dependency
+      - cell_failgraphwrite_repo_dependency
+    citations:
+      - go/internal/reducer/workload/cross/repo/resolution.go
+  - name: submodule_pin_edges
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "submodule_pin"
+    shared_cell: 1
+    anchor: "MERGE (parent)-[rel:PINS_SUBMODULE {path: row.submodule_path}]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_submodule_pin_drive"
+    assert_fn: "ifa_submodule_pin_assert"
+    cassette_var: "submodule_pin_cassette"
+    expected_var: "submodule_pin_expected_edges"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/dependency/submodule_pin_materialization.go"
+    fault_cells:
+      - cell_baseline_submodule_pin
+      - cell_killworker_submodule_pin
+      - cell_failgraphwrite_submodule_pin
+    citations:
+      - go/internal/reducer/code/dependency/submodule_pin_delta_scope.go
+      - go/internal/reducer/code/dependency/submodule_pin_materialization.go
+      - go/internal/reducer/intent.go
+      - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
+      - go/internal/storage/cypher/canonical_submodule_edges.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/migrations/001_baseline.sql
+      - go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json
+      - scripts/lib/ifa/codeowners-live.sh
+      - scripts/lib/ifa/family-registry.sh
+      - scripts/lib/ifa/fault-generic-cells.sh
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-submodule-pin-cells.sh
+      - scripts/lib/ifa/submodule-pin-live.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - testdata/cassettes/submodulepin/ifa-submodule-pin-family.json
+  - name: shell_exec
+    blocker_kind: "shared_intent_lock"
+    wait_stage: "handler"
+    wait_key: "shell_exec_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:EXECUTES_SHELL]->(target)"
+    cell_kind: "generic"
+    drive_fn: "ifa_shell_exec_drive"
+    assert_fn: "ifa_shell_exec_assert"
+    cassette_var: "shell_exec_cassette"
+    expected_var: "shell_exec_expected_edges"
+    retry_baseline_var: "baseline_shell_exec_retried"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/shell/handler.go"
+    fault_cells:
+      - cell_baseline_shell_exec
+      - cell_killworker_shell_exec
+      - cell_failgraphwrite_shell_exec
+    citations:
+      - go/internal/reducer/code/shell/handler.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/intent.go
+      - go/internal/storage/cypher/edge/writer/shell_exec.go
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: workload_dependency
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "workload_materialization"
+    shared_cell: 0
+    anchor: "MERGE (source)-[rel:DEPENDS_ON {identity_key: 'canonical'}]->(target)"
+    cell_kind: "custom"
+    cassette_var: "workload_dependency_cassette"
+    expected_var: "workload_dependency_expected_edges"
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/workload/correlation/workload_materialization_handler.go"
+    fault_cells:
+      - cell_baseline_workload_dependency
+      - cell_killworker_workload_dependency
+      - cell_failgraphwrite_workload_dependency
+    citations:
+      - go/internal/reducer/workload/correlation/workload_materialization_handler.go
+  - name: handles_route
+    blocker_kind: "runner_lease_hold"
+    wait_stage: "runner"
+    wait_key: "handles_route"
+    shared_cell: 1
+    anchor: "MERGE (f)-[rel:HANDLES_ROUTE]->(e)"
+    cell_kind: "custom"
+    drive_fn: "ifa_symbol_runtime_drive"
+    assert_fn: "ifa_handles_route_assert"
+    cassette_var: "symbol_runtime_cassette"
+    expected_var: "handles_route_expected_edges"
+    fault_shared_drive: "0"
+    fault_cells:
+      - cell_baseline_symbol_runtime
+      - cell_failgraphwrite_handles_route
+      - cell_killworker_handles_route
+    citations:
+      - go/internal/reducer/code/call/materialization/refresh.go
+      - go/internal/reducer/code/call/materialization/routes.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/canonical/node/handles_route_edges.go
+      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+  - name: runs_in
+    blocker_kind: "runner_lease_hold"
+    wait_stage: "runner"
+    wait_key: "runs_in"
+    shared_cell: 1
+    anchor: "MERGE (func)-[rel:RUNS_IN]->(workload)"
+    cell_kind: "custom"
+    drive_fn: "ifa_symbol_runtime_drive"
+    assert_fn: "ifa_runs_in_assert"
+    cassette_var: "symbol_runtime_cassette"
+    expected_var: "runs_in_expected_edges"
+    fault_shared_drive: "0"
+    fault_cells:
+      - cell_baseline_symbol_runtime
+      - cell_failgraphwrite_runs_in
+      - cell_killworker_runs_in
+    citations:
+      - go/internal/reducer/code/call/materialization/workloads.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/canonical_runs_in_edges.go
+      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: invokes_cloud_action
+    blocker_kind: "runner_lease_hold"
+    wait_stage: "runner"
+    wait_key: "invokes_cloud_action"
+    shared_cell: 1
+    anchor: "MERGE (func)-[rel:INVOKES_CLOUD_ACTION]->(action)"
+    cell_kind: "custom"
+    drive_fn: "ifa_symbol_runtime_drive"
+    assert_fn: "ifa_invokes_cloud_action_assert"
+    cassette_var: "symbol_runtime_cassette"
+    expected_var: "invokes_cloud_action_expected_edges"
+    fault_shared_drive: "0"
+    fault_cells:
+      - cell_baseline_symbol_runtime
+      - cell_failgraphwrite_invokes_cloud_action
+      - cell_killworker_invokes_cloud_action
+    citations:
+      - go/internal/reducer/code/call/materialization/cloud_actions.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/canonical_invokes_cloud_action_edges.go
+      - scripts/lib/ifa/fault-injection-symbol-runtime-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: kubernetes_namespace_environment
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "kubernetes_namespace_materialization"
+    shared_cell: 1
+    anchor: "MERGE (n)-[env_rel:TARGETS_ENVIRONMENT]->(env)"
+    cell_kind: "custom"
+    drive_fn: "ifa_kubernetes_namespace_environment_drive"
+    assert_fn: "ifa_kubernetes_namespace_environment_assert"
+    cassette_var: "kubernetes_namespace_environment_cassette"
+    expected_var: "kubernetes_namespace_environment_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go"
+    fault_cells:
+      - cell_baseline_kubernetes_namespace_environment
+      - cell_killworker_kubernetes_namespace_environment
+      - cell_failgraphwrite_kubernetes_namespace_environment
+    citations:
+      - go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go
+      - go/internal/storage/cypher/kubernetes/namespace.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-driver.sh
+      - scripts/lib/ifa/fault-injection-kubernetes-namespace-environment-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: iam_instance_profile_role
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "iam_instance_profile_role_materialization"
+    shared_cell: 1
+    anchor: "MERGE (profile)-[rel:HAS_ROLE]->(role)"
+    cell_kind: "custom"
+    drive_fn: "ifa_iam_instance_profile_role_drive"
+    assert_fn: "ifa_iam_instance_profile_role_assert"
+    cassette_var: "iam_instance_profile_role_cassette"
+    expected_var: "iam_instance_profile_role_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/iam/instance/profile/role_materialization.go"
+    fault_cells:
+      - cell_baseline_iam_instance_profile_role
+      - cell_killworker_iam_instance_profile_role
+      - cell_failgraphwrite_iam_instance_profile_role
+    citations:
+      - go/internal/reducer/aws/iam/instance/profile/role_materialization.go
+      - go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-iam-instance-profile-role-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - specs/ci-gates.v1.yaml
+  - name: iam_can_assume
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "iam_can_assume_materialization"
+    shared_cell: 1
+    anchor: "MERGE (principal)-[rel:CAN_ASSUME]->(role)"
+    cell_kind: "custom"
+    drive_fn: "ifa_iam_can_assume_drive"
+    assert_fn: "ifa_iam_can_assume_assert"
+    cassette_var: "iam_can_assume_cassette"
+    expected_var: "iam_can_assume_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/iam/permissions/assume_materialization.go"
+    fault_cells:
+      - cell_baseline_iam_can_assume
+      - cell_killworker_iam_can_assume
+      - cell_failgraphwrite_iam_can_assume
+    citations:
+      - go/internal/reducer/aws/iam/permissions/assume_materialization.go
+      - go/internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - specs/ci-gates.v1.yaml
+  - name: iam_can_perform
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "iam_can_perform_materialization"
+    shared_cell: 1
+    anchor: "MERGE (p)-[rel:CAN_PERFORM]->(r)"
+    cell_kind: "custom"
+    drive_fn: "ifa_iam_can_perform_drive"
+    assert_fn: "ifa_iam_can_perform_assert"
+    cassette_var: "iam_can_perform_cassette"
+    expected_var: "iam_can_perform_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/iam/permissions/materialization.go"
+    fault_cells:
+      - cell_baseline_iam_can_perform
+      - cell_killworker_iam_can_perform
+      - cell_failgraphwrite_iam_can_perform
+    citations:
+      - go/internal/reducer/aws/iam/permissions/materialization.go
+      - go/internal/storage/cypher/cloud/aws/iam/can_perform_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-iam-can-perform-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: workload_cloud_relationship
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "workload_cloud_relationship_materialization"
+    shared_cell: 1
+    anchor: "MERGE (instance)-[rel:USES]->(resource)"
+    cell_kind: "custom"
+    drive_fn: "ifa_workload_cloud_relationship_drive"
+    assert_fn: "ifa_workload_cloud_relationship_assert"
+    cassette_var: "workload_cloud_relationship_cassette"
+    expected_var: "workload_cloud_relationship_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/workload/runtime_cloud_relationship_materialization.go"
+    fault_cells:
+      - cell_baseline_workload_cloud_relationship
+      - cell_killworker_workload_cloud_relationship
+      - cell_failgraphwrite_workload_cloud_relationship
+    citations:
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/workload/runtime_cloud_relationship_materialization.go
+      - go/internal/storage/cypher/cloud/aws/relationship/workload_cloud_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-workload-cloud-relationship-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: iam_escalation
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "iam_escalation_materialization"
+    shared_cell: 1
+    anchor: "MERGE (p)-[rel:CAN_ESCALATE_TO]->(t)"
+    cell_kind: "custom"
+    drive_fn: "ifa_iam_escalation_drive"
+    assert_fn: "ifa_iam_escalation_assert"
+    cassette_var: "iam_escalation_cassette"
+    expected_var: "iam_escalation_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/iam/escalation/materialization.go"
+    fault_cells:
+      - cell_baseline_iam_escalation
+      - cell_killworker_iam_escalation
+      - cell_failgraphwrite_iam_escalation
+    citations:
+      - go/internal/reducer/aws/iam/escalation/materialization.go
+      - go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - specs/ci-gates.v1.yaml
+  - name: ec2_uses_profile
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "ec2_uses_profile_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:USES_PROFILE]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_ec2_uses_profile_drive"
+    assert_fn: "ifa_ec2_uses_profile_assert"
+    cassette_var: "ec2_uses_profile_cassette"
+    expected_var: "ec2_uses_profile_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/ec2/profile/materialization.go"
+    fault_cells:
+      - cell_baseline_ec2_uses_profile
+      - cell_killworker_ec2_uses_profile
+      - cell_failgraphwrite_ec2_uses_profile
+    citations:
+      - go/internal/reducer/aws/ec2/profile/materialization.go
+      - go/internal/storage/cypher/cloud/aws/ec2/uses_profile_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-ec2-uses-profile-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: s3_logs_to
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "s3_logs_to_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:LOGS_TO]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_s3_logs_to_drive"
+    assert_fn: "ifa_s3_logs_to_assert"
+    cassette_var: "s3_logs_to_cassette"
+    expected_var: "s3_logs_to_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/s3/logging/materialization.go"
+    fault_cells:
+      - cell_baseline_s3_logs_to
+      - cell_killworker_s3_logs_to
+      - cell_failgraphwrite_s3_logs_to
+    citations:
+      - go/internal/reducer/aws/s3/logging/materialization.go
+      - go/internal/storage/cypher/cloud/aws/s3/logs_to_edge_writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-s3-logs-to-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: kubernetes_correlation
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "kubernetes_correlation_materialization"
+    shared_cell: 1
+    anchor: "MERGE (w)-[rel:RUNS_IMAGE]->(img)"
+    cell_kind: "custom"
+    drive_fn: "ifa_kubernetes_correlation_drive"
+    assert_fn: "ifa_kubernetes_correlation_assert"
+    cassette_var: "kubernetes_correlation_cassette"
+    expected_var: "kubernetes_correlation_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/kubernetes/correlation/materialization.go"
+    fault_cells:
+      - cell_baseline_kubernetes_correlation
+      - cell_killworker_kubernetes_correlation
+      - cell_failgraphwrite_kubernetes_correlation
+    citations:
+      - go/internal/reducer/kubernetes/correlation/materialization.go
+      - go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-kubernetes-correlation-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: authenticates_vault_role
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "secrets_iam_graph_projection"
+    shared_cell: 1
+    anchor: "MERGE (s)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)"
+    cell_kind: "custom"
+    drive_fn: "ifa_authenticates_vault_role_drive"
+    assert_fn: "ifa_authenticates_vault_role_assert"
+    cassette_var: "authenticates_vault_role_cassette"
+    expected_var: "authenticates_vault_role_expected_edges"
+    shared_expected_var: "authenticates_vault_role_live_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/security/secret/access/graph_projection.go"
+    fault_cells:
+      - cell_baseline_authenticates_vault_role
+      - cell_killworker_authenticates_vault_role
+      - cell_failgraphwrite_authenticates_vault_role
+    citations:
+      - go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go
+      - go/internal/app/reducer/ifa/fault_wiring.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/security/secret/access/graph_projection.go
+      - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-authenticates-vault-role-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+      - specs/ifa-materialized-edge-coverage-direct.v1.yaml
+  - name: cloud_resource
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "aws_relationship_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:AWS_lambda_function_uses_execution_role]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_cloud_resource_drive"
+    assert_fn: "ifa_cloud_resource_assert"
+    cassette_var: "cloud_resource_cassette"
+    expected_var: "cloud_resource_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/cloud/aws_relationship_materialization.go"
+    fault_cells:
+      - cell_baseline_cloud_resource
+      - cell_killworker_cloud_resource
+      - cell_failgraphwrite_cloud_resource
+    citations:
+      - go/internal/reducer/cloud/aws_relationship_materialization.go
+      - go/internal/storage/cypher/cloud/resource/edge_writer.go
+      - go/internal/storage/cypher/edge/materialized/predicate_families.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-cloud-resource-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: semantic_entity_containment
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "semantic_entity_materialization"
+    shared_cell: 1
+    anchor: "MERGE (f)-[rel:CONTAINS]->(n)"
+    cell_kind: "custom"
+    drive_fn: "ifa_semantic_entity_containment_drive"
+    assert_fn: "ifa_semantic_entity_containment_assert"
+    cassette_var: "semantic_entity_containment_cassette"
+    expected_var: "semantic_entity_containment_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/semantic/materialization.go"
+    fault_cells:
+      - cell_baseline_semantic_entity_containment
+      - cell_killworker_semantic_entity_containment
+      - cell_failgraphwrite_semantic_entity_containment
+    citations:
+      - go/internal/reducer/code/semantic/materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/semantic/entity/statements.go
+      - scripts/lib/ifa/direct-family-live.sh
+      - scripts/lib/ifa/family-fixtures.sh
+      - scripts/lib/ifa/fault-injection-semantic-entity-containment-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+  - name: uses_vault_policy
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "secrets_iam_graph_projection"
+    shared_cell: 1
+    anchor: "MERGE (v)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(p)"
+    cell_kind: "custom"
+    drive_fn: "ifa_uses_vault_policy_drive"
+    assert_fn: "ifa_uses_vault_policy_assert"
+    cassette_var: "uses_vault_policy_cassette"
+    expected_var: "uses_vault_policy_expected_edges"
+    shared_expected_var: "uses_vault_policy_live_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/security/secret/access/graph_projection.go"
+    fault_cells:
+      - cell_baseline_uses_vault_policy
+      - cell_kill_uses_vault_policy
+      - cell_failgraphwrite_uses_vault_policy
+    citations:
+      - go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go
+      - go/internal/app/reducer/ifa/fault_wiring.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
+      - go/internal/reducer/security/secret/access/graph_projection.go
+      - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-uses-vault-policy-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+      - specs/ifa-materialized-edge-coverage-direct.v1.yaml
+  - name: built_from
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "container_image_identity"
+    shared_cell: 1
+    anchor: "MERGE (img)-[rel:BUILT_FROM"
+    cell_kind: "custom"
+    drive_fn: "ifa_built_from_drive"
+    assert_fn: "ifa_built_from_assert"
+    cassette_var: "built_from_cassette"
+    expected_var: "built_from_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/container/image/identity/identity.go"
+    fault_cells:
+      - cell_baseline_built_from
+      - cell_killworker_built_from
+      - cell_failgraphwrite_built_from
+    citations:
+      - go/internal/projector/container/intents.go
+      - go/internal/reducer/container/image/identity/identity.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/edge/writer/provenance/writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-built-from-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: grants_secret_read
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "secrets_iam_graph_projection"
+    shared_cell: 1
+    anchor: "MERGE (p)-[rel:SECRETS_IAM_GRANTS_SECRET_READ]->(s)"
+    cell_kind: "custom"
+    drive_fn: "ifa_grants_secret_read_drive"
+    assert_fn: "ifa_grants_secret_read_assert"
+    cassette_var: "grants_secret_read_cassette"
+    expected_var: "grants_secret_read_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/security/secret/access/graph_projection.go"
+    fault_cells:
+      - cell_baseline_grants_secret_read
+      - cell_kill_grants_secret_read
+      - cell_failgraphwrite_grants_secret_read
+    citations:
+      - go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go
+      - go/internal/app/reducer/ifa/fault_wiring.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
+      - go/internal/reducer/security/secret/access/graph_projection.go
+      - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-grants-secret-read-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+      - specs/ifa-materialized-edge-coverage-direct.v1.yaml
+  - name: cloud_resource_container_image
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "aws_cloud_image_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:AWS_lambda_function_uses_image]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_cloud_resource_container_image_drive"
+    assert_fn: "ifa_cloud_resource_container_image_assert"
+    cassette_var: "cloud_resource_container_image_cassette"
+    expected_var: "cloud_resource_container_image_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/cloud/image_materialization.go"
+    fault_cells:
+      - cell_baseline_cloud_resource_container_image
+      - cell_killworker_cloud_resource_container_image
+      - cell_failgraphwrite_cloud_resource_container_image
+    citations:
+      - go/internal/projector/cloud/aws/image/materialization_intents.go
+      - go/internal/reducer/aws/cloud/image_materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/cloud/aws/image/container_edge_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-cloud-resource-container-image-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: crossplane_satisfied_by
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "crossplane_satisfied_by_materialization"
+    shared_cell: 1
+    anchor: "MERGE (claim)-[rel:SATISFIED_BY]->(xrd)"
+    cell_kind: "custom"
+    drive_fn: "ifa_crossplane_satisfied_by_drive"
+    assert_fn: "ifa_crossplane_satisfied_by_assert"
+    cassette_var: "crossplane_satisfied_by_cassette"
+    expected_var: "crossplane_satisfied_by_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go"
+    fault_cells:
+      - cell_baseline_crossplane_satisfied_by
+      - cell_killworker_crossplane_satisfied_by
+      - cell_failgraphwrite_crossplane_satisfied_by
+    citations:
+      - go/internal/projector/crossplane/satisfied_by_intents.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go
+      - go/internal/storage/cypher/canonical/crossplane/edges.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-crossplane-satisfied-by-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: derived_from
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "container_image_identity"
+    shared_cell: 1
+    anchor: "MERGE (img)-[rel:DERIVED_FROM"
+    cell_kind: "custom"
+    drive_fn: "ifa_derived_from_drive"
+    assert_fn: "ifa_derived_from_assert"
+    cassette_var: "derived_from_cassette"
+    expected_var: "derived_from_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/container/image/identity/identity.go"
+    fault_cells:
+      - cell_baseline_derived_from
+      - cell_killworker_derived_from
+      - cell_failgraphwrite_derived_from
+    citations:
+      - go/internal/projector/container/intents.go
+      - go/internal/reducer/container/image/identity/identity.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/edge/writer/provenance/derived_from.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-derived-from-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: code_interproc_evidence
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "code_interproc_evidence"
+    shared_cell: 1
+    anchor: "MERGE (s)-[rel:TAINT_FLOWS_TO"
+    cell_kind: "custom"
+    drive_fn: "ifa_code_interproc_evidence_drive"
+    assert_fn: "ifa_code_interproc_evidence_assert"
+    cassette_var: "code_interproc_evidence_cassette"
+    expected_var: "code_interproc_evidence_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/taint/interproc_evidence_materialization.go"
+    fault_cells:
+      - cell_baseline_code_interproc_evidence
+      - cell_killworker_code_interproc_evidence
+      - cell_failgraphwrite_code_interproc_evidence
+    citations:
+      - go/internal/projector/code/interproc_evidence_reducer_intent.go
+      - go/internal/reducer/code/taint/interproc_evidence_materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/edge/writer/code/evidence/interproc.go
+      - go/internal/storage/postgres/code_interproc_evidence_loader.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-code-interproc-evidence-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: code_taint_evidence
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "code_taint_evidence"
+    shared_cell: 1
+    anchor: "MERGE (f)-[rel:HAS_TAINT_EVIDENCE]->(ev)"
+    cell_kind: "custom"
+    drive_fn: "ifa_code_taint_evidence_drive"
+    assert_fn: "ifa_code_taint_evidence_assert"
+    cassette_var: "code_taint_evidence_cassette"
+    expected_var: "code_taint_evidence_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/code/taint/evidence_materialization.go"
+    fault_cells:
+      - cell_baseline_code_taint_evidence
+      - cell_killworker_code_taint_evidence
+      - cell_failgraphwrite_code_taint_evidence
+    citations:
+      - go/internal/projector/code/taint_evidence_reducer_intent.go
+      - go/internal/reducer/code/taint/evidence_materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/storage/cypher/edge/writer/code/evidence/taint.go
+      - go/internal/storage/postgres/code_taint_evidence_loader.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-code-taint-evidence-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: observability_coverage
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "observability_coverage_materialization"
+    shared_cell: 1
+    anchor: "MERGE (obs)-[rel:AWS_COVERS_"
+    cell_kind: "custom"
+    drive_fn: "ifa_observability_coverage_drive"
+    assert_fn: "ifa_observability_coverage_assert"
+    cassette_var: "observability_coverage_cassette"
+    expected_var: "observability_coverage_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/observability/coverage/materialization.go"
+    fault_cells:
+      - cell_baseline_observability_coverage
+      - cell_killworker_observability_coverage
+      - cell_failgraphwrite_observability_coverage
+    citations:
+      - go/internal/projector/observability/materialization_intents.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/observability/coverage/materialization.go
+      - go/internal/storage/cypher/edge/writer/observability/coverage.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-observability-coverage-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: incident_routing_evidence
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "incident_routing_materialization"
+    shared_cell: 1
+    anchor: "MERGE (incident)-[rel:HAS_"
+    cell_kind: "custom"
+    drive_fn: "ifa_incident_routing_evidence_drive"
+    assert_fn: "ifa_incident_routing_evidence_assert"
+    cassette_var: "incident_routing_evidence_cassette"
+    expected_var: "incident_routing_evidence_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/incident/routing_materialization.go"
+    fault_cells:
+      - cell_baseline_incident_routing_evidence
+      - cell_killworker_incident_routing_evidence
+      - cell_failgraphwrite_incident_routing_evidence
+    citations:
+      - go/internal/projector/incident/routing_reducer_intent.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/incident/routing_materialization.go
+      - go/internal/storage/cypher/edge/writer/incident/routing.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/incident_routing_evidence_loader.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-incident-routing-evidence-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: publishes
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "package_source_correlation"
+    shared_cell: 1
+    anchor: "MERGE (repo)-[rel:PUBLISHES"
+    cell_kind: "custom"
+    drive_fn: "ifa_publishes_drive"
+    assert_fn: "ifa_publishes_assert"
+    cassette_var: "publishes_cassette"
+    expected_var: "publishes_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/packages/correlation/source_handler.go"
+    fault_cells:
+      - cell_baseline_publishes
+      - cell_killworker_publishes
+      - cell_failgraphwrite_publishes
+    citations:
+      - go/internal/projector/packages/reducer_intent.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/facts/load/loader.go
+      - go/internal/reducer/packages/correlation/source_handler.go
+      - go/internal/storage/cypher/edge/writer/provenance/writer.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-publishes-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: assumes_iam_role
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "secrets_iam_graph_projection"
+    shared_cell: 1
+    anchor: "MERGE (s)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(c)"
+    cell_kind: "custom"
+    drive_fn: "ifa_assumes_iam_role_drive"
+    assert_fn: "ifa_assumes_iam_role_assert"
+    cassette_var: "assumes_iam_role_cassette"
+    expected_var: "assumes_iam_role_expected_edges"
+    shared_expected_var: "assumes_iam_role_live_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/security/secret/access/graph_projection.go"
+    fault_cells:
+      - cell_baseline_assumes_iam_role
+      - cell_kill_assumes_iam_role
+      - cell_failgraphwrite_assumes_iam_role
+    citations:
+      - go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go
+      - go/internal/app/reducer/ifa/fault_wiring.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
+      - go/internal/reducer/security/secret/access/graph_projection.go
+      - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-assumes-iam-role-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+      - specs/ifa-materialized-edge-coverage-direct.v1.yaml
+  - name: runtime_declaration
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "runtime_declaration_projection"
+    shared_cell: 1
+    anchor: "MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)"
+    cell_kind: "custom"
+    drive_fn: "ifa_runtime_declaration_drive"
+    assert_fn: "ifa_runtime_declaration_assert"
+    cassette_var: "runtime_declaration_cassette"
+    expected_var: "runtime_declaration_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/workload/runtime/declaration/handler.go"
+    fault_cells:
+      - cell_baseline_runtime_declaration
+      - cell_killworker_runtime_declaration
+      - cell_failgraphwrite_runtime_declaration
+    citations:
+      - go/internal/facts/runtime_declaration.go
+      - go/internal/projector/runtime/reducer_intent.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/facts/load/loader.go
+      - go/internal/reducer/workload/runtime/declaration/handler.go
+      - go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-runtime-declaration-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: security_group_rule_endpoint
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "security_group_reachability_materialization"
+    shared_cell: 1
+    anchor: "MERGE (rule)-[rel:TO]->(target)"
+    cell_kind: "custom"
+    drive_fn: "ifa_security_group_reachability_drive"
+    assert_fn: "ifa_security_group_rule_endpoint_assert"
+    cassette_var: "security_group_reachability_cassette"
+    expected_var: "security_group_rule_endpoint_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/security/group/reachability_materialization.go"
+    fault_cells:
+      - cell_baseline_security_group_rule_endpoint
+      - cell_killworker_security_group_rule_endpoint
+      - cell_failgraphwrite_security_group_rule_endpoint
+    citations:
+      - go/internal/projector/security/group_reachability_intents.go
+      - go/internal/reducer/aws/security/group/reachability_materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
+      - go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-security-group-rule-endpoint-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: security_group_sg_rule
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "security_group_reachability_materialization"
+    shared_cell: 1
+    anchor: "MERGE (sg)-[rel:ALLOWS_"
+    cell_kind: "custom"
+    drive_fn: "ifa_security_group_reachability_drive"
+    assert_fn: "ifa_security_group_sg_rule_assert"
+    cassette_var: "security_group_reachability_cassette"
+    expected_var: "security_group_sg_rule_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/security/group/reachability_materialization.go"
+    fault_cells:
+      - cell_baseline_security_group_sg_rule
+      - cell_killworker_security_group_sg_rule
+      - cell_failgraphwrite_security_group_sg_rule
+    citations:
+      - go/internal/projector/security/group_reachability_intents.go
+      - go/internal/reducer/aws/security/group/reachability_materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/facts/load/loader.go
+      - go/internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-security-group-sg-rule-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: s3_external_principal_grant
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "s3_external_principal_grant_materialization"
+    shared_cell: 1
+    anchor: "MERGE (source)-[rel:GRANTS_ACCESS_TO]->(principal)"
+    cell_kind: "custom"
+    drive_fn: "ifa_s3_external_principal_grant_drive"
+    assert_fn: "ifa_s3_external_principal_grant_assert"
+    cassette_var: "s3_external_principal_grant_cassette"
+    expected_var: "s3_external_principal_grant_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/aws/s3/grant/materialization.go"
+    fault_cells:
+      - cell_baseline_s3_external_principal_grant
+      - cell_killworker_s3_external_principal_grant
+      - cell_failgraphwrite_s3_external_principal_grant
+    citations:
+      - go/internal/projector/cloud/aws/s3/external_principal_grant_materialization_intents.go
+      - go/internal/reducer/aws/s3/grant/materialization.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/facts/load/loader.go
+      - go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer.go
+      - go/internal/storage/postgres/facts_filtered.go
+      - go/internal/storage/postgres/queue/reducer/readiness_sql.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-s3-external-principal-grant-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+  - name: uses_service_account
+    blocker_kind: "statement_hold"
+    wait_stage: "statement"
+    wait_key: "secrets_iam_graph_projection"
+    shared_cell: 1
+    anchor: "MERGE (w)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(s)"
+    cell_kind: "custom"
+    drive_fn: "ifa_uses_service_account_drive"
+    assert_fn: "ifa_uses_service_account_assert"
+    cassette_var: "uses_service_account_cassette"
+    expected_var: "uses_service_account_expected_edges"
+    shared_expected_var: "uses_service_account_live_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/security/secret/access/graph_projection.go"
+    fault_cells:
+      - cell_baseline_uses_service_account
+      - cell_kill_uses_service_account
+      - cell_failgraphwrite_uses_service_account
+    citations:
+      - go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go
+      - go/internal/app/reducer/ifa/fault_wiring.go
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/ifa_family_registry_statement_hold_coherence_test.go
+      - go/internal/reducer/security/secret/access/graph_projection.go
+      - go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go
+      - scripts/lib/ifa/fault-generic-table-lock.sh
+      - scripts/lib/ifa/fault-injection-uses-service-account-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh
+      - scripts/verify/ifa-fault-injection.sh
+      - specs/ci-gates.v1.yaml
+      - specs/ifa-materialized-edge-coverage-direct.v1.yaml
+  - name: advisory_group
+    blocker_kind: "table_lock:fact_records"
+    wait_stage: "handler"
+    wait_key: "advisory_group_projection"
+    shared_cell: 0
+    anchor: "MERGE (r)-[e:AFFECTED_BY {package_id: row.package_id}]->(g)"
+    cell_kind: "custom"
+    cassette_var: "advisory_group_cassette"
+    expected_var: "advisory_group_expected_edges"
+    retry_baseline_var: ""
+    fault_shared_drive: "0"
+    handler_go_file: "go/internal/reducer/supplychain/advisory/group/handler.go"
+    fault_cells:
+      - cell_baseline_advisory_group
+      - cell_killworker_advisory_group
+      - cell_failgraphwrite_advisory_group
+    citations:
+      - go/internal/reducer/contract/domain.go
+      - go/internal/reducer/supplychain/advisory/group/handler.go
+      - go/internal/storage/cypher/edge/writer/advisory/group.go
+      - go/internal/storage/postgres/supply/winners/advisory_group_reader.go
+      - scripts/lib/ifa/advisory-group-live.sh
+      - scripts/lib/ifa/fault-injection-advisory-group-cells.sh
+      - scripts/tests/test-ifa-family-registry-derived-pins-cases.sh

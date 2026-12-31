@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2154
-# Per-PR path-to-family fault-cell selection engine for
-# scripts/lib/ifa/fault-shard.sh (issue #8791).
+# Fault-cell cadence and per-PR path-to-family selection engine for
+# scripts/lib/ifa/fault-shard.sh (issues #8791, #13648).
 #
-# DESIGN CONTRACT (FAIL-SAFE BY CONSTRUCTION):
-# - Non-PR events (push, merge_group, schedule, workflow_dispatch) ALWAYS
-#   resolve to FULL (all 134 cells across 15 shards), regardless of changed
-#   files.
-# - On pull_request, if EVERY changed file maps exclusively to known
-#   fault-matrix families (scripts/lib/ifa/fault-path-rules.sh), selection
-#   narrows to IFA_FAULT_CORE_REQUIRED_CELLS U union(family cells) in
-#   IFA_FAULT_ALL_CELLS dispatch order, preserving atomic groups intact.
-# - Any shared/core/unmapped path, or an empty/unreadable file list, FAILS
-#   SAFE to FULL.
+# DESIGN CONTRACT (an allowlist; FULL is the default for everything else):
+# - pull_request (this includes the caller event of a workflow_call): if EVERY
+#   changed file maps exclusively to known fault-matrix families
+#   (scripts/lib/ifa/fault-path-rules.sh), selection narrows to
+#   IFA_FAULT_CORE_REQUIRED_CELLS U union(family cells) in IFA_FAULT_ALL_CELLS
+#   dispatch order, preserving atomic groups intact. Any shared/core/unmapped
+#   path, or an empty/unreadable file list, FAILS SAFE to FULL.
+# - push on refs/heads/main: the fixed smoke set -- cell_baseline plus
+#   IFA_FAULT_CORE_REQUIRED_CELLS -- whatever the diff says. It never widens
+#   to FULL (arbiter ruling for #13648 4b: 39 of the last 40 main diffs
+#   classified FULL, so diff narrowing would run the whole matrix every push).
+# - Every other event or ref (schedule, workflow_dispatch, tag pushes, other
+#   branches, unset or unknown events) resolves to FULL: every cell in
+#   IFA_FAULT_ALL_CELLS across all 15 shards. The nightly cron, dispatch and
+#   v* tag pushes are where full coverage runs.
 # This file is a plain function library: it does NOT set `set -euo pipefail`.
 
 ifa_fault_path_rules_lib="${BASH_SOURCE[0]%/*}/fault-path-rules.sh"
@@ -38,15 +43,63 @@ ifa_fault_path_reset_selection() {
 	ifa_fault_active_cells=()
 }
 
+# ifa_fault_path_cadence prints the cadence for an (event, ref) pair: "pr"
+# (path-narrowed, fail-safe full), "smoke" (push on refs/heads/main), or
+# "full" (every other event or ref). The event is checked before the ref, so a
+# schedule or workflow_dispatch run on refs/heads/main is still full.
+ifa_fault_path_cadence() {
+	local event_name="${1:-}" ref="${2:-}"
+	case "${event_name}" in
+	pull_request) printf 'pr\n' ;;
+	push)
+		if [[ "${ref}" == "refs/heads/main" ]]; then
+			printf 'smoke\n'
+		else
+			printf 'full\n'
+		fi
+		;;
+	*) printf 'full\n' ;;
+	esac
+}
+
+# ifa_fault_path_apply_smoke selects the fixed push-to-main smoke set:
+# IFA_FAULT_CORE_REQUIRED_CELLS in IFA_FAULT_ALL_CELLS dispatch order, plus
+# cell_baseline on every shard that keeps a cell. Built from the core roster,
+# never a copied list, so the smoke follows any roster change.
+ifa_fault_path_apply_smoke() {
+	local -A want_cells=()
+	local cell
+	for cell in "${IFA_FAULT_CORE_REQUIRED_CELLS[@]}"; do
+		want_cells["${cell}"]=1
+	done
+	ifa_fault_active_cells=()
+	for cell in "${IFA_FAULT_ALL_CELLS[@]}"; do
+		[[ -n "${want_cells[${cell}]:-}" ]] && ifa_fault_active_cells+=("${cell}")
+	done
+	ifa_fault_filter_active=1
+	ifa_fault_include_baseline=1
+	ifa_fault_path_select_mode="smoke"
+	ifa_fault_path_select_families="smoke"
+	ifa_fault_path_select_reason="push to refs/heads/main runs the fixed core smoke set (${#ifa_fault_active_cells[@]} core cells + cell_baseline); full matrix runs nightly, on dispatch and on v* tags"
+}
+
 # ifa_fault_path_resolve_selection resolves the active cell list from an event
-# name and a changed-files file. Always fails safe to full on non-PR events,
-# missing/empty file lists, or any shared/core/unmapped path.
+# name, a changed-files file and a git ref (see the design contract above).
+# A pull_request fails safe to full on missing/empty file lists or any
+# shared/core/unmapped path; a push on refs/heads/main ignores the file list.
 ifa_fault_path_resolve_selection() {
-	local event_name="${1:-}" changed_file="${2:-}"
-	if [[ "${event_name}" != "pull_request" ]]; then
-		ifa_fault_path_reset_selection "event=${event_name:-<unset>} requires full matrix"
+	local event_name="${1:-}" changed_file="${2:-}" ref="${3:-}"
+	case "$(ifa_fault_path_cadence "${event_name}" "${ref}")" in
+	smoke)
+		ifa_fault_path_apply_smoke
 		return 0
-	fi
+		;;
+	pr) ;;
+	*)
+		ifa_fault_path_reset_selection "event=${event_name:-<unset>} ref=${ref:-<unset>} requires full matrix"
+		return 0
+		;;
+	esac
 	if [[ -z "${changed_file}" ]]; then
 		ifa_fault_path_reset_selection "no changed-files filter provided"
 		return 0
@@ -111,7 +164,7 @@ ifa_fault_path_resolve_selection() {
 }
 
 # ifa_fault_path_apply_explicit_cells restricts the active roster to an explicit
-# comma-separated list of cells (used by the 1-stack vs 2-stacks trial harness).
+# comma-separated list of cells (local debugging: --cells on the verify script).
 # Fails closed (returns 2) on any unknown cell name or empty list.
 ifa_fault_path_apply_explicit_cells() {
 	local csv="$1"

@@ -25,9 +25,9 @@ import (
 func TestIfaFamilyRegistryWaitKeyIsKnownDomain(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
 	if len(waitKeys) == 0 {
 		t.Fatal("parsed zero IFA_FAMILY_WAIT_KEY rows -- registry format changed or the rows were emptied")
 	}
@@ -104,10 +104,10 @@ func TestIfaFamilyRegistryWaitKeyIsKnownDomain(t *testing.T) {
 func TestIfaFamilyRegistryWaitStageAndKeyCohere(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
-	blockerKinds := parseIfaFamilyRegistryBlockerKinds(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
+	blockerKinds := parseIfaFamilyRegistryBlockerKinds(t, registryPath)
 	if len(waitKeys) == 0 || len(waitStages) == 0 {
 		t.Fatal("parsed zero wait_key or wait_stage rows -- registry format changed or the rows were emptied")
 	}
@@ -168,9 +168,9 @@ func TestIfaFamilyRegistryWaitStageAndKeyCohere(t *testing.T) {
 func TestIfaFamilyRegistryHandlerWaitKeysAreExclusive(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
 
 	owner := make(map[string]string, len(waitKeys))
 	families := make([]string, 0, len(waitStages))

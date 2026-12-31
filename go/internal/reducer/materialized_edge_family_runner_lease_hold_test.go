@@ -130,10 +130,10 @@ func TestRunnerLeaseHoldLockstepRejectsVacuousRegistry(t *testing.T) {
 func TestMaterializedEdgeFamilyRunnerLeaseHoldLockstep(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	declared := parseIfaFamilyRegistryBlockerKinds(t, rowsDir)
-	waitStages := parseIfaFamilyRegistryWaitStages(t, rowsDir)
-	waitKeys := parseIfaFamilyRegistryWaitKeys(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	declared := parseIfaFamilyRegistryBlockerKinds(t, registryPath)
+	waitStages := parseIfaFamilyRegistryWaitStages(t, registryPath)
+	waitKeys := parseIfaFamilyRegistryWaitKeys(t, registryPath)
 	if err := checkRunnerLeaseHoldLockstep(declared, waitStages, waitKeys); err != nil {
 		t.Fatal(err)
 	}

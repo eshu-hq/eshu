@@ -234,12 +234,13 @@ run_ifa_fault_injection_cell_pins_cases() {
 	require_fixture "code-call expected-edge set path" "go/tools/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
 	require_fixture "code-call cassette existence guard" "code-call cassette not found"
 	require_fixture "code-call expected-edge set existence guard" "code-call expected-edge set not found"
-	# The anchor moved into the registry when code_calls migrated onto the generic
-	# cell: the gate variable this used to pin had no readers left, so the pin was
-	# guarding a dead string -- change the real anchor and it stayed green. Pin the
-	# live source instead.
-	rg --fixed-strings --quiet -- 'IFA_FAMILY_ANCHOR[code_calls]="MERGE (source)-[rel:CALLS]->(target)"' \
-		"${repo_root}/scripts/lib/ifa_family_registry/rows/02_code_calls.sh" \
+	# The anchor lives in specs/ifa-family-registry.v1.yaml and is read via
+	# scripts/lib/ifa/family-registry.sh by the generic cell dispatcher.
+	[[ "$(
+		# shellcheck source=scripts/lib/ifa/family-registry.sh
+		source "${repo_root}/scripts/lib/ifa/family-registry.sh"
+		ifa_family_anchor code_calls
+	)" == "MERGE (source)-[rel:CALLS]->(target)" ]] \
 		|| fail "code_calls registry row does not carry the CALLS MERGE anchor the fail-graph-write cell targets"
 	require_driver "code-call drive in every cell" "ifa_code_call_drive"
 	require_cells "code-call exact assertion in baseline" "ifa_code_call_assert"

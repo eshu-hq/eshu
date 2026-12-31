@@ -56,25 +56,16 @@ run_ifa_determinism_private_data_cases() {
 	# line cannot satisfy itself; raising the floor is meant to cost both edits.
 	[[ "$(_ifa_det_count_code_matches '"${checked}" -ge 18' "${require_helpers_lib}")" -eq 1 ]] \
 		|| fail "the 500-line-cap coverage floor is no longer exactly 18 -- a lowered floor still passes on a collapsed *_lib derivation"
-	# The registry, its rows and its hand-derived pins are not bound to *_lib vars,
-	# so the derivation cannot see them. Globbed, so a seventh row is covered the
-	# day it lands.
+	# The declarative family registry lives under specs/ and is not bound to a
+	# *_lib var, so include it explicitly alongside scripts/lib/ifa/family-registry.sh.
 	for private_target in "${repo_root}"/scripts/lib/ifa/family-registry.sh \
-		"${repo_root}"/scripts/lib/ifa_family_registry/rows/*.sh \
-		"${repo_root}"/scripts/lib/ifa_family_registry_pins/*.sh; do
+		"${repo_root}"/specs/ifa-family-registry.v1.yaml; do
 		[[ -e "${private_target}" ]] && private_targets+=("${private_target}")
 	done
-	# The glob block above is otherwise bound only by the floor, and only by a
-	# 3-file margin -- three more *_lib declarations and deleting it would stop
-	# reddening, which is the exact silent revert the sibling mirror was fixed
-	# for. Pin it directly so the margin stops mattering.
-	#
-	# EXACTLY TWO: the glob block itself, and this pin's own line. An at-least-one
-	# form is useless here -- a pin whose needle lives in the same file is always
-	# satisfied by itself, which is how the previous version stayed green with the
-	# whole glob block deleted. Counting is what makes an in-file pin able to fail.
-	[[ "$(_ifa_det_count_code_matches 'ifa_family_registry_pins/*.sh' "${BASH_SOURCE[0]}")" -eq 2 ]] \
-		|| fail "the determinism private-data scan no longer globs the registry rows and pins (expected the glob block plus this pin line)"
+	# EXACTLY TWO: the target list above, and this pin's own line (do not quote
+	# the needle in the fail message, or the count becomes 3).
+	[[ "$(_ifa_det_count_code_matches 'ifa-family-registry.v1.yaml' "${BASH_SOURCE[0]}")" -eq 2 ]] \
+		|| fail "the determinism private-data scan no longer covers the declarative family registry spec (expected the target line plus this pin line)"
 	# Floor against a collapsed derivation: if the *_lib expression stops matching,
 	# the loop silently scans almost nothing and passes. Hand-written, below the
 	# current count, never derived from the expression it guards.

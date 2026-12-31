@@ -61,6 +61,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 			t.Fatalf("read %s: %v", file, err)
 		}
 		var workflow struct {
+			Env  map[string]string `yaml:"env"`
 			Jobs map[string]struct {
 				Steps []struct {
 					If   string            `yaml:"if"`
@@ -85,6 +86,7 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 					continue
 				}
 				ref, _ := step.With["ref"].(string)
+				ref = resolveWorkflowEnvRef(ref, workflow.Env)
 				path, _ := step.With["path"].(string)
 				checkouts = append(checkouts, checkout{filepath.Base(file), job, ref, path, index, step.If})
 			}
@@ -124,5 +126,33 @@ func TestWorkflowDeployCheckoutsMatchPin(t *testing.T) {
 		if c.path != "eshu-deploy" {
 			t.Errorf("%s job %s checks out eshu-deploy into %q, want eshu-deploy", c.workflow, c.job, c.path)
 		}
+	}
+}
+
+func resolveWorkflowEnvRef(ref string, env map[string]string) string {
+	trimmed := strings.TrimSpace(ref)
+	if !strings.HasPrefix(trimmed, "${{") || !strings.HasSuffix(trimmed, "}}") {
+		return ref
+	}
+	expr := strings.TrimSpace(trimmed[3 : len(trimmed)-2])
+	key, ok := strings.CutPrefix(expr, "env.")
+	if !ok || strings.ContainsAny(key, " \t.") {
+		return ref
+	}
+	return env[key]
+}
+
+func TestResolveWorkflowEnvRef(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{"ESHU_DEPLOY_REF": "abc123"}
+	if got := resolveWorkflowEnvRef("${{ env.ESHU_DEPLOY_REF }}", env); got != "abc123" {
+		t.Fatalf("resolveWorkflowEnvRef(defined) = %q, want abc123", got)
+	}
+	if got := resolveWorkflowEnvRef("${{ env.MISSING_REF }}", env); got != "" {
+		t.Fatalf("resolveWorkflowEnvRef(missing) = %q, want empty (fail closed)", got)
+	}
+	if got := resolveWorkflowEnvRef("deadbeef", env); got != "deadbeef" {
+		t.Fatalf("resolveWorkflowEnvRef(literal) = %q, want deadbeef", got)
 	}
 }

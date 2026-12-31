@@ -137,8 +137,8 @@ func TestSharedIntentLockRoutedDomainIsUniqueIgnoresDifferentDomains(t *testing.
 func TestSharedIntentLockRoutedDomainIsUnique(t *testing.T) {
 	t.Parallel()
 
-	rowsDir := ifaFamilyRegistryRowsDir(t)
-	declared := parseIfaFamilyRegistryBlockerKinds(t, rowsDir)
+	registryPath := ifaFamilyRegistryPath(t)
+	declared := parseIfaFamilyRegistryBlockerKinds(t, registryPath)
 
 	if err := checkSharedIntentLockRoutedDomainIsUnique(materializedEdgeFamilyBlockerExpectations, declared); err != nil {
 		t.Fatal(err)

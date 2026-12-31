@@ -37,7 +37,6 @@ ifa_live_gate_determinism_only_seams=(
 	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-require-helpers.sh'
 	'scripts/tests/test-ifa-determinism-*.sh|scripts/tests/test-ifa-determinism-teeth-cases.sh'
 	'scripts/tests/test-ifa-family-registry-*.sh|scripts/tests/test-ifa-family-registry-derived-pins-cases.sh'
-	'scripts/lib/ifa_family_registry_pins/**|scripts/lib/ifa_family_registry_pins/code_calls.sh'
 	# kubernetes_namespace_environment / iam_instance_profile_role (#6228)
 	# carried six determinism-only seams here until #6309 landed the fault
 	# cells: the writers, cassettes, and expected-edge sets now select BOTH

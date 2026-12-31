@@ -4,186 +4,180 @@
 package reducer
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
+	"gopkg.in/yaml.v3"
 )
 
-// ifaFamilyRegistryBlockerKindRE and ifaFamilyRegistryWaitKeyRE each pull
-// every `IFA_FAMILY_BLOCKER_KIND[<family>]="<value>"` /
-// `IFA_FAMILY_WAIT_KEY[<family>]="<value>"` element assignment out of one row
-// file under scripts/lib/ifa_family_registry/rows/. Each regexp intentionally
-// matches only its own table's assignment syntax, not the several sibling
-// tables (IFA_FAMILY_WAIT_STAGE, IFA_FAMILY_ANCHOR, ...) every row file also
-// populates. This file is the live-parse counterpart to
-// materialized_edge_family_blocker_shape_test.go's checkFamilyBlockerLockstep
-// and to the wait-key domain-membership check in
-// ifa_family_registry_wait_key_coherence_test.go: all of them exist so those
-// files read the real declarations scripts/lib/ifa_family_registry.sh's own
-// accessor functions return, never a Go-side copy of them.
-var (
-	// Anchored to line start (?m). Unanchored, these matched an assignment
-	// anywhere in a row file -- including inside a comment -- and a later match
-	// overwrote an earlier one, so a commented-out old row left below the live
-	// one would be parsed as the declaration and silently drive the lockstep
-	// test against a value the shell loader never reads.
-	ifaFamilyRegistryBlockerKindRE = regexp.MustCompile(`(?m)^IFA_FAMILY_BLOCKER_KIND\[(\w+)\]="([^"]*)"`)
-	ifaFamilyRegistryWaitKeyRE     = regexp.MustCompile(`(?m)^IFA_FAMILY_WAIT_KEY\[(\w+)\]="([^"]*)"`)
-	ifaFamilyRegistryWaitStageRE   = regexp.MustCompile(`(?m)^IFA_FAMILY_WAIT_STAGE\[(\w+)\]="([^"]*)"`)
-	ifaFamilyRegistryAnchorRE      = regexp.MustCompile(`(?m)^IFA_FAMILY_ANCHOR\[(\w+)\]="([^"]*)"`)
-)
-
-// ifaFamilyRegistryRowsDir returns the absolute path to
-// scripts/lib/ifa_family_registry/rows/, the directory
-// scripts/lib/ifa_family_registry.sh sources every family's row file from (in
-// LC_ALL=C order, by ordinal-prefixed filename -- 01_sql_relationships.sh,
-// 02_code_calls.sh, and so on).
-func ifaFamilyRegistryRowsDir(t *testing.T) string {
-	t.Helper()
-	return reporoot.Join(t, "scripts", "lib", "ifa_family_registry", "rows")
+type ifaFamilyRegistryDoc struct {
+	Version  string                 `yaml:"version"`
+	Families []ifaFamilyRegistryRow `yaml:"families"`
 }
 
-// parseIfaFamilyRegistryBlockerKinds reads every family's declared
-// IFA_FAMILY_BLOCKER_KIND row from rowsDir. See parseIfaFamilyRegistryTable
-// for the shared fail-closed parsing contract this and
-// parseIfaFamilyRegistryWaitKeys both rely on.
-func parseIfaFamilyRegistryBlockerKinds(t *testing.T, rowsDir string) map[string]string {
-	t.Helper()
-	return parseIfaFamilyRegistryTable(t, rowsDir, ifaFamilyRegistryBlockerKindRE, "IFA_FAMILY_BLOCKER_KIND")
+type ifaFamilyRegistryRow struct {
+	Name              string   `yaml:"name"`
+	BlockerKind       string   `yaml:"blocker_kind"`
+	WaitStage         *string  `yaml:"wait_stage"`
+	WaitKey           *string  `yaml:"wait_key"`
+	SharedCell        *int     `yaml:"shared_cell"`
+	Anchor            string   `yaml:"anchor"`
+	CellKind          string   `yaml:"cell_kind"`
+	DriveFn           string   `yaml:"drive_fn"`
+	AssertFn          string   `yaml:"assert_fn"`
+	CassetteVar       string   `yaml:"cassette_var"`
+	ExpectedVar       string   `yaml:"expected_var"`
+	SharedExpectedVar string   `yaml:"shared_expected_var"`
+	RetryBaselineVar  *string  `yaml:"retry_baseline_var"`
+	FaultSharedDrive  string   `yaml:"fault_shared_drive"`
+	HandlerGoFile     string   `yaml:"handler_go_file"`
+	FaultCells        []string `yaml:"fault_cells"`
+	Citations         []string `yaml:"citations"`
 }
 
-// parseIfaFamilyRegistryWaitKeys reads every family's declared
-// IFA_FAMILY_WAIT_KEY row from rowsDir -- the queue/domain-completion key the
-// shell fault-injection wait helper (ifa_fault_wait_for_claimed) polls on. It
-// exists so TestIfaFamilyRegistryWaitKeyIsKnownDomain in
-// ifa_family_registry_wait_key_coherence_test.go can bind each declared value
-// to a real reducercontract.Domain constant instead of trusting the registry row and
-// the wait helper's own hand-typed pin to keep agreeing with each other after
-// a Domain rename. See parseIfaFamilyRegistryTable for the shared parsing
-// contract.
-func parseIfaFamilyRegistryWaitKeys(t *testing.T, rowsDir string) map[string]string {
+// ifaFamilyRegistryPath returns the absolute path to
+// specs/ifa-family-registry.v1.yaml, the single declarative source of truth
+// read by both scripts/lib/ifa/family-registry.sh and Go contract tests.
+func ifaFamilyRegistryPath(t *testing.T) string {
 	t.Helper()
-	// Absence-tolerant: a kill-less family (no kill cell, no claim wait)
-	// declares no wait_key at all -- see parseIfaFamilyRegistryTableAllowingAbsent.
-	return parseIfaFamilyRegistryTableAllowingAbsent(t, rowsDir, ifaFamilyRegistryWaitKeyRE, "IFA_FAMILY_WAIT_KEY", true)
+	return reporoot.Join(t, "specs", "ifa-family-registry.v1.yaml")
 }
 
-// parseIfaFamilyRegistryWaitStages reads each family's declared
-// IFA_FAMILY_WAIT_STAGE row. The stage decides WHICH queue a family's
-// non-vacuity wait polls, and the two queues have disjoint keyspaces --
-// fact_work_items.domain versus shared_projection_intents.projection_domain --
-// so a wait_key can only be validated once its stage is known. That is why this
-// parser exists rather than the wait_key check standing alone.
-func parseIfaFamilyRegistryWaitStages(t *testing.T, rowsDir string) map[string]string {
-	t.Helper()
-	// Absence-tolerant: a kill-less family (no kill cell, no claim wait)
-	// declares no wait_stage at all -- see parseIfaFamilyRegistryTableAllowingAbsent.
-	return parseIfaFamilyRegistryTableAllowingAbsent(t, rowsDir, ifaFamilyRegistryWaitStageRE, "IFA_FAMILY_WAIT_STAGE", true)
-}
-
-// parseIfaFamilyRegistryAnchors reads every family's declared
-// IFA_FAMILY_ANCHOR row -- the Cypher MERGE substring
-// _ifa_generic_cell_failgraphwrite (ifa_fault_generic_cells.sh) matches
-// against to intercept and once-fault exactly that family's graph write,
-// independent of blocker_kind, wait_stage, or which handler produced the row.
-// It exists so TestIfaFamilyRegistryAnchorsAreUnique
-// (ifa_family_registry_anchor_test.go) can prove no two families share one,
-// live from the registry rows -- never a hand-copied Go-side table of
-// anchors, for the same reason every other parse function in this file
-// exists: a hand-copied table can drift from, or worse only ever agree
-// with, the value the shell loader actually reads. See parseIfaFamilyRegistryTable
-// for the shared parsing contract.
-func parseIfaFamilyRegistryAnchors(t *testing.T, rowsDir string) map[string]string {
-	t.Helper()
-	return parseIfaFamilyRegistryTable(t, rowsDir, ifaFamilyRegistryAnchorRE, "IFA_FAMILY_ANCHOR")
-}
-
-// parseIfaFamilyRegistryTable reads every *.sh file directly under rowsDir --
-// the real scripts/lib/ifa_family_registry/rows/ in every committed use of
-// this function, a scratch copy only when proving this parser is
-// load-bearing -- and returns the family -> declared-value rows parsed from
-// tableRE's `<table>[<family>]="<value>"` assignments. tableName names the
-// table in diagnostics only.
-//
-// Three distinct failure modes are each a named, loud test failure, never a
-// quietly empty map: the directory itself missing or unreadable, the
-// directory matching zero *.sh files, and any individual row file matching
-// zero recognized tableRE assignments. This mirrors ifa_family_registry.sh's
-// own fail-closed row-loading guard on the Go side -- that shell file's own
-// comment calls an empty result here "the single most dangerous failure mode
-// this file could ship": silent, total coverage loss that looks exactly like
-// success. An empty declared-set here would make every covered family look
-// "not declared" and pass vacuously through whichever caller-side
-// not-yet-declared branch consumes it -- exactly the failure this test suite
-// exists to prevent, just moved one level down into how the declaration
-// itself is read.
-//
-// A family with no row anywhere under rowsDir is simply absent from the
-// returned map, the same as before the rows-directory split: callers must
-// treat that absence as "no row declared yet," not a parse failure -- see
-// materializedEdgeFamilyNotYetInRegistry for the blocker-kind table's
-// caller-side convention.
-func parseIfaFamilyRegistryTable(t *testing.T, rowsDir string, tableRE *regexp.Regexp, tableName string) map[string]string {
-	t.Helper()
-
-	return parseIfaFamilyRegistryTableAllowingAbsent(t, rowsDir, tableRE, tableName, false)
-}
-
-// parseIfaFamilyRegistryTableAllowingAbsent is parseIfaFamilyRegistryTable
-// with one deliberate relaxation: when allowAbsentRow is true, a row file
-// that matches zero tableRE assignments contributes nothing instead of
-// failing the test.
-//
-// That relaxation exists for exactly one shape: the kill-less
-// direct-materialization family (uses_vault_policy, tracked as schema gap
-// #8539). A family with fault cells but no kill cell polls no claim wait,
-// so its row declares no IFA_FAMILY_WAIT_STAGE / IFA_FAMILY_WAIT_KEY -- any
-// value there would be a fake wait or a borrowed key (arbiter verdict
-// Option B on #6228). Absence is the honest declaration, and this parser
-// models it explicitly rather than forcing a fake value to satisfy a
-// fail-closed guard. The fail-closed properties that matter are preserved:
-// the directory-missing, zero-row-files, and globally-empty fatal paths are
-// unchanged, and every coherence consumer ranges over the returned maps, so
-// an undeclared family is checked by nothing rather than waved through --
-// which is exactly why the shell derived-pins checker asserts the absence
-// explicitly per family instead of merely tolerating it.
-func parseIfaFamilyRegistryTableAllowingAbsent(t *testing.T, rowsDir string, tableRE *regexp.Regexp, tableName string, allowAbsentRow bool) map[string]string {
-	t.Helper()
-
-	entries, err := os.ReadDir(rowsDir)
+func loadIfaFamilyRegistryDoc(path string) (ifaFamilyRegistryDoc, error) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read dir %s: %v -- rows directory missing or unreadable; every gate that iterates this registry would silently drive zero families and still report success, so this parser refuses to treat that as \"no families declared\"", rowsDir, err)
+		return ifaFamilyRegistryDoc{}, fmt.Errorf("read %s: %w", path, err)
 	}
+	var doc ifaFamilyRegistryDoc
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return ifaFamilyRegistryDoc{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if doc.Version != "1" {
+		return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: unsupported version %q, want \"1\"", path, doc.Version)
+	}
+	if len(doc.Families) == 0 {
+		return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: families list is empty", path)
+	}
+	seen := make(map[string]struct{}, len(doc.Families))
+	for i, row := range doc.Families {
+		name := strings.TrimSpace(row.Name)
+		if name == "" {
+			return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: families[%d] has empty name", path, i)
+		}
+		if _, dup := seen[name]; dup {
+			return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: duplicate family %q", path, name)
+		}
+		seen[name] = struct{}{}
+		if strings.TrimSpace(row.BlockerKind) == "" {
+			return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: family %q missing blocker_kind", path, name)
+		}
+		if strings.TrimSpace(row.Anchor) == "" {
+			return ifaFamilyRegistryDoc{}, fmt.Errorf("%s: family %q missing anchor", path, name)
+		}
+	}
+	return doc, nil
+}
 
-	var rowFiles []string
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".sh" {
-			continue
-		}
-		rowFiles = append(rowFiles, filepath.Join(rowsDir, entry.Name()))
+func mustLoadIfaFamilyRegistryDoc(t *testing.T, path string) ifaFamilyRegistryDoc {
+	t.Helper()
+	doc, err := loadIfaFamilyRegistryDoc(path)
+	if err != nil {
+		t.Fatalf("%v -- every gate that iterates specs/ifa-family-registry.v1.yaml would silently lose coverage, so this parser fails closed", err)
 	}
-	if len(rowFiles) == 0 {
-		t.Fatalf("%s: matched zero *.sh row files -- registry format changed or the rows directory was emptied; this parser found no family declarations at all and refuses to treat that as \"no families declared\"", rowsDir)
-	}
-	sort.Strings(rowFiles) // mirrors the shell loader's explicit LC_ALL=C sort of ordinal-prefixed filenames
+	return doc
+}
 
-	declared := make(map[string]string, len(rowFiles))
-	for _, path := range rowFiles {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		rows := tableRE.FindAllSubmatch(raw, -1)
-		if len(rows) == 0 && !allowAbsentRow {
-			t.Fatalf("%s: matched no %s[<family>]=\"<value>\" assignments -- registry row-file format changed, this parser is stale", path, tableName)
-		}
-		for _, row := range rows {
-			declared[string(row[1])] = string(row[2])
+func parseIfaFamilyRegistryBlockerKinds(t *testing.T, registryPath string) map[string]string {
+	t.Helper()
+	doc := mustLoadIfaFamilyRegistryDoc(t, registryPath)
+	out := make(map[string]string, len(doc.Families))
+	for _, row := range doc.Families {
+		out[row.Name] = row.BlockerKind
+	}
+	return out
+}
+
+func parseIfaFamilyRegistryWaitKeys(t *testing.T, registryPath string) map[string]string {
+	t.Helper()
+	doc := mustLoadIfaFamilyRegistryDoc(t, registryPath)
+	out := make(map[string]string, len(doc.Families))
+	for _, row := range doc.Families {
+		if row.WaitKey != nil {
+			out[row.Name] = *row.WaitKey
 		}
 	}
-	return declared
+	return out
+}
+
+func parseIfaFamilyRegistryWaitStages(t *testing.T, registryPath string) map[string]string {
+	t.Helper()
+	doc := mustLoadIfaFamilyRegistryDoc(t, registryPath)
+	out := make(map[string]string, len(doc.Families))
+	for _, row := range doc.Families {
+		if row.WaitStage != nil {
+			out[row.Name] = *row.WaitStage
+		}
+	}
+	return out
+}
+
+func parseIfaFamilyRegistryAnchors(t *testing.T, registryPath string) map[string]string {
+	t.Helper()
+	doc := mustLoadIfaFamilyRegistryDoc(t, registryPath)
+	out := make(map[string]string, len(doc.Families))
+	for _, row := range doc.Families {
+		out[row.Name] = row.Anchor
+	}
+	return out
+}
+
+func TestLoadIfaFamilyRegistryDoc_FailClosed(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	if _, err := loadIfaFamilyRegistryDoc(filepath.Join(tmp, "missing.yaml")); err == nil {
+		t.Fatal("missing file succeeded, want error")
+	}
+	cases := map[string]string{
+		"empty families": "version: \"1\"\nfamilies: []\n",
+		"bad version":    "version: \"2\"\nfamilies:\n  - name: foo\n    blocker_kind: none\n    anchor: MERGE\n",
+		"duplicate name": "version: \"1\"\nfamilies:\n  - name: foo\n    blocker_kind: none\n    anchor: MERGE A\n  - name: foo\n    blocker_kind: none\n    anchor: MERGE B\n",
+		"missing anchor": "version: \"1\"\nfamilies:\n  - name: foo\n    blocker_kind: none\n",
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(tmp, strings.ReplaceAll(name, " ", "_")+".yaml")
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadIfaFamilyRegistryDoc(p); err == nil {
+				t.Fatalf("loadIfaFamilyRegistryDoc(%s) = nil, want error", name)
+			}
+		})
+	}
+}
+
+func TestIfaFamilyRegistryPathsExist(t *testing.T) {
+	t.Parallel()
+
+	doc := mustLoadIfaFamilyRegistryDoc(t, ifaFamilyRegistryPath(t))
+	for _, row := range doc.Families {
+		if row.HandlerGoFile != "" {
+			if _, err := os.Stat(reporoot.Join(t, row.HandlerGoFile)); err != nil {
+				t.Errorf("family %q handler_go_file %q missing: %v", row.Name, row.HandlerGoFile, err)
+			}
+		}
+		if len(row.Citations) == 0 {
+			t.Errorf("family %q declares zero citations", row.Name)
+		}
+		for _, cite := range row.Citations {
+			if _, err := os.Stat(reporoot.Join(t, cite)); err != nil {
+				t.Errorf("family %q citation %q missing: %v", row.Name, cite, err)
+			}
+		}
+	}
 }

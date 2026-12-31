@@ -305,15 +305,12 @@ values each counter carries.
 
 ## Gotchas / invariants
 
-- **This package's tests read shell files outside `go/`** —
+- **This package's tests read the declarative family registry outside `go/`** —
   `ifa_family_registry_*_test.go` resolves
-  `scripts/lib/ifa_family_registry/rows/` through `runtime.Caller` and parses
-  the committed shell rows, binding each family's declared `blocker_kind` and
-  `wait_key` to the real handler's write shape. Renaming or moving that
-  directory breaks `go test ./internal/reducer` with an error that names a Go
-  package, in a repo where the shell side is owned by a different lane. The
-  registry is `scripts/lib/ifa_family_registry.sh`; its schema comment is the
-  contract those tests check against.
+  `specs/ifa-family-registry.v1.yaml` through `reporoot.Join` and parses
+  the committed YAML rows directly, binding each family's declared
+  `blocker_kind` and `wait_key` to the real handler's write shape. The shell
+  loader is `scripts/lib/ifa/family-registry.sh`, which reads the same file.
 - **The Ifá contract-layer CI gate runs this WHOLE package** —
   `.github/workflows/static-contract-gates.yml`'s `Verify Ifa contract-layer
   gate` runs `go test ./internal/reducer -count=1` with no `-run` filter (a

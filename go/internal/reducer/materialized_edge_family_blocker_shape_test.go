@@ -333,7 +333,7 @@ func checkFamilyBlockerLockstep(family string, routedDomain reducercontract.Doma
 func TestMaterializedEdgeFamilyBlockerLockstep(t *testing.T) {
 	t.Parallel()
 
-	declaredRaw := parseIfaFamilyRegistryBlockerKinds(t, ifaFamilyRegistryRowsDir(t))
+	declaredRaw := parseIfaFamilyRegistryBlockerKinds(t, ifaFamilyRegistryPath(t))
 	handlerByDomain := materializedEdgeFamilyHandlersByDomain()
 
 	for family, want := range materializedEdgeFamilyBlockerExpectations {

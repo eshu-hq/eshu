@@ -197,9 +197,10 @@
       # above (sourced directly by verify-ifa-determinism.sh, transitively by
       # verify-ifa-fault-injection.sh via ifa_fault_generic_cells.sh).
       #
-      # The row files carry every family's data; the orchestrator carries
-      # none. Triggering only on the parent would leave a row correction
-      # -- the most common edit -- selecting no gate at all.
+      # The declarative family registry (specs/ifa-family-registry.v1.yaml,
+      # consolidated in #13648) carries every family's data; scripts/lib/ifa/
+      # family-registry.sh carries the loader only. Triggering on both ensures a
+      # family row edit always re-runs the fault-injection gate.
       # Declared, existence-checked, sourced and run by the fault mirror on the
       # same source line as the runner-lease-hold module -- and it landed without
       # a row, so a PR editing only it selected no Ifa gate at all (#6161).

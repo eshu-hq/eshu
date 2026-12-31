@@ -369,7 +369,7 @@ gates:
       - "scripts/tests/test-ifa-fault-injection-deployable-unit-kill-isolation-cases.sh"
       - "scripts/lib/ifa/determinism-common.sh"
       - "scripts/lib/ifa/graph-backend.sh"
-      - "scripts/lib/ifa_family_registry/**"
+      - "specs/ifa-family-registry.v1.yaml"
       - "scripts/tests/test-ifa-fault-injection-generic-runner-lease-audit-cases.sh"
       - "testdata/cassettes/repodependency/**"
       - "go/tools/internal/ifa/testdata/repodependency/**"

@@ -260,13 +260,10 @@ assert_no_private_data() {
 	while IFS= read -r v; do
 		targets+=("${!v}")
 	done < <(compgen -v | rg '_lib$' | sort)
-	# The registry, its row files and its hand-derived pins are the files this
-	# branch adds most of, and NONE of them is bound to a *_lib variable, so the
-	# derivation above cannot see them. Globbed explicitly rather than named, so
-	# a seventh row file is covered the day it lands.
+	# The declarative family registry and its loader are not bound to a *_lib
+	# variable, so include both explicitly.
 	for f in "${repo_root}"/scripts/lib/ifa/family-registry.sh \
-		"${repo_root}"/scripts/lib/ifa_family_registry/rows/*.sh \
-		"${repo_root}"/scripts/lib/ifa_family_registry_pins/*.sh; do
+		"${repo_root}"/specs/ifa-family-registry.v1.yaml; do
 		[[ -e "${f}" ]] && targets+=("${f}")
 	done
 

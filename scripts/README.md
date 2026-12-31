@@ -21,7 +21,7 @@ else is grouped by purpose:
 | `scripts/ci/` | Pin-verified CI tool containers, image mirrors, release tags, and PR plan filters |
 | `scripts/baselines/` | Script-owned burn-down baselines, ceilings, and `moved-file-refs-allowlist.txt` |
 | `scripts/tests/` | Hermetic `test-*` / `test_*` self-test mirrors, `suites/`, `fixtures/`, and `testdata/` |
-| `scripts/lib/` | Shared libraries: shell/data helpers in `ifa/`, `golden/`, and `common/`; importable Python modules kept flat in `snake_case`, `agents_audit/`, and registry data dirs (`ifa_family_registry/`, `ifa_family_registry_pins/`, `postgres_scheduled_inventory.d/`) |
+| `scripts/lib/` | Shared libraries: shell/data helpers in `ifa/`, `golden/`, and `common/`; importable Python modules kept flat in `snake_case`, `agents_audit/`, and registry data dir `postgres_scheduled_inventory.d/` (the Ifá family registry lives in `specs/ifa-family-registry.v1.yaml`) |
 
 ## Policy: Where New Gates Belong
 

@@ -99,6 +99,10 @@ authoring; it does not build a second coverage framework.
   (`dead_letters.go`) - the durable `fact_work_items` dead-letter set shape and
   its cross-run comparator, which `cmd/ifa`'s `ifa dead-letters` verb reads and
   renders.
+- `FamilyRegistryFileName`, `FamilyRegistry`, `FamilyEntry`,
+  `LoadFamilyRegistry` (`family_registry.go`) - declarative loader and path
+  validator for `specs/ifa-family-registry.v1.yaml`, shared across Go coverage
+  tests and `cmd/ifa`.
 - **Materialized-edge coverage** (`RegistryMaterializedEdges`,
   `MaterializedEdgeSurfacePrefix`, `MaterializedEdgeOduResolver`,
   `RunMaterializedEdgeCoverage`, `ExpectedEdge`, `LoadExpectedEdges`, and every

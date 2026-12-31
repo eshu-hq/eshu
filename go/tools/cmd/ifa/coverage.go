@@ -21,6 +21,7 @@ type coverageOptions struct {
 	specsDir       string
 	snapshot       string
 	manifest       string
+	familyRegistry string
 	replayManifest string
 	gates          string
 	repoRoot       string
@@ -35,6 +36,7 @@ func parseCoverageFlags(args []string, stderr io.Writer) (coverageOptions, error
 	fs.StringVar(&o.specsDir, "specs-dir", "specs", "directory holding the registry specs")
 	fs.StringVar(&o.snapshot, "snapshot", "testdata/golden/e2e-20repo-snapshot.json", "path to the B-12 golden snapshot")
 	fs.StringVar(&o.manifest, "manifest", "", "path to the ifa coverage manifest (default: <specs-dir>/"+ifa.ManifestFileName+")")
+	fs.StringVar(&o.familyRegistry, "family-registry", "", "path to the declarative ifa family registry (default: <specs-dir>/"+ifa.FamilyRegistryFileName+")")
 	fs.StringVar(&o.replayManifest, "replay-manifest", "", "path to the replay coverage manifest (default: <specs-dir>/"+replaycoverage.ManifestFileName+")")
 	fs.StringVar(&o.gates, "gates", "", "path to the ci-gates registry (default: <specs-dir>/ci-gates.v1.yaml)")
 	fs.StringVar(&o.repoRoot, "repo-root", "", "repository root that holds the committed cassettes the cassette-backed Odùs read (default: the parent of -specs-dir)")
@@ -45,6 +47,9 @@ func parseCoverageFlags(args []string, stderr io.Writer) (coverageOptions, error
 	}
 	if o.manifest == "" {
 		o.manifest = filepath.Join(o.specsDir, ifa.ManifestFileName)
+	}
+	if o.familyRegistry == "" {
+		o.familyRegistry = filepath.Join(o.specsDir, ifa.FamilyRegistryFileName)
 	}
 	if o.replayManifest == "" {
 		o.replayManifest = filepath.Join(o.specsDir, replaycoverage.ManifestFileName)
@@ -113,6 +118,13 @@ func runCoverageCommand(args []string, stdout, stderr io.Writer) error {
 	catalog, err := ifa.CatalogByNameAt(o.repoRoot)
 	if err != nil {
 		return fmt.Errorf("build odu catalog: %w", err)
+	}
+	familyReg, err := ifa.LoadFamilyRegistry(o.familyRegistry)
+	if err != nil {
+		return fmt.Errorf("load family registry: %w", err)
+	}
+	if err := familyReg.ValidatePaths(o.repoRoot); err != nil {
+		return fmt.Errorf("validate family registry paths: %w", err)
 	}
 
 	in := ifa.CoverageInputs{
