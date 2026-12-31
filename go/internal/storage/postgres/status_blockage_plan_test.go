@@ -34,6 +34,16 @@ const (
 	unhashedBlockedFilter = `{"Node Type": "CTE Scan", "Parent Relationship": "Member", "CTE Name": "eligible", "Actual Loops": 1,
   "Filter": "COALESCE((ANY ((conflict_domain = (SubPlan 5).col1) AND (conflict_key = (SubPlan 5).col2))), false)",
   "Plans": [{"Node Type": "CTE Scan", "Parent Relationship": "SubPlan", "Subplan Name": "SubPlan 5", "CTE Name": "inflight_leases", "Actual Loops": 40000}]}`
+	// unhashedBlockedWithHashedPeerSameFilter puts an unrelated hashed SubPlan
+	// in the same eligible scan Filter (including a numeric prefix collision:
+	// SubPlan 1 vs hashed SubPlan 10) to prove hashedness is checked on the
+	// inflight_leases SubPlan specifically.
+	unhashedBlockedWithHashedPeerSameFilter = `{"Node Type": "CTE Scan", "Parent Relationship": "Member", "CTE Name": "eligible", "Actual Loops": 1,
+  "Filter": "(COALESCE((ANY ((conflict_domain = (SubPlan 1).col1) AND (conflict_key = (SubPlan 1).col2))), false) AND (unrelated_id = ANY (hashed SubPlan 10)))",
+  "Plans": [
+    {"Node Type": "CTE Scan", "Parent Relationship": "SubPlan", "Subplan Name": "SubPlan 1", "CTE Name": "inflight_leases", "Actual Loops": 40000},
+    {"Node Type": "CTE Scan", "Parent Relationship": "SubPlan", "Subplan Name": "SubPlan 10", "CTE Name": "unrelated", "Actual Loops": 1}
+  ]}`
 	// flippedBlockedJoin is the old join with stale statistics: leases outer,
 	// eligible rescanned once per lease.
 	flippedBlockedJoin = `{"Node Type": "Nested Loop", "Parent Relationship": "Member", "Actual Loops": 1, "Plans": [
@@ -63,10 +73,11 @@ func TestBlockagePlanChecksReadOnlyTheBlockageSubtree(t *testing.T) {
 		wantHashed, wantUnhashed bool
 		wantLoops                int
 	}{
-		"shipped filter":                            {hashedBlockedFilter, quietUnrelated, true, false, 1},
-		"shipped filter, noisy unrelated CTE":       {hashedBlockedFilter, noisyUnrelated, true, false, 1},
-		"unhashed filter, hashed SubPlan elsewhere": {unhashedBlockedFilter, noisyUnrelated, false, true, 40000},
-		"flipped join, noisy unrelated CTE":         {flippedBlockedJoin, noisyUnrelated, false, false, 200},
+		"shipped filter":                                      {hashedBlockedFilter, quietUnrelated, true, false, 1},
+		"shipped filter, noisy unrelated CTE":                 {hashedBlockedFilter, noisyUnrelated, true, false, 1},
+		"unhashed filter, hashed SubPlan elsewhere":           {unhashedBlockedFilter, noisyUnrelated, false, true, 40000},
+		"unhashed filter, hashed SubPlan in same eligible op": {unhashedBlockedWithHashedPeerSameFilter, quietUnrelated, false, true, 40000},
+		"flipped join, noisy unrelated CTE":                   {flippedBlockedJoin, noisyUnrelated, false, false, 200},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
