@@ -68,9 +68,10 @@ confidence, so a rejected or abstained candidate stays visible.
   `missing_evidence`, never a guess.
 - Two candidates in one `group_by` group that reach the same right fact still
   compete and abstain. Collapse them in the pack if that is not wanted.
-- `retraction.key` should depend on `left` refs only. A decision with no usable
-  right side can still carry a key then, which is what lets a later run retract
-  an earlier admitted write.
+- `retraction.key` may use `left`, `key`, and the for_each variable only; the
+  validator rejects `right`. A decision with no usable right side therefore
+  still carries a key, which is what lets a later run retract an earlier
+  admitted write.
 - Two decisions that produce the same intent identity with different content
   fail the run with `ErrIntentCollision`. Identical content is deduplicated.
 - The intent bound counts admission_decision intents too, and exceeding it

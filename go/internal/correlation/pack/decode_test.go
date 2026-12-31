@@ -80,30 +80,46 @@ func TestDecodeIsStrict(t *testing.T) {
 	t.Parallel()
 
 	valid := string(readPilot(t, "s3_logs_to"))
-	tests := []struct {
+	validJSON := string(yamlToJSON(t, []byte(valid)))
+	if _, err := pack.Decode([]byte(validJSON)); err != nil {
+		t.Fatalf("baseline json document must decode: %v", err)
+	}
+	// Each case below is a document that would pass Validate if the strict
+	// decoder let it through, so a failure has to come from the decode stage.
+	// Asserting ErrInvalid is absent proves the guard itself, not the validator,
+	// rejected it.
+	decodeStage := []struct {
 		name string
 		doc  string
 	}{
-		{"empty", "  \n"},
 		{"unknown top-level yaml field", valid + "\nsurprise: true\n"},
 		{"unknown nested yaml field", strings.Replace(valid, "owner: eshu-core", "owner: eshu-core\n  nickname: x", 1)},
 		{"duplicate yaml key", strings.Replace(valid, "tie_policy: abstain_ambiguous", "tie_policy: abstain_ambiguous\ntie_policy: abstain_on_conflict", 1)},
 		{"second yaml document", valid + "\n---\n" + valid},
-		{"unknown json field", `{"api_version":"correlation-pack/v1","bogus":1}`},
-		{"duplicate json key", `{"api_version":"correlation-pack/v1","api_version":"correlation-pack/v2"}`},
-		{"trailing json data", string(yamlToJSON(t, []byte(valid))) + `{}`},
-		{"wrong api version", strings.Replace(valid, "correlation-pack/v1", "correlation-pack/v2", 1)},
+		{"unknown json field", strings.Replace(validJSON, "{", `{"surprise": 1,`, 1)},
+		{"unknown nested json field", strings.Replace(validJSON, `"owner"`, `"nickname": "x", "owner"`, 1)},
+		{"duplicate json key", strings.Replace(validJSON, "{", `{"tie_policy": "abstain_on_conflict",`, 1)},
+		{"duplicate nested json key", strings.Replace(validJSON, `"owner"`, `"owner": "x", "owner"`, 1)},
+		{"trailing json data", validJSON + `{}`},
+		{"empty", "  \n"},
 	}
-	for _, tc := range tests {
+	for _, tc := range decodeStage {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := pack.Decode([]byte(tc.doc))
-			if err == nil {
-				t.Fatal("Decode() error = nil, want non-nil")
-			}
 			if !errors.Is(err, pack.ErrDecode) {
 				t.Fatalf("Decode() error = %v, want errors.Is ErrDecode", err)
 			}
+			if errors.Is(err, pack.ErrInvalid) {
+				t.Fatalf("Decode() error = %v came from Validate, but the strict decoder must reject this document first", err)
+			}
 		})
 	}
+	t.Run("wrong api version is a validation error", func(t *testing.T) {
+		t.Parallel()
+		_, err := pack.Decode([]byte(strings.Replace(valid, "correlation-pack/v1", "correlation-pack/v2", 1)))
+		if !errors.Is(err, pack.ErrInvalid) {
+			t.Fatalf("Decode() error = %v, want ErrInvalid", err)
+		}
+	})
 }

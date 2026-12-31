@@ -76,4 +76,4 @@ retraction:
   key:
     stable_id:
       namespace: s3_external_principal_grant
-      parts: [{ref: right.attributes.arn}]
+      parts: [{ref: key}]

@@ -114,6 +114,28 @@ func TestValidateRejectsContractViolations(t *testing.T) {
 			p.Rules = p.Rules[:3]
 			p.Outputs = nil
 		}, "admit"},
+		{"retraction key reads right", func(t *testing.T, p *pack.Pack) {
+			p.Retraction.Key = &pack.Expr{Ref: "right.attributes.arn"}
+		}, "left refs only"},
+		{"nested aggregates exceed the cost budget", func(t *testing.T, p *pack.Pack) {
+			inner := pack.Predicate{Op: pack.PredExists, Left: &pack.Expr{Ref: "left.attributes.x"}}
+			for _, name := range []string{"c", "b", "a"} {
+				inner = pack.Predicate{Op: pack.PredAggregate, Over: "left.attributes." + name, As: name + "x", Mode: pack.AggregateAll, Max: 16, Of: []pack.Predicate{inner}}
+			}
+			p.Rules[ruleIdx(t, *p, admit)].When = &inner
+		}, "evaluations per candidate"},
+		{"wide coalesce nesting exceeds the expression budget", func(t *testing.T, p *pack.Pack) {
+			e := pack.Expr{Literal: str("leaf")}
+			for i := 0; i < 3; i++ {
+				branches := make([]pack.Expr, pack.HardMaxFanIn)
+				for j := range branches {
+					branches[j] = e
+				}
+				e = pack.Expr{Coalesce: branches}
+			}
+			p.Limits.MaxExpressionDepth = pack.HardMaxExpressionDepth
+			p.Rules[0].Key = &e
+		}, "nodes"},
 		{"bad semver", func(t *testing.T, p *pack.Pack) { p.Metadata.Version = "v1" }, "version"},
 	}
 	for _, tc := range tests {

@@ -18,8 +18,8 @@ flowchart LR
   C --> D["admission.Evaluate\nconfidence + EvidenceRequirement gate"]
 ```
 
-`rules` feeds the engine. It has no runtime state and no dependencies outside
-the standard library.
+`rules` feeds the engine. It has no runtime state and depends only on the
+standard library and `correlation/model` (for the finite-confidence check).
 
 ## Ownership boundary
 

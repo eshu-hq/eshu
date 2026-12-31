@@ -83,6 +83,12 @@ caller to emit.
 - `encoding/json` keeps the last of two equal keys, so the decoder walks the
   token stream and rejects duplicates itself. `yaml.v3` rejects them natively.
 - List order is part of the pack and changes the digest. Map key order does not.
+- Bounds are static as well as per node: one expression may have at most
+  `HardMaxExprCost` nodes and one predicate at most `HardMaxPredicateCost`
+  evaluations per candidate, where an aggregate multiplies its element cost by
+  its `max`. This stops nested aggregates and wide coalesce from multiplying.
+- `retraction.key` is validated without `right`, so a decision that lost its
+  join can still be retracted.
 - Rule fields outside a rule's kind are errors, so nothing that looks meaningful
   is silently ignored.
 - Adding an enum member or a field is a contract change: update the JSON Schema

@@ -26,6 +26,13 @@ const (
 	HardMaxTextLength = 512
 	// HardMaxRefSegments bounds a dotted reference path.
 	HardMaxRefSegments = 8
+	// HardMaxExprCost bounds the static node count of one expression, so wide
+	// coalesce and stable_id fan-in cannot multiply across nesting levels.
+	HardMaxExprCost = 256
+	// HardMaxPredicateCost bounds the static evaluation count of one predicate
+	// per candidate. An aggregate multiplies its element cost by its max, so
+	// nested aggregates are bounded here rather than by per-node caps alone.
+	HardMaxPredicateCost = 4096
 )
 
 // Normalized returns a copy of p with documented defaults applied: tie_policy

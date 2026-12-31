@@ -74,9 +74,10 @@ None. Pure data types.
   comparison, so a bare `< 0 || > 1` test would let it through. `rules` and
   `admission` reuse it for thresholds.
 - `CandidateStateProvisional` is the initial state before evaluation. The
-  engine must not return provisional candidates as final results. If a
-  provisional candidate appears in an `engine.Evaluation`, it signals a
-  pipeline bug.
+  legacy `engine` must not return provisional candidates as final results; if
+  one appears in an `engine.Evaluation`, it signals a pipeline bug. The
+  `pack/evaluator` returns `provisional` as a legitimate final state for a
+  confidence inside the rule's provisional band.
 - `RejectionReasons` is a slice; a candidate can accumulate multiple reasons.
   `RejectionReasonLowConfidence` and `RejectionReasonStructuralMismatch` are
   appended by `engine.Evaluate` after consulting `admission.Evaluate`.

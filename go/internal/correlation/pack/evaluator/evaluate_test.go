@@ -523,3 +523,78 @@ func TestEvaluateIsOrderIndependent(t *testing.T) {
 		t.Fatal("Evaluate mutated the caller's fact slice")
 	}
 }
+
+// TestEvaluateRendersNodeAndNodePropertiesIntents covers the two output kinds
+// the AWS pilot packs do not use.
+func TestEvaluateRendersNodeAndNodePropertiesIntents(t *testing.T) {
+	t.Parallel()
+
+	p := loadPilot(t, "ec2_uses_profile")
+	p.Outputs = append(p.Outputs,
+		pack.Output{
+			Name: "profile-node", Kind: pack.OutputNode, Label: "InstanceProfile",
+			ID:         &pack.Expr{Ref: "right.attributes.arn"},
+			Properties: map[string]pack.Expr{"name": {Ref: "right.attributes.arn", Normalize: []pack.Normalizer{{Op: pack.NormARNTail}}}},
+			TruthLevel: pack.TruthLevelDerived,
+		},
+		pack.Output{
+			Name: "instance-properties", Kind: pack.OutputNodeProperties,
+			ID:         &pack.Expr{Ref: "left.attributes.arn"},
+			Properties: map[string]pack.Expr{"instance_profile": {Ref: "key"}},
+		},
+	)
+	for i := range p.Rules {
+		if p.Rules[i].Kind == pack.RuleKindDerive {
+			p.Rules[i].Emit = append(p.Rules[i].Emit, "profile-node", "instance-properties")
+		}
+	}
+	digest, err := p.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := mustEvaluate(t, p, []evaluator.Fact{instance("acct", "inst-1", nil), profile("acct", "prof-1")})
+
+	nodes := intentsOfKind(res, evaluator.IntentNode)
+	if len(nodes) != 1 || nodes[0].ID != profileARN || nodes[0].Label != "InstanceProfile" || nodes[0].Properties["name"] != "web" {
+		t.Fatalf("node intents = %+v, want InstanceProfile %s with name web", nodes, profileARN)
+	}
+	props := intentsOfKind(res, evaluator.IntentNodeProperties)
+	if len(props) != 1 || props[0].ID != instanceARN || props[0].Properties["instance_profile"] != profileARN {
+		t.Fatalf("node_properties intents = %+v, want %s carrying instance_profile", props, instanceARN)
+	}
+	for _, in := range append(nodes, props...) {
+		if in.PackName != "ec2_uses_profile" || in.PackVersion != "1.0.0" || in.PackDigest != digest ||
+			in.TruthLevel != pack.TruthLevelDerived || in.RetractionKey == "" || in.State != model.CandidateStateAdmitted ||
+			len(in.MatchedRules) != 6 || in.DecisionID == "" {
+			t.Errorf("%s intent is missing part of the pack stamp: %+v", in.Kind, in)
+		}
+	}
+}
+
+// TestRetractionKeySurvivesALostJoin shows why the key may not read right: once
+// the profile disappears the decision is missing_evidence, and it must still
+// carry the key an earlier admitted run wrote under.
+func TestRetractionKeySurvivesALostJoin(t *testing.T) {
+	t.Parallel()
+
+	p := loadPilot(t, "s3_external_principal_grant")
+	policy := fact("aws_s3_bucket_policy", "acct", "pol-1", map[string]any{
+		"bucket_arn": "arn:aws:s3:::data", "account_id": "1",
+		"statements": []any{map[string]any{"effect": "Allow", "principal_account_id": "2"}},
+	})
+	bucket := fact("aws_s3_bucket", "acct", "b-1", map[string]any{"arn": "arn:aws:s3:::data"})
+	admitted := mustEvaluate(t, p, []evaluator.Fact{policy, bucket})
+	lost := mustEvaluate(t, p, []evaluator.Fact{policy})
+
+	findings := intentsOfKind(admitted, evaluator.IntentFinding)
+	if len(findings) != 1 || findings[0].RetractionKey == "" {
+		t.Fatalf("admitted findings = %+v, want one with a retraction key", findings)
+	}
+	d := decisionByLeft(t, lost, "pol-1")
+	if d.State != model.CandidateStateMissingEvidence {
+		t.Fatalf("lost-join state = %q, want missing_evidence", d.State)
+	}
+	if d.RetractionKey != findings[0].RetractionKey {
+		t.Fatalf("lost-join retraction key = %q, want the admitted run's %q so the finding can be retracted", d.RetractionKey, findings[0].RetractionKey)
+	}
+}

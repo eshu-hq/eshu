@@ -56,11 +56,52 @@ func checkText(what, value string) error {
 	return nil
 }
 
+// exprCost counts the nodes one expression evaluates: itself, its coalesce
+// branches, its stable_id parts, and its normalizer steps.
+func exprCost(e Expr) int {
+	cost := 1 + len(e.Normalize)
+	for _, c := range e.Coalesce {
+		cost += exprCost(c)
+	}
+	if e.StableID != nil {
+		for _, part := range e.StableID.Parts {
+			cost += exprCost(part)
+		}
+	}
+	return cost
+}
+
+// predicateCost counts the evaluations one predicate costs per candidate. An
+// aggregate runs its element predicate up to Max times, so nesting multiplies.
+// The result saturates so a hostile pack cannot overflow the counter.
+func predicateCost(pr Predicate) int {
+	const saturate = 1 << 30
+	cost := 1
+	for _, x := range []*Expr{pr.Left, pr.Right} {
+		if x != nil {
+			cost += exprCost(*x)
+		}
+	}
+	for _, child := range pr.Of {
+		inner := predicateCost(child)
+		if pr.Op == PredAggregate {
+			inner = min(saturate, inner*max(pr.Max, 1))
+		}
+		cost = min(saturate, cost+inner)
+	}
+	return cost
+}
+
 // validateExpr checks one expression. depth starts at 1 for a top-level Expr
 // and every nested Expr adds one; maxDepth is the pack's expression bound.
 func validateExpr(e Expr, allowed roots, depth, maxDepth int) error {
 	if depth > maxDepth {
 		return fmt.Errorf("expression nests deeper than max_expression_depth %d", maxDepth)
+	}
+	if depth == 1 {
+		if cost := exprCost(e); cost > HardMaxExprCost {
+			return fmt.Errorf("expression has %d nodes, at most %d are allowed", cost, HardMaxExprCost)
+		}
 	}
 	sources := 0
 	if e.Ref != "" {
@@ -172,6 +213,11 @@ func CheckAnchoredRE2(pattern string, group int) error {
 func validatePredicate(pr Predicate, allowed roots, depth int, lim Limits) error {
 	if depth > lim.MaxExpressionDepth {
 		return fmt.Errorf("predicate nests deeper than max_expression_depth %d", lim.MaxExpressionDepth)
+	}
+	if depth == 1 {
+		if cost := predicateCost(pr); cost > HardMaxPredicateCost {
+			return fmt.Errorf("predicate costs %d evaluations per candidate, at most %d are allowed", cost, HardMaxPredicateCost)
+		}
 	}
 	expr := func(e *Expr, name string) error {
 		if e == nil {

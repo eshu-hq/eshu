@@ -6,6 +6,7 @@ package pack
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -228,8 +229,13 @@ func (v *validator) contexts() error {
 		if r.Kind != RuleKindAdmit {
 			continue
 		}
-		if err := validateExpr(*p.Retraction.Key, v.admitRoots(r), 1, lim.MaxExpressionDepth); err != nil {
-			return fmt.Errorf("retraction.key in the scope of admit rule %q: %w", r.Name, err)
+		// right is excluded: a decision with no usable right side must still
+		// carry a key, or a write admitted by an earlier run could never be
+		// retracted once the join stops matching.
+		scope := maps.Clone(v.admitRoots(r))
+		delete(scope, "right")
+		if err := validateExpr(*p.Retraction.Key, scope, 1, lim.MaxExpressionDepth); err != nil {
+			return fmt.Errorf("retraction.key in the scope of admit rule %q (left refs only): %w", r.Name, err)
 		}
 	}
 	return nil
