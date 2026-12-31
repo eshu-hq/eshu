@@ -113,7 +113,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue(row["tests"], f"no tests enrolled for {name}")
 
     def test_readiness_live_helpers_enrolled_in_pr_paths(self) -> None:
-        for target in ("go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go",
+        for target in ("go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_perf_live_helpers_test.go",
                        "go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go"):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), target)
@@ -121,10 +121,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
     def test_inventory_tfstate_origins_paths_enrolled_in_pr_paths(self) -> None:
         self.assert_enrolled_globs("go/internal/storage/postgres/aws/drift/*.go")
         for target in (
-            "go/internal/storage/postgres/cloud_inventory_evidence_sql.go",
-            "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
-            "go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go",
-            "go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go",
+            "go/internal/storage/postgres/cloud/evidence/inventory_sql.go",
+            "go/internal/storage/postgres/cloud/evidence/inventory_identity_decode.go",
+            "go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_helpers_test.go",
+            "go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")

@@ -47,55 +47,6 @@ func claimMaintenanceProofDSN(t *testing.T) string {
 	return ""
 }
 
-// configStateDriftTriggerHookFake implements ExecQueryer + Beginner +
-// Transaction (every surface projectorqueue.ProjectorQueue.Ack needs) plus
-// projectorqueue.ConfigStateDriftTrigger, recording every ExecContext call, the Commit call,
-// and every TriggerConfigStateDrift call (with its scope/generation
-// arguments) into one shared, ordered log.
-type configStateDriftTriggerHookFake struct {
-	log         *[]string
-	triggerArgs *[][2]string
-	triggerErr  error
-}
-
-func (f configStateDriftTriggerHookFake) ExecContext(context.Context, string, ...any) (sql.Result, error) {
-	*f.log = append(*f.log, "exec")
-	return projectorRowsAffectedResult{rowsAffected: 1}, nil
-}
-
-func (f configStateDriftTriggerHookFake) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if query == projectorqueue.DeltaBaselineFenceQuery { // #7319 Ack fence read: no row keeps the existing path.
-		return &recordingRows{}, nil
-	}
-	if query == reducerqueue.TerminalGenerationActiveWaitKeysQuery { // #11016 probe: no terminal waits parked here.
-		return &recordingRows{}, nil
-	}
-	if strings.Contains(query, "reducer_waiting_items") { // #10876 wake: no waits parked here.
-		return &waitingWakeCountRows{}, nil
-	}
-	return nil, errors.New("query not expected in this test")
-}
-
-func (f configStateDriftTriggerHookFake) Begin(context.Context) (db.Transaction, error) {
-	return f, nil
-}
-
-func (f configStateDriftTriggerHookFake) Commit() error {
-	*f.log = append(*f.log, "commit")
-	return nil
-}
-
-func (f configStateDriftTriggerHookFake) Rollback() error {
-	*f.log = append(*f.log, "rollback")
-	return nil
-}
-
-func (f configStateDriftTriggerHookFake) TriggerConfigStateDrift(_ context.Context, scopeID, generationID string) error {
-	*f.log = append(*f.log, "hook-trigger")
-	*f.triggerArgs = append(*f.triggerArgs, [2]string{scopeID, generationID})
-	return f.triggerErr
-}
-
 // fenceGen is one seeded generation. minutesAgo orders ingested_at; activated
 // sets activated_at.
 type fenceGen struct {
@@ -204,13 +155,6 @@ func openClaimDeadlockProofDB(t *testing.T, dsn string, conns int) *sql.DB {
 	pool.SetMaxIdleConns(conns)
 	return pool
 }
-
-type projectorRowsAffectedResult struct {
-	rowsAffected int64
-}
-
-func (r projectorRowsAffectedResult) LastInsertId() (int64, error) { return 0, nil }
-func (r projectorRowsAffectedResult) RowsAffected() (int64, error) { return r.rowsAffected, nil }
 
 func proofDSN(t *testing.T) string {
 	t.Helper()

@@ -333,7 +333,7 @@ func buildIngesterProjectorService(
 	// projectorqueue.ProjectorQueue.ConfigStateDriftTrigger's doc comment for why.
 	// This type has no redrive/retry of its own -- see
 	// ConfigStateDriftRuntimeTrigger's doc comment
-	// (internal/storage/postgres/drift_runtime_trigger.go) for why a bounded
+	// (go/internal/storage/postgres/cloud/drift/runtime_trigger.go) for why a bounded
 	// redrive for the "no config repo owns this backend" rejection was
 	// built, reviewed, and removed, and why the race it would have covered
 	// self-heals on the next terraform apply instead.

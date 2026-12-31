@@ -16,7 +16,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 )
@@ -428,7 +428,7 @@ func TestCloudResourceRetracterRefusesBeforeLockingWhenAdmissionUndrained(t *tes
 	retracter := &CloudResourceRetracter{
 		gate:        gate,
 		deleteNodes: deleter.delete,
-		requireDrained: func(context.Context, db.ExecQueryer, postgres.CloudAdmissionDrainFilter) error {
+		requireDrained: func(context.Context, db.ExecQueryer, cloudevidence.CloudAdmissionDrainFilter) error {
 			return fmt.Errorf("%w: scope-b/gen-2=pending", reducercontract.ErrCloudAdmissionUndrained)
 		},
 	}

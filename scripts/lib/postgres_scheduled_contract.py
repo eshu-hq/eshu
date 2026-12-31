@@ -66,6 +66,9 @@ PACKAGES = {
     "readiness_b_ingestion": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion",
     "readiness_a_ownedpackage": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage",
     "readiness_a_relationship": "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship",
+    "fanout_clouddrift": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
+    "readiness_a_cloudevidence": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence",
+    "readiness_b_clouddrift": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -73,7 +76,7 @@ PACKAGES = {
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
 STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
                   "liveness_projector", "liveness_ingestion", "fanout",
-                  "fanout_reducer", "fanout_ingestion", "search",
+                  "fanout_reducer", "fanout_ingestion", "fanout_clouddrift", "search",
                   "disposable_storage", "trustchain", "claim_intents")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
@@ -83,7 +86,8 @@ READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
                     "readiness_a_generation", "readiness_b_generation",
                     "readiness_b_facts_impact", "readiness_b_supply_winners",
                     "readiness_a_ingestion", "readiness_b_ingestion",
-                    "readiness_a_ownedpackage", "readiness_a_relationship")
+                    "readiness_a_ownedpackage", "readiness_a_relationship",
+                    "readiness_a_cloudevidence", "readiness_b_clouddrift")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -119,6 +123,9 @@ DSNS = {
     "readiness_b_ingestion": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_a_ownedpackage": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_a_relationship": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "fanout_clouddrift": "ESHU_POSTGRES_DSN",
+    "readiness_a_cloudevidence": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_clouddrift": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -189,6 +196,9 @@ DATABASES = {
     "readiness_b_ingestion": "eshu_readiness_b_ingestion_scheduled",
     "readiness_a_ownedpackage": "eshu_readiness_a_ownedpackage_scheduled",
     "readiness_a_relationship": "eshu_readiness_a_relationship_scheduled",
+    "fanout_clouddrift": "eshu_fanout_clouddrift_scheduled",
+    "readiness_a_cloudevidence": "eshu_readiness_a_cloudevidence_scheduled",
+    "readiness_b_clouddrift": "eshu_readiness_b_clouddrift_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -268,14 +278,18 @@ GROUP_LABELS = {
     "readiness_a_ingestion": "readiness A ingestion", "readiness_b_ingestion": "readiness B ingestion",
     "readiness_a_ownedpackage": "readiness A ownedpackage",
     "readiness_a_relationship": "readiness A relationship",
+    "fanout_clouddrift": "fanout clouddrift",
+    "readiness_a_cloudevidence": "readiness A cloudevidence",
+    "readiness_b_clouddrift": "readiness B clouddrift",
 }
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
-                        "fanout_ingestion": "15m",
+                        "fanout_ingestion": "15m", "fanout_clouddrift": "15m",
                         "readiness_a_queue": "12m", "readiness_b_queue": "12m",
                         "readiness_a_generation": "12m", "readiness_b_generation": "12m",
                         "readiness_b_facts_impact": "12m", "readiness_b_supply_winners": "12m",
                         "readiness_a_ingestion": "12m", "readiness_b_ingestion": "12m",
-                        "readiness_a_ownedpackage": "12m", "readiness_a_relationship": "12m"}
+                        "readiness_a_ownedpackage": "12m", "readiness_a_relationship": "12m",
+                        "readiness_a_cloudevidence": "12m", "readiness_b_clouddrift": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
                    "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
 QUEUE_STORAGE_STEPS = (
@@ -285,7 +299,8 @@ QUEUE_STORAGE_STEPS = (
     "Create fresh fanout reducer queue database", "Run fanout reducer queue proofs")
 INGESTION_STORAGE_STEPS = (
     "Create fresh liveness ingestion database", "Run liveness ingestion proofs",
-    "Create fresh fanout ingestion database", "Run fanout ingestion proofs")
+    "Create fresh fanout ingestion database", "Run fanout ingestion proofs",
+    "Create fresh fanout clouddrift database", "Run fanout clouddrift proofs")
 QUEUE_READINESS_STEPS = (
     "Create fresh readiness A queue database", "Run readiness A queue proofs",
     "Create fresh readiness B queue database", "Run readiness B queue proofs")
@@ -297,7 +312,9 @@ GENERATION_READINESS_STEPS = (
     "Create fresh readiness A ingestion database", "Run readiness A ingestion proofs",
     "Create fresh readiness B ingestion database", "Run readiness B ingestion proofs",
     "Create fresh readiness A ownedpackage database", "Run readiness A ownedpackage proofs",
-    "Create fresh readiness A relationship database", "Run readiness A relationship proofs")
+    "Create fresh readiness A relationship database", "Run readiness A relationship proofs",
+    "Create fresh readiness A cloudevidence database", "Run readiness A cloudevidence proofs",
+    "Create fresh readiness B clouddrift database", "Run readiness B clouddrift proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -327,6 +344,9 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "readiness_b_ingestion": (5, 6),
     "readiness_a_ownedpackage": (1, 1),
     "readiness_a_relationship": (2, 7),
+    "fanout_clouddrift": (2, 5),
+    "readiness_a_cloudevidence": (1, 3),
+    "readiness_b_clouddrift": (1, 3),
     "claim": (13, 36),
     "liveness": (1, 2),
     "fanout": (3, 3),

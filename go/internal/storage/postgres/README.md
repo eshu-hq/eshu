@@ -174,7 +174,7 @@ on repository maintenance.
 
 ### Multi-cloud runtime drift evidence loader
 
-`PostgresMultiCloudRuntimeDriftEvidenceLoader` backs
+`clouddrift.PostgresMultiCloudRuntimeDriftEvidenceLoader` (`cloud/drift`) backs
 `DomainMultiCloudRuntimeDrift` by joining observed cloud inventory, active
 Terraform state, and Terraform config through one canonical `cloud_resource_uid`
 keyspace. The reads are bounded by `(scope_id, generation_id)`, observed-identity
@@ -183,8 +183,8 @@ case-folded only for `/subscriptions/` identities, while AWS/GCP identity casing
 stays exact.
 
 This is the WRITE-side join; the READ-side sibling
-(`cloud_runtime_drift_aggregate_findings.go` follow-up) is a different
-concern living on `MultiCloudRuntimeDriftFindingStore`:
+(`cloud/drift/runtime_aggregate_findings.go` follow-up) is a different
+concern living on `clouddrift.MultiCloudRuntimeDriftFindingStore`:
 `ListActiveFindingsAcrossProviders`/`CountActiveFindingsAcrossProviders` query
 BOTH `reducer_multi_cloud_runtime_drift_finding` and
 `reducer_aws_cloud_runtime_drift_finding` (the fact kind
@@ -384,7 +384,7 @@ Primary groups:
   still record `eshu_dp_postgres_query_duration_seconds`, with no span. The
   partition lease batch span and its lock wait: `exported-surface-guide.md`.
 - `PostgresAWSCloudRuntimeDriftEvidenceLoader` and
-  `PostgresMultiCloudRuntimeDriftEvidenceLoader` label reads on `postgres.query`
+  `clouddrift.PostgresMultiCloudRuntimeDriftEvidenceLoader` label reads on `postgres.query`
   spans (`aws_runtime_drift_resources`, `aws_runtime_drift_active_state_by_arn`),
   log malformed rows with fingerprints only (`state_resource_payload_decode`,
   `state_resource_arn_redacted`), and drop redacted comparable attributes (and

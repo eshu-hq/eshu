@@ -1,0 +1,11 @@
+{
+  "go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_live_test.go": {
+    "group": "readiness_b_clouddrift",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
+    "tests": [
+      "TestConfigStateDriftRepoReopenTriggerConcurrentAckContentionLive",
+      "TestConfigStateDriftRepoReopenTriggerDeletionsAndDeconflictionLive",
+      "TestConfigStateDriftRepoReopenTriggerLifecycleAndExplainLive"
+    ]
+  }
+}

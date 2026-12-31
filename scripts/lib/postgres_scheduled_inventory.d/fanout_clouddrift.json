@@ -1,0 +1,19 @@
+{
+  "go/internal/storage/postgres/cloud/drift/overlay_backend_canonical_live_test.go": {
+    "group": "fanout_clouddrift",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
+    "tests": [
+      "TestDeltaOverlayTerraformBackendCanonicalDifferential"
+    ]
+  },
+  "go/internal/storage/postgres/cloud/drift/repo_reopen_pending_live_test.go": {
+    "group": "fanout_clouddrift",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift",
+    "tests": [
+      "TestDriftRepoReopenPendingConcurrentClaimDisjointLive",
+      "TestDriftRepoReopenPendingDueIndexPlanLive",
+      "TestDriftRepoReopenPendingFailureRecoveryOnIdleRepositoryLive",
+      "TestDriftRepoReopenPendingGenerationGuardLive"
+    ]
+  }
+}

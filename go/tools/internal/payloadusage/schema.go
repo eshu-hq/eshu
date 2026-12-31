@@ -66,8 +66,8 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// GCP family: the two cloud kinds the reducer decodes, plus
 	// gcp_tag_observation, whose only production payload consumer is the
 	// shared cloud-tag-evidence storage loader
-	// (go/internal/storage/postgres/cloud_tag_evidence.go), decoded through
-	// decodeGCPTagObservation in factschema_decode_cloud_tag_evidence.go
+	// (go/internal/storage/postgres/cloud/evidence/tag.go), decoded through
+	// decodeGCPTagObservation in factschema_decode_tag.go
 	// (#4686).
 	"FactKindGCPCloudResource":     "gcp_cloud_resource.v1.schema.json",
 	"FactKindGCPCloudRelationship": "gcp_cloud_relationship.v1.schema.json",

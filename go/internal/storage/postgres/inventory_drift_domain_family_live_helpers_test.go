@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -132,24 +133,24 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'decoy', $1, $5, $5, '{}'::j
 			plan := explainAnalyzeText13121(t, ctx, database, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
 			assertPlanPrunesToCloudInfra13121(t, name, plan, requireARNIndex, arnIndexOnCloudInfra)
 		}
-		assertPruned("listCloudInventorySourceFactsForGenerationQuery", listCloudInventorySourceFactsForGenerationQuery, false, invScope, invGen)
-		assertPruned("listActiveTerraformStateMatchesForAWSARNsQuery", listActiveTerraformStateMatchesForAWSARNsQuery, true, string(encodedARNs))
+		assertPruned("cloudevidence.ListCloudInventorySourceFactsForGenerationQuery", cloudevidence.ListCloudInventorySourceFactsForGenerationQuery, false, invScope, invGen)
+		assertPruned("cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery", cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery, true, string(encodedARNs))
 		assertPruned("drift.ListAWSCloudRuntimeResourcesForGenerationQuery", drift.ListAWSCloudRuntimeResourcesForGenerationQuery, false, fixture.awsScopeID, fixture.awsGenerationID)
 		assertPruned("drift.ListActiveStateResourcesForAWSARNsQuery", drift.ListActiveStateResourcesForAWSARNsQuery, true, fixture.awsScopeID, fixture.awsGenerationID, string(encodedARNs))
 
 		// Also prove generic plans (pgx prepared statement cache) prune exclusively
 		// to fact_records_cloud_infra and seek the ARN index.
-		assertGenericPruned13121(t, ctx, database, "df13121_ci_arn", "(jsonb)", listActiveTerraformStateMatchesForAWSARNsQuery, arnIndexOnCloudInfra,
+		assertGenericPruned13121(t, ctx, database, "df13121_ci_arn", "(jsonb)", cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery, arnIndexOnCloudInfra,
 			awsDriftQuoteLiteral(string(encodedARNs)))
 		assertGenericPruned13121(t, ctx, database, "df13121_drift_arn", "(text, text, jsonb)", drift.ListActiveStateResourcesForAWSARNsQuery, arnIndexOnCloudInfra,
 			awsDriftQuoteLiteral(fixture.awsScopeID)+", "+awsDriftQuoteLiteral(fixture.awsGenerationID)+", "+awsDriftQuoteLiteral(string(encodedARNs)))
 
 		// Confirm functional outputs on the post-524 partitioned table.
-		invRows := collectQueryRows13121(t, ctx, database, listCloudInventorySourceFactsForGenerationQuery, invScope, invGen)
+		invRows := collectQueryRows13121(t, ctx, database, cloudevidence.ListCloudInventorySourceFactsForGenerationQuery, invScope, invGen)
 		if len(invRows) != 4 {
-			t.Fatalf("listCloudInventorySourceFactsForGenerationQuery returned %d rows, want 4", len(invRows))
+			t.Fatalf("ListCloudInventorySourceFactsForGenerationQuery returned %d rows, want 4", len(invRows))
 		}
-		ciStateRows := collectQueryRows13121(t, ctx, database, listActiveTerraformStateMatchesForAWSARNsQuery, string(encodedARNs))
+		ciStateRows := collectQueryRows13121(t, ctx, database, cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery, string(encodedARNs))
 		if len(ciStateRows) != fixture.wantRows {
 			t.Fatalf("listActiveTerraformStateMatchesForAWSARNsQuery returned %d rows, want %d", len(ciStateRows), fixture.wantRows)
 		}
@@ -423,8 +424,8 @@ func assertPre524NullDomainFamilyParity13121(t *testing.T, ctx context.Context, 
 			return out
 		}
 		return map[string][]string{
-			"cloud_inventory_source": normalize(collectQueryRows13121(t, ctx, conn, listCloudInventorySourceFactsForGenerationQuery, awsScope, awsGen)),
-			"cloud_inventory_state":  normalize(collectQueryRows13121(t, ctx, conn, listActiveTerraformStateMatchesForAWSARNsQuery, string(encoded))),
+			"cloud_inventory_source": normalize(collectQueryRows13121(t, ctx, conn, cloudevidence.ListCloudInventorySourceFactsForGenerationQuery, awsScope, awsGen)),
+			"cloud_inventory_state":  normalize(collectQueryRows13121(t, ctx, conn, cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery, string(encoded))),
 			"aws_drift_resources":    normalize(collectQueryRows13121(t, ctx, conn, drift.ListAWSCloudRuntimeResourcesForGenerationQuery, awsScope, awsGen)),
 			"aws_drift_state":        normalize(collectQueryRows13121(t, ctx, conn, drift.ListActiveStateResourcesForAWSARNsQuery, awsScope, awsGen, string(encoded))),
 		}

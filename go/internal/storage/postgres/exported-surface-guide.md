@@ -130,22 +130,34 @@ the concrete adapters stay here.
   `aws_cloud_runtime_drift` reducer domain, including explicit unknown and
   ambiguous owner evidence when coverage or deterministic owner signals are
   insufficient
-- `PostgresCloudInventoryEvidenceLoader` — bounded read of the three provider
+- `cloudevidence.PostgresCloudInventoryEvidenceLoader` (`cloud/evidence`) — bounded read of the provider
   inventory source fact kinds (`aws_resource`, `gcp_cloud_resource`,
-  `azure_cloud_resource`) for one scope generation, mapped into the shared
+  `azure_cloud_resource`, Cloudflare kinds) for one scope generation, mapped into the shared
   `reducer.CloudInventoryRecord` shape for the `cloud_inventory_admission`
   reducer domain
-- `PostgresCloudIdentityPolicyEvidenceLoader` — bounded read of Azure identity
+- `cloudevidence.PostgresCloudIdentityPolicyEvidenceLoader` (`cloud/evidence`) — bounded read of Azure identity
   observation facts for one scope generation, mapped into safe
   `reducer.CloudIdentityPolicyEvidenceRecord` rows. The loader keeps only
   bounded identity/role classes and keyed principal/client/object/tenant
   fingerprints, never raw principal GUIDs or assignment scopes.
-- `PostgresMultiCloudRuntimeDriftEvidenceLoader` — bounded observed →
+- `cloudevidence.PostgresCloudTagEvidenceLoader` and
+  `cloudevidence.PostgresCloudResourceChangeEvidenceLoader` (`cloud/evidence`) — bounded
+  tag-fingerprint and additive Azure resource-change evidence loaders;
+  `cloudevidence.RequireCloudAdmissionDrainedForScope`,
+  `cloudevidence.LiveAdmissionCloudUIDsForScope`, and
+  `cloudevidence.LiveEC2PostureUIDs` enforce global liveness probes for graph
+  retraction.
+- `clouddrift.PostgresMultiCloudRuntimeDriftEvidenceLoader` (`cloud/drift`) — bounded observed →
   active Terraform state → owned Terraform config join for the
   `multi_cloud_runtime_drift` reducer domain, keyed on canonical
   `cloud_resource_uid` so AWS, GCP, and Azure share one drift path; resolves
   every layer through `cloudinventory` without inventing a second keyspace and
   reuses the shared `tfstatebackend` config-owner resolution
+- `clouddrift.TerraformDriftOverlay`, `clouddrift.ConfigStateDriftRuntimeTrigger`,
+  `clouddrift.MultiCloudRuntimeDriftFindingStore`, and
+  `clouddrift.TerraformConfigStateDriftFindingStore` (`cloud/drift`) — delta-overlay
+  Terraform drift readers, runtime/repo-reopen config-state drift trigger, and
+  active drift-finding readback stores.
 
 **Content stores**
 

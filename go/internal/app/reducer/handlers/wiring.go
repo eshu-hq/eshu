@@ -33,6 +33,7 @@ import (
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -131,7 +132,7 @@ func BuildDriftHandlers(
 	// rows merge back in, so drift matches a full generation. The
 	// evidence loader keeps its orchestration and takes only the
 	// overlaid config leg through the seam.
-	driftOverlay := postgres.TerraformDriftOverlay{Store: postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger), Caller: pgtfstate.TerraformBackendCallerReducer}
+	driftOverlay := clouddrift.TerraformDriftOverlay{DB: database, Instruments: instruments, Logger: logger, Caller: pgtfstate.TerraformBackendCallerReducer}
 	// awsDriftEvidenceLoader joins current AWS resources to active state by
 	// ARN. It also serves the ARN snapshot for the reopen fingerprint
 	// record (#10878): the same join input the handler classified.

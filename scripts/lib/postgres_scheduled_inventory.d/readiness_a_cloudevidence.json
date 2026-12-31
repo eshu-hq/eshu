@@ -1,0 +1,11 @@
+{
+  "go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_test.go": {
+    "group": "readiness_a_cloudevidence",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence",
+    "tests": [
+      "TestCloudInventoryTFStateMultiCloudIndexPlanAndScaleLive",
+      "TestCloudInventoryTFStateOriginsConcurrencyAndProducerConsumerLive",
+      "TestCloudInventoryTFStateOriginsLive"
+    ]
+  }
+}

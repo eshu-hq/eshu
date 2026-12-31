@@ -169,8 +169,15 @@ jobs:
               - 'go/internal/storage/postgres/client_loss_lock_release_live_test.go'
               - 'go/internal/storage/postgres/cloud/dns/*.go'
               - 'go/internal/storage/postgres/cloud/dns/store_live_test.go'
-              - 'go/internal/storage/postgres/cloud_inventory_evidence_sql.go'
-              - 'go/internal/storage/postgres/cloud_inventory_identity_decode.go'
+              - 'go/internal/storage/postgres/cloud/drift/multi_cloud_runtime_evidence_sql.go'
+              - 'go/internal/storage/postgres/cloud/drift/overlay_backend_canonical_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_pending_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_live_test.go'
+              - 'go/internal/storage/postgres/cloud/drift/repo_reopen_trigger_perf_live_helpers_test.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_identity_decode.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_sql.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_helpers_test.go'
+              - 'go/internal/storage/postgres/cloud/evidence/inventory_tfstate_origins_live_test.go'
               - 'go/internal/storage/postgres/cloudflare/*.go'
               - 'go/internal/storage/postgres/cloudflare/store_live_test.go'
               - 'go/internal/storage/postgres/cloudposture/*.go'
@@ -214,10 +221,6 @@ jobs:
               - 'go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go'
               - 'go/internal/storage/postgres/domain_readiness_gates_live_test.go'
               - 'go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go'
-              - 'go/internal/storage/postgres/drift_overlay_backend_canonical_live_test.go'
-              - 'go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go'
-              - 'go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go'
-              - 'go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go'
               - 'go/internal/storage/postgres/fact_domain_family_sql_live_test.go'
               - 'go/internal/storage/postgres/fact_domain_family_writers_live_test.go'
               - 'go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go'
@@ -322,8 +325,6 @@ jobs:
               - 'go/internal/storage/postgres/intents/lease.go'
               - 'go/internal/storage/postgres/intents/refresh_fence_live_test.go'
               - 'go/internal/storage/postgres/internal/pgshared/*.go'
-              - 'go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go'
-              - 'go/internal/storage/postgres/inventory_tfstate_origins_live_test.go'
               - 'go/internal/storage/postgres/kubernetes/*.go'
               - 'go/internal/storage/postgres/kubernetes/cross_scope_live_test.go'
               - 'go/internal/storage/postgres/kubernetes/ownership_live_test.go'
@@ -332,7 +333,6 @@ jobs:
               - 'go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go'
               - 'go/internal/storage/postgres/migration_545_drop_retired_supply_chain_audit_and_supports_dirty_live_test.go'
               - 'go/internal/storage/postgres/migrations/**'
-              - 'go/internal/storage/postgres/multi_cloud_runtime_drift_evidence_sql.go'
               - 'go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go'
               - 'go/internal/storage/postgres/observabilityassets/*.go'
               - 'go/internal/storage/postgres/observabilityassets/store_live_test.go'
@@ -402,14 +402,14 @@ jobs:
               - 'go/internal/storage/postgres/relationship/backstop_lease_spy_test.go'
               - 'go/internal/storage/postgres/relationship/backstop_live_test.go'
               - 'go/internal/storage/postgres/relationship/backstop_store.go'
+              - 'go/internal/storage/postgres/relationship/completion_wake.go'
+              - 'go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go'
               - 'go/internal/storage/postgres/relationship_family_binary_proof_test.go'
               - 'go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go'
               - 'go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go'
-              - 'go/internal/storage/postgres/relationship/completion_wake.go'
-              - 'go/internal/storage/postgres/relationship/store_completion_wake_retraction_live_test.go'
               - 'go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go'
               - 'go/internal/storage/postgres/repository_freshness_resolve_plan_live_test.go'
               - 'go/internal/storage/postgres/repository_freshness_sql.go'
@@ -545,7 +545,7 @@ jobs:
               - 'scripts/lib/postgres_scheduled_runner.py'
               - 'scripts/lib/postgres_scheduled_workflow.py'
               - 'scripts/lib/reducer_contention_events.py'
-              - 'scripts/verify/live-tests-ledger.py'
+              - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
               - 'scripts/tests/test-postgres-scheduled-contract.py'
               - 'scripts/tests/test-postgres-scheduled-fragments.py'
               - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
@@ -554,12 +554,12 @@ jobs:
               - 'scripts/tests/test-postgres-scheduled-rerun.py'
               - 'scripts/tests/test-postgres-scheduled-runner.py'
               - 'scripts/tests/test-postgres-scheduled-workflow.py'
-              - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
+              - 'scripts/verify/live-tests-ledger.py'
               - 'scripts/verify/live-tests-ledger.sh'
-              - 'specs/ci/gates.d/gates-09.yaml'
               - 'specs/ci-gates.v1.yaml'
-              - 'specs/ci/pr-workflows.d/live-postgres.yml'
+              - 'specs/ci/gates.d/gates-09.yaml'
               - 'specs/ci/live-tests.d/**'
+              - 'specs/ci/pr-workflows.d/live-postgres.yml'
               - 'specs/live-tests.v1.yaml'
 
   live-postgres-migrations:
@@ -1608,6 +1608,9 @@ jobs:
             ${{ runner.temp }}/proof-bundle/readiness_b_ingestion.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_a_ownedpackage.jsonl
             ${{ runner.temp }}/proof-bundle/readiness_a_relationship.jsonl
+            ${{ runner.temp }}/proof-bundle/fanout_clouddrift.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_a_cloudevidence.jsonl
+            ${{ runner.temp }}/proof-bundle/readiness_b_clouddrift.jsonl
           if-no-files-found: error
           retention-days: 14
   calibration-shards:

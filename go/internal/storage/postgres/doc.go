@@ -241,15 +241,16 @@
 // absent from config. Unresolved backend ownership produces unknown-management
 // evidence and ambiguous backend ownership produces ambiguous-management
 // evidence because config absence is not proven.
-// PostgresMultiCloudRuntimeDriftEvidenceLoader serves the reducer's
-// provider-neutral runtime drift handler: it loads observed AWS, GCP, and Azure
-// inventory facts for one scope generation, resolves each provider raw identity
-// into the shared cloud_resource_uid keyspace, joins active
-// terraform_state_resource facts whose provider-native identity re-resolves to
-// the same uid, and reuses the AWS loader's state-backend config resolution to
-// decide config presence. It keys every layer on the canonical uid instead of an
-// ARN so AWS, GCP, and Azure share one drift path, and it never fabricates a uid
-// for an identity that cannot key into the shared keyspace.
+// clouddrift.PostgresMultiCloudRuntimeDriftEvidenceLoader (cloud/drift leaf)
+// serves the reducer's provider-neutral runtime drift handler: it loads
+// observed AWS, GCP, and Azure inventory facts for one scope generation,
+// resolves each provider raw identity into the shared cloud_resource_uid
+// keyspace, joins active terraform_state_resource facts whose provider-native
+// identity re-resolves to the same uid, and reuses the AWS loader's
+// state-backend config resolution to decide config presence. It keys every
+// layer on the canonical uid instead of an ARN so AWS, GCP, and Azure share
+// one drift path, and it never fabricates a uid for an identity that cannot
+// key into the shared keyspace.
 // AWSCloudRuntimeDriftFindingStore is the fact-backed read side for that
 // publication path; it rejects unscoped filters, keeps reads on the active
 // generation, validates account and region values before building 3-part
@@ -367,12 +368,13 @@
 // (linksfreshnessstore.AckJournalGateSQL). Off, Ack sends exactly the
 // statements it sent before.
 //
-// ConfigStateDriftRuntimeTrigger addresses the runtime delta-trigger gap
-// EnqueueConfigStateDriftIntents' doc comment anticipated (issue #5593): a
-// terraform_state_snapshot landing outside a bootstrap-index pass was never
-// drift-evaluated until the next bootstrap run, because bootstrap's Phase 3.5
-// sweep was the only producer of config_state_drift reducer intents. Wired
-// only on the ingester's projectorqueue.ProjectorQueue (never bootstrap-index's — see
+// clouddrift.ConfigStateDriftRuntimeTrigger (cloud/drift leaf) addresses the
+// runtime delta-trigger gap EnqueueConfigStateDriftIntents' doc comment
+// anticipated (issue #5593): a terraform_state_snapshot landing outside a
+// bootstrap-index pass was never drift-evaluated until the next bootstrap run,
+// because bootstrap's Phase 3.5 sweep was the only producer of config_state_drift
+// reducer intents. Wired only on the ingester's projectorqueue.ProjectorQueue
+// (never bootstrap-index's — see
 // projectorqueue.ProjectorQueue.ConfigStateDriftTrigger's doc comment), it enqueues one
 // config_state_drift intent through the same ReducerIntentWriter contract
 // immediately after a state_snapshot:* scope generation activates via Ack,
@@ -385,7 +387,7 @@
 // reads directly (tfstate_backend_canonical.go) with no dependency on this
 // generation's own correlation.
 //
-// Repository Terraform config changes (#12217): ConfigStateDriftRuntimeTrigger also
+// Repository Terraform config changes (#12217): clouddrift.ConfigStateDriftRuntimeTrigger also
 // implements projectorqueue.ConfigStateDriftRepositoryTrigger. When an activated scope.KindRepository
 // generation changes HCL TerraformBackend or TerraformResource facts (or removes a
 // declared backend or last .tf file) relative to config_state_drift_repo_reopen_fingerprints

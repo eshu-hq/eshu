@@ -103,10 +103,6 @@ var (
 	producerEvidenceFactKindPattern = regexp.MustCompile(`fact_kind\s+IN\s*\(([^)]*)\)|fact_kind\s*=\s*'([^']*)'`)
 )
 
-func stringSlicesEqual(a, b []string) bool {
-	return slices.Equal(a, b)
-}
-
 func newEnqueueInstruments(t *testing.T) (*telemetry.Instruments, sdkmetric.Reader) {
 	t.Helper()
 	reader := sdkmetric.NewManualReader()
@@ -145,25 +141,6 @@ func assertCounterPresentWithLabels(t *testing.T, rm metricdata.ResourceMetrics,
 		}
 	}
 	t.Fatalf("counter %q absent or missing labels %v in collected metrics", name, want)
-}
-
-func counterTotal(rm metricdata.ResourceMetrics, name string) int64 {
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != name {
-				continue
-			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
-			for _, dp := range sum.DataPoints {
-				total += dp.Value
-			}
-		}
-	}
-	return total
 }
 
 func fakeAcceptedFactIDRows(args []any) [][]any {

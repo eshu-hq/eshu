@@ -389,13 +389,6 @@ func requireParkedWait(t *testing.T, ctx context.Context, db *sql.DB, scopeID, g
 	}
 }
 
-type rowsAffectedResult struct {
-	rowsAffected int64
-}
-
-func (r rowsAffectedResult) LastInsertId() (int64, error) { return 0, nil }
-func (r rowsAffectedResult) RowsAffected() (int64, error) { return r.rowsAffected, nil }
-
 func runtimeFenceQueue(db *sql.DB, owner string, domain reducercontract.Domain, clock func() time.Time) reducerqueue.ReducerQueue {
 	return func() reducerqueue.ReducerQueue {
 		queue := reducerqueue.NewReducerQueue(pgshared.SQLDB{DB: db}, owner, time.Minute)

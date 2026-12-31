@@ -21,6 +21,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	ownerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -839,7 +840,7 @@ func TestCloudflareStoreLiveCloudInventoryAdmissionAndLiveness(t *testing.T) {
 	}, now)
 
 	admHandler := reducercloudinventory.CloudInventoryAdmissionHandler{
-		EvidenceLoader: postgres.PostgresCloudInventoryEvidenceLoader{DB: postgres.SQLDB{DB: db}},
+		EvidenceLoader: cloudevidence.PostgresCloudInventoryEvidenceLoader{DB: postgres.SQLDB{DB: db}},
 		Writer:         reducercloudinventory.PostgresCloudInventoryAdmissionWriter{DB: db},
 	}
 	resB, err := admHandler.Handle(ctx, reducercontract.Intent{
@@ -853,7 +854,7 @@ func TestCloudflareStoreLiveCloudInventoryAdmissionAndLiveness(t *testing.T) {
 	}
 
 	// Verify all three UIDs landed in reducer_cloud_resource_identity and are returned alive by LiveAdmissionCloudUIDsForScope.
-	alive, err := postgres.LiveAdmissionCloudUIDsForScope(ctx, postgres.SQLDB{DB: db}, postgres.CloudAdmissionDrainFilter{}, []string{sharedUID, accessUID, logpushUID, deadUID})
+	alive, err := cloudevidence.LiveAdmissionCloudUIDsForScope(ctx, postgres.SQLDB{DB: db}, cloudevidence.CloudAdmissionDrainFilter{}, []string{sharedUID, accessUID, logpushUID, deadUID})
 	if err != nil {
 		t.Fatalf("LiveAdmissionCloudUIDsForScope() error = %v", err)
 	}

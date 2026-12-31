@@ -11,7 +11,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	cloudevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/evidence"
 )
+
+const awsDriftStateARNBoundary = "),\nstate_arn_matches AS MATERIALIZED ("
 
 // TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121 pins Slice 3 of
 // #13121: every fact_records scan in cloud_inventory_evidence_sql.go and
@@ -27,19 +30,19 @@ func TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121(t *testing.T) {
 		return "(" + alias + ".domain_family = 'cloud_infra' OR " + alias + ".domain_family IS NULL)"
 	}
 
-	t.Run("listCloudInventorySourceFactsForGenerationQuery", func(t *testing.T) {
+	t.Run("ListCloudInventorySourceFactsForGenerationQuery", func(t *testing.T) {
 		t.Parallel()
-		if got := strings.Count(listCloudInventorySourceFactsForGenerationQuery, "FROM fact_records AS fact"); got != 1 {
+		if got := strings.Count(cloudevidence.ListCloudInventorySourceFactsForGenerationQuery, "FROM fact_records AS fact"); got != 1 {
 			t.Fatalf("fact_records scan count = %d, want 1", got)
 		}
-		if got := strings.Count(listCloudInventorySourceFactsForGenerationQuery, cloudPred("fact")); got != 1 {
+		if got := strings.Count(cloudevidence.ListCloudInventorySourceFactsForGenerationQuery, cloudPred("fact")); got != 1 {
 			t.Fatalf("cloud_infra predicate count = %d, want 1", got)
 		}
 	})
 
-	t.Run("listActiveTerraformStateMatchesForAWSARNsQuery", func(t *testing.T) {
+	t.Run("ListActiveTerraformStateMatchesForAWSARNsQuery", func(t *testing.T) {
 		t.Parallel()
-		q := listActiveTerraformStateMatchesForAWSARNsQuery
+		q := cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery
 		if got := strings.Count(q, "FROM fact_records AS "); got != 2 {
 			t.Fatalf("fact_records scan count = %d, want 2", got)
 		}
@@ -104,7 +107,7 @@ func TestCloudInventoryAndAWSDriftQueriesPruneDomainFamily13121(t *testing.T) {
 			file      string
 			wantScans int
 		}{
-			{"cloud_inventory_evidence_sql.go", 3},
+			{"cloud/evidence/inventory_sql.go", 3},
 			{"aws/drift/evidence_sql.go", 3},
 		} {
 			raw, err := os.ReadFile(tc.file)
@@ -142,8 +145,8 @@ func TestCloudInventoryAndAWSDriftFactKindsMatchDomainFamilyRegistry13121(t *tes
 		wantKinds []string
 	}{
 		{
-			name: "listCloudInventorySourceFactsForGenerationQuery",
-			sql:  listCloudInventorySourceFactsForGenerationQuery,
+			name: "ListCloudInventorySourceFactsForGenerationQuery",
+			sql:  cloudevidence.ListCloudInventorySourceFactsForGenerationQuery,
 			wantKinds: []string{
 				"aws_resource",
 				"gcp_cloud_resource",
@@ -157,8 +160,8 @@ func TestCloudInventoryAndAWSDriftFactKindsMatchDomainFamilyRegistry13121(t *tes
 			},
 		},
 		{
-			name: "listActiveTerraformStateMatchesForAWSARNsQuery",
-			sql:  listActiveTerraformStateMatchesForAWSARNsQuery,
+			name: "ListActiveTerraformStateMatchesForAWSARNsQuery",
+			sql:  cloudevidence.ListActiveTerraformStateMatchesForAWSARNsQuery,
 			wantKinds: []string{
 				"terraform_state_resource",
 				"terraform_state_snapshot",

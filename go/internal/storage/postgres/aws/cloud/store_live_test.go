@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
+	clouddrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/drift"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
@@ -258,8 +259,8 @@ func TestECSTfstateStoreLiveRealParseAndSupersededGenerations(t *testing.T) {
 		"arn:aws:ecs:us-east-1:123456789012:service/prod/billing", false, now)
 
 	store := awscloud.NewECSTfstateStore(postgres.SQLDB{DB: db}, 0)
-	store.BackendResolver = tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
-		Store: postgres.NewFactStore(postgres.SQLDB{DB: db}),
+	store.BackendResolver = tfstatebackend.NewResolver(clouddrift.TerraformDriftOverlay{
+		DB: postgres.SQLDB{DB: db},
 	})
 
 	res, err := store.ListECSTfstateClaims(ctx, []string{"orders", "orders-stale", "orders-tomb", "billing"})

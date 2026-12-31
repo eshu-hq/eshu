@@ -196,7 +196,7 @@
 //     accepted rate the ambiguous write already has (one row per
 //     scope+generation, upserted by stable fact id, and only the active
 //     generation's row is ever queryable — see
-//     go/internal/storage/postgres/terraform_config_state_drift_findings.go's
+//     go/internal/storage/postgres/cloud/drift/terraform_config_state_findings.go's
 //     `scope.active_generation_id = fact.generation_id` filter), not a new
 //     unbounded category. The Terragrunt local-backend case that originally
 //     surfaced this gap (a `remote_state { backend = "local" }` block whose

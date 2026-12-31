@@ -31,6 +31,7 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "fanout_reducer": _fanout_extra_envs("eshu_fanout_reducer_scheduled"),
     "fanout_ingestion": _fanout_extra_envs("eshu_fanout_ingestion_scheduled"),
+    "fanout_clouddrift": _fanout_extra_envs("eshu_fanout_clouddrift_scheduled"),
     "readiness_a_queue": readiness_envs("eshu_readiness_a_queue_scheduled"),
     "readiness_b_queue": readiness_envs("eshu_readiness_b_queue_scheduled"),
     "readiness_a_generation": readiness_envs("eshu_readiness_a_generation_scheduled"),
@@ -46,6 +47,8 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "readiness_b_ingestion": readiness_envs("eshu_readiness_b_ingestion_scheduled"),
     "readiness_a_ownedpackage": readiness_envs("eshu_readiness_a_ownedpackage_scheduled"),
     "readiness_a_relationship": readiness_envs("eshu_readiness_a_relationship_scheduled"),
+    "readiness_a_cloudevidence": readiness_envs("eshu_readiness_a_cloudevidence_scheduled"),
+    "readiness_b_clouddrift": readiness_envs("eshu_readiness_b_clouddrift_scheduled"),
     "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
 }
 
