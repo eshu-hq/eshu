@@ -316,11 +316,14 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 		}
 		if !strings.Contains(plan, wantIdx) {
 			// The v1 baseline also carries the cloud_infra scope/generation
-			// leaf index; on this fixture the planner prices it below the
-			// GIN anchor index, and either seek proves the indexed read.
+			// leaf index and migration 009 adds the active fact_kind leaf
+			// index; on this small fixture the planner can price either
+			// B-tree leaf index below the GIN anchor index, and any of these
+			// seeks proves the indexed read without a Seq Scan.
 			alternatives := map[string][]string{
 				"fact_records_tfstate_resource_anchor_keys_v1_idx": {
 					"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
+					"fact_records_cloud_infra_active_fact_kind_idx",
 				},
 			}
 			accepted := false
