@@ -107,3 +107,57 @@ func TestChunkPredrainDeletePassesThePagedFamilyPairs(t *testing.T) {
 		t.Fatalf("chunk fact deletes = %d, want 1", deletes)
 	}
 }
+
+// TestChunkPruneQueriesUseLateralLimitOneProbes pins #13742: both chunk
+// predrain content prunes must probe retained facts with a bounded
+// LEFT JOIN LATERAL (... LIMIT 1) instead of NOT EXISTS, and
+// ChunkPruneEntitiesQuery must materialize its single-reference doomed CTE.
+// Under NOT EXISTS on cold planner stats (or PostgreSQL generic plans), the
+// planner pulls up the anti-join into Nested Loop Anti Join + Materialize over
+// fact_records_code (15M-18M join-filter rows per 6,000-key page) instead of
+// per-key seeks on fact_records_{file,content_entity}_key_idx.
+func TestChunkPruneQueriesUseLateralLimitOneProbes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		query string
+		wants []string
+	}{
+		{
+			name:  "ChunkPruneFilesQuery",
+			query: ChunkPruneFilesQuery,
+			wants: []string{
+				"LEFT JOIN LATERAL (",
+				"SELECT 1 AS found",
+				"LIMIT 1",
+				") AS live ON TRUE",
+				"WHERE live.found IS NULL",
+			},
+		},
+		{
+			name:  "ChunkPruneEntitiesQuery",
+			query: ChunkPruneEntitiesQuery,
+			wants: []string{
+				"doomed AS MATERIALIZED (",
+				"LEFT JOIN LATERAL (",
+				"SELECT 1 AS found",
+				"LIMIT 1",
+				") AS live ON TRUE",
+				"WHERE live.found IS NULL",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, want := range tc.wants {
+				if !strings.Contains(tc.query, want) {
+					t.Errorf("%s lacks %q:\n%s", tc.name, want, tc.query)
+				}
+			}
+			if strings.Contains(tc.query, "WHERE NOT EXISTS (") {
+				t.Errorf("%s still carries WHERE NOT EXISTS ( vulnerable to cold-stats Nested Loop Anti Join:\n%s", tc.name, tc.query)
+			}
+		})
+	}
+}

@@ -363,10 +363,13 @@ WHERE (domain_family, fact_id) IN (
 // ChunkPruneFilesQuery prunes content file rows whose
 // only live fact was in the deleted page (#7981): page keys replace the
 // batch prune's generation facts, and the doomed probe keeps a key any live
-// fact still names. References go in the same statement; secret lines follow
-// by FK cascade and are counted up front from the same doomed set, since the
-// cascade would hide them from a post-delete count. $1 repo ids, $2 paths,
-// parallel page-key arrays.
+// fact still names. The probe uses LEFT JOIN LATERAL (... LIMIT 1) instead of
+// NOT EXISTS so PostgreSQL always seeks fact_records_file_key_idx per page key
+// rather than collapsing into a Nested Loop Anti Join + Materialize over
+// fact_records_code on cold planner stats or generic plans (#13742). References
+// go in the same statement; secret lines follow by FK cascade and are counted
+// up front from the same doomed set, since the cascade would hide them from a
+// post-delete count. $1 repo ids, $2 paths, parallel page-key arrays.
 const ChunkPruneFilesQuery = `-- retention: over-limit chunk file prune
 WITH page_keys AS (
     SELECT DISTINCT unnest($1::text[]) AS repo_id, unnest($2::text[]) AS relative_path
@@ -374,14 +377,16 @@ WITH page_keys AS (
 doomed AS (
     SELECT page_key.repo_id, page_key.relative_path
     FROM page_keys AS page_key
-    WHERE NOT EXISTS (
-        SELECT 1
+    LEFT JOIN LATERAL (
+        SELECT 1 AS found
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'file' AND retained.is_tombstone = FALSE
           AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'relative_path' = page_key.relative_path
-    )
+        LIMIT 1
+    ) AS live ON TRUE
+    WHERE live.found IS NULL
 ),
 doomed_secrets AS (
     SELECT count(*) AS n
@@ -412,23 +417,29 @@ SELECT (SELECT count(*) FROM deleted_references), (SELECT count(*) FROM deleted_
 
 // ChunkPruneEntitiesQuery prunes content entity rows whose
 // only live fact was in the deleted page (#7981), same page-key/doomed shape
-// as files. The caller locks repositories first and deletes mirror orphans
-// after, the batch order. $1 repo ids, $2 entity ids, parallel arrays.
+// as files. doomed is explicitly MATERIALIZED because it is referenced once by
+// deleted_entities: inlining it lets PostgreSQL join page_keys against
+// content_entities before the retained-fact probe, touching non-doomed
+// content_entities rows on every batch (#13742). The caller locks repositories
+// first and deletes mirror orphans after, the batch order. $1 repo ids, $2
+// entity ids, parallel arrays.
 const ChunkPruneEntitiesQuery = `-- retention: over-limit chunk entity prune
 WITH page_keys AS (
     SELECT DISTINCT unnest($1::text[]) AS repo_id, unnest($2::text[]) AS entity_id
 ),
-doomed AS (
+doomed AS MATERIALIZED (
     SELECT page_key.repo_id, page_key.entity_id
     FROM page_keys AS page_key
-    WHERE NOT EXISTS (
-        SELECT 1
+    LEFT JOIN LATERAL (
+        SELECT 1 AS found
         FROM fact_records AS retained
         WHERE retained.fact_kind = 'content_entity' AND retained.is_tombstone = FALSE
           AND retained.domain_family = 'code'
           AND retained.payload->>'repo_id' = page_key.repo_id
           AND retained.payload->>'entity_id' = page_key.entity_id
-    )
+        LIMIT 1
+    ) AS live ON TRUE
+    WHERE live.found IS NULL
 ),
 deleted_entities AS (
     DELETE FROM content_entities AS entity

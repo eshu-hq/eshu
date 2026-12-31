@@ -8,8 +8,11 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
@@ -172,7 +175,133 @@ func TestGenerationRetentionContentPrunesFinishWithoutPlannerStatisticsLive(t *t
 		}
 		t.Logf("cold prune %s: %d rows in %s", name, deleted, time.Since(start))
 	}
+	assertChunkPruneColdPlansUseKeyIndexSeek(t, ctx, database, keys)
 	assertGenerationRetentionColdBatch(t, ctx, database, keys)
+}
+
+// assertChunkPruneColdPlansUseKeyIndexSeek proves #13742 on the unanalyzed
+// cold seed: both ChunkPruneEntitiesQuery and ChunkPruneFilesQuery must seek
+// their #7279 partial key index per page key in both custom and generic plan
+// modes, never collapsing into a Nested Loop Anti Join + Materialize or
+// BitmapAnd scan of fact_records_code.
+func assertChunkPruneColdPlansUseKeyIndexSeek(t *testing.T, ctx context.Context, database *sql.DB, keys int) {
+	t.Helper()
+	repos := make([]string, keys)
+	entityIDs := make([]string, keys)
+	filePaths := make([]string, keys)
+	for i := 0; i < keys; i++ {
+		repos[i] = "repo-cold"
+		entityIDs[i] = fmt.Sprintf("e-%d", i+1)
+		filePaths[i] = fmt.Sprintf("p-%d", i+1)
+	}
+	cases := []struct {
+		name      string
+		query     string
+		arg1      []string
+		arg2      []string
+		wantIndex string
+	}{
+		{
+			name:      "chunk_prune_entities",
+			query:     retentiongeneration.ChunkPruneEntitiesQuery,
+			arg1:      repos,
+			arg2:      entityIDs,
+			wantIndex: "fact_records_content_entity_key_idx",
+		},
+		{
+			name:      "chunk_prune_files",
+			query:     retentiongeneration.ChunkPruneFilesQuery,
+			arg1:      repos,
+			arg2:      filePaths,
+			wantIndex: "fact_records_file_key_idx",
+		},
+	}
+	explainGeneric := func(label, query string) string {
+		t.Helper()
+		conn, err := database.Conn(ctx)
+		if err != nil {
+			t.Fatalf("%s: conn: %v", label, err)
+		}
+		defer func() { _ = conn.Close() }()
+		var lines []string
+		err = conn.Raw(func(driverConn any) error {
+			sc, ok := driverConn.(*stdlib.Conn)
+			if !ok {
+				return fmt.Errorf("unexpected driver conn %T", driverConn)
+			}
+			res, err := sc.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+query).ReadAll()
+			if err != nil {
+				return err
+			}
+			for _, r := range res {
+				for _, row := range r.Rows {
+					if len(row) > 0 {
+						lines = append(lines, string(row[0]))
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("%s: EXPLAIN (GENERIC_PLAN): %v", label, err)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	for _, tc := range cases {
+		tx, err := database.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("%s (custom): begin: %v", tc.name, err)
+		}
+		if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '10s'"); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("%s (custom): set timeout: %v", tc.name, err)
+		}
+		rows, err := tx.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+tc.query, tc.arg1, tc.arg2)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("%s (custom): EXPLAIN: %v", tc.name, err)
+		}
+		var customLines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				_ = rows.Close()
+				_ = tx.Rollback()
+				t.Fatalf("%s (custom): scan plan: %v", tc.name, err)
+			}
+			customLines = append(customLines, line)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			_ = tx.Rollback()
+			t.Fatalf("%s (custom): rows: %v", tc.name, err)
+		}
+		_ = rows.Close()
+		_ = tx.Rollback()
+		customPlan := strings.Join(customLines, "\n")
+		genericPlan := explainGeneric(tc.name+" (generic)", tc.query)
+		if !strings.Contains(genericPlan, "$1") {
+			t.Errorf("%s (generic): EXPLAIN (GENERIC_PLAN) did not retain $1 parameter:\n%s", tc.name, genericPlan)
+		}
+		for _, mode := range []struct {
+			name string
+			plan string
+		}{
+			{name: "custom", plan: customPlan},
+			{name: "generic", plan: genericPlan},
+		} {
+			wantSeek := "Index Scan using " + tc.wantIndex
+			if !strings.Contains(mode.plan, wantSeek) {
+				t.Errorf("%s (%s): cold plan did not use %q:\n%s", tc.name, mode.name, wantSeek, mode.plan)
+			}
+			for _, forbidden := range []string{"Nested Loop Anti Join", "Materialize", "BitmapAnd"} {
+				if strings.Contains(mode.plan, forbidden) {
+					t.Errorf("%s (%s): cold plan regressed to %q:\n%s", tc.name, mode.name, forbidden, mode.plan)
+				}
+			}
+		}
+	}
 }
 
 // assertGenerationRetentionColdBatch runs the production row-count statement
