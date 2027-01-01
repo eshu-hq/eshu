@@ -55,7 +55,9 @@ spans, logs, or status fields.
 - Draft publication entries may record pending signature and provenance status,
   but published entries must not use placeholder digests or pending badge
   evidence.
-- Revocation wins over installable state.
+- Revocation wins over installable state: revoked entries (published or draft)
+  must set `installable: false` and `compatibilityBadge.policyResult: revoked`,
+  while non-revoked published entries require `policyResult: installable`.
 
 ## Related docs
 

@@ -105,14 +105,14 @@ Badges are designed to be machine-derived from entry metadata and registry CI re
 | --- | --- | --- |
 | `installable` | The entry passes the verifier, is `published`, has signed and verified provenance, a passed conformance proof, and is not revoked. | `compatibilityBadge.policyResult: installable` |
 | `missing_proof` | Signature, provenance, or conformance evidence is pending, absent, or failed. | `compatibilityBadge.policyResult: missing_proof`; verifier codes `missing_provenance_signature`, `missing_conformance_proof`, `failed_conformance_proof`, `missing_compatibility_badge` |
-| `revoked` | A tombstone matches the entry. | `revocation.revoked`; `revoked_package`; readback state `revoked` |
+| `revoked` | A tombstone matches the entry. | `compatibilityBadge.policyResult: revoked`; `revocation.revoked`; `revoked_package`; readback state `revoked` |
 | `incompatible` | The entry's `compatibleCore` range excludes a core version in its declared test matrix. | `incompatible_core`; readback state `incompatible` |
 | `unsupported_runtime` | The entry declares an SDK protocol, runtime adapter, or `componentType` the running core does not admit. | Manifest runtime validation (`collector-sdk/v1alpha1` through `v1alpha4`; adapters `oci` and `process`); `reserved_component_type` |
 | `blocked` | Any other verifier issue or registry check failure, such as a mutable tag, a namespace or fact-kind collision, or a signing-identity change without a rotation record. | Any issue in the `index verify` report; `fact_kind_collision`; `provenance_invalid` |
 
 When more than one badge applies, planned registry CI will report the first that matches this order: `revoked`, `unsupported_runtime`, `incompatible`, `blocked`, `missing_proof`, `installable`.
 
-Only `installable` and `missing_proof` exist as `policyResult` values in the verifier today. The other four are planned derivations for registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
+Only `installable`, `missing_proof`, and `revoked` exist as `policyResult` values in the verifier today (revoked entries require `installable: false` and `policyResult: revoked`; non-revoked published entries require `policyResult: installable`). The other three are planned derivations for registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
 
 ### Discovery Versus Runtime Trust
 

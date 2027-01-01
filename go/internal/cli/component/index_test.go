@@ -53,6 +53,22 @@ func TestRunIndexVerifyRejectsRevokedInstallableRulePack(t *testing.T) {
 	assertIndexVerifyIssue(t, body, "revoked_installable")
 }
 
+func TestRunIndexVerifyAcceptsPublishedRevokedRulePack(t *testing.T) {
+	t.Parallel()
+
+	body := strings.Replace(validRulePackIndexYAML(), "installable: true", "installable: false\n    revocation:\n      revoked: true\n      reason: publisher withdrew the pack", 1)
+	body = strings.Replace(body, "policyResult: installable", "policyResult: revoked", 1)
+
+	out := &bytes.Buffer{}
+	path := writeIndexFixture(t, body)
+	if err := RunIndexVerify(out, false, path); err != nil {
+		t.Fatalf("RunIndexVerify() error = %v, output = %q, want nil", err, out.String())
+	}
+	if !strings.Contains(out.String(), "verified component index with 1 entries") {
+		t.Fatalf("RunIndexVerify() output = %q, want verified summary", out.String())
+	}
+}
+
 func TestRunIndexVerifyRejectsReservedReducer(t *testing.T) {
 	t.Parallel()
 
