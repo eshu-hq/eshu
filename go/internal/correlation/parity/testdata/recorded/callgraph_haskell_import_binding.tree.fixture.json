@@ -4,7 +4,7 @@
   "source_sha256": "6085ac1deda269126150ab75ddcfcdd1fb9f003c0806491984ecada0958b43d6",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "325360f5ec05b8a60a08d4824b14638ca1a4b4461600bb1e6abc2adb145db32f",
+  "payload_sha256": "440b4422dfb372fe537aa172643bd51c4b696c170e95f1607802d19c0c772a0c",
   "imports_map": {
     "Data.Text": [
       "{{REPO_ROOT}}/src/Data/Text.hs"
@@ -37,6 +37,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/Main.hs",
         "source_uri": "{{REPO_ROOT}}/app/Main.hs",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/Main.hs",
           "graph_kind": "file",
@@ -103,6 +104,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:src/Data/Text.hs",
         "source_uri": "{{REPO_ROOT}}/src/Data/Text.hs",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:src/Data/Text.hs",
           "graph_kind": "file",
@@ -153,6 +155,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:src/Other/Text.hs",
         "source_uri": "{{REPO_ROOT}}/src/Other/Text.hs",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:src/Other/Text.hs",
           "graph_kind": "file",

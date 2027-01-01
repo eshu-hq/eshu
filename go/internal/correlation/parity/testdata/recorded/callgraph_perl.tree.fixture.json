@@ -4,7 +4,7 @@
   "source_sha256": "923ed32255f808135d61a5951cee76c12c5b9975a294071d3daae8f3d42cf417",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "46647ec299b223f5860884f8ef764fc51f60ca24aead107f6fdab8287692c457",
+  "payload_sha256": "0d0a18f836076efef124a6d990215eb40c33f8a77340296e70cebdfe2811da3f",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.pl"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.pl",
         "source_uri": "{{REPO_ROOT}}/main.pl",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.pl",
           "graph_kind": "file",

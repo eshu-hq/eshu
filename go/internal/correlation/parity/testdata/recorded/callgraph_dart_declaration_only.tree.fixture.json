@@ -4,7 +4,7 @@
   "source_sha256": "ade1b79adaa426821a003b25adb0cfd3e6531dcd2f95e7e58cd45735cf2f6f03",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "0d63f030963238a1d85619068de8067fea5942fe21aa7add9850d82aef858963",
+  "payload_sha256": "bad7d7f7f97dcaaaf9e4f46a381bac897fc6fbd522d59ee7c05e4349bad3be19",
   "imports_map": {
     "Widget": [
       "{{REPO_ROOT}}/lib/widget.dart",
@@ -38,6 +38,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/widget.dart",
         "source_uri": "{{REPO_ROOT}}/lib/widget.dart",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/widget.dart",
           "graph_kind": "file",

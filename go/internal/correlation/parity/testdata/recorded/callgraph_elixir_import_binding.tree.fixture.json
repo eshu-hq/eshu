@@ -4,7 +4,7 @@
   "source_sha256": "16b9217eb7ab149709e1f989fcfa638199f1345c24db53eaf1240b512c642b87",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "f5e06ad526e2fd710ff4d22a61642ddf934a3e36661fed38c6fd710d0d846a4e",
+  "payload_sha256": "183fd9b7d88669b153d889fa3dc56bed99739d69cf8beb7855cb0fb3f8e1a42e",
   "imports_map": {
     "Context.Basic": [
       "{{REPO_ROOT}}/lib/context_basic_decoy.ex"
@@ -37,6 +37,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/context/basic.ex",
         "source_uri": "{{REPO_ROOT}}/lib/context/basic.ex",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/context/basic.ex",
           "graph_kind": "file",
@@ -103,6 +104,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/context_basic_decoy.ex",
         "source_uri": "{{REPO_ROOT}}/lib/context_basic_decoy.ex",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/context_basic_decoy.ex",
           "graph_kind": "file",
@@ -169,6 +171,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/worker.ex",
         "source_uri": "{{REPO_ROOT}}/lib/worker.ex",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/worker.ex",
           "graph_kind": "file",

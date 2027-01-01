@@ -4,7 +4,7 @@
   "source_sha256": "82d0e98065cf5f55b1bf29ce0045343dcb1643d77f9459f6a0ec35dfe8e584b4",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "f6d9f254835ee9c7dc99e6297a2a2a65d1e05366781349c9d8615e0858c84da4",
+  "payload_sha256": "c4ecb77471c0a0ea153dbff27af6d65375cfd1ce6d4e3466abf86d3389321b92",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.js"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.js",
         "source_uri": "{{REPO_ROOT}}/main.js",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.js",
           "graph_kind": "file",

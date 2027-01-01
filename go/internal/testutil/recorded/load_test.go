@@ -66,16 +66,18 @@ func TestLoadTreeAndFromDirRehydratesRepoRoot(t *testing.T) {
 	writeSignedTreeJSON(t, fixPath, files, map[string][]string{"a": {"{{REPO_ROOT}}/a.py"}}, TreeScope{
 		Facts: []TreeFact{
 			{
-				FactKind:  "file",
-				SourceURI: "{{REPO_ROOT}}/a.py",
+				FactKind:         "file",
+				SourceURI:        "{{REPO_ROOT}}/a.py",
+				SourceConfidence: "observed",
 				Payload: map[string]any{
 					"relative_path":    "a.py",
 					"parsed_file_data": map[string]any{"path": "{{REPO_ROOT}}/a.py"},
 				},
 			},
 			{
-				FactKind:  "file",
-				SourceURI: "{{REPO_ROOT}}/b.py",
+				FactKind:         "file",
+				SourceURI:        "{{REPO_ROOT}}/b.py",
+				SourceConfidence: "observed",
 				Payload: map[string]any{
 					"relative_path":    "b.py",
 					"parsed_file_data": map[string]any{"path": "{{REPO_ROOT}}/b.py"},
@@ -224,8 +226,9 @@ func TestLoadTreeFailsClosedOnProducerBindingDriftAndTraversal(t *testing.T) {
 
 	files := map[string]string{"a.py": "def a(): pass\n"}
 	scope := TreeScope{Facts: []TreeFact{{
-		FactKind: "file",
-		Payload:  map[string]any{"relative_path": "a.py"},
+		FactKind:         "file",
+		SourceConfidence: "observed",
+		Payload:          map[string]any{"relative_path": "a.py"},
 	}}}
 	validTreeSHA, err := canonicalTreePayloadSHA256(nil, scope)
 	if err != nil {
@@ -353,7 +356,7 @@ func TestLoadTreeFailsClosedOnProducerBindingDriftAndTraversal(t *testing.T) {
 			}
 			fixPath := filepath.Join(t.TempDir(), "traversal.json")
 			writeSignedTreeJSON(t, fixPath, map[string]string{badRel: "secret = 1\n"}, nil, TreeScope{
-				Facts: []TreeFact{{FactKind: "file", Payload: map[string]any{"relative_path": badRel}}},
+				Facts: []TreeFact{{FactKind: "file", SourceConfidence: "observed", Payload: map[string]any{"relative_path": badRel}}},
 			})
 			if _, err := loadTreeFromDir(fixPath, dir, nil, "/repo"); err == nil {
 				t.Fatalf("loadTreeFromDir(%q) unexpectedly succeeded; path traversal must fail closed", badRel)

@@ -4,7 +4,7 @@
   "source_sha256": "15b929ac22122345c894e723270af3fc4d6ac684bd7e5d8177779d35a014112e",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "61d8cbb407f741df7e48197b1f2a16139c197a48881ed9fe65be206502eec4fb",
+  "payload_sha256": "65a460cd0718f64cca3b070d6e32833571c91fd955293dd706e89e4d1a27582b",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.tsx"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.tsx",
         "source_uri": "{{REPO_ROOT}}/main.tsx",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.tsx",
           "graph_kind": "file",

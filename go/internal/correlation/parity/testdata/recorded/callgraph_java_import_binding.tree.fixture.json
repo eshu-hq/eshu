@@ -4,7 +4,7 @@
   "source_sha256": "c2d2282b3425eb7d7da90a5c51b237bf47c8da942203537c5f5a1d2bd2d7c722",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "87762a3d9679bef29b46a3b76af7a50d2e66ca4a54a745247f37053376587324",
+  "payload_sha256": "152cf31d294015f6882a81e4f0816f03fcc400cd6ee8cfc77df110acc4c89514",
   "imports_map": {
     "Service": [
       "{{REPO_ROOT}}/com/acme/Service.java",
@@ -39,6 +39,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:com/acme/Service.java",
         "source_uri": "{{REPO_ROOT}}/com/acme/Service.java",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:com/acme/Service.java",
           "graph_kind": "file",
@@ -105,6 +106,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:com/other/Service.java",
         "source_uri": "{{REPO_ROOT}}/com/other/Service.java",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:com/other/Service.java",
           "graph_kind": "file",
@@ -171,6 +173,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:example/Worker.java",
         "source_uri": "{{REPO_ROOT}}/example/Worker.java",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:example/Worker.java",
           "graph_kind": "file",

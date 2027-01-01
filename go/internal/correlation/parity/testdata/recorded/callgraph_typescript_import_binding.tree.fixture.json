@@ -4,7 +4,7 @@
   "source_sha256": "0e685f00232adba22e6f42b8e5438372c5aca20c05d32f5458a3d0ff14700a24",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "1d96e2de37e2b4873f424327413fa8b30bc9f4ca91259ce610302cbad860ae76",
+  "payload_sha256": "1c443f91e4360e67b3d74a781ef899bc96a2e396253cde51a375a740adbfc49e",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.ts"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib.ts",
         "source_uri": "{{REPO_ROOT}}/lib.ts",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib.ts",
           "graph_kind": "file",
@@ -80,6 +81,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.ts",
         "source_uri": "{{REPO_ROOT}}/main.ts",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.ts",
           "graph_kind": "file",

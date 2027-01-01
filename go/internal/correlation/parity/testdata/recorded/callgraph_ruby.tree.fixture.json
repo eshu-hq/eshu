@@ -4,7 +4,7 @@
   "source_sha256": "f526d91068b2aaeea78d520c89c176d841935acce2f00ee136d13f50af9b5510",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "bf5aa6fe15c03a7d6229ce6a5c11959cfb1f0126b752b018f6329bda067e0b2e",
+  "payload_sha256": "b7e86bc36b4e36371b0e1e94787d09c4c537bca44e59d69ceff1293d25fa2fc4",
   "imports_map": {
     "ApiController": [
       "{{REPO_ROOT}}/main.rb"
@@ -30,6 +30,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.rb",
         "source_uri": "{{REPO_ROOT}}/main.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.rb",
           "graph_kind": "file",

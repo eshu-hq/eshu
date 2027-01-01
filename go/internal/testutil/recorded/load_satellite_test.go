@@ -300,7 +300,7 @@ func verifyLiveFileCase(t *testing.T, cleanBin string, tc liveFileCase, committe
 		t.Fatalf("read live fixture: %v", err)
 	}
 	var live FileFixture
-	if err := json.Unmarshal(raw, &live); err != nil {
+	if err := decodeStrictJSON(raw, &live); err != nil {
 		t.Fatalf("unmarshal live fixture: %v", err)
 	}
 	if live.SourceSHA256 != committed.SourceSHA256 {
@@ -357,7 +357,7 @@ func verifyLiveTreeCase(t *testing.T, cleanBin string, tc liveTreeCase, committe
 		t.Fatalf("read live tree fixture: %v", err)
 	}
 	var live TreeFixture
-	if err := json.Unmarshal(raw, &live); err != nil {
+	if err := decodeStrictJSON(raw, &live); err != nil {
 		t.Fatalf("unmarshal live tree fixture: %v", err)
 	}
 	if live.SourceSHA256 != committed.SourceSHA256 {

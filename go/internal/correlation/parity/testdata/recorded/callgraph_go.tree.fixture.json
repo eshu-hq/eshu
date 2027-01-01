@@ -4,7 +4,7 @@
   "source_sha256": "2e99a869ac3ee85018a05aec993ca36a67ecc82fa8078306e15a651f86902027",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "ea75002ef861d550c0f7d62b5fb2f4294ca1ec26354d3ab3bdfe41425106c8a6",
+  "payload_sha256": "043f707783ef7be416e848ce04f5ff9cfb5fb6ca49182b2f4d0a6be430cf24be",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.go"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.go",
         "source_uri": "{{REPO_ROOT}}/main.go",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.go",
           "graph_kind": "file",
