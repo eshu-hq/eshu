@@ -4,7 +4,6 @@
 package materialized
 
 import (
-	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/ownership"
@@ -112,14 +111,6 @@ func init() {
 		},
 		RetractCypher:  awslateral.RetractVPCLateralReachabilityEdgesCypher,
 		IdentityCypher: awslateral.CanonicalVPCLateralReachabilityEdgeUpsertCypher,
-	}
-
-	singleTypeMaterializedEdgeFamilies["unified_logs_to"] = materializedEdgeFamily{
-		EdgeTypes: map[string]string{
-			"LOGS_TO": "Unified forensic logging edge (UnifiedLogsToWriter in storage/cypher/cloud/aws/logs)",
-		},
-		RetractCypher:  awslogs.RetractUnifiedLogsToEdgesCypher,
-		IdentityCypher: awslogs.CanonicalUnifiedLogsToEdgeUpsertCypher,
 	}
 
 	singleTypeMaterializedEdgeFamilies["toxic_combination_finding"] = materializedEdgeFamily{

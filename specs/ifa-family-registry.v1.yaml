@@ -386,14 +386,15 @@ families:
     expected_var: "iam_instance_profile_role_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/aws/iam/instance/profile/role_materialization.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_iam_instance_profile_role
       - cell_killworker_iam_instance_profile_role
       - cell_failgraphwrite_iam_instance_profile_role
     citations:
-      - go/internal/reducer/aws/iam/instance/profile/role_materialization.go
-      - go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer.go
+      - go/internal/correlation/pack/bundled/aws/iam_instance_profile_role.yaml
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
@@ -511,14 +512,15 @@ families:
     expected_var: "ec2_uses_profile_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/aws/ec2/profile/materialization.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_ec2_uses_profile
       - cell_killworker_ec2_uses_profile
       - cell_failgraphwrite_ec2_uses_profile
     citations:
-      - go/internal/reducer/aws/ec2/profile/materialization.go
-      - go/internal/storage/cypher/cloud/aws/ec2/uses_profile_edge_writer.go
+      - go/internal/correlation/pack/bundled/aws/ec2_uses_profile.yaml
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
@@ -536,14 +538,15 @@ families:
     expected_var: "s3_logs_to_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/aws/s3/logging/materialization.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_s3_logs_to
       - cell_killworker_s3_logs_to
       - cell_failgraphwrite_s3_logs_to
     citations:
-      - go/internal/reducer/aws/s3/logging/materialization.go
-      - go/internal/storage/cypher/cloud/aws/s3/logs_to_edge_writer.go
+      - go/internal/correlation/pack/bundled/aws/s3_logs_to.yaml
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
@@ -1080,17 +1083,19 @@ families:
     expected_var: "s3_external_principal_grant_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/aws/s3/grant/materialization.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_s3_external_principal_grant
       - cell_killworker_s3_external_principal_grant
       - cell_failgraphwrite_s3_external_principal_grant
     citations:
+      - go/internal/correlation/pack/bundled/aws/s3_external_principal_grant.yaml
       - go/internal/projector/cloud/aws/s3/external_principal_grant_materialization_intents.go
-      - go/internal/reducer/aws/s3/grant/materialization.go
       - go/internal/reducer/contract/domain.go
       - go/internal/reducer/facts/load/loader.go
-      - go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer.go
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
+      - go/internal/storage/cypher/generic/node_writer.go
       - go/internal/storage/postgres/facts/store/filtered.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go

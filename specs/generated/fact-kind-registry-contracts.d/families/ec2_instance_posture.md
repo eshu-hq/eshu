@@ -17,4 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `ec2_instance_posture` | `collector-aws-cloud` | `encryption/ec2blockkms_handle_ec2_instance_posture, exposure/internetexposure_handle_ec2_instance_posture, group/secgroup_handle_ec2_instance_posture, instance/ec2instance_handle_ec2_posture, profile/ec2usesprofile_handle_ec2_instance_posture, tfstate/handle_ec2_instance_posture` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/ec2_instance_posture.v1.schema.json` |
+| `ec2_instance_posture` | `collector-aws-cloud` | `exposure/internetexposure_handle_ec2_instance_posture, group/secgroup_handle_ec2_instance_posture, instance/ec2instance_handle_ec2_posture, tfstate/handle_ec2_instance_posture` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/ec2_instance_posture.v1.schema.json` |
+
+## Correlation pack bindings
+
+| Kind | Pack bindings |
+| --- | --- |
+| `ec2_instance_posture` | `pack/ec2_block_device_kms_posture_ec2_instance_posture, pack/ec2_uses_profile_ec2_instance_posture` |

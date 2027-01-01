@@ -54,8 +54,8 @@ func TestRunGenerateAgainstRealRepoProducesNonTrivialManifest(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &manifest); err != nil {
 		t.Fatalf("generate output is not valid JSON: %v\noutput:\n%s", err, stdout.String())
 	}
-	if len(manifest.Kinds) != 174 {
-		t.Fatalf("len(Kinds) = %d, want 174 (186 prior minus 12 query-only fact kinds whose readers moved out of eshu core when go/internal/query was retired, #13261)", len(manifest.Kinds))
+	if len(manifest.Kinds) != 173 {
+		t.Fatalf("len(Kinds) = %d, want 173 (174 prior minus 1 for s3_external_principal_grant migrated to declarative rule pack in #13750)", len(manifest.Kinds))
 	}
 
 	var foundNonTrivial bool

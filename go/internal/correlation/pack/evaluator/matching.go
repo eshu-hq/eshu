@@ -4,7 +4,9 @@
 package evaluator
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
@@ -23,14 +25,18 @@ type record struct {
 	problem string
 }
 
-// matchRecord is the outcome of one match rule for one left record.
+// matchRecord is the outcome of one match or rollup rule for one left record.
 type matchRecord struct {
-	rule      string
-	left      record
-	right     *Fact
-	state     model.CandidateState // admitted here means "matched"; refined later
-	reason    string
-	competing []string
+	rule       string
+	left       record
+	right      *Fact
+	joins      map[string]*Fact
+	joinStatus map[string]string
+	rollup     map[string]any
+	extras     []*Fact
+	state      model.CandidateState // admitted here means "matched"; refined later
+	reason     string
+	competing  []string
 }
 
 // matched reports whether the join produced exactly one usable right side (or
@@ -45,7 +51,7 @@ type indexData struct {
 	policy  pack.ConflictPolicy
 	scoped  bool
 	buckets map[string]*bucket
-	source  string
+	sources []string
 }
 
 func bucketKey(scoped bool, scope, key string) string {
@@ -90,6 +96,9 @@ func (r *run) extract(rule pack.Rule, maxIntentRecords, maxTotalRecords int) ([]
 			continue
 		}
 		base := env{"fact": factEnvValue(f)}
+		if rule.When != nil && evalPredicate(*rule.When, base, r.rc) != triTrue {
+			continue
+		}
 		if rule.ForEach == nil {
 			if err := checkCap(len(out) + 1); err != nil {
 				return nil, err
@@ -135,39 +144,52 @@ func (r *run) keyRecord(rule pack.Rule, f *Fact, e env, ord int, name string, el
 	return rec
 }
 
-// buildIndex buckets the resolved records of the index's source rule. Records
-// arrive in fact order, which Evaluate sorts by (Kind, ScopeID, ID), so every
-// bucket is unique and ordered by (ScopeID, ID) and first_writer_wins picks the
-// same winner for every input order.
+// buildIndex buckets the resolved records of the index's source rule(s).
+// Each bucket is unique by *Fact and ordered by (ScopeID, ID) so
+// first_writer_wins picks the same winner for every input order.
 func (r *run) buildIndex(ix pack.Index) *indexData {
-	src := r.rules[ix.Rule]
+	sourceRules := ix.Rules
+	if len(sourceRules) == 0 {
+		sourceRules = []string{ix.Rule}
+	}
+	firstSrc := r.rules[sourceRules[0]]
 	data := &indexData{
 		policy:  ix.ConflictPolicy,
-		scoped:  r.inputs[src.Input].Scope == pack.ScopeSame,
+		scoped:  r.inputs[firstSrc.Input].Scope == pack.ScopeSame,
 		buckets: map[string]*bucket{},
-		source:  ix.Rule,
+		sources: slices.Clone(sourceRules),
 	}
-	for _, rec := range r.records[ix.Rule] {
-		if rec.problem != "" {
-			continue
+	for _, srcRule := range sourceRules {
+		for _, rec := range r.records[srcRule] {
+			if rec.problem != "" {
+				continue
+			}
+			k := bucketKey(data.scoped, rec.fact.ScopeID, rec.key)
+			b := data.buckets[k]
+			if b == nil {
+				b = &bucket{}
+				data.buckets[k] = b
+			}
+			if len(b.facts) == 0 || b.facts[len(b.facts)-1] != rec.fact {
+				b.facts = append(b.facts, rec.fact)
+			}
 		}
-		k := bucketKey(data.scoped, rec.fact.ScopeID, rec.key)
-		b := data.buckets[k]
-		if b == nil {
-			b = &bucket{}
-			data.buckets[k] = b
-		}
-		// prepareFacts rejects duplicate facts and extract emits each fact's
-		// for_each records contiguously, so a repeated *Fact can only match the
-		// tail entry. Checking only the tail keeps bucket construction O(k).
-		if len(b.facts) == 0 || b.facts[len(b.facts)-1] != rec.fact {
-			b.facts = append(b.facts, rec.fact)
+	}
+	if len(sourceRules) > 1 {
+		for _, b := range data.buckets {
+			if len(b.facts) > 1 {
+				slices.SortFunc(b.facts, func(a, b *Fact) int {
+					return cmp.Or(cmp.Compare(a.ScopeID, b.ScopeID), cmp.Compare(a.ID, b.ID))
+				})
+				b.facts = slices.Compact(b.facts)
+			}
 		}
 	}
 	return data
 }
 
-// match runs one match rule: each left record looks up its key in the index.
+// match runs one match rule: each left record looks up its key in the index
+// and then runs any chained Joins in declaration order.
 func (r *run) match(rule pack.Rule) []matchRecord {
 	var data *indexData
 	if rule.Index != "" {
@@ -182,31 +204,69 @@ func (r *run) match(rule pack.Rule) []matchRecord {
 			m.state, m.reason = model.CandidateStateConflict, left.problem
 		case left.problem != "":
 			m.state, m.reason = model.CandidateStateMissingEvidence, left.problem
-		case data == nil:
 		default:
-			r.lookup(&m, data, *rule.MaxMatches)
+			if data != nil {
+				r.lookup(&m, data, *rule.MaxMatches)
+			}
+			if m.matched() && len(rule.Joins) > 0 {
+				r.applyJoins(&m, rule.Joins)
+			}
 		}
 		out = append(out, m)
 	}
 	return out
 }
 
+func (r *run) applyJoins(m *matchRecord, joins []pack.JoinSpec) {
+	m.joins = make(map[string]*Fact, len(joins))
+	m.joinStatus = make(map[string]string, len(joins))
+	for _, j := range joins {
+		k, ok := evalExpr(*j.Key, decisionEnv(*m), r.rc)
+		if !ok {
+			m.joinStatus[j.As] = ReasonKeyUnresolved
+			if !j.Optional {
+				m.state, m.reason = model.CandidateStateMissingEvidence, ReasonKeyUnresolved
+				return
+			}
+			continue
+		}
+		fact, state, reason, competing := r.lookupKey(r.indexes[j.Index], m.left.fact.ScopeID, k, *j.MaxMatches)
+		if reason == "" {
+			m.joins[j.As] = fact
+			m.joinStatus[j.As] = "matched"
+			continue
+		}
+		m.joinStatus[j.As] = reason
+		if !j.Optional {
+			m.state, m.reason, m.competing = state, reason, competing
+			return
+		}
+	}
+}
+
 func (r *run) lookup(m *matchRecord, data *indexData, maxMatches int) {
-	b := data.buckets[bucketKey(data.scoped, m.left.fact.ScopeID, m.left.key)]
+	fact, state, reason, competing := r.lookupKey(data, m.left.fact.ScopeID, m.left.key, maxMatches)
+	if reason == "" {
+		m.right = fact
+		return
+	}
+	m.state, m.reason, m.competing = state, reason, competing
+}
+
+func (r *run) lookupKey(data *indexData, scopeID, key string, maxMatches int) (*Fact, model.CandidateState, string, []string) {
+	b := data.buckets[bucketKey(data.scoped, scopeID, key)]
 	switch {
 	case b == nil || len(b.facts) == 0:
-		m.state, m.reason = model.CandidateStateMissingEvidence, ReasonNoMatch
+		return nil, model.CandidateStateMissingEvidence, ReasonNoMatch, nil
 	case len(b.facts) == 1:
-		m.right = b.facts[0]
+		return b.facts[0], model.CandidateStateAdmitted, "", nil
 	case data.policy == pack.ConflictFirstWriterWins:
-		m.right = b.facts[0]
 		r.stats.Shadowed += len(b.facts) - 1
+		return b.facts[0], model.CandidateStateAdmitted, "", nil
 	case len(b.facts) <= maxMatches:
-		m.state, m.reason = model.CandidateStateAmbiguous, ReasonIndexAmbiguous
-		m.competing = factIDs(b.facts)
+		return nil, model.CandidateStateAmbiguous, ReasonIndexAmbiguous, factIDs(b.facts)
 	default:
-		m.state, m.reason = model.CandidateStateConflict, ReasonMaxMatches
-		m.competing = factIDs(b.facts[:maxMatches])
+		return nil, model.CandidateStateConflict, ReasonMaxMatches, factIDs(b.facts[:maxMatches])
 	}
 }
 

@@ -83,16 +83,6 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 		assertAutocommitRoute(t, rec)
 	})
 
-	t.Run("ec2-block-device-kms-posture-nodes", func(t *testing.T) {
-		t.Parallel()
-		rec := &dispatchRouteRecorder{}
-		w := ec2leaf.NewEC2BlockDeviceKMSPostureNodeWriter(rec, &echoingPostureExistenceReader{}, 0)
-		if err := w.RetractEC2BlockDeviceKMSPostureNodes(context.Background(), scopeIDs, gen, src); err != nil {
-			t.Fatalf("RetractEC2BlockDeviceKMSPostureNodes: %v", err)
-		}
-		assertAutocommitRoute(t, rec)
-	})
-
 	t.Run("ec2-internet-exposure-nodes", func(t *testing.T) {
 		t.Parallel()
 		rec := &dispatchRouteRecorder{}

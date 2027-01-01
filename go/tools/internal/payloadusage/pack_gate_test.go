@@ -54,7 +54,7 @@ func TestGateValidatesCorrelationPackPayloadFields(t *testing.T) {
 	if matched.ViolationKind != "undeclared_payload_field" {
 		t.Errorf("violation ViolationKind = %q, want %q", matched.ViolationKind, "undeclared_payload_field")
 	}
-	if !strings.Contains(matched.Location, "extract-logging-target-name") {
+	if !strings.Contains(matched.Location, "ext-s3-posture") {
 		t.Errorf("violation Location = %q, want pack rule location", matched.Location)
 	}
 	if matched.GoFieldName != "" {

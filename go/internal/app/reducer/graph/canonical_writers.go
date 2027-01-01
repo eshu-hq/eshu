@@ -26,7 +26,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
-	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
 	awsrelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
@@ -108,28 +107,22 @@ type CanonicalWriters struct {
 	DocumentGraph                   *documentwriter.Writer
 	CodeInterprocEvidence           *cyphercodeevidencewriter.CodeInterprocEvidenceWriter
 	IAMCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
-	S3LogsToEdge                    *s3.S3LogsToEdgeWriter
 	// GenericNode, GenericEdge, and GenericNodeProperty are the schema-driven
 	// writers declarative rule packs apply admitted intents through
 	// (rulepack.Handler). Node and property writers use the backend search
 	// dialect, as the generic package contract requires.
-	GenericNode              *generic.GenericNodeWriter
-	GenericEdge              *generic.GenericEdgeWriter
-	GenericNodeProperty      *generic.GenericNodePropertyWriter
-	UnifiedLogsTo            *awslogs.UnifiedLogsToWriter
-	S3ExternalPrincipalGrant *s3.S3ExternalPrincipalGrantWriter
-	// RDSPostureNode / EC2InternetExposureNode / EC2BlockDeviceKMSPostureNode /
-	// S3InternetExposureNode are wrapped in the #5062 lock-only gate
-	// (graphowner.LockOnlyGate) so their SET/REMOVE writes to shared
-	// CloudResource nodes serialize against the #5007/#5066 owner-ledger gate's
-	// base-property writes on the SAME uid, under the identical Postgres
-	// advisory-lock key. A nil-ledger gate writes through unchanged.
-	RDSPostureNode               *graphowner.RDSPostureLockedWriter
-	EC2UsesProfileEdge           *ec2.EC2UsesProfileEdgeWriter
-	IAMInstanceProfileRoleEdge   *iam.IAMInstanceProfileRoleEdgeWriter
-	EC2InternetExposureNode      *graphowner.EC2InternetExposureLockedWriter
-	EC2BlockDeviceKMSPostureNode *graphowner.EC2BlockDeviceKMSPostureLockedWriter
-	S3InternetExposureNode       *graphowner.S3InternetExposureLockedWriter
+	GenericNode         *generic.GenericNodeWriter
+	GenericEdge         *generic.GenericEdgeWriter
+	GenericNodeProperty *generic.GenericNodePropertyWriter
+	// RDSPostureNode / EC2InternetExposureNode / S3InternetExposureNode are
+	// wrapped in the #5062 lock-only gate (graphowner.LockOnlyGate) so their
+	// SET/REMOVE writes to shared CloudResource nodes serialize against the
+	// #5007/#5066 owner-ledger gate's base-property writes on the SAME uid,
+	// under the identical Postgres advisory-lock key. A nil-ledger gate writes
+	// through unchanged.
+	RDSPostureNode          *graphowner.RDSPostureLockedWriter
+	EC2InternetExposureNode *graphowner.EC2InternetExposureLockedWriter
+	S3InternetExposureNode  *graphowner.S3InternetExposureLockedWriter
 	// ProvenanceEdge projects package-ownership/publication decisions to
 	// PUBLISHES edges and container-image-identity decisions to BUILT_FROM
 	// edges (issue #5457). One writer instance satisfies both the
@@ -200,7 +193,6 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 	kubernetesNamespaceNode := k8snodewriter.NewNamespaceNodeWriter(exec, batchSize)
 	rawRDSPostureNode := rds.NewRDSPostureNodeWriter(exec, reader, batchSize)
 	rawEC2InternetExposureNode := ec2.NewEC2InternetExposureNodeWriter(exec, reader, batchSize)
-	rawEC2BlockDeviceKMSPostureNode := ec2.NewEC2BlockDeviceKMSPostureNodeWriter(exec, reader, batchSize)
 	rawS3InternetExposureNode := s3.NewS3InternetExposureNodeWriter(exec, reader, batchSize)
 	rawEC2InstanceIdentityNode := ec2.NewEC2InstanceIdentityNodeWriter(exec, reader, batchSize)
 	rawIndirectExposure := exposure.NewIndirectExposureWriter(exec, reader, batchSize)
@@ -243,19 +235,11 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		GenericNode:                     generic.NewGenericNodeWriterWithDialect(exec, batchSize, searchKey),
 		GenericEdge:                     generic.NewGenericEdgeWriter(exec, batchSize),
 		GenericNodeProperty:             generic.NewGenericNodePropertyWriterWithDialect(exec, batchSize, searchKey),
-		S3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),
-		UnifiedLogsTo:                   awslogs.NewUnifiedLogsToWriter(exec, batchSize),
-		S3ExternalPrincipalGrant:        s3.NewS3ExternalPrincipalGrantWriter(exec, batchSize),
 		RDSPostureNode: graphowner.NewRDSPostureLockedWriter(
 			lockGate, rawRDSPostureNode.WriteRDSPostureNodes, rawRDSPostureNode.RetractRDSPostureNodes,
 		),
-		EC2UsesProfileEdge:         ec2.NewEC2UsesProfileEdgeWriter(exec, batchSize),
-		IAMInstanceProfileRoleEdge: iam.NewIAMInstanceProfileRoleEdgeWriter(exec, batchSize),
 		EC2InternetExposureNode: graphowner.NewEC2InternetExposureLockedWriter(
 			lockGate, rawEC2InternetExposureNode.WriteEC2InternetExposureNodes, rawEC2InternetExposureNode.RetractEC2InternetExposureNodes,
-		),
-		EC2BlockDeviceKMSPostureNode: graphowner.NewEC2BlockDeviceKMSPostureLockedWriter(
-			lockGate, rawEC2BlockDeviceKMSPostureNode.WriteEC2BlockDeviceKMSPostureNodes, rawEC2BlockDeviceKMSPostureNode.RetractEC2BlockDeviceKMSPostureNodes,
 		),
 		S3InternetExposureNode: graphowner.NewS3InternetExposureLockedWriter(
 			lockGate, rawS3InternetExposureNode.WriteS3InternetExposureNodes, rawS3InternetExposureNode.RetractS3InternetExposureNodes,

@@ -314,9 +314,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane: 63
   github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo: 85
   github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope: 84
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption: 75
   github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance: 81
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile: 72
   github.com/eshu-hq/eshu/go/internal/reducer/search/documents: 87
   github.com/eshu-hq/eshu/go/internal/reducer/facts/decode: 70
   github.com/eshu-hq/eshu/go/internal/reducer/facts/load: 82
@@ -326,7 +324,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness: 49
   github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions: 84
   github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation: 87
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile: 69
   github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy: 96
   github.com/eshu-hq/eshu/go/internal/reducer/incident: 82
   github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance: 79
@@ -355,8 +352,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture: 77
   github.com/eshu-hq/eshu/go/internal/reducer/retirement: 100
   github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant: 80
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging: 75
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom: 80
   github.com/eshu-hq/eshu/go/internal/reducer/facts/schema: 99
   github.com/eshu-hq/eshu/go/internal/reducer/search/vectors: 73

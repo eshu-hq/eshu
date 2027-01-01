@@ -5,29 +5,9 @@
 // retract axis): USES (WorkloadInstance -> CloudResource) and USES_PROFILE
 // (EC2 instance CloudResource -> IAM instance-profile CloudResource).
 //
-// Issue #5152: both WorkloadCloudRelationshipWriter.RetractWorkloadCloudRelationshipEdges
-// and EC2UsesProfileEdgeWriter.RetractEC2UsesProfileEdges dispatched their
-// single retract DELETE through dispatch(), the same code path the writer's
-// MERGE-shaped write uses. dispatch() groups whenever the executor implements
-// GroupExecutor, so the retract statement — a single UNWIND-free MATCH...DELETE
-// — ran inside a managed ExecuteWrite transaction. On the pinned NornicDB
-// v1.1.11 a DELETE inside a managed transaction can under-apply even as a
-// single statement (measured for TAINT_FLOWS_TO in
-// CodeInterprocEvidenceWriter and for the SQL-relationship and
-// repo-dependency retracts, #4367/#5128/#5146). Fixed by adding a
-// dispatchRetract method to each writer (sequential Execute, never
-// ExecuteGroup) and routing the retract through it, mirroring
-// CodeInterprocEvidenceWriter.dispatchRetract. The unit regressions are
-// TestWorkloadCloudRelationshipWriterRetractRoutesThroughAutocommitExecute
-// and TestEC2UsesProfileEdgeWriterRetractRoutesThroughAutocommitExecute in
-// go/internal/storage/cypher; this is the live NornicDB proof.
-//
-// The test drives the REAL production writer methods
-// (WriteWorkloadCloudRelationshipEdges/RetractWorkloadCloudRelationshipEdges
-// and WriteEC2UsesProfileEdges/RetractEC2UsesProfileEdges) directly against
-// exec (liveExecutor), which implements GroupExecutor exactly like the
-// production NornicDB driver adapter — the same executor shape that exposed
-// the grouped-retract defect.
+// Both WorkloadCloudRelationshipWriter and GenericEdgeWriter (which backs the
+// migrated ec2_uses_profile rule pack) route their retract DELETE statements
+// through sequential Execute (never ExecuteGroup) against liveExecutor.
 //
 // Skills active: golang-engineering, eshu-golden-corpus-rigor,
 // cypher-query-rigor, concurrency-deadlock-rigor.
@@ -39,9 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	awsrelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 const (
@@ -67,10 +48,8 @@ const (
 )
 
 // TestReducerWorkloadUsesEdgeRetractGraphTruth proves the USES and
-// USES_PROFILE retract paths delete only the in-scope edges on a real
-// NornicDB, through the production WorkloadCloudRelationshipWriter and
-// EC2UsesProfileEdgeWriter. It is the failing-then-green regression for the
-// #5152 grouped-retract defect in both writers' dispatch().
+// USES_PROFILE retract paths delete only the in-scope edges on a real Neo4j,
+// through the production WorkloadCloudRelationshipWriter and GenericEdgeWriter.
 func TestReducerWorkloadUsesEdgeRetractGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
 		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the workload/uses edge retract tier against a real Neo4j", liveTierEnv)
@@ -89,18 +68,26 @@ func TestReducerWorkloadUsesEdgeRetractGraphTruth(t *testing.T) {
 
 	seedWorkloadUsesNodes(ctx, t, exec)
 
-	profileWriter := ec2.NewEC2UsesProfileEdgeWriter(exec, 0)
+	profileWriter := generic.NewGenericEdgeWriter(exec, 0)
+	profileSpec := generic.EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "CloudResource",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           string(edgetype.UsesProfile),
+		Properties:         []string{"relationship_type", "resolution_mode"},
+	}
 	usesWriter := awsrelationship.NewWorkloadCloudRelationshipWriter(exec, 0)
 
-	if err := profileWriter.WriteEC2UsesProfileEdges(ctx, []map[string]any{
+	if err := profileWriter.WriteEdges(ctx, profileSpec, []map[string]any{
 		{"source_uid": wuEc2In, "target_uid": wuProfileIn, "relationship_type": "USES_PROFILE", "resolution_mode": "arn"},
-	}, wuScopeIn, "gen-1", wuEvidenceUsesProfile); err != nil {
-		t.Fatalf("WriteEC2UsesProfileEdges(in): %v", err)
+	}, generic.Provenance{ScopeID: wuScopeIn, GenerationID: "gen-1", EvidenceSource: wuEvidenceUsesProfile, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(USES_PROFILE in): %v", err)
 	}
-	if err := profileWriter.WriteEC2UsesProfileEdges(ctx, []map[string]any{
+	if err := profileWriter.WriteEdges(ctx, profileSpec, []map[string]any{
 		{"source_uid": wuEc2Out, "target_uid": wuProfileOut, "relationship_type": "USES_PROFILE", "resolution_mode": "arn"},
-	}, wuScopeOut, "gen-1", wuEvidenceUsesProfile); err != nil {
-		t.Fatalf("WriteEC2UsesProfileEdges(out): %v", err)
+	}, generic.Provenance{ScopeID: wuScopeOut, GenerationID: "gen-1", EvidenceSource: wuEvidenceUsesProfile, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(USES_PROFILE out): %v", err)
 	}
 
 	usesRow := func(cloudResUID, workloadID string) map[string]any {
@@ -133,8 +120,11 @@ func TestReducerWorkloadUsesEdgeRetractGraphTruth(t *testing.T) {
 	assertEdgeCount(ctx, t, exec, usesQ, map[string]any{"s": wuInstanceIn, "t": wuCloudResIn}, 1, "write: in-scope USES present")
 	assertEdgeCount(ctx, t, exec, usesQ, map[string]any{"s": wuInstanceOut, "t": wuCloudResOut}, 1, "write: out-of-scope USES present")
 
-	if err := profileWriter.RetractEC2UsesProfileEdges(ctx, []string{wuScopeIn}, "gen-2", wuEvidenceUsesProfile); err != nil {
-		t.Fatalf("RetractEC2UsesProfileEdges: %v", err)
+	if err := profileWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource", EdgeTypes: []string{string(edgetype.UsesProfile)},
+		ScopeIDs: []string{wuScopeIn}, GenerationID: "gen-2", EvidenceSource: wuEvidenceUsesProfile,
+	}); err != nil {
+		t.Fatalf("RetractEdges(USES_PROFILE): %v", err)
 	}
 	if err := usesWriter.RetractWorkloadCloudRelationshipEdges(ctx, []string{wuScopeIn}, "gen-2", wuEvidenceUses); err != nil {
 		t.Fatalf("RetractWorkloadCloudRelationshipEdges: %v", err)

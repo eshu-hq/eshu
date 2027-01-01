@@ -543,6 +543,49 @@ func validateEdgeRetractTypes(edgeTypes []string) ([]string, error) {
 	return out, nil
 }
 
+// EdgeUpsertCypher validates spec and returns the canonical batched Cypher
+// upsert template GenericEdgeWriter executes for it.
+func EdgeUpsertCypher(spec EdgeWriteSpec) (string, error) {
+	w := &GenericEdgeWriter{}
+	plan, err := w.compileEdgeWritePlan(spec)
+	if err != nil {
+		return "", err
+	}
+	return plan.batchProvCypher, nil
+}
+
+// EdgeRetractCypher validates spec and returns the canonical scope-fenced
+// Cypher edge retract template GenericEdgeWriter.RetractEdges executes for it.
+func EdgeRetractCypher(spec EdgeRetractSpec) (string, error) {
+	if err := ValidateLabel(spec.SourceLabel); err != nil {
+		return "", fmt.Errorf("generic edge retract source: %w", err)
+	}
+	if err := ValidateLabel(spec.TargetLabel); err != nil {
+		return "", fmt.Errorf("generic edge retract target: %w", err)
+	}
+	edgeTypes, err := validateEdgeRetractTypes(spec.EdgeTypes)
+	if err != nil {
+		return "", fmt.Errorf("generic edge retract: %w", err)
+	}
+	return buildEdgeRetractCypher(spec.SourceLabel, spec.TargetLabel, edgeTypes, strings.TrimSpace(spec.RulePack)), nil
+}
+
+func buildEdgeRetractCypher(sourceLabel, targetLabel string, edgeTypes []string, rulePack string) string {
+	var b strings.Builder
+	b.WriteString("MATCH (source:")
+	b.WriteString(sourceLabel)
+	b.WriteString(")-[rel:")
+	b.WriteString(strings.Join(edgeTypes, "|"))
+	b.WriteString("]->(:")
+	b.WriteString(targetLabel)
+	b.WriteString(")\nWHERE rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source")
+	if rulePack != "" {
+		b.WriteString("\n  AND rel.rule_pack = $rule_pack")
+	}
+	b.WriteString("\nDELETE rel")
+	return b.String()
+}
+
 // RetractEdges removes edges of spec.EdgeTypes between spec.SourceLabel and
 // spec.TargetLabel fenced by rel.scope_id IN $scope_ids and
 // rel.evidence_source = $evidence_source (plus optional rel.rule_pack). It
@@ -575,18 +618,7 @@ func (w *GenericEdgeWriter) RetractEdges(ctx context.Context, spec EdgeRetractSp
 		phase = defaultEdgeWritePhase
 	}
 
-	var b strings.Builder
-	b.WriteString("MATCH (source:")
-	b.WriteString(spec.SourceLabel)
-	b.WriteString(")-[rel:")
-	b.WriteString(strings.Join(edgeTypes, "|"))
-	b.WriteString("]->(:")
-	b.WriteString(spec.TargetLabel)
-	b.WriteString(")\nWHERE rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source")
-	if rulePack != "" {
-		b.WriteString("\n  AND rel.rule_pack = $rule_pack")
-	}
-	b.WriteString("\nDELETE rel")
+	cypher := buildEdgeRetractCypher(spec.SourceLabel, spec.TargetLabel, edgeTypes, rulePack)
 
 	params := map[string]any{
 		"scope_ids":                                  slices.Clone(spec.ScopeIDs),
@@ -606,7 +638,7 @@ func (w *GenericEdgeWriter) RetractEdges(ctx context.Context, spec EdgeRetractSp
 
 	stmt := sourcecypher.Statement{
 		Operation:  sourcecypher.OperationCanonicalRetract,
-		Cypher:     b.String(),
+		Cypher:     cypher,
 		Parameters: params,
 	}
 	return dispatchRetract(ctx, w.executor, []sourcecypher.Statement{stmt})

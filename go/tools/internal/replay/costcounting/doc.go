@@ -55,9 +55,9 @@
 //     in-package fixture rows through a [storage/cypher.InstrumentedExecutor].
 //   - s3_external_principal_grant_materialization
 //     (s3_external_principal_grant_cost_test.go) drives
-//     [storage/cypher.S3ExternalPrincipalGrantWriter.WriteS3ExternalPrincipalGrants]
-//     over two in-package fixture rows through a
-//     [storage/cypher.InstrumentedExecutor].
+//     [storage/cypher/generic.GenericNodeWriter] +
+//     [storage/cypher/generic.GenericEdgeWriter] over two in-package fixture
+//     rows through a [storage/cypher.InstrumentedExecutor].
 //   - s3_internet_exposure_materialization (s3_internet_exposure_cost_test.go)
 //     drives
 //     [storage/cypher.S3InternetExposureNodeWriter.WriteS3InternetExposureNodes]

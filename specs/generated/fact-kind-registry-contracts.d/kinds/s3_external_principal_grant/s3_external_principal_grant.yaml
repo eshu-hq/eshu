@@ -7,6 +7,6 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_princi
 payload_schema_registered: true
 producers:
     - collector-aws-cloud
-reducer_bindings:
-    - grant/s3grant_handle_s3_external_principal
+pack_bindings:
+    - pack/s3_external_principal_grant_s3_external_principal_grant
 declaration: go/internal/facts/cloud/s3_external_principal_grant.go:67

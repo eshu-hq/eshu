@@ -15,8 +15,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
@@ -31,12 +29,12 @@ import (
 // appendCloudRelationshipAdditiveDomains registers the cloud-relationship edge
 // and posture-node domains that read back committed graph state through the
 // readiness lookup and prior-generation check: AWS relationships, workload-cloud
-// relationships, observability-coverage edges, IAM CAN_ASSUME edges, S3 LOGS_TO
-// edges, S3 external-principal grants, and RDS posture nodes. Each registration
-// is gated on the fact loader plus its edge/node writer so the runtime never
-// registers a domain without a durable publication path. Append order matches
-// the original monolithic appendAdditiveDomainDefinitions; registration is keyed
-// by Domain so order is not runtime-observable.
+// relationships, observability-coverage edges, IAM CAN_ASSUME edges, and RDS
+// posture nodes. (The S3 LOGS_TO and S3 external-principal grant domains now
+// register through appendRulePackDomains via embedded correlation-pack/v1 YAML
+// packs.) Each registration is gated on the fact loader plus its edge/node
+// writer so the runtime never registers a domain without a durable publication
+// path.
 func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	definitions = appendAWSRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.CloudResourceContainerImageEdgeWriter != nil {
@@ -105,19 +103,6 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 			Instruments:          handlers.Instruments,
 		}
 		definitions = append(definitions, iamCanAssume)
-	}
-	definitions = appendS3LogsToMaterializationDomain(definitions, handlers)
-	if handlers.FactLoader != nil && handlers.S3ExternalPrincipalGrantWriter != nil {
-		s3Grant := grant.MaterializationDomainDefinition()
-		s3Grant.Handler = grant.S3ExternalPrincipalGrantMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			GrantWriter:          handlers.S3ExternalPrincipalGrantWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, s3Grant)
 	}
 	if handlers.FactLoader != nil && handlers.RDSPostureNodeWriter != nil {
 		rdsPosture := posture.MaterializationDomainDefinition()
@@ -212,23 +197,6 @@ func appendTerraformStateCloudDomain(definitions []DomainDefinition, handlers De
 		Instruments:          handlers.Instruments,
 	}
 	return append(definitions, tfstateCloud)
-}
-
-func appendS3LogsToMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader == nil || handlers.S3LogsToEdgeWriter == nil {
-		return definitions
-	}
-	s3LogsTo := logging.MaterializationDomainDefinition()
-	s3LogsTo.Handler = logging.S3LogsToMaterializationHandler{
-		FactLoader:           handlers.FactLoader,
-		EdgeWriter:           handlers.S3LogsToEdgeWriter,
-		UnifiedWriter:        handlers.UnifiedLogsToWriter,
-		ReadinessLookup:      handlers.ReadinessLookup,
-		PriorGenerationCheck: handlers.PriorGenerationCheck,
-		Tracer:               handlers.Tracer,
-		Instruments:          handlers.Instruments,
-	}
-	return append(definitions, s3LogsTo)
 }
 
 func appendCloudflareResourceMaterializationDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {

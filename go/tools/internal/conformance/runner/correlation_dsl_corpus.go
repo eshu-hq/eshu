@@ -102,6 +102,9 @@ func loadCorrelationDSLRun(opts CorrelationDSLOptions) (*correlationDSLRun, erro
 		if err := appendFirstPartyPacksToCorpus(repoRoot, &corpus); err != nil {
 			return nil, err
 		}
+		if err := appendBundledAWSPacksToCorpus(repoRoot, &corpus); err != nil {
+			return nil, err
+		}
 	}
 	return &correlationDSLRun{
 		root:         root,

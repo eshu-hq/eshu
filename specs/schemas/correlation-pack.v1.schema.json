@@ -146,6 +146,15 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]{0,63}$"
         },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          }
+        },
         "conflict_policy": {
           "enum": [
             "first_writer_wins",
@@ -155,8 +164,88 @@
         }
       },
       "required": [
+        "name"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "rule"
+          ]
+        },
+        {
+          "required": [
+            "rules"
+          ]
+        }
+      ]
+    },
+    "join_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "as": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "key": {
+          "$ref": "#/$defs/expr"
+        },
+        "index": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "max_matches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "as",
+        "key",
+        "index",
+        "max_matches"
+      ]
+    },
+    "rollup_class": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "when": {
+          "$ref": "#/$defs/predicate"
+        }
+      },
+      "required": [
         "name",
-        "rule"
+        "when"
+      ]
+    },
+    "rollup_collect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "expr": {
+          "$ref": "#/$defs/expr"
+        }
+      },
+      "required": [
+        "expr"
       ]
     },
     "for_each": {
@@ -200,11 +289,33 @@
           "items": {
             "$ref": "#/$defs/expr"
           }
+        },
+        "fields": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expr"
+          }
         }
       },
       "required": [
-        "namespace",
-        "parts"
+        "namespace"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "parts"
+          ]
+        },
+        {
+          "required": [
+            "fields"
+          ]
+        }
       ]
     },
     "normalizer": {
@@ -218,6 +329,7 @@
             "upper",
             "arn_tail",
             "strip_prefix",
+            "strip_suffix",
             "regex_extract"
           ]
         },
@@ -245,7 +357,10 @@
           "if": {
             "properties": {
               "op": {
-                "const": "strip_prefix"
+                "enum": [
+                  "strip_prefix",
+                  "strip_suffix"
+                ]
               }
             }
           },
@@ -293,6 +408,14 @@
             "$ref": "#/$defs/expr"
           }
         },
+        "concat": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/expr"
+          }
+        },
         "stable_id": {
           "$ref": "#/$defs/stable_id"
         },
@@ -304,7 +427,7 @@
           }
         }
       },
-      "description": "Exactly one of ref, literal, coalesce, stable_id is set; normalize then runs left to right. Nesting is bounded by limits.max_expression_depth.",
+      "description": "Exactly one of ref, literal, coalesce, concat, stable_id is set; normalize then runs left to right. Nesting is bounded by limits.max_expression_depth.",
       "oneOf": [
         {
           "required": [
@@ -319,6 +442,11 @@
         {
           "required": [
             "coalesce"
+          ]
+        },
+        {
+          "required": [
+            "concat"
           ]
         },
         {
@@ -342,7 +470,8 @@
             "all_of",
             "any_of",
             "not",
-            "aggregate"
+            "aggregate",
+            "list_empty"
           ]
         },
         "left": {
@@ -408,6 +537,7 @@
           "enum": [
             "extract_key",
             "match",
+            "rollup",
             "admit",
             "derive",
             "explain"
@@ -435,6 +565,49 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 16
+        },
+        "joins": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/join_spec"
+          }
+        },
+        "items": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "dedup_key": {
+          "$ref": "#/$defs/expr"
+        },
+        "classes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/rollup_class"
+          }
+        },
+        "default_class": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "default_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "collect": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/rollup_collect"
+          }
         },
         "match": {
           "type": "string",
@@ -518,8 +691,14 @@
               "left": false,
               "index": false,
               "max_matches": false,
+              "joins": false,
+              "items": false,
+              "dedup_key": false,
+              "classes": false,
+              "default_class": false,
+              "default_reason": false,
+              "collect": false,
               "match": false,
-              "when": false,
               "confidence": false,
               "min_confidence": false,
               "provisional_min_confidence": false,
@@ -549,6 +728,47 @@
               "input": false,
               "key": false,
               "for_each": false,
+              "items": false,
+              "dedup_key": false,
+              "classes": false,
+              "default_class": false,
+              "default_reason": false,
+              "collect": false,
+              "match": false,
+              "when": false,
+              "confidence": false,
+              "min_confidence": false,
+              "provisional_min_confidence": false,
+              "group_by": false,
+              "from": false,
+              "emit": false,
+              "for": false,
+              "message": false,
+              "fields": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "rollup"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "left",
+              "items",
+              "classes"
+            ],
+            "properties": {
+              "input": false,
+              "key": false,
+              "for_each": false,
+              "index": false,
+              "max_matches": false,
+              "joins": false,
               "match": false,
               "when": false,
               "confidence": false,
@@ -585,6 +805,13 @@
               "left": false,
               "index": false,
               "max_matches": false,
+              "joins": false,
+              "items": false,
+              "dedup_key": false,
+              "classes": false,
+              "default_class": false,
+              "default_reason": false,
+              "collect": false,
               "from": false,
               "emit": false,
               "for": false,
@@ -613,6 +840,13 @@
               "left": false,
               "index": false,
               "max_matches": false,
+              "joins": false,
+              "items": false,
+              "dedup_key": false,
+              "classes": false,
+              "default_class": false,
+              "default_reason": false,
+              "collect": false,
               "match": false,
               "when": false,
               "confidence": false,
@@ -645,6 +879,13 @@
               "left": false,
               "index": false,
               "max_matches": false,
+              "joins": false,
+              "items": false,
+              "dedup_key": false,
+              "classes": false,
+              "default_class": false,
+              "default_reason": false,
+              "collect": false,
               "match": false,
               "when": false,
               "confidence": false,
@@ -698,6 +939,17 @@
           "$ref": "#/$defs/expr"
         },
         "properties": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expr"
+          }
+        },
+        "optional_properties": {
           "type": "object",
           "maxProperties": 32,
           "propertyNames": {

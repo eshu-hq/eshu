@@ -12,15 +12,41 @@ import (
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 )
+
+func mustGenericEdgeUpsertCypher(sourceLabel, targetLabel, edgeType string) string {
+	cypher, err := generic.EdgeUpsertCypher(generic.EdgeWriteSpec{
+		SourceLabel:        sourceLabel,
+		TargetLabel:        targetLabel,
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           edgeType,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return cypher
+}
+
+func mustGenericEdgeRetractCypher(sourceLabel, targetLabel, edgeType, rulePack string) string {
+	cypher, err := generic.EdgeRetractCypher(generic.EdgeRetractSpec{
+		SourceLabel: sourceLabel,
+		TargetLabel: targetLabel,
+		EdgeTypes:   []string{edgeType},
+		RulePack:    rulePack,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return cypher
+}
 
 // The single-type registry table lives here rather than in families.go so
 // neither file approaches the 500-line cap: this table is where every new
@@ -138,9 +164,9 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// its two endpoint nodes alone, so the identity scan yields nothing
 	// whether or not the %s has been substituted.
 	"iam_instance_profile_role": {
-		EdgeTypes:      map[string]string{"HAS_ROLE": "IAM instance-profile to role attachment (CanonicalIAMInstanceProfileRoleEdgeUpsertCypherFormat)"},
-		RetractCypher:  iam.RetractIAMInstanceProfileRoleEdgesCypher,
-		IdentityCypher: iam.CanonicalIAMInstanceProfileRoleEdgeUpsertCypherFormat,
+		EdgeTypes:      map[string]string{"HAS_ROLE": "IAM instance-profile to role attachment (rule pack iam_instance_profile_role via GenericEdgeWriter)"},
+		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "HAS_ROLE", "iam_instance_profile_role"),
+		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "HAS_ROLE"),
 	},
 	// workload_cloud_relationship follows the same single-vocabulary shape:
 	// IdentityCypher holds the %s FORMAT const unformatted, and the token
@@ -222,9 +248,9 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// #6181-shaped trap iam_instance_profile_role documents one level
 	// below the port name.
 	"ec2_uses_profile": {
-		EdgeTypes:      map[string]string{"USES_PROFILE": "EC2-instance to IAM instance-profile attachment (CanonicalEC2UsesProfileEdgeUpsertCypherFormat)"},
-		RetractCypher:  ec2.RetractEC2UsesProfileEdgesCypher,
-		IdentityCypher: ec2.CanonicalEC2UsesProfileEdgeUpsertCypherFormat,
+		EdgeTypes:      map[string]string{"USES_PROFILE": "EC2-instance to IAM instance-profile attachment (rule pack ec2_uses_profile via GenericEdgeWriter)"},
+		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "USES_PROFILE", "ec2_uses_profile"),
+		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "USES_PROFILE"),
 	},
 	// s3_logs_to follows the same single-vocabulary shape as
 	// iam_instance_profile_role: IdentityCypher holds the %s FORMAT const
@@ -239,9 +265,9 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// trap iam_instance_profile_role documents one level below the port
 	// name.
 	"s3_logs_to": {
-		EdgeTypes:      map[string]string{"LOGS_TO": "S3-bucket to log-bucket delivery attachment (CanonicalS3LogsToEdgeUpsertCypherFormat)"},
-		RetractCypher:  s3.RetractS3LogsToEdgesCypher,
-		IdentityCypher: s3.CanonicalS3LogsToEdgeUpsertCypherFormat,
+		EdgeTypes:      map[string]string{"LOGS_TO": "S3-bucket and unified AWS log delivery attachment (rule pack s3_logs_to via GenericEdgeWriter)"},
+		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "LOGS_TO", "s3_logs_to"),
+		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "LOGS_TO"),
 	},
 	// kubernetes_correlation follows the same single-vocabulary shape as
 	// s3_logs_to with one fewer substitution: IdentityCypher holds the %s
@@ -329,9 +355,9 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// relationship on its two endpoint nodes alone, so IdentityProperties
 	// stays nil.
 	"s3_external_principal_grant": {
-		EdgeTypes:      map[string]string{"GRANTS_ACCESS_TO": "bucket-to-external-principal grant (CanonicalS3ExternalPrincipalGrantUpsertCypherFormat)"},
-		RetractCypher:  s3.RetractS3ExternalPrincipalGrantEdgesCypher,
-		IdentityCypher: s3.CanonicalS3ExternalPrincipalGrantUpsertCypherFormat,
+		EdgeTypes:      map[string]string{"GRANTS_ACCESS_TO": "bucket-to-external-principal grant (rule pack s3_external_principal_grant via GenericEdgeWriter)"},
+		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "ExternalPrincipal", "GRANTS_ACCESS_TO", "s3_external_principal_grant"),
+		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "ExternalPrincipal", "GRANTS_ACCESS_TO"),
 	},
 	// The five SECRETS_IAM_* families below follow the same static-token
 	// shape as iam_can_perform: each writer template bakes its static

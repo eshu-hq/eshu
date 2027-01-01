@@ -167,6 +167,47 @@ func TestCorrelationPackIntegrationInFactKindRegistry(t *testing.T) {
 		}
 	})
 
+	t.Run("manifest-active pack binding satisfies reducer consumption and rejects stale disposition", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"go/internal/facts/cloud/fam.go": strings.ReplaceAll(fixtureFamily,
+				`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+				`{Kind: "test_resource", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/test_resource.v1.schema.json"},`),
+			"go/internal/correlation/pack/bundled/test/test_logs_pack.yaml": fixturePackYAML,
+			"go/internal/correlation/pack/bundled/manifest.yaml": `api_version: rule-pack-manifest/v1
+packs:
+  - file: test/test_logs_pack.yaml
+    domain: test_materialization
+`,
+		}
+		root := writeFixtureTree(t, files)
+		sdkDir := t.TempDir()
+		if err := writeTestFile(t, filepath.Join(sdkDir, "schema", "test_resource.v1.schema.json"), `{"type":"object","properties":{"arn":{"type":"string"}}}`); err != nil {
+			t.Fatal(err)
+		}
+
+		families, bindings, diags := discoverDeclarations(root, filepath.Join(root, "go"))
+		_, packBindings := discoverAndValidatePacks(root, "", sdkDir, families, &diags)
+		bindings = append(bindings, packBindings...)
+		diags = append(diags, validateContracts(root, sdkDir, families, bindings)...)
+		if err := diags.err(); err != nil {
+			t.Fatalf("manifest-active pack binding should satisfy reducer consumption, got:\n%v", err)
+		}
+
+		// Adding a stale no-reducer disposition on a manifest-active pack kind must fail closed.
+		files["go/internal/facts/cloud/fam.go"] = strings.ReplaceAll(fixtureFamily,
+			`{Kind: "test_resource", PayloadSchemaDisposition: "pending_sdk_bump", PayloadSchemaReason: "fixture"},`,
+			`{Kind: "test_resource", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/test_resource.v1.schema.json", Disposition: "read_only", NoReducerReason: "stale", NoReducerEvidence: "none"},`)
+		rootStale := writeFixtureTree(t, files)
+		fStale, bStale, dStale := discoverDeclarations(rootStale, filepath.Join(rootStale, "go"))
+		_, pbStale := discoverAndValidatePacks(rootStale, "", sdkDir, fStale, &dStale)
+		bStale = append(bStale, pbStale...)
+		dStale = append(dStale, validateContracts(rootStale, sdkDir, fStale, bStale)...)
+		if err := dStale.err(); err == nil || !strings.Contains(err.Error(), "active correlation-pack reducer binding") {
+			t.Fatalf("error = %v, want rejection for stale disposition on manifest-active pack kind", err)
+		}
+	})
+
 	t.Run("pack consuming unconsumed kind fails closed in validateKindStates", func(t *testing.T) {
 		t.Parallel()
 		files := fixtureFiles()

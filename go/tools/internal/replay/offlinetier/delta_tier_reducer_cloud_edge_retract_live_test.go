@@ -4,33 +4,15 @@
 // Cloud-correlation edge retract coverage (C-14 #4367 retract-depth backfill):
 // RUNS_IMAGE, LOGS_TO, GRANTS_ACCESS_TO, HAS_ROLE.
 //
-// Before this fix, KubernetesCorrelationEdgeWriter.RetractKubernetesCorrelationEdges,
-// S3LogsToEdgeWriter.RetractS3LogsToEdges, S3ExternalPrincipalGrantWriter.
-// RetractS3ExternalPrincipalGrants, and IAMInstanceProfileRoleEdgeWriter.
-// RetractIAMInstanceProfileRoleEdges each dispatched their single retract
-// DELETE statement through the shared dispatch() helper, which routes through
-// ExecuteGroup (a managed Bolt transaction) whenever the executor implements
-// GroupExecutor -- exactly the executor shape cmd/reducer wires in production
-// (reducerNeo4jExecutor.ExecuteGroup, unconditional for every graph backend).
-// A DELETE dispatched through ExecuteGroup under-applies even for a
-// single statement (the node-label disjunction pitfall and its
-// managed-transaction-DELETE refinement); the identical statement run
-// as an auto-commit transaction (Execute) deletes correctly. The fix adds a
-// dispatchRetract helper per writer (SecurityGroupReachabilityWriter already
-// had one for its ledger-anchored path; this reuses it) that routes every
-// retract through sequential Execute, never ExecuteGroup.
-//
-// The test drives the REAL production writer constructors and methods
-// (k8scorrwriter.NewKubernetesCorrelationEdgeWriter, s3.NewS3LogsToEdgeWriter,
-// s3.NewS3ExternalPrincipalGrantWriter,
-// iam.NewIAMInstanceProfileRoleEdgeWriter) against liveExecutor, which
-// implements GroupExecutor exactly like production's reducerNeo4jExecutor, so
-// a retract that still routed through ExecuteGroup would reproduce the
-// under-apply here. Each of the four edge types is written and retracted with
+// Each writer routes its retract through sequential Execute, never
+// ExecuteGroup, against liveExecutor (which implements GroupExecutor like
+// production's reducerNeo4jExecutor). The three migrated AWS domains
+// (LOGS_TO, GRANTS_ACCESS_TO, HAS_ROLE) execute through GenericEdgeWriter /
+// GenericNodeWriter, while RUNS_IMAGE executes through
+// KubernetesCorrelationEdgeWriter. Each edge type is written and retracted with
 // an out-of-scope survivor control (same evidence_source, different scope_id)
-// plus endpoint node-survival assertions. GRANTS_ACCESS_TO additionally
-// proves its ExternalPrincipal node survives retract by design (global
-// identity, never DETACH-deleted by the edge retract).
+// plus endpoint node-survival assertions. GRANTS_ACCESS_TO additionally proves
+// its ExternalPrincipal node survives edge retract by design (global identity).
 //
 // Skills active: golang-engineering, eshu-golden-corpus-rigor,
 // cypher-query-rigor, concurrency-deadlock-rigor.
@@ -42,10 +24,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	k8scorrwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 const (
@@ -108,9 +90,39 @@ func TestReducerCloudEdgeRetractGraphTruth(t *testing.T) {
 	seedCloudEdgeNodes(ctx, t, exec)
 
 	kcWriter := k8scorrwriter.NewKubernetesCorrelationEdgeWriter(exec, 0)
-	s3LogsWriter := s3.NewS3LogsToEdgeWriter(exec, 0)
-	grantWriter := s3.NewS3ExternalPrincipalGrantWriter(exec, 0)
-	iamWriter := iam.NewIAMInstanceProfileRoleEdgeWriter(exec, 0)
+	nodeWriter := generic.NewGenericNodeWriter(exec, 0)
+	edgeWriter := generic.NewGenericEdgeWriter(exec, 0)
+
+	s3LogsSpec := generic.EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "CloudResource",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           string(edgetype.LogsTo),
+		Properties:         []string{"relationship_type", "resolution_mode"},
+	}
+	grantNodeSpec := generic.NodeWriteSpec{
+		Label:                "ExternalPrincipal",
+		IdentityKeys:         []string{"uid"},
+		Properties:           []string{"principal_kind", "principal_value", "principal_account_id", "principal_partition", "principal_service"},
+		PreserveForeignOwner: true,
+	}
+	grantEdgeSpec := generic.EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "ExternalPrincipal",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           string(edgetype.GrantsAccessTo),
+		Properties:         []string{"relationship_type", "grant_outcome", "is_public", "is_cross_account", "is_service_principal", "resolution_mode"},
+	}
+	iamRoleSpec := generic.EdgeWriteSpec{
+		SourceLabel:        "CloudResource",
+		TargetLabel:        "CloudResource",
+		SourceIdentityKeys: []string{"uid"},
+		TargetIdentityKeys: []string{"uid"},
+		EdgeType:           string(edgetype.HasRole),
+		Properties:         []string{"relationship_type", "resolution_mode"},
+	}
 
 	// --- Write in-scope and out-of-scope rows, one call per scope (scope_id is
 	// stamped per-call onto every row in the batch). ---
@@ -127,51 +139,59 @@ func TestReducerCloudEdgeRetractGraphTruth(t *testing.T) {
 		t.Fatalf("WriteKubernetesCorrelationEdges(out): %v", err)
 	}
 
-	if err := s3LogsWriter.WriteS3LogsToEdges(ctx, []map[string]any{{
+	if err := edgeWriter.WriteEdges(ctx, s3LogsSpec, []map[string]any{{
 		"source_uid": s3LogsSourceIn, "target_uid": s3LogsTargetIn,
 		"relationship_type": "LOGS_TO", "resolution_mode": "name",
-	}}, s3LogsScopeIn, cloudEdgeGenerationID, s3LogsEvidenceSource); err != nil {
-		t.Fatalf("WriteS3LogsToEdges(in): %v", err)
+	}}, generic.Provenance{ScopeID: s3LogsScopeIn, GenerationID: cloudEdgeGenerationID, EvidenceSource: s3LogsEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(s3Logs in): %v", err)
 	}
-	if err := s3LogsWriter.WriteS3LogsToEdges(ctx, []map[string]any{{
+	if err := edgeWriter.WriteEdges(ctx, s3LogsSpec, []map[string]any{{
 		"source_uid": s3LogsSourceOut, "target_uid": s3LogsTargetOut,
 		"relationship_type": "LOGS_TO", "resolution_mode": "name",
-	}}, s3LogsScopeOut, cloudEdgeGenerationID, s3LogsEvidenceSource); err != nil {
-		t.Fatalf("WriteS3LogsToEdges(out): %v", err)
+	}}, generic.Provenance{ScopeID: s3LogsScopeOut, GenerationID: cloudEdgeGenerationID, EvidenceSource: s3LogsEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(s3Logs out): %v", err)
 	}
 
-	if err := grantWriter.WriteS3ExternalPrincipalGrants(ctx, []map[string]any{{
-		"source_uid": grantSourceIn, "principal_uid": grantPrincipalIn,
-		"principal_kind": "aws_account", "principal_value": "111111111111",
+	if err := nodeWriter.WriteNodes(ctx, grantNodeSpec, []map[string]any{{
+		"uid": grantPrincipalIn, "principal_kind": "aws_account", "principal_value": "111111111111",
 		"principal_account_id": "111111111111", "principal_partition": "aws", "principal_service": "",
-		"relationship_type": "GRANTS_ACCESS_TO", "grant_outcome": "cross_account",
-		"is_public": false, "is_cross_account": true, "is_service_principal": false,
-		"resolution_mode": "bucket_policy",
-	}}, grantScopeIn, cloudEdgeGenerationID, grantEvidenceSource); err != nil {
-		t.Fatalf("WriteS3ExternalPrincipalGrants(in): %v", err)
+	}}, generic.Provenance{ScopeID: grantScopeIn, GenerationID: cloudEdgeGenerationID, EvidenceSource: grantEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteNodes(grant in): %v", err)
 	}
-	if err := grantWriter.WriteS3ExternalPrincipalGrants(ctx, []map[string]any{{
-		"source_uid": grantSourceOut, "principal_uid": grantPrincipalOut,
-		"principal_kind": "aws_account", "principal_value": "222222222222",
-		"principal_account_id": "222222222222", "principal_partition": "aws", "principal_service": "",
+	if err := edgeWriter.WriteEdges(ctx, grantEdgeSpec, []map[string]any{{
+		"source_uid": grantSourceIn, "target_uid": grantPrincipalIn,
 		"relationship_type": "GRANTS_ACCESS_TO", "grant_outcome": "cross_account",
 		"is_public": false, "is_cross_account": true, "is_service_principal": false,
 		"resolution_mode": "bucket_policy",
-	}}, grantScopeOut, cloudEdgeGenerationID, grantEvidenceSource); err != nil {
-		t.Fatalf("WriteS3ExternalPrincipalGrants(out): %v", err)
+	}}, generic.Provenance{ScopeID: grantScopeIn, GenerationID: cloudEdgeGenerationID, EvidenceSource: grantEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(grant in): %v", err)
+	}
+	if err := nodeWriter.WriteNodes(ctx, grantNodeSpec, []map[string]any{{
+		"uid": grantPrincipalOut, "principal_kind": "aws_account", "principal_value": "222222222222",
+		"principal_account_id": "222222222222", "principal_partition": "aws", "principal_service": "",
+	}}, generic.Provenance{ScopeID: grantScopeOut, GenerationID: cloudEdgeGenerationID, EvidenceSource: grantEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteNodes(grant out): %v", err)
+	}
+	if err := edgeWriter.WriteEdges(ctx, grantEdgeSpec, []map[string]any{{
+		"source_uid": grantSourceOut, "target_uid": grantPrincipalOut,
+		"relationship_type": "GRANTS_ACCESS_TO", "grant_outcome": "cross_account",
+		"is_public": false, "is_cross_account": true, "is_service_principal": false,
+		"resolution_mode": "bucket_policy",
+	}}, generic.Provenance{ScopeID: grantScopeOut, GenerationID: cloudEdgeGenerationID, EvidenceSource: grantEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(grant out): %v", err)
 	}
 
-	if err := iamWriter.WriteIAMInstanceProfileRoleEdges(ctx, []map[string]any{{
-		"profile_uid": iamProfileIn, "role_uid": iamRoleIn,
+	if err := edgeWriter.WriteEdges(ctx, iamRoleSpec, []map[string]any{{
+		"source_uid": iamProfileIn, "target_uid": iamRoleIn,
 		"relationship_type": "HAS_ROLE", "resolution_mode": "role_arn",
-	}}, iamScopeIn, cloudEdgeGenerationID, iamRoleEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMInstanceProfileRoleEdges(in): %v", err)
+	}}, generic.Provenance{ScopeID: iamScopeIn, GenerationID: cloudEdgeGenerationID, EvidenceSource: iamRoleEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(iamRole in): %v", err)
 	}
-	if err := iamWriter.WriteIAMInstanceProfileRoleEdges(ctx, []map[string]any{{
-		"profile_uid": iamProfileOut, "role_uid": iamRoleOut,
+	if err := edgeWriter.WriteEdges(ctx, iamRoleSpec, []map[string]any{{
+		"source_uid": iamProfileOut, "target_uid": iamRoleOut,
 		"relationship_type": "HAS_ROLE", "resolution_mode": "role_arn",
-	}}, iamScopeOut, cloudEdgeGenerationID, iamRoleEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMInstanceProfileRoleEdges(out): %v", err)
+	}}, generic.Provenance{ScopeID: iamScopeOut, GenerationID: cloudEdgeGenerationID, EvidenceSource: iamRoleEvidenceSource, TruthLevel: generic.TruthLevelDerived}); err != nil {
+		t.Fatalf("WriteEdges(iamRole out): %v", err)
 	}
 
 	runsImageQ := "MATCH (:KubernetesWorkload {uid: $w})-[r:RUNS_IMAGE]->(:OciImageManifest {uid: $s}) RETURN count(r)"
@@ -201,14 +221,23 @@ func TestReducerCloudEdgeRetractGraphTruth(t *testing.T) {
 	if err := kcWriter.RetractKubernetesCorrelationEdges(ctx, []string{kcScopeIn}, cloudEdgeGenerationID, kcEvidenceSource); err != nil {
 		t.Fatalf("RetractKubernetesCorrelationEdges: %v", err)
 	}
-	if err := s3LogsWriter.RetractS3LogsToEdges(ctx, []string{s3LogsScopeIn}, cloudEdgeGenerationID, s3LogsEvidenceSource); err != nil {
-		t.Fatalf("RetractS3LogsToEdges: %v", err)
+	if err := edgeWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource", EdgeTypes: []string{string(edgetype.LogsTo)},
+		ScopeIDs: []string{s3LogsScopeIn}, GenerationID: cloudEdgeGenerationID, EvidenceSource: s3LogsEvidenceSource,
+	}); err != nil {
+		t.Fatalf("RetractEdges(s3Logs): %v", err)
 	}
-	if err := grantWriter.RetractS3ExternalPrincipalGrants(ctx, []string{grantScopeIn}, cloudEdgeGenerationID, grantEvidenceSource); err != nil {
-		t.Fatalf("RetractS3ExternalPrincipalGrants: %v", err)
+	if err := edgeWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "ExternalPrincipal", EdgeTypes: []string{string(edgetype.GrantsAccessTo)},
+		ScopeIDs: []string{grantScopeIn}, GenerationID: cloudEdgeGenerationID, EvidenceSource: grantEvidenceSource,
+	}); err != nil {
+		t.Fatalf("RetractEdges(grant): %v", err)
 	}
-	if err := iamWriter.RetractIAMInstanceProfileRoleEdges(ctx, []string{iamScopeIn}, cloudEdgeGenerationID, iamRoleEvidenceSource); err != nil {
-		t.Fatalf("RetractIAMInstanceProfileRoleEdges: %v", err)
+	if err := edgeWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource", EdgeTypes: []string{string(edgetype.HasRole)},
+		ScopeIDs: []string{iamScopeIn}, GenerationID: cloudEdgeGenerationID, EvidenceSource: iamRoleEvidenceSource,
+	}); err != nil {
+		t.Fatalf("RetractEdges(iamRole): %v", err)
 	}
 
 	assertEdgeCount(ctx, t, exec, runsImageQ, inRunsImage, 0, "retract: in-scope RUNS_IMAGE gone")

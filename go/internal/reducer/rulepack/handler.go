@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
@@ -149,6 +150,26 @@ func (h Handler) checkReadiness(intent reducercontract.Intent) error {
 	}
 	if h.ReadinessLookup == nil {
 		return fmt.Errorf("rule pack domain %s declares readiness phase %s but has no readiness lookup", h.Pack.Domain, h.Pack.ReadinessPhase)
+	}
+	if len(h.Pack.ReadinessEntityKeyPrefixes) > 0 {
+		scopeID := strings.TrimSpace(intent.ScopeID)
+		generationID := strings.TrimSpace(intent.GenerationID)
+		if scopeID == "" || generationID == "" {
+			return notReady
+		}
+		for _, prefix := range h.Pack.ReadinessEntityKeyPrefixes {
+			key := gpphase.PhaseKey{
+				ScopeID:          scopeID,
+				AcceptanceUnitID: fmt.Sprintf("%s%s", prefix, scopeID),
+				SourceRunID:      generationID,
+				GenerationID:     generationID,
+				Keyspace:         h.Pack.ReadinessKeyspace,
+			}
+			if ready, found := h.ReadinessLookup(key, h.Pack.ReadinessPhase); !found || !ready {
+				return notReady
+			}
+		}
+		return nil
 	}
 	state, ok := gpphase.StateForIntentValue(intent, h.Pack.ReadinessKeyspace, h.Pack.ReadinessPhase, h.now())
 	if !ok {

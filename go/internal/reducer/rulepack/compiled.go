@@ -42,16 +42,17 @@ var (
 // executes it; the registry derives its domain, lane, and readiness gate from
 // it. Construct one only with Compile.
 type CompiledPack struct {
-	Pack              pack.Pack
-	Digest            string
-	Source            Source
-	Domain            reducercontract.Domain
-	WorkerLane        string
-	ReadinessKeyspace phase.Keyspace
-	ReadinessPhase    phase.Phase
-	ProvenancePrefix  string
-	EvidenceSource    string
-	Edges             map[string]EdgeBinding
+	Pack                       pack.Pack
+	Digest                     string
+	Source                     Source
+	Domain                     reducercontract.Domain
+	WorkerLane                 string
+	ReadinessKeyspace          phase.Keyspace
+	ReadinessPhase             phase.Phase
+	ReadinessEntityKeyPrefixes []string
+	ProvenancePrefix           string
+	EvidenceSource             string
+	Edges                      map[string]EdgeBinding
 }
 
 // Compile validates a decoded pack against its manifest entry and returns the
@@ -90,12 +91,29 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 	if e.ReadinessPhase != "" && phase.Phase(e.ReadinessPhase) != phase.PhaseCanonicalNodesCommitted {
 		return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_phase %q is unsupported; only %q is", ErrManifest, p.Metadata.Name, e.ReadinessPhase, phase.PhaseCanonicalNodesCommitted)
 	}
+	var prefixes []string
+	if len(e.ReadinessEntityKeyPrefixes) > 0 {
+		if e.ReadinessPhase == "" {
+			return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_entity_key_prefixes requires readiness_keyspace and readiness_phase", ErrManifest, p.Metadata.Name)
+		}
+		prefixes = make([]string, 0, len(e.ReadinessEntityKeyPrefixes))
+		for _, raw := range e.ReadinessEntityKeyPrefixes {
+			trimmed := strings.TrimSpace(raw)
+			if trimmed == "" {
+				return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_entity_key_prefixes must not contain blank entries", ErrManifest, p.Metadata.Name)
+			}
+			if !slices.Contains(prefixes, trimmed) {
+				prefixes = append(prefixes, trimmed)
+			}
+		}
+	}
 	cp := CompiledPack{
 		Pack: p.Normalized(), Digest: digest, Source: src,
 		Domain: reducercontract.Domain(e.Domain), WorkerLane: e.WorkerLane,
 		ReadinessKeyspace: phase.Keyspace(e.ReadinessKeyspace), ReadinessPhase: phase.Phase(e.ReadinessPhase),
-		ProvenancePrefix: strings.TrimSpace(e.ProvenancePrefix),
-		EvidenceSource:   strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
+		ReadinessEntityKeyPrefixes: prefixes,
+		ProvenancePrefix:           strings.TrimSpace(e.ProvenancePrefix),
+		EvidenceSource:             strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
 	}
 	if cp.EvidenceSource == "" {
 		cp.EvidenceSource = "reducer/rule-pack/" + p.Metadata.Name
@@ -201,15 +219,17 @@ func identityKeys(o pack.Output) []string {
 // a valid identifier that neither is nor prefixes onto the standardized
 // provenance names the writers stamp themselves.
 func checkOutputProperties(o pack.Output, prefix string) error {
-	for name := range o.Properties {
-		if err := generic.ValidatePropertyName(name); err != nil {
-			return fmt.Errorf("%w: output %q property: %w", ErrGrant, o.Name, err)
-		}
-		if generic.IsProvenanceProperty(name) {
-			return fmt.Errorf("%w: output %q property %q is a standardized provenance key", ErrGrant, o.Name, name)
-		}
-		if prefix != "" && generic.IsProvenanceProperty(strings.TrimPrefix(name, prefix)) && strings.HasPrefix(name, prefix) {
-			return fmt.Errorf("%w: output %q property %q collides with the prefixed provenance key", ErrGrant, o.Name, name)
+	for _, props := range []map[string]pack.Expr{o.Properties, o.OptionalProperties} {
+		for name := range props {
+			if err := generic.ValidatePropertyName(name); err != nil {
+				return fmt.Errorf("%w: output %q property: %w", ErrGrant, o.Name, err)
+			}
+			if generic.IsProvenanceProperty(name) {
+				return fmt.Errorf("%w: output %q property %q is a standardized provenance key", ErrGrant, o.Name, name)
+			}
+			if prefix != "" && generic.IsProvenanceProperty(strings.TrimPrefix(name, prefix)) && strings.HasPrefix(name, prefix) {
+				return fmt.Errorf("%w: output %q property %q collides with the prefixed provenance key", ErrGrant, o.Name, name)
+			}
 		}
 	}
 	return nil

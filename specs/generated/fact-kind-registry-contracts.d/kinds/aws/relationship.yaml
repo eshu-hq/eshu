@@ -11,10 +11,11 @@ reducer_bindings:
     - cloud/awscloud_handle
     - cloud/reducer_handle_aws
     - coverage/obscoverage_materialization_handler
-    - encryption/ec2blockkms_handle_aws
     - exposure/internetexposure_handle_aws
     - group/secgroup_handle
     - identity/containerimage_handle_aws
     - join/cloudjoin_build_cloud_resource_index
-    - logging/s3logsto_handle_aws
+pack_bindings:
+    - pack/ec2_block_device_kms_posture_aws
+    - pack/s3_logs_to_aws
 declaration: go/internal/facts/cloud/aws.go:156

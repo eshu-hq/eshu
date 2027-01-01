@@ -105,6 +105,16 @@ func evalPredicate(pr pack.Predicate, e env, rc regexCache) tri {
 		return evalPredicate(pr.Of[0], e, rc).not()
 	case pack.PredAggregate:
 		return evalAggregate(pr, e, rc)
+	case pack.PredListEmpty:
+		raw, ok := resolve(e, pr.Over)
+		if !ok || raw == nil {
+			return triTrue
+		}
+		list, isList := asList(raw)
+		if !isList {
+			return triUnknown
+		}
+		return fromBool(len(list) == 0)
 	}
 	return triUnknown
 }

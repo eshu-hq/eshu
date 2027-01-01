@@ -1,4 +1,83 @@
-# First-party correlation-pack/v1 manifest. Later waves add one entry per
-# bundled pack; see README.md for the entry shape.
+# First-party correlation-pack/v1 manifest (Wave 2B AWS pilot domains).
 api_version: rule-pack-manifest/v1
-packs: []
+packs:
+  - file: aws/ec2_uses_profile.yaml
+    domain: ec2_uses_profile_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    readiness_entity_key_prefixes:
+      - "aws_resource_materialization:"
+      - "ec2_instance_node_materialization:"
+    evidence_source: reducer/ec2-uses-profile
+    grants:
+      labels: [CloudResource]
+      edge_types: [USES_PROFILE]
+    edges:
+      USES_PROFILE:
+        source_label: CloudResource
+        source_key: uid
+        target_label: CloudResource
+        target_key: uid
+
+  - file: aws/iam_instance_profile_role.yaml
+    domain: iam_instance_profile_role_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    evidence_source: reducer/iam-instance-profile-role
+    grants:
+      labels: [CloudResource]
+      edge_types: [HAS_ROLE]
+    edges:
+      HAS_ROLE:
+        source_label: CloudResource
+        source_key: uid
+        target_label: CloudResource
+        target_key: uid
+
+  - file: aws/s3_external_principal_grant.yaml
+    domain: s3_external_principal_grant_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    evidence_source: reducer/s3-external-principal-grant
+    grants:
+      node_labels: [ExternalPrincipal]
+      labels: [CloudResource]
+      edge_types: [GRANTS_ACCESS_TO]
+    edges:
+      GRANTS_ACCESS_TO:
+        source_label: CloudResource
+        source_key: uid
+        target_label: ExternalPrincipal
+        target_key: uid
+
+  - file: aws/s3_logs_to.yaml
+    domain: s3_logs_to_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    evidence_source: reducer/s3-logs-to
+    grants:
+      labels: [CloudResource]
+      edge_types: [LOGS_TO]
+    edges:
+      LOGS_TO:
+        source_label: CloudResource
+        source_key: uid
+        target_label: CloudResource
+        target_key: uid
+
+  - file: aws/ec2_block_device_kms_posture.yaml
+    domain: ec2_block_device_kms_posture_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    readiness_entity_key_prefixes:
+      - "aws_resource_materialization:"
+      - "ec2_instance_node_materialization:"
+    provenance_prefix: ec2_block_device_kms_
+    evidence_source: reducer/ec2-block-device-kms-posture
+    grants:
+      labels: [CloudResource]

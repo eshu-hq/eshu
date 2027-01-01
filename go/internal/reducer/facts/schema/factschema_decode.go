@@ -137,26 +137,6 @@ func DecodeRDSInstancePosture(env facts.Envelope) (awsv1.RDSInstancePosture, err
 	return posture, nil
 }
 
-// DecodeS3ExternalPrincipalGrant decodes one s3_external_principal_grant
-// envelope into the typed awsv1.S3ExternalPrincipalGrant struct through the
-// contracts seam, returning a self-classifying *factDecodeError when the
-// payload is missing a required field (account_id, region, principal_kind,
-// principal_value, grant_outcome, is_public, is_cross_account,
-// is_service_principal, is_unsupported — every non-pointer field the
-// collector's NewS3ExternalPrincipalGrantEnvelope always stamps). It is the
-// single decode site for this kind on the reducer side:
-// ExtractS3ExternalPrincipalGrantRows decodes through here so a fact missing
-// its account/region or principal identity dead-letters as a per-fact
-// input_invalid quarantine instead of fabricating a GRANTS_ACCESS_TO edge from
-// an empty principal identity.
-func DecodeS3ExternalPrincipalGrant(env facts.Envelope) (awsv1.S3ExternalPrincipalGrant, error) {
-	grant, err := factschema.DecodeS3ExternalPrincipalGrant(FactschemaEnvelope(env))
-	if err != nil {
-		return awsv1.S3ExternalPrincipalGrant{}, decode.NewFactDecodeError(factschema.FactKindS3ExternalPrincipalGrant, err)
-	}
-	return grant, nil
-}
-
 // DecodeAWSIAMPermission decodes one aws_iam_permission envelope into the typed
 // iamv1.Permission struct through the contracts seam, returning a
 // self-classifying *factDecodeError when the payload is missing a required field

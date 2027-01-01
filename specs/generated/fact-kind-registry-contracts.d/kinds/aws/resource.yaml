@@ -12,18 +12,19 @@ reducer_bindings:
     - cloud/reducer_handle_aws
     - coverage/obscoverage_materialization_handler
     - dns/handle_aws
-    - encryption/ec2blockkms_handle_aws
     - escalation/iamescalation_handle
     - exposure/internetexposure_handle_aws
     - finding/handle_aws
-    - grant/s3grant_handle_aws
     - group/secgroup_handle
     - instance/ec2instance_handle_aws
     - join/cloudjoin_build_cloud_resource_index
-    - logging/s3logsto_handle_aws
     - permissions/iamcan_handle_aws
     - posture/rdsposture_handle_aws
-    - profile/ec2usesprofile_handle_aws
-    - profile/iaminstprofile_handle
     - tfstate/handle_aws
+pack_bindings:
+    - pack/ec2_block_device_kms_posture_aws
+    - pack/ec2_uses_profile_aws
+    - pack/iam_instance_profile_role
+    - pack/s3_external_principal_grant_aws
+    - pack/s3_logs_to_aws
 declaration: go/internal/facts/cloud/aws.go:157

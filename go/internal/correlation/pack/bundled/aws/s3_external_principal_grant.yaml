@@ -1,0 +1,153 @@
+api_version: correlation-pack/v1
+metadata:
+  name: s3_external_principal_grant
+  version: 1.0.0
+  domain: s3_external_principal_grant_materialization
+  description: Materializes ExternalPrincipal nodes and GRANTS_ACCESS_TO edges from metadata-only S3 bucket grant facts.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 32
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: grants
+    fact_kind: s3_external_principal_grant
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: s3_buckets_by_name
+    rules: [extract-bucket-by-name-or-arn, extract-bucket-by-anchor]
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-grant-bucket
+    kind: extract_key
+    input: grants
+    key:
+      coalesce:
+        - {ref: fact.attributes.bucket_name, normalize: [{op: trim}]}
+        - ref: fact.attributes.bucket_arn
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+  - name: extract-bucket-by-name-or-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: equals
+      left: {ref: fact.attributes.resource_type}
+      right: {literal: aws_s3_bucket}
+    key:
+      coalesce:
+        - {ref: fact.attributes.name, normalize: [{op: trim}]}
+        - ref: fact.attributes.arn
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+        - ref: fact.attributes.resource_id
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+  - name: extract-bucket-by-anchor
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.correlation_anchors}]}
+    for_each: {path: fact.attributes.correlation_anchors, as: anchor, max: 32}
+    key:
+      ref: anchor
+      normalize:
+        - {op: trim}
+        - {op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}
+  - name: match-grant-bucket
+    kind: match
+    left: extract-grant-bucket
+    index: s3_buckets_by_name
+    max_matches: 2
+  - name: admit-grant
+    kind: admit
+    match: match-grant-bucket
+    when:
+      op: all_of
+      of:
+        - op: in
+          left: {ref: left.attributes.principal_kind, normalize: [{op: trim}]}
+          values: [public, aws_account, aws_arn, aws_service]
+        - {op: exists, left: {ref: left.attributes.principal_value, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.grant_outcome, normalize: [{op: trim}]}}
+        - {op: exists, left: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-grant
+    kind: derive
+    from: admit-grant
+    emit: [external-principal-node, grants-access-to-edge]
+  - name: explain-grant
+    kind: explain
+    for: admit-grant
+    message: s3 external principal grant matched scanned S3 bucket
+outputs:
+  - name: external-principal-node
+    kind: node
+    label: ExternalPrincipal
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: ExternalPrincipal
+        fields:
+          principal_kind: {ref: left.attributes.principal_kind, normalize: [{op: trim}]}
+          principal_value: {ref: left.attributes.principal_value, normalize: [{op: trim}]}
+    properties:
+      id:
+        stable_id:
+          namespace: ExternalPrincipal
+          fields:
+            principal_kind: {ref: left.attributes.principal_kind, normalize: [{op: trim}]}
+            principal_value: {ref: left.attributes.principal_value, normalize: [{op: trim}]}
+      principal_kind: {ref: left.attributes.principal_kind, normalize: [{op: trim}]}
+      principal_value: {ref: left.attributes.principal_value, normalize: [{op: trim}]}
+    optional_properties:
+      principal_account_id: {ref: left.attributes.principal_account_id, normalize: [{op: trim}]}
+      principal_partition: {ref: left.attributes.principal_partition, normalize: [{op: trim}]}
+      principal_service: {ref: left.attributes.principal_service, normalize: [{op: trim}]}
+    truth_level: derived
+  - name: grants-access-to-edge
+    kind: edge
+    label: GRANTS_ACCESS_TO
+    from:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    to:
+      stable_id:
+        namespace: ExternalPrincipal
+        fields:
+          principal_kind: {ref: left.attributes.principal_kind, normalize: [{op: trim}]}
+          principal_value: {ref: left.attributes.principal_value, normalize: [{op: trim}]}
+    properties:
+      grant_outcome: {ref: left.attributes.grant_outcome, normalize: [{op: trim}]}
+      is_public: {ref: left.attributes.is_public}
+      is_cross_account: {ref: left.attributes.is_cross_account}
+      is_service_principal: {ref: left.attributes.is_service_principal}
+      resolution_mode: {literal: bucket_name}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: s3_external_principal_grant
+      parts: [{ref: left.id}]

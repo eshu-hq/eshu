@@ -333,15 +333,24 @@ func (noopAllExistPostureReader) Run(_ context.Context, _ string, params map[str
 	return out, nil
 }
 
-func BenchmarkNodePropertyUpsert_EC2BlockDeviceKMSPosture(b *testing.B) {
-	rows := benchPostureRows(benchCorpusRows)
-	writer := ec2.NewEC2BlockDeviceKMSPostureNodeWriter(noopGroupExecutor{}, noopAllExistPostureReader{}, 500)
+func BenchmarkNodePropertyUpsert_EC2InternetExposure(b *testing.B) {
+	rows := make([]map[string]any, 0, benchCorpusRows)
+	for i := 0; i < benchCorpusRows; i++ {
+		rows = append(rows, map[string]any{
+			"uid":              fmt.Sprintf("uid-%d", i),
+			"state":            "exposed",
+			"internet_exposed": true,
+			"reason":           "public_ip",
+			"source_fact_id":   "fact-1",
+		})
+	}
+	writer := ec2.NewEC2InternetExposureNodeWriter(noopGroupExecutor{}, noopAllExistPostureReader{}, 500)
 	ctx := context.Background()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if err := writer.WriteEC2BlockDeviceKMSPostureNodes(ctx, rows, "scope-1", "gen-1", "reducer/ec2-kms"); err != nil {
-			b.Fatalf("WriteEC2BlockDeviceKMSPostureNodes: %v", err)
+		if err := writer.WriteEC2InternetExposureNodes(ctx, rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+			b.Fatalf("WriteEC2InternetExposureNodes: %v", err)
 		}
 	}
 }
@@ -402,9 +411,8 @@ func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
 }
 
 // BenchmarkNodePropertyUpsert_GenericNodePropertyWriter_WithExistenceReader
-// matches EC2BlockDeviceKMSPostureNodeWriter's exact shape (batched
-// PostureExistenceReader pre-filter + GroupExecutor MERGE) for an
-// apples-to-apples Gate 4 comparison.
+// matches posture node writers' exact shape (batched PostureExistenceReader
+// pre-filter + GroupExecutor MERGE) for an apples-to-apples Gate 4 comparison.
 func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter_WithExistenceReader(b *testing.B) {
 	rows := benchPostureRows(benchCorpusRows)
 	writer := NewGenericNodePropertyWriterWithExistenceReader(noopGroupExecutor{}, noopAllExistPostureReader{}, 500, search.On)

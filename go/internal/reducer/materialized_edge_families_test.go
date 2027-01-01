@@ -87,11 +87,17 @@ func TestMaterializedEdgeFamiliesNoDuplicates(t *testing.T) {
 	}
 }
 
-func TestDirectMaterializedEdgeFamiliesIncludesLateralAndUnifiedLogs(t *testing.T) {
+func TestDirectMaterializedEdgeFamiliesIncludesLateralAndRulePackPilots(t *testing.T) {
 	t.Parallel()
 
 	families := DirectMaterializedEdgeFamilies()
-	for _, want := range []string{"vpc_lateral_reachability", "unified_logs_to"} {
+	for _, want := range []string{
+		"vpc_lateral_reachability",
+		"ec2_uses_profile",
+		"iam_instance_profile_role",
+		"s3_external_principal_grant",
+		"s3_logs_to",
+	} {
 		if !slices.Contains(families, want) {
 			t.Errorf("DirectMaterializedEdgeFamilies() missing %q", want)
 		}
@@ -99,8 +105,8 @@ func TestDirectMaterializedEdgeFamiliesIncludesLateralAndUnifiedLogs(t *testing.
 	if got := directMaterializedEdgeFamilyByPort["WriteVPCLateralReachabilityEdges"]; got != "vpc_lateral_reachability" {
 		t.Errorf("directMaterializedEdgeFamilyByPort[WriteVPCLateralReachabilityEdges] = %q, want vpc_lateral_reachability", got)
 	}
-	if got := directMaterializedEdgeFamilyByPort["WriteUnifiedLogsToEdges"]; got != "unified_logs_to" {
-		t.Errorf("directMaterializedEdgeFamilyByPort[WriteUnifiedLogsToEdges] = %q, want unified_logs_to", got)
+	if slices.Contains(families, "unified_logs_to") {
+		t.Errorf("DirectMaterializedEdgeFamilies() unexpectedly retains deleted unified_logs_to family")
 	}
 }
 

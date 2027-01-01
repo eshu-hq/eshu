@@ -4,6 +4,7 @@
 package rulepack
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -58,6 +59,9 @@ func (h Handler) outputProps(kind pack.OutputKind, label string) []string {
 			for name := range o.Properties {
 				set[name] = struct{}{}
 			}
+			for name := range o.OptionalProperties {
+				set[name] = struct{}{}
+			}
 		}
 	}
 	var keys []string
@@ -76,16 +80,46 @@ func (h Handler) outputIdentityKeys(kind pack.OutputKind, label string) []string
 	return []string{"uid"}
 }
 
+func retractKindOrder(k pack.OutputKind) int {
+	switch k {
+	case pack.OutputEdge:
+		return 0
+	case pack.OutputNodeProperties:
+		return 1
+	case pack.OutputNode:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func writeKindOrder(k evaluator.IntentKind) int {
+	switch k {
+	case evaluator.IntentNode:
+		return 0
+	case evaluator.IntentNodeProperties:
+		return 1
+	default:
+		return 2
+	}
+}
+
 // retract removes this pack's earlier outputs for the scope before the write,
 // fenced by scope, evidence source, and rule_pack so foreign writers and other
-// packs are untouched. node_properties retracts under the mandatory prefix, so
-// a node's primary provenance is never erased. It runs even when this
-// generation admits nothing, which is how stale outputs disappear.
+// packs are untouched. Edges retract before node_properties and nodes so a
+// pack that owns both never deletes a node before its edges. node_properties
+// retracts under the mandatory prefix, so a node's primary provenance is never
+// erased. It runs even when this generation admits nothing, which is how stale
+// outputs disappear.
 func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) error {
 	scopes := []string{intent.ScopeID}
 	name := h.Pack.Pack.Metadata.Name
+	ordered := slices.Clone(h.Pack.Pack.Outputs)
+	slices.SortStableFunc(ordered, func(a, b pack.Output) int {
+		return retractKindOrder(a.Kind) - retractKindOrder(b.Kind)
+	})
 	done := map[string]struct{}{}
-	for _, o := range h.Pack.Pack.Outputs {
+	for _, o := range ordered {
 		id := string(o.Kind) + "\x00" + o.Label
 		if _, ok := done[id]; ok {
 			continue
@@ -150,7 +184,11 @@ func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res e
 		}
 	}
 	keys := slices.SortedFunc(maps.Keys(groups), func(a, b groupKey) int {
-		return slices.Compare([]string{string(a.kind), a.label, string(a.truth)}, []string{string(b.kind), b.label, string(b.truth)})
+		return cmp.Or(
+			cmp.Compare(writeKindOrder(a.kind), writeKindOrder(b.kind)),
+			cmp.Compare(a.label, b.label),
+			cmp.Compare(a.truth, b.truth),
+		)
 	})
 	for _, k := range keys {
 		batch := groups[k]

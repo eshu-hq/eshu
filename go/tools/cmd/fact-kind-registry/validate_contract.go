@@ -398,10 +398,23 @@ func (c *validationContext) validateKindStates(bound, packBound map[string][]dis
 		pos := fam.kindPos[name]
 		bindings := bound[name]
 		packBindings := packBound[name]
+		var activePackBinding *discoveredBinding
+		for i := range packBindings {
+			if packBindings[i].manifestActive {
+				activePackBinding = &packBindings[i]
+				break
+			}
+		}
 		hasDisposition := declared.Disposition != "" || declared.NoReducerReason != "" || declared.NoReducerEvidence != ""
 		if len(bindings) > 0 {
 			if hasDisposition {
 				diags.addf(pos, "kind %q has both reducer bindings (for example %q at %s) and a no-reducer disposition; ACTION: keep exactly one state — clear Disposition/NoReducerReason/NoReducerEvidence for a bound kind", name, bindings[0].binding.ID, bindings[0].pos)
+			}
+			continue
+		}
+		if activePackBinding != nil {
+			if hasDisposition {
+				diags.addf(pos, "kind %q has both active correlation-pack reducer binding %q (at %s) and a no-reducer disposition; ACTION: keep exactly one state — clear Disposition/NoReducerReason/NoReducerEvidence for a manifest-active pack kind", name, activePackBinding.binding.ID, activePackBinding.pos)
 			}
 			continue
 		}

@@ -58,6 +58,13 @@ type Entry struct {
 	// waiting-phase deferral can wake on.
 	ReadinessKeyspace string `yaml:"readiness_keyspace,omitempty"`
 	ReadinessPhase    string `yaml:"readiness_phase,omitempty"`
+	// ReadinessEntityKeyPrefixes optionally lists one or more acceptance-unit
+	// prefixes (such as "aws_resource_materialization:" and
+	// "ec2_instance_node_materialization:") that must ALL be published for
+	// <prefix><scope_id> before the pack runs. Requires ReadinessKeyspace and
+	// ReadinessPhase. When omitted, checkReadiness checks the intent's own
+	// EntityKeys via gpphase.StateForIntentValue.
+	ReadinessEntityKeyPrefixes []string `yaml:"readiness_entity_key_prefixes,omitempty"`
 	// ProvenancePrefix namespaces node_properties provenance so the pack never
 	// touches a node's primary provenance. Required with node_properties.
 	ProvenancePrefix string `yaml:"provenance_prefix,omitempty"`

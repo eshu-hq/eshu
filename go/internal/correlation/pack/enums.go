@@ -9,11 +9,12 @@ const APIVersion = "correlation-pack/v1"
 // RuleKind names one of the five deterministic rule primitives.
 type RuleKind string
 
-// Rule kinds, executed in this pipeline order: extract_key, match, admit,
-// derive, explain.
+// Rule kinds, executed in this pipeline order: extract_key, match, rollup,
+// admit, derive, explain.
 const (
 	RuleKindExtractKey RuleKind = "extract_key"
 	RuleKindMatch      RuleKind = "match"
+	RuleKindRollup     RuleKind = "rollup"
 	RuleKindAdmit      RuleKind = "admit"
 	RuleKindDerive     RuleKind = "derive"
 	RuleKindExplain    RuleKind = "explain"
@@ -118,6 +119,7 @@ const (
 	NormUpper        NormalizerOp = "upper"
 	NormARNTail      NormalizerOp = "arn_tail"
 	NormStripPrefix  NormalizerOp = "strip_prefix"
+	NormStripSuffix  NormalizerOp = "strip_suffix"
 	NormRegexExtract NormalizerOp = "regex_extract"
 )
 
@@ -136,6 +138,7 @@ const (
 	PredAnyOf     PredicateOp = "any_of"
 	PredNot       PredicateOp = "not"
 	PredAggregate PredicateOp = "aggregate"
+	PredListEmpty PredicateOp = "list_empty"
 )
 
 // AggregateMode folds an element predicate over a list.

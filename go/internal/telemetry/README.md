@@ -346,12 +346,6 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `IAMCanPerformSkipped` | `eshu_dp_iam_can_perform_skipped_total` |
 | `IAMCanPerformConditioned` | `eshu_dp_iam_can_perform_conditioned_total` |
 | `IAMCanPerformCrossScopeTargets` | `eshu_dp_iam_can_perform_cross_scope_targets_total` |
-| `S3LogsToEdges` | `eshu_dp_s3_logs_to_edges_total` |
-| `S3LogsToSkipped` | `eshu_dp_s3_logs_to_skipped_total` |
-| `EC2UsesProfileEdges` | `eshu_dp_ec2_uses_profile_edges_total` |
-| `EC2UsesProfileSkipped` | `eshu_dp_ec2_uses_profile_skipped_total` |
-| `IAMInstanceProfileRoleEdges` | `eshu_dp_iam_instance_profile_role_edges_total` |
-| `IAMInstanceProfileRoleSkipped` | `eshu_dp_iam_instance_profile_role_skipped_total` |
 | `EC2InternetExposureDecisions` | `eshu_dp_ec2_internet_exposure_decisions_total` |
 | `EC2InternetExposureSkipped` | `eshu_dp_ec2_internet_exposure_skipped_total` |
 | `S3InternetExposureDecisions` | `eshu_dp_s3_internet_exposure_decisions_total` |

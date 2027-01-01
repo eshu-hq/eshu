@@ -34,7 +34,7 @@ func dispatchUpsert(ctx context.Context, executor sourcecypher.Executor, stmts [
 // dispatchRetract always runs retract statements sequentially through Execute,
 // never ExecuteGroup, keeping each retract statement independently scoped and
 // idempotent (matching CloudResourceNodeWriter, CloudResourceEdgeWriter, and
-// EC2BlockDeviceKMSPostureNodeWriter).
+// the posture node writers).
 func dispatchRetract(ctx context.Context, executor sourcecypher.Executor, stmts []sourcecypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil

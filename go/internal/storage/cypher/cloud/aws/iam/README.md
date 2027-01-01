@@ -1,10 +1,11 @@
 # Cloud AWS IAM writers
 
 AWS IAM edge writers (`can_assume_edge_writer.go`,
-`can_perform_edge_writer.go`, `escalation_edge_writer.go`,
-`instance_profile_role_edge_writer.go`) and the secrets/IAM graph
-writer (`secrets_graph_writer.go` and `secrets_graph_cypher.go`) for
-vault-backed identity posture.
+`can_perform_edge_writer.go`, `escalation_edge_writer.go`) and the
+secrets/IAM graph writer (`secrets_graph_writer.go` and
+`secrets_graph_cypher.go`) for vault-backed identity posture. IAM
+instance-profile `HAS_ROLE` edges write through `storage/cypher/generic` via
+declarative correlation rule packs.
 
 `SecretsIAMGraphWriter.WriteCloudAuthenticatesVaultRoleEdges` upserts
 `CloudResource -[SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-> VaultAuthRole`

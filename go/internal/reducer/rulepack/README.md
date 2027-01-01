@@ -23,9 +23,10 @@ flowchart LR
 | --- | --- |
 | `file` | Pack path relative to the manifest directory (no `..`, no symlink). |
 | `digest` | Pinned canonical sha256 (`pack.Digest`). Required for external packs. |
-| `domain` | Reducer domain, `[a-z][a-z0-9_]{2,63}`, not a built-in domain. |
+| `domain` | Reducer domain, `[a-z][a-z0-9_]{2,63}`. External packs cannot collide with built-in domains; first-party embedded packs may bind to declared built-in domains. |
 | `worker_lane` | One of the four canonical lanes. |
 | `readiness_keyspace`, `readiness_phase` | Both or neither. The keyspace must be a declared `phase.Keyspace`; the phase must be `canonical_nodes_committed`, the only phase the coarse waiting-phase deferral wakes on. |
+| `readiness_entity_key_prefixes` | Optional list of entity-key prefixes for dual-key readiness gates (for example `["ec2_instance_node_materialization:", "aws_resource_materialization:"]`). |
 | `provenance_prefix` | Required when the pack emits `node_properties`; must pass `generic.ValidateProvenancePrefix`. |
 | `evidence_source` | Defaults to `reducer/rule-pack/<name>`. |
 | `grants` | `node_labels` are the only labels a node output may create; `labels` are labels edges and `node_properties` may reference but never create; `edge_types` are the edge types it may write. |
@@ -51,6 +52,9 @@ flowchart LR
   deletes it.
 - Identity keys are never listed as `node_properties` properties, on write or
   on retract.
+- Write/retract ordering: retracts run `edge -> node_properties -> node`, and
+  writes run `node -> node_properties -> edge`, so target nodes exist before
+  edges reference them and edges are removed before node retracts.
 - Source facts map `source_confidence` to a truth level (`inferred` is partial,
   unknown or blank is fallback), so weak evidence clamps output truth.
 - `RegisterDomains` is all or nothing and returns an `undo` for tests.

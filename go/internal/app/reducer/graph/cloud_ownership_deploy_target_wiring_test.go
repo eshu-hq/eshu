@@ -54,3 +54,18 @@ func TestCloudOwnershipDeployTargetWiringReachesHandler(t *testing.T) {
 		t.Fatal("cloud ownership handler WorkflowLookup = nil, want wired store")
 	}
 }
+
+func TestNewCanonicalWritersWithGatesWiresGenericRulePackWriters(t *testing.T) {
+	t.Parallel()
+
+	writers := NewCanonicalWritersWithGates(nil, nil, 0, (*graphowner.Gate)(nil), (*graphowner.LockOnlyGate)(nil), search.On)
+	if writers.GenericNode == nil {
+		t.Fatal("GenericNode = nil, want non-nil")
+	}
+	if writers.GenericEdge == nil {
+		t.Fatal("GenericEdge = nil, want non-nil")
+	}
+	if writers.GenericNodeProperty == nil {
+		t.Fatal("GenericNodeProperty = nil, want non-nil")
+	}
+}

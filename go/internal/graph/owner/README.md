@@ -123,10 +123,9 @@ write, not an unrelated lock:
 4. commits, releasing the locks.
 
 `RDSPostureLockedWriter`, `EC2InternetExposureLockedWriter`,
-`EC2BlockDeviceKMSPostureLockedWriter`, `S3InternetExposureLockedWriter`,
-`EC2InstanceIdentityLockedWriter`, and `IndirectExposureLockedWriter`
-adapt `LockOnlyGate` to the writer consumer interfaces in
-`internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
+`S3InternetExposureLockedWriter`, `EC2InstanceIdentityLockedWriter`, and
+`IndirectExposureLockedWriter` adapt `LockOnlyGate` to the writer consumer
+interfaces in `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
 uses the same gate for cross-pod safety: `GraphWriter`'s mutex only
 serializes one process, so finding rows are grouped by the canonical finding
 `UID` — the exact `GraphWriter.coalesceWithExisting` conflict unit, which
@@ -183,8 +182,8 @@ it, mirroring `Gate.Instruments`):
   slow-wait log's >=100ms tail), so an operator can see the full lock-wait
   distribution trending, not just alert-threshold breaches.
 
-Both are labeled `family`, the same closed six-value writer-name enum
-`familyRDSPosture` / `familyEC2InternetExposure` / `familyEC2BlockDeviceKMS` /
+Both are labeled `family`, the same closed writer-name enum
+`familyRDSPosture` / `familyEC2InternetExposure` /
 `familyS3InternetExposure` / `familyEC2InstanceIdentity` / `familyIndirectExposure` already use for the
 structured log and error context (`posture_locked_writers.go`) — no scope id,
 uid, or other high-cardinality value is a label. A nil `Instruments` (a

@@ -2,9 +2,10 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package ec2 owns the AWS EC2 graph writers: the instance node writer
-// (EC2InstanceNodeWriter), the instance-identity writer, the internet
-// exposure writer, the block-device KMS posture writer, and the
-// uses-profile edge writer (EC2UsesProfileEdgeWriter).
+// (EC2InstanceNodeWriter), the instance-identity writer, and the internet
+// exposure writer. (EC2 uses-profile edges and block-device KMS posture
+// properties now write through storage/cypher/generic via declarative rule
+// packs.)
 //
 // The parent cypher package owns the shared Executor, Statement, Operation,
 // retry, and posture-existence contracts; this leaf imports them as

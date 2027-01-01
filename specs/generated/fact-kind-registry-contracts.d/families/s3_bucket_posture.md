@@ -17,10 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `s3_bucket_posture` | `collector-aws-cloud` | `exposure/internetexposure_handle_s3_bucket_posture, logging/s3logsto_handle_s3_bucket_posture` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.v1.schema.json` |
+| `s3_bucket_posture` | `collector-aws-cloud` | `exposure/internetexposure_handle_s3_bucket_posture` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.v1.schema.json` |
 
 ## Correlation pack bindings
 
 | Kind | Pack bindings |
 | --- | --- |
-| `s3_bucket_posture` | `pack/s3_logs_to` |
+| `s3_bucket_posture` | `pack/s3_logs_to_s3_bucket_posture` |

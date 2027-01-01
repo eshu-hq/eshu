@@ -30,7 +30,11 @@ func RegisterDomains(packs []CompiledPack) (undo func(), err error) {
 		}
 	}
 	for _, p := range packs {
-		one, err := contractdomain.RegisterRulePackDomain(p.Domain, p.WorkerLane)
+		register := contractdomain.RegisterRulePackDomain
+		if p.Source == SourceEmbedded {
+			register = contractdomain.RegisterEmbeddedRulePackDomain
+		}
+		one, err := register(p.Domain, p.WorkerLane)
 		if err != nil {
 			rollback()
 			return nil, fmt.Errorf("register rule pack %q: %w", p.Pack.Metadata.Name, err)

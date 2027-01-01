@@ -43,11 +43,12 @@ type discoveredFamily struct {
 // contract.Bind call or a synthesized correlation-pack/v1 pack binding) with
 // its source position.
 type discoveredBinding struct {
-	binding  contract.Binding
-	pos      sourcePos
-	isPack   bool
-	packPath string
-	packName string
+	binding        contract.Binding
+	pos            sourcePos
+	isPack         bool
+	manifestActive bool
+	packPath       string
+	packName       string
 }
 
 // diagnostics accumulates independent validation failures so one run
