@@ -10,7 +10,7 @@ import (
 )
 
 // rulePackStageBuckets are second-scale boundaries for one declarative
-// rule-pack handler stage (readiness, load, evaluate, admit, retract, write).
+// rule-pack handler stage (readiness, load, evaluate, admission, retract, write).
 var rulePackStageBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
 
 // registerRulePackInstruments registers the three parameterized instruments
@@ -23,7 +23,7 @@ func registerRulePackInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.RulePackOutputs, err = meter.Int64Counter(
 		"eshu_dp_rule_pack_outputs_total",
-		metric.WithDescription("Declarative rule-pack outputs by domain, outcome (written, retracted, suppressed_foreign_owner for node rows a foreign-owned node kept, collision, failed) and resolution_mode (node, edge, node_properties; all for a collision or failed write that spans kinds)"),
+		metric.WithDescription("Declarative rule-pack outputs by domain, outcome (written, suppressed_foreign_owner and unmatched_target count rows: a node row a foreign-owned node kept, a node_properties row that matched no node; retracted counts retract operations, one per output definition per generation, not rows; collision, failed) and resolution_mode (node, edge, node_properties; all for a collision or failed write that spans kinds)"),
 	); err != nil {
 		return fmt.Errorf("register RulePackOutputs counter: %w", err)
 	}

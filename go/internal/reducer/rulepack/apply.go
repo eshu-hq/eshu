@@ -125,16 +125,17 @@ func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) err
 		if err != nil {
 			return fmt.Errorf("retract rule pack %s %s outputs: %w", name, o.Kind, err)
 		}
+		// One retract operation per output definition, not per row removed.
 		h.recordOutput(ctx, "retracted", string(o.Kind), 1)
 	}
 	return nil
 }
 
 // write applies admitted node, edge, and node_properties intents through the
-// generic writers and returns how many outputs it wrote and how many node rows
-// a foreign-owned node suppressed. Non-admitted decisions and finding intents
-// never reach the graph.
-func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res evaluator.Result) (written, suppressed int, err error) {
+// generic writers and returns how many rows the graph wrote, how many node rows
+// a foreign-owned node suppressed, and how many node_properties rows matched no
+// node. Non-admitted decisions and finding intents never reach the graph.
+func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res evaluator.Result) (written, suppressed, unmatched int, err error) {
 	groups := map[groupKey][]evaluator.Intent{}
 	for _, in := range res.Intents {
 		if in.State != model.CandidateStateAdmitted {
@@ -155,29 +156,43 @@ func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res e
 		batch := groups[k]
 		n, err := h.writeGroup(ctx, intent, k, batch)
 		if err != nil {
-			return written, suppressed, fmt.Errorf("write rule pack %s %s %s outputs: %w", h.Pack.Pack.Metadata.Name, k.kind, k.label, err)
+			return written, suppressed, unmatched, fmt.Errorf("write rule pack %s %s %s outputs: %w", h.Pack.Pack.Metadata.Name, k.kind, k.label, err)
 		}
 		skipped := max(int64(len(batch))-n, 0)
 		written += int(n)
-		suppressed += int(skipped)
 		h.recordOutput(ctx, "written", string(k.kind), n)
-		if skipped > 0 {
-			h.recordOutput(ctx, "suppressed_foreign_owner", string(k.kind), skipped)
-			h.logger().WarnContext(ctx, "rule pack node writes suppressed: node owned by another writer kept its properties and provenance",
+		if skipped == 0 {
+			continue
+		}
+		if k.kind == evaluator.IntentNodeProperties {
+			unmatched += int(skipped)
+			h.recordOutput(ctx, "unmatched_target", string(k.kind), skipped)
+			h.logger().WarnContext(ctx, "rule pack node property writes unmatched: no node matched the identity, so nothing was written",
 				slog.String("domain", string(h.Pack.Domain)),
 				slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
 				slog.String("label", k.label),
 				slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
 				slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
-				slog.Int("submitted", len(batch)), slog.Int64("suppressed_foreign_owner", skipped))
+				slog.Int("submitted", len(batch)), slog.Int64("unmatched_target", skipped))
+			continue
 		}
+		suppressed += int(skipped)
+		h.recordOutput(ctx, "suppressed_foreign_owner", string(k.kind), skipped)
+		h.logger().WarnContext(ctx, "rule pack node writes suppressed: node owned by another writer kept its properties and provenance",
+			slog.String("domain", string(h.Pack.Domain)),
+			slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
+			slog.String("label", k.label),
+			slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+			slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+			slog.Int("submitted", len(batch)), slog.Int64("suppressed_foreign_owner", skipped))
 	}
-	return written, suppressed, nil
+	return written, suppressed, unmatched, nil
 }
 
-// writeGroup writes one batch and returns how many rows the graph wrote. Only
-// node writes can write fewer than the batch (PreserveForeignOwner); edge and
-// property writes are unconditional upserts, so they report the whole batch.
+// writeGroup writes one batch and returns how many rows the graph wrote. Node
+// writes can write fewer than the batch (PreserveForeignOwner) and property
+// writes can match fewer nodes than rows; edge writes are unconditional
+// upserts, so they report the whole batch.
 func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, k groupKey, batch []evaluator.Intent) (int64, error) {
 	prov := h.provenance(intent, k.truth)
 	switch k.kind {
@@ -196,7 +211,7 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 			return 0, fmt.Errorf("no property writer")
 		}
 		keys := h.outputIdentityKeys(pack.OutputNodeProperties, k.label)
-		return int64(len(batch)), h.Properties.WriteNodeProperties(ctx, generic.NodePropertyWriteSpec{
+		return h.Properties.WriteNodePropertiesCounted(ctx, generic.NodePropertyWriteSpec{
 			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNodeProperties, k.label),
 			ProvenancePrefix: h.Pack.ProvenancePrefix,
 		}, nodeRows(batch, keys), prov)
@@ -258,7 +273,7 @@ func (h Handler) recordSkips(ctx context.Context, res evaluator.Result) {
 	h.recordSkip(ctx, "finding_unwritten", int64(findings))
 }
 
-func (h Handler) logCompleted(ctx context.Context, intent reducercontract.Intent, res evaluator.Result, written, suppressed int, skipRetract bool, total time.Duration) {
+func (h Handler) logCompleted(ctx context.Context, intent reducercontract.Intent, res evaluator.Result, written, suppressed, unmatched int, skipRetract bool, total time.Duration) {
 	s := res.Stats
 	h.logger().InfoContext(ctx, "rule pack completed",
 		slog.String("domain", string(h.Pack.Domain)),
@@ -271,6 +286,6 @@ func (h Handler) logCompleted(ctx context.Context, intent reducercontract.Intent
 		slog.Int("facts", s.Facts), slog.Int("records", s.Records), slog.Int("decisions", s.Decisions),
 		slog.Int("intents", s.Intents), slog.Int("shadowed", s.Shadowed), slog.Int("truth_clamped", s.Clamped),
 		slog.Any("by_state", s.ByState), slog.Any("by_reason", s.ByReason),
-		slog.Int("written", written), slog.Int("suppressed_foreign_owner", suppressed), slog.Bool("skip_retract", skipRetract),
+		slog.Int("written", written), slog.Int("suppressed_foreign_owner", suppressed), slog.Int("unmatched_targets", unmatched), slog.Bool("skip_retract", skipRetract),
 		slog.Float64("duration_seconds", total.Seconds()))
 }

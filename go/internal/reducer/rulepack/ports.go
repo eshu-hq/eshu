@@ -42,8 +42,10 @@ type EdgeWriter interface {
 
 // PropertyWriter is the property subset of *generic.GenericNodePropertyWriter
 // the handler uses. It always runs under the pack's mandatory ProvenancePrefix.
+// WriteNodePropertiesCounted reports how many rows matched an existing node, so
+// rows whose target node is missing are counted, not hidden.
 type PropertyWriter interface {
-	WriteNodeProperties(ctx context.Context, spec generic.NodePropertyWriteSpec, rows []map[string]any, prov generic.Provenance) error
+	WriteNodePropertiesCounted(ctx context.Context, spec generic.NodePropertyWriteSpec, rows []map[string]any, prov generic.Provenance) (int64, error)
 	RetractNodeProperties(ctx context.Context, spec generic.NodePropertyRetractSpec) error
 }
 

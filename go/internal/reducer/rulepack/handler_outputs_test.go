@@ -44,6 +44,9 @@ type fakeGraph struct {
 	// suppress is how many submitted node rows the writer reports as not
 	// written (a node owned by another writer).
 	suppress int64
+	// unmatched is how many submitted node_properties rows the writer reports
+	// as not written (no node matched the identity).
+	unmatched int64
 }
 
 func (g *fakeGraph) WriteNodesCounted(_ context.Context, s generic.NodeWriteSpec, rows []map[string]any, p generic.Provenance) (int64, error) {
@@ -59,9 +62,9 @@ func (g *fakeGraph) RetractNodesByScope(_ context.Context, s generic.NodeRetract
 	return g.retractErr
 }
 
-func (g *fakeGraph) WriteNodeProperties(_ context.Context, s generic.NodePropertyWriteSpec, rows []map[string]any, _ generic.Provenance) error {
+func (g *fakeGraph) WriteNodePropertiesCounted(_ context.Context, s generic.NodePropertyWriteSpec, rows []map[string]any, _ generic.Provenance) (int64, error) {
 	g.props = append(g.props, propWrite{s, rows})
-	return nil
+	return int64(len(rows)) - g.unmatched, nil
 }
 
 func (g *fakeGraph) RetractNodeProperties(_ context.Context, s generic.NodePropertyRetractSpec) error {
@@ -454,5 +457,62 @@ func TestHandlerWithNoSuppressionReportsFullWrittenCount(t *testing.T) {
 	outputs := metricPoints(t, reader, "eshu_dp_rule_pack_outputs_total")
 	if got := pointValue(outputs, map[string]string{"outcome": "suppressed_foreign_owner"}); got != 0 {
 		t.Errorf("suppressed_foreign_owner = %d, want 0 when every row was written", got)
+	}
+}
+
+func TestHandlerCountsUnmatchedNodePropertiesRows(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("rulepack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	w, g := &fakeWriters{}, &fakeGraph{unmatched: 1}
+	h := graphHandler(t, compiledGraphPack(t), loggingBuckets(), w, g)
+	h.Instruments = inst
+	h.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	res, err := h.Handle(context.Background(), testIntent(1))
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if len(g.props) != 1 || len(g.props[0].rows) != 1 {
+		t.Fatalf("property writes = %+v, want one write of one row", g.props)
+	}
+
+	outputs := metricPoints(t, reader, "eshu_dp_rule_pack_outputs_total")
+	if got := pointValue(outputs, map[string]string{"outcome": "written", "resolution_mode": "node_properties"}); got != 0 {
+		t.Errorf("written{node_properties} = %d, want 0: the only row matched no node", got)
+	}
+	if got := pointValue(outputs, map[string]string{"outcome": "unmatched_target", "resolution_mode": "node_properties"}); got != 1 {
+		t.Errorf("unmatched_target{node_properties} = %d, want 1", got)
+	}
+	for _, mode := range []string{"node", "edge"} {
+		if got := pointValue(outputs, map[string]string{"outcome": "unmatched_target", "resolution_mode": mode}); got != 0 {
+			t.Errorf("unmatched_target{%s} = %d, want 0", mode, got)
+		}
+	}
+	// The node and edge rows were written; the unmatched property row is excluded.
+	if res.CanonicalWrites != 2 {
+		t.Errorf("CanonicalWrites = %d, want 2 (unmatched property row excluded)", res.CanonicalWrites)
+	}
+	var completed map[string]any
+	for _, line := range bytes.Split(logs.Bytes(), []byte("\n")) {
+		var rec map[string]any
+		if json.Unmarshal(line, &rec) == nil && rec["msg"] == "rule pack completed" {
+			completed = rec
+		}
+	}
+	if completed == nil {
+		t.Fatalf("no completion log in %s", logs.String())
+	}
+	if got, _ := completed["unmatched_targets"].(float64); got != 1 {
+		t.Errorf("completion log unmatched_targets = %v, want 1", completed["unmatched_targets"])
+	}
+	if got, _ := completed["written"].(float64); got != 2 {
+		t.Errorf("completion log written = %v, want 2", completed["written"])
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"level":"WARN"`)) {
+		t.Errorf("unmatched rows must log at WARN for operators:\n%s", logs.String())
 	}
 }

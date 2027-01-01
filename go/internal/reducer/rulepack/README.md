@@ -65,7 +65,15 @@ flowchart LR
 (`PreserveForeignOwner`); it counts as
 `outputs_total{outcome="suppressed_foreign_owner",resolution_mode="node"}`,
 appears as `suppressed_foreign_owner` in the completion log, and logs one WARN
-per batch. `Result.CanonicalWrites` counts written rows only.
+per batch. A `node_properties` row whose target node does not exist matches
+nothing; it counts as
+`outputs_total{outcome="unmatched_target",resolution_mode="node_properties"}`,
+appears as `unmatched_targets` in the completion log, and logs one WARN per
+batch. `node` and `node_properties` report the rows Neo4j matched and wrote;
+`edge` reports the submitted edge rows; `suppressed_foreign_owner` and
+`unmatched_target` report skipped rows; `retracted` counts retract operations
+(one per output definition per generation), not rows.
+`Result.CanonicalWrites` counts written rows only.
 
 ## Configuration
 
