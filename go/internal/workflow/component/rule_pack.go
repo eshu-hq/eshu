@@ -126,12 +126,6 @@ func (p ConformanceProof) validateRulePack() error {
 	return nil
 }
 
-// PublisherNamespaceGranted reports whether componentID sits in publisher's
-// namespace. Index membership uses the same check and never grants runtime trust.
-func PublisherNamespaceGranted(componentID, publisher string) bool {
-	return sdkregistry.PublisherNamespaceGranted(componentID, publisher)
-}
-
 func validatePublisherNamespace(componentID, publisher string) error {
 	return sdkregistry.ValidatePublisherNamespace(componentID, publisher)
 }

@@ -209,12 +209,6 @@ func Decode(data []byte) (Pack, error) {
 	return sdkpack.Decode(data)
 }
 
-// CheckAnchoredRE2 verifies pattern is a valid RE2 expression anchored at both
-// ends of the whole input and that group names a capture group it contains.
-func CheckAnchoredRE2(pattern string, group int) error {
-	return sdkpack.CheckAnchoredRE2(pattern, group)
-}
-
 // WeakerOf returns the weaker of two truth levels.
 func WeakerOf(a, b TruthLevel) TruthLevel {
 	return sdkpack.WeakerOf(a, b)

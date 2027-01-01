@@ -263,10 +263,4 @@ func TestSDKWrapperHelpersAndDigestPrefix(t *testing.T) {
 	if got := pack.WeakerOf(pack.TruthLevelExact, pack.TruthLevelPartial); got != pack.TruthLevelPartial {
 		t.Fatalf("WeakerOf(exact, partial) = %q, want partial", got)
 	}
-	if err := pack.CheckAnchoredRE2(`^arn:aws:s3:::([a-z0-9-]+)$`, 1); err != nil {
-		t.Fatalf("CheckAnchoredRE2(valid) = %v, want nil", err)
-	}
-	if err := pack.CheckAnchoredRE2(`arn:aws:s3:::([a-z0-9-]+)`, 1); err == nil {
-		t.Fatal("CheckAnchoredRE2(unanchored) = nil, want error")
-	}
 }

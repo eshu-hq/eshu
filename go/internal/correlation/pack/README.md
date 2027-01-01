@@ -27,7 +27,7 @@ flowchart LR
 ## Ownership boundary
 
 - Owns: `Pack` and its nested types, `Decode`, `Pack.Normalized`,
-  `Pack.Validate`, `Pack.Digest`, `CheckAnchoredRE2`, the hard caps
+  `Pack.Validate`, `Pack.Digest`, `WeakerOf`, the hard caps
   re-exported from `github.com/eshu-hq/eshu-sdk/rulepack`, and the truth-level
   scale (`TruthLevel`, `CoreTruthCeiling`).
 - Does not own: running a pack (`evaluator`), the legacy rule schema
@@ -63,7 +63,7 @@ Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`
 - `Pack.Validate`, `Pack.Normalized`, `Pack.Digest` (`sha256:<hex>`).
 - Enums: `RuleKind`, `ScopeMode`, `ConflictPolicy`, `TiePolicy`, `TruthLevel`,
   `OutputKind`, `NormalizerOp`, `PredicateOp`, `AggregateMode`.
-- `CheckAnchoredRE2(pattern, group)`.
+- `WeakerOf(a, b)`.
 - Hard caps: `HardMaxRules`, `HardMaxMatches`, `HardMaxForEach`,
   `HardMaxIntents`, `HardMaxExpressionDepth`, `HardMaxInputFacts`,
   `HardMaxRecords` (100,000 — bounds total extracted records per `Evaluate`

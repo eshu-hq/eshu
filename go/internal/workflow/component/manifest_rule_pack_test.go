@@ -126,17 +126,11 @@ func TestManifestValidateRejectsRulePackPublisherNamespaceSpoof(t *testing.T) {
 	}
 }
 
-func TestPublisherNamespaceGrantedRejectsSegmentAnywhereSpoof(t *testing.T) {
+func TestValidatePublisherNamespaceRejectsSegmentAnywhereSpoof(t *testing.T) {
 	t.Parallel()
 
-	if PublisherNamespaceGranted("evil.eshu-hq.x", "eshu-hq") {
-		t.Fatal("PublisherNamespaceGranted(evil.eshu-hq.x, eshu-hq) = true, want false")
-	}
-	if !PublisherNamespaceGranted("dev.eshu.rulepack.s3-logs", "eshu-hq") {
-		t.Fatal("PublisherNamespaceGranted(dev.eshu.rulepack.s3-logs, eshu-hq) = false, want true")
-	}
-	if !PublisherNamespaceGranted("dev.example.rulepack.s3-logs", "example") {
-		t.Fatal("PublisherNamespaceGranted(dev.example.rulepack.s3-logs, example) = false, want true")
+	if err := validatePublisherNamespace("dev.eshu.rulepack.s3-logs", "eshu-hq"); err != nil {
+		t.Fatalf("validatePublisherNamespace(dev.eshu.rulepack.s3-logs, eshu-hq) = %v, want nil", err)
 	}
 	if err := validatePublisherNamespace("dev.example.rulepack.s3-logs", "example"); err != nil {
 		t.Fatalf("validatePublisherNamespace(valid) = %v, want nil", err)
