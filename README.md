@@ -122,18 +122,22 @@ curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu-local/main/scripts/ins
 export PATH="$HOME/.local/bin:$PATH"
 
 cd /path/to/your/repo
-eshu-local index                      # Index any local git worktree into SQLite
-eshu-local dead-code                  # List dead-code candidates with a truth label
-eshu-local mcp                        # Serve the graph to coding agents over stdio MCP
+eshu-local index
+eshu-local dead-code
+eshu-local mcp
 ```
 
+`eshu-local index` builds the local SQLite code graph for the current git
+worktree, `eshu-local dead-code` lists dead-code candidates with a truth label,
+and `eshu-local mcp` serves the graph to coding agents over stdio MCP.
+
 `eshu-local` runs in-process over embedded SQLite on macOS and Linux
-(`x86_64`/`arm64`). Results are `derived` by default; on Go code,
-`eshu-local dead-code --go-typecheck` can certify them `exact`. Nothing else
-has to start: no containers, no Postgres, no Neo4j, and no extra clones.
-`eshu-local hooks snippet --client claude` prints ready-to-paste MCP client
-config for Claude; swap `--client` for `codex` or `antigravity` when that is
-the agent you use.
+(`x86_64`/`arm64`). Results are `derived` by default; on Go code with Go
+installed, `eshu-local dead-code --go-typecheck` can certify them `exact`.
+Nothing else has to start: no containers, no Postgres, no Neo4j, and no extra
+clones. `eshu-local hooks snippet --client claude` prints ready-to-paste MCP
+client config for Claude; swap `--client` for `codex` or `antigravity` when
+that is the agent you use.
 
 ### Option 2: Org-Scale Demo & Production Stack (Postgres + Neo4j via Docker Compose / Helm)
 
@@ -180,12 +184,16 @@ Postgres, and pre-built images (`ghcr.io/eshu-hq/eshu:0.1.1`,
 
 ```bash
 git clone https://github.com/eshu-hq/eshu-deploy.git && cd eshu-deploy
-export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"  # absolute path; repos need .git
+export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"
 export ESHU_API_KEY="$(openssl rand -hex 24)"
 
 docker compose -f compose/docker-compose.yaml up -d
-eshu first-run                                         # confirm readiness + first bounded query
+eshu first-run
 ```
+
+Set `ESHU_FILESYSTEM_HOST_ROOT` to an absolute path containing `.git`
+repositories; `eshu first-run` confirms readiness and runs the first bounded
+query.
 
 HTTP API listens on `:8080` and MCP on `:8081`. See
 [First successful run](docs/public/getting-started/first-successful-run.md),
