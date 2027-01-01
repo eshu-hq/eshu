@@ -17,4 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `runtime_declaration.version` | `git-core` | `declaration/handle` | `POST /api/v0/runtime-declarations/query` | `github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaration.version.v1.schema.json` |
+| `runtime_declaration.version` | `git-core` | `none ()` | `POST /api/v0/runtime-declarations/query` | `github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaration.version.v1.schema.json` |
+
+## Correlation pack bindings
+
+| Kind | Pack bindings |
+| --- | --- |
+| `runtime_declaration.version` | `pack/runtime_declaration_projection` |

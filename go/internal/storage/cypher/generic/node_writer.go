@@ -50,6 +50,22 @@ type NodeWriteSpec struct {
 	// RetractNodesByScope under this writer's evidence_source never matches or
 	// deletes it. Node creation is unaffected.
 	PreserveForeignOwner bool
+	// AdoptLegacyUnpackedOwner widens PreserveForeignOwner so a pre-migration
+	// Tier-1 node carrying the exact same evidence_source and a NULL rule_pack
+	// is adopted as owned on match (stamping row.rule_pack last in ON MATCH
+	// SET) instead of being suppressed as foreign-owned. Only trusted
+	// first-party embedded packs that explicitly opt in should set this; nodes
+	// owned by any other evidence_source, any other non-empty rule_pack, or
+	// bare-NULL unowned stubs remain protected unless AdoptUnownedStubOwner is
+	// also set. Fails closed with ErrAdoptRequiresRulePack when the batch
+	// Provenance has a blank RulePack.
+	AdoptLegacyUnpackedOwner bool
+	// AdoptUnownedStubOwner additionally widens PreserveForeignOwner (only when
+	// AdoptLegacyUnpackedOwner is also true) so a bare-MERGE legacy stub node
+	// carrying BOTH n.evidence_source IS NULL AND n.rule_pack IS NULL (such as
+	// pre-migration CodeownerTeam stubs) is adopted on match. Fails closed if
+	// set without PreserveForeignOwner and AdoptLegacyUnpackedOwner.
+	AdoptUnownedStubOwner bool
 	// Phase optionally overrides StatementMetadataPhaseKey for diagnostics.
 	Phase string
 }
@@ -71,6 +87,13 @@ type NodeRetractSpec struct {
 	EvidenceSource string
 	// RulePack optionally narrows deletion with `n.rule_pack = $rule_pack`.
 	RulePack string
+	// AdoptLegacyUnpackedOwner widens the RulePack retract predicate to
+	// `coalesce(n.rule_pack, $rule_pack) = $rule_pack` (still fenced by
+	// `n.evidence_source = $evidence_source`, never an OR) so pre-migration
+	// Tier-1 nodes lacking rule_pack are cleaned up instead of leaking across
+	// upgrades. Requires a non-empty RulePack (fails closed with
+	// ErrAdoptRequiresRulePack otherwise).
+	AdoptLegacyUnpackedOwner bool
 	// OrphanOnly restricts deletion to nodes with no remaining relationships
 	// (`NOT EXISTS { (n)--() }` + `DELETE n` instead of `DETACH DELETE n`), so
 	// retracting one scope after deleting its own edges cannot cascade-delete
@@ -142,6 +165,13 @@ func (w *GenericNodeWriter) compileNodeWritePlan(spec NodeWriteSpec) (*compiledN
 		}
 	}
 
+	if spec.AdoptLegacyUnpackedOwner && !spec.PreserveForeignOwner {
+		return nil, fmt.Errorf("AdoptLegacyUnpackedOwner requires PreserveForeignOwner for label %q", spec.Label)
+	}
+	if spec.AdoptUnownedStubOwner && (!spec.PreserveForeignOwner || !spec.AdoptLegacyUnpackedOwner) {
+		return nil, fmt.Errorf("AdoptUnownedStubOwner requires PreserveForeignOwner and AdoptLegacyUnpackedOwner for label %q", spec.Label)
+	}
+
 	if err := ValidateIdentityKeys(spec.Label, spec.IdentityKeys); err != nil {
 		return nil, err
 	}
@@ -182,7 +212,7 @@ func (w *GenericNodeWriter) compileNodeWritePlan(spec NodeWriteSpec) (*compiledN
 		!slices.Contains(spec.IdentityKeys, "id") &&
 		!slices.Contains(spec.Properties, "id")
 
-	baseCypher := buildNodeUpsertCypher(spec.Label, spec.IdentityKeys, bindings, aliasID, spec.PreserveExistingScopeID, spec.PreserveForeignOwner)
+	baseCypher := buildNodeUpsertCypher(spec.Label, spec.IdentityKeys, bindings, aliasID, spec.PreserveExistingScopeID, spec.PreserveForeignOwner, spec.AdoptLegacyUnpackedOwner, spec.AdoptUnownedStubOwner)
 	finalCypher := search.Statement(w.searchKey, spec.Label, "n", baseCypher)
 
 	phase := strings.TrimSpace(spec.Phase)
@@ -235,15 +265,39 @@ func nodeWritePlanCacheKey(spec NodeWriteSpec, dialect search.Dialect) string {
 	b.WriteString(spec.Phase)
 	if spec.PreserveForeignOwner {
 		b.WriteString("|own")
+		if spec.AdoptLegacyUnpackedOwner {
+			b.WriteString("|adopt")
+			if spec.AdoptUnownedStubOwner {
+				b.WriteString("|stub")
+			}
+		}
 	}
 	return b.String()
 }
 
-// ownedNodePredicate is true when the matched node was written by this writer
-// or is a legacy row with the same evidence_source and no rule_pack. ON MATCH
-// stamps rule_pack so the next run owns the adopted node; evidence_source stays
-// unchanged.
-const ownedNodePredicate = "n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, row.rule_pack) = row.rule_pack"
+// ownedNodePredicate is true when the matched node was written by this writer:
+// same evidence_source and same rule_pack as the incoming row. The ON MATCH
+// assignments never write evidence_source or rule_pack (an owned node already
+// equals the row), so the predicate reads values no earlier item changed.
+const ownedNodePredicate = "n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '')"
+
+// ownedNodeAdoptLegacyPredicate additionally treats a pre-migration Tier-1
+// node carrying the exact same evidence_source with n.rule_pack IS NULL as
+// owned when the incoming row carries a non-empty rule_pack. Bare-NULL unowned
+// stubs are NOT matched here; see ownedNodeAdoptUnownedStubPredicate. The
+// rule_pack upgrade assignment runs LAST in ON MATCH SET so every preceding
+// property assignment observes the original values while foreign-owned and
+// unowned nodes remain strictly untouched.
+const ownedNodeAdoptLegacyPredicate = "(n.evidence_source = row.evidence_source AND (coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '') OR (n.rule_pack IS NULL AND coalesce(row.rule_pack, '') <> '')))"
+
+// ownedNodeAdoptUnownedStubPredicate additionally permits adopting a legacy
+// bare-MERGE stub node carrying BOTH n.evidence_source IS NULL AND
+// n.rule_pack IS NULL (for example retired CodeownerTeam stubs) when
+// AdoptUnownedStubOwner is explicitly opted in. The evidence_source and
+// rule_pack upgrade assignments run LAST in ON MATCH SET so every preceding
+// property assignment observes the original values while foreign-owned nodes
+// remain strictly untouched.
+const ownedNodeAdoptUnownedStubPredicate = "((n.evidence_source = row.evidence_source AND (coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '') OR (n.rule_pack IS NULL AND coalesce(row.rule_pack, '') <> ''))) OR (n.evidence_source IS NULL AND n.rule_pack IS NULL AND coalesce(row.rule_pack, '') <> ''))"
 
 type nodeAssignment struct{ lhs, rhs string }
 
@@ -254,6 +308,8 @@ func buildNodeUpsertCypher(
 	aliasID bool,
 	preserveExistingScopeID bool,
 	preserveForeignOwner bool,
+	adoptLegacyUnpackedOwner bool,
+	adoptUnownedStubOwner bool,
 ) string {
 	var b strings.Builder
 	b.Grow(256 + len(properties)*32)
@@ -286,6 +342,15 @@ func buildNodeUpsertCypher(
 		all = append(all, nodeAssignment{prop, "row." + prop})
 	}
 
+	predicate := ownedNodePredicate
+	if adoptLegacyUnpackedOwner {
+		if adoptUnownedStubOwner {
+			predicate = ownedNodeAdoptUnownedStubPredicate
+		} else {
+			predicate = ownedNodeAdoptLegacyPredicate
+		}
+	}
+
 	writeSet := func(clause string, items []nodeAssignment, guarded bool) {
 		b.WriteString(clause)
 		for i, a := range items {
@@ -294,7 +359,7 @@ func buildNodeUpsertCypher(
 			}
 			b.WriteString("n." + a.lhs + " = ")
 			if guarded {
-				b.WriteString("CASE WHEN " + ownedNodePredicate + " THEN " + a.rhs + " ELSE n." + a.lhs + " END")
+				b.WriteString("CASE WHEN " + predicate + " THEN " + a.rhs + " ELSE n." + a.lhs + " END")
 			} else {
 				b.WriteString(a.rhs)
 			}
@@ -306,8 +371,23 @@ func buildNodeUpsertCypher(
 	}
 	writeSet("\nON CREATE SET ", all, false)
 	matched := slices.DeleteFunc(slices.Clone(all), func(a nodeAssignment) bool {
-		return a.lhs == PropEvidenceSource
+		return a.lhs == PropEvidenceSource || a.lhs == PropRulePack
 	})
+	if adoptLegacyUnpackedOwner {
+		// Append ownership upgrade assignment(s) LAST so every preceding
+		// property assignment reads the pre-update values before stamping
+		// ownership for RETURN evaluation. When AdoptUnownedStubOwner is false,
+		// n.evidence_source already equals row.evidence_source and is never
+		// reassigned. When AdoptUnownedStubOwner is true, sequential Cypher
+		// SET updates n.evidence_source before n.rule_pack, which still
+		// satisfies the (n.evidence_source = row.evidence_source AND
+		// n.rule_pack IS NULL) branch for unowned stubs while leaving foreign
+		// writers false.
+		if adoptUnownedStubOwner {
+			matched = append(matched, nodeAssignment{PropEvidenceSource, "row." + PropEvidenceSource})
+		}
+		matched = append(matched, nodeAssignment{PropRulePack, "row." + PropRulePack})
+	}
 	writeSet("\nON MATCH SET ", matched, true)
 	return b.String()
 }
@@ -346,6 +426,9 @@ func (w *GenericNodeWriter) buildNodeUpsertStatements(
 	}
 	np, err := validateProvenance(prov, false)
 	if err != nil {
+		return nil, fmt.Errorf("generic node writer: %w", err)
+	}
+	if err := requireAdoptRulePack(spec.AdoptLegacyUnpackedOwner, np.rulePack); err != nil {
 		return nil, fmt.Errorf("generic node writer: %w", err)
 	}
 	plan, err := w.compileNodeWritePlan(spec)
@@ -438,7 +521,10 @@ func (w *GenericNodeWriter) RetractNodes(
 
 	evidenceSource := strings.TrimSpace(spec.EvidenceSource)
 	rulePack := strings.TrimSpace(spec.RulePack)
-	cypher := buildNodeIdentityRetractCypher(spec.Label, spec.IdentityKeys, len(spec.ScopeIDs) > 0, evidenceSource != "", rulePack != "", spec.OrphanOnly)
+	if err := requireAdoptRulePack(spec.AdoptLegacyUnpackedOwner, rulePack); err != nil {
+		return err
+	}
+	cypher := buildNodeIdentityRetractCypher(spec.Label, spec.IdentityKeys, len(spec.ScopeIDs) > 0, evidenceSource != "", rulePack != "", spec.AdoptLegacyUnpackedOwner, spec.OrphanOnly)
 	phase := strings.TrimSpace(spec.Phase)
 	if phase == "" {
 		phase = defaultNodeWritePhase
@@ -489,6 +575,9 @@ func (w *GenericNodeWriter) RetractNodesByScope(ctx context.Context, spec NodeRe
 		return fmt.Errorf("generic node scope retract requires non-empty evidence_source")
 	}
 	rulePack := strings.TrimSpace(spec.RulePack)
+	if err := requireAdoptRulePack(spec.AdoptLegacyUnpackedOwner, rulePack); err != nil {
+		return err
+	}
 	phase := strings.TrimSpace(spec.Phase)
 	if phase == "" {
 		phase = defaultNodeWritePhase
@@ -500,7 +589,7 @@ func (w *GenericNodeWriter) RetractNodesByScope(ctx context.Context, spec NodeRe
 	b.WriteString(")\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source")
 	if rulePack != "" {
 		b.WriteString("\n  AND ")
-		b.WriteString(rulePackAdoptPredicate("n.rule_pack"))
+		b.WriteString(rulePackRetractClause("n", spec.AdoptLegacyUnpackedOwner))
 	}
 	if spec.OrphanOnly {
 		b.WriteString("\n  AND NOT EXISTS { (n)--() }\nDELETE n")
@@ -538,6 +627,7 @@ func buildNodeIdentityRetractCypher(
 	fenceScope bool,
 	fenceEvidence bool,
 	fenceRulePack bool,
+	adoptLegacyUnpackedOwner bool,
 	orphanOnly bool,
 ) string {
 	var b strings.Builder
@@ -562,7 +652,7 @@ func buildNodeIdentityRetractCypher(
 		predicates = append(predicates, "n.evidence_source = $evidence_source")
 	}
 	if fenceRulePack {
-		predicates = append(predicates, rulePackAdoptPredicate("n.rule_pack"))
+		predicates = append(predicates, rulePackRetractClause("n", adoptLegacyUnpackedOwner))
 	}
 	if orphanOnly {
 		predicates = append(predicates, "NOT EXISTS { (n)--() }")

@@ -17,6 +17,10 @@ tests:
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#13759 seeded Neo4j 5 live proof for the 9 bundled AWS Wave 0B rule packs through DeclarativeRulePackHandler and storage/cypher/generic: CAN_ASSUME, EC2 identity, RDS posture including comma-bearing security parameters, S3 internet exposure, shared CidrBlock/PrefixList/SecurityGroupRule nodes surviving a second scope, legacy rule_pack IS NULL adoption/retraction, foreign evidence_source protection, and PreserveForeignOwner rejection of a foreign-owned CidrBlock overwrite; Neo4j-only matching canonical graph backend support"
+  - file: go/internal/reducer/rulepack/code_metadata_neo4j_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13761 seeded Neo4j 5 live proof for bundled runtime_declaration_projection and codeowners_ownership rule packs through rulepack.Handler and storage/cypher/generic: legacy Tier-1 unpacked RuntimeDeclaration and bare-MERGE CodeownerTeam upgrade adoption, foreign-owner (node + edge) and bare-NULL preservation across write and retract, missing-repo defer/recover, last-pin delete, cross-repo and crossed-path delta path-fenced retraction, concurrent repositories, and parallel DECLARES_CODEOWNER edges with max(order_index) last-match-wins semantics; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/reducer/cloud_resource_retract_live_test.go
     tag: ~

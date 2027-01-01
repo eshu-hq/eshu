@@ -1,0 +1,137 @@
+api_version: correlation-pack/v1
+metadata:
+  name: runtime_declaration_projection
+  version: 1.0.0
+  domain: runtime_declaration_projection
+  description: Projects runtime_declaration.version facts into composite 5-key RuntimeDeclaration nodes linked from their Repository by DECLARES_RUNTIME.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: declarations
+    fact_kind: runtime_declaration.version
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: declarations_by_identity
+    rules: [extract-declaration]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-declaration
+    kind: extract_key
+    input: declarations
+    when:
+      op: all_of
+      of:
+        - {op: exists, left: {ref: fact.attributes.repo_id, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.relative_path, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.line_number, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+        - {op: exists, left: {ref: fact.attributes.runtime, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.order_index, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+    key:
+      stable_id:
+        namespace: RuntimeDeclaration
+        fields:
+          line_number: {ref: fact.attributes.line_number, normalize: [{op: trim}]}
+          order_index: {ref: fact.attributes.order_index, normalize: [{op: trim}]}
+          relative_path: {ref: fact.attributes.relative_path, normalize: [{op: trim}]}
+          repo_id: {ref: fact.attributes.repo_id, normalize: [{op: trim}]}
+          runtime: {ref: fact.attributes.runtime, normalize: [{op: trim}]}
+  - name: match-declaration
+    kind: match
+    left: extract-declaration
+    index: declarations_by_identity
+    max_matches: 2
+  - name: admit-declaration
+    kind: admit
+    match: match-declaration
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.id}, right: {ref: right.id}}
+        - {op: exists, left: {ref: left.attributes.scope_dir, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.source_kind, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.raw_spec, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.spec_kind, normalize: [{op: trim}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.version_major}}]}
+            - {op: exists, left: {ref: left.attributes.version_major, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.version_minor}}]}
+            - {op: exists, left: {ref: left.attributes.version_minor, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.version_patch}}]}
+            - {op: exists, left: {ref: left.attributes.version_patch, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.range_lower_major}}]}
+            - {op: exists, left: {ref: left.attributes.range_lower_major, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.range_upper_major}}]}
+            - {op: exists, left: {ref: left.attributes.range_upper_major, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-declaration
+    kind: derive
+    from: admit-declaration
+    emit: [runtime-declaration-node, declares-runtime-edge]
+  - name: explain-declaration
+    kind: explain
+    for: admit-declaration
+    message: runtime declaration fact projected to 5-key RuntimeDeclaration node and DECLARES_RUNTIME edge
+outputs:
+  - name: runtime-declaration-node
+    kind: node
+    label: RuntimeDeclaration
+    identity_keys: [repo_id, relative_path, line_number, runtime, order_index]
+    id: {ref: key}
+    properties:
+      repo_id: {ref: left.attributes.repo_id, normalize: [{op: trim}]}
+      relative_path: {ref: left.attributes.relative_path, normalize: [{op: trim}]}
+      line_number: {ref: left.attributes.line_number, normalize: [{op: trim}]}
+      runtime: {ref: left.attributes.runtime, normalize: [{op: trim}]}
+      order_index: {ref: left.attributes.order_index, normalize: [{op: trim}]}
+      scope_dir: {ref: left.attributes.scope_dir}
+      source_kind: {ref: left.attributes.source_kind}
+      raw_spec: {ref: left.attributes.raw_spec}
+      spec_kind: {ref: left.attributes.spec_kind}
+    optional_properties:
+      tool_name: {ref: left.attributes.tool_name}
+      version_major: {ref: left.attributes.version_major, normalize: [{op: trim}]}
+      version_minor: {ref: left.attributes.version_minor, normalize: [{op: trim}]}
+      version_patch: {ref: left.attributes.version_patch, normalize: [{op: trim}]}
+      distribution: {ref: left.attributes.distribution}
+      range_lower: {ref: left.attributes.range_lower}
+      range_upper: {ref: left.attributes.range_upper}
+      range_lower_major: {ref: left.attributes.range_lower_major, normalize: [{op: trim}]}
+      range_upper_major: {ref: left.attributes.range_upper_major, normalize: [{op: trim}]}
+      range_lower_inclusive: {ref: left.attributes.range_lower_inclusive}
+      range_upper_inclusive: {ref: left.attributes.range_upper_inclusive}
+    truth_level: derived
+  - name: declares-runtime-edge
+    kind: edge
+    label: DECLARES_RUNTIME
+    from: {ref: left.attributes.repo_id, normalize: [{op: trim}]}
+    to_keys:
+      repo_id: {ref: left.attributes.repo_id, normalize: [{op: trim}]}
+      relative_path: {ref: left.attributes.relative_path, normalize: [{op: trim}]}
+      line_number: {ref: left.attributes.line_number, normalize: [{op: trim}]}
+      runtime: {ref: left.attributes.runtime, normalize: [{op: trim}]}
+      order_index: {ref: left.attributes.order_index, normalize: [{op: trim}]}
+    properties:
+      raw_spec: {ref: left.attributes.raw_spec}
+      spec_kind: {ref: left.attributes.spec_kind}
+    truth_level: derived
+retraction:
+  key: {ref: key}

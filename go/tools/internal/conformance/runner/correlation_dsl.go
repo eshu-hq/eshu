@@ -164,6 +164,9 @@ func loadBundledCorrelationDSLCorpus(opts CorrelationDSLOptions) (sdkconf.Corpus
 		if err := appendBundledAWSPacksToCorpus(repoRoot, &corpus); err != nil {
 			return sdkconf.Corpus{}, "", err
 		}
+		if err := appendBundledCodePacksToCorpus(repoRoot, &corpus); err != nil {
+			return sdkconf.Corpus{}, "", err
+		}
 	}
 	return corpus, root, nil
 }
@@ -192,7 +195,7 @@ func bundledCorrelationDSLDir(repoRoot string) (string, error) {
 }
 
 func verifyCorrelationDSLWriters(ctx context.Context, ev sdkconf.RetractionEvent) error {
-	writers := newWriterGraph(ev.Pack.Metadata.Name)
+	writers := newWriterGraph(ev.Pack)
 	if err := writers.applyResult(ctx, ev.Initial); err != nil {
 		return fmt.Errorf("generic writers initial apply: %w", err)
 	}

@@ -7,6 +7,6 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaratio
 payload_schema_registered: true
 producers:
     - git-core
-reducer_bindings:
-    - declaration/handle
+pack_bindings:
+    - pack/runtime_declaration_projection
 declaration: go/internal/facts/runtime_declaration.go:72

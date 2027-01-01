@@ -19,7 +19,7 @@ on its group page says what re-runs it.
 | Correlation | Starts when | Starts again when another source changes | Code |
 |---|---|---|---|
 | `code_calls` | Queued rows written by the `code_call_materialization` run | None of its own. The `code_call_materialization` run rewrites its queued rows, and a dedicated runner (`reducer/code/call/projection`) projects them | `reducer/code/call/materialization/handler.go` |
-| `codeowners_ownership_edges` | Edges written by the `codeowners_ownership` run | None of its own. Written directly by the `codeowners_ownership` run through the edge writer, so it is as fresh as that run | `reducer/code/owners/handler.go` |
+| `codeowners_ownership_edges` | Edges written by the `codeowners_ownership` run | None of its own. Written directly by the bundled `codeowners_ownership` rule pack (`rulepack.Handler`) through `GenericEdgeWriter`, so it is as fresh as that run | `go/internal/correlation/pack/bundled/code/codeowners_ownership.yaml` |
 | `collector_evidence_summary` | A maintainer at startup and on a fixed cadence. This is a lease name, not a queued correlation | Timed only | `reducer/maintenance/evidence/maintainer.go` |
 | `deployable_unit_edges` | Edges written by the `deployable_unit_correlation` run | None of its own. Written directly by the `deployable_unit_correlation` run through the edge writer, so it is as fresh as that run | `reducer/workload/correlation/deployable_unit_edges.go` |
 | `documentation_edges` | A `documentation_materialization` run writes these edges directly. The projector queues that run for a new snapshot holding a documentation document, section, link, or entity-mention fact (#12262) | None found | `reducer/code/dependency/documentation_edge_materialization.go` |

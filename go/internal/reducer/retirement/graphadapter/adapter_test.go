@@ -25,7 +25,8 @@ import (
 	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
-	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	cyphercypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )
 
@@ -126,13 +127,14 @@ func (f *fakeCypherExec) Execute(_ context.Context, _ contractwrite.Statement) e
 
 func testDeps(exec *captureExecutor) graphadapter.Deps {
 	return graphadapter.Deps{
-		EdgeWriter:         edgewriter.NewEdgeWriter(exec, 0),
-		Executor:           exec,
-		SharedEvidence:     "finalization/workloads",
-		TaintWriter:        codeevidencewriter.NewCodeTaintEvidenceWriter(exec, 0),
-		RuntimeDeclaration: runtimedeclwriter.NewRuntimeDeclarationWriter(exec, 0),
-		IncidentRouting:    incidentwriter.NewIncidentRoutingEvidenceWriter(exec, 0),
-		Provenance:         provenancewriter.NewProvenanceEdgeWriter(exec, 0),
+		EdgeWriter:      edgewriter.NewEdgeWriter(exec, 0),
+		Executor:        exec,
+		SharedEvidence:  "finalization/workloads",
+		TaintWriter:     codeevidencewriter.NewCodeTaintEvidenceWriter(exec, 0),
+		GenericNode:     generic.NewGenericNodeWriterWithDialect(exec, 0, search.Off),
+		GenericEdge:     generic.NewGenericEdgeWriter(exec, 0),
+		IncidentRouting: incidentwriter.NewIncidentRoutingEvidenceWriter(exec, 0),
+		Provenance:      provenancewriter.NewProvenanceEdgeWriter(exec, 0),
 	}
 }
 

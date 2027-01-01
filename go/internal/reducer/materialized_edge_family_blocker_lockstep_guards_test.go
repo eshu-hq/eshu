@@ -71,7 +71,7 @@ func TestMaterializedEdgeFamilyBlockerLockstepCoversAllFamilies(t *testing.T) {
 func TestMaterializedEdgeFamilyBlockerLockstepCatchesWrongTableDeclaration(t *testing.T) {
 	t.Parallel()
 
-	const family = reducercontract.DomainCodeownersOwnershipEdges
+	const family = reducercontract.DomainSubmodulePinEdges
 	routedDomain := materializedEdgeFamilyBlockerExpectations[family].routedDomain
 	handler := materializedEdgeFamilyHandlersByDomain()[routedDomain]
 

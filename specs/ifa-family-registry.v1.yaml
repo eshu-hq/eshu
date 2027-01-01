@@ -147,24 +147,25 @@ families:
     wait_stage: "handler"
     wait_key: "codeowners_ownership"
     shared_cell: 1
-    anchor: "MERGE (repo)-[rel:DECLARES_CODEOWNER {pattern: row.pattern, source_path: row.source_path}]->(team)"
+    anchor: "MERGE (source)-[rel:DECLARES_CODEOWNER {pattern: row.pattern, source_path: row.source_path}]->(target)"
     cell_kind: "custom"
     drive_fn: "ifa_codeowners_drive"
     assert_fn: "ifa_codeowners_assert"
     cassette_var: "codeowners_cassette"
     expected_var: "codeowners_expected_edges"
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/code/owners/handler.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_codeowners
       - cell_killworker_codeowners
       - cell_failgraphwrite_codeowners
     citations:
       - go/cmd/reducer/main.go
-      - go/internal/reducer/code/owners/handler.go
+      - go/internal/correlation/pack/bundled/code/codeowners_ownership.yaml
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/reducer/intent.go
       - go/internal/reducer/materialized_edge_family_blocker_shape_test.go
-      - go/internal/storage/cypher/canonical_codeowners_edges.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go
   - name: inheritance_edges
@@ -991,7 +992,7 @@ families:
     wait_stage: "handler"
     wait_key: "runtime_declaration_projection"
     shared_cell: 1
-    anchor: "MERGE (repo)-[rel:DECLARES_RUNTIME]->(d)"
+    anchor: "MERGE (source)-[rel:DECLARES_RUNTIME]->(target)"
     cell_kind: "custom"
     drive_fn: "ifa_runtime_declaration_drive"
     assert_fn: "ifa_runtime_declaration_assert"
@@ -999,18 +1000,18 @@ families:
     expected_var: "runtime_declaration_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/workload/runtime/declaration/handler.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_runtime_declaration
       - cell_killworker_runtime_declaration
       - cell_failgraphwrite_runtime_declaration
     citations:
+      - go/internal/correlation/pack/bundled/code/runtime_declaration_projection.yaml
       - go/internal/facts/runtime_declaration.go
       - go/internal/projector/runtime/reducer_intent.go
       - go/internal/reducer/contract/domain.go
-      - go/internal/reducer/facts/load/loader.go
-      - go/internal/reducer/workload/runtime/declaration/handler.go
-      - go/internal/storage/cypher/edge/writer/runtime/declaration/writer.go
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/storage/postgres/facts/store/filtered.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go

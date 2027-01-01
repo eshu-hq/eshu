@@ -34,6 +34,8 @@ func TestIAMCanAssumeEdgeWriterRetractNeverGroups(t *testing.T) {
 		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
 		EdgeTypes: []string{"CAN_ASSUME"}, ScopeIDs: []string{"scope-1"},
 		EvidenceSource: "reducer/iam-can-assume", RulePack: "iam_can_assume", GenerationID: "gen-1",
+		// Mirrors the opted-in iam_can_assume rule pack Handler.
+		AdoptLegacyUnpackedOwner: true,
 	}); err != nil {
 		t.Fatalf("RetractEdges CAN_ASSUME returned error: %v", err)
 	}

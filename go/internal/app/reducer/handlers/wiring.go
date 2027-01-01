@@ -464,7 +464,6 @@ func BuildCodeEvidenceHandlers(
 	return registry.CodeEvidenceHandlers{
 		CodeTaintEvidenceLoader:              valueflow.NewTaintEvidenceLoader(factStore),
 		CodeTaintEvidenceWriter:              graphWriters.CodeTaintEvidence,
-		RuntimeDeclarationWriter:             graphWriters.RuntimeDeclaration,
 		AdvisoryGroupWinnersReader:           supplyimpact.NewWinnersReader(database),
 		AdvisoryGroupWriter:                  graphWriters.AdvisoryGroup,
 		CodeInterprocEvidenceLoader:          valueflow.NewInterprocEvidenceLoader(factStore),

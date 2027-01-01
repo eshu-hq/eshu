@@ -17,8 +17,7 @@ pure-Go core binaries stay free of parser dependencies.
 Drift between the external `eshu-collector-git` satellite's
 `content_policy_digest` and `DefaultContentStorePathPatternDigest` fails closed
 during `gitsatellite.Client.VerifyReadiness` (`version --json`) and in the
-committed contract fixtures under `go/internal/content/shape/testdata/` and
-`go/internal/reducer/code/owners/testdata/`.
+committed contract fixtures under `go/internal/content/shape/testdata/`.
 
 ## Exported Surface
 

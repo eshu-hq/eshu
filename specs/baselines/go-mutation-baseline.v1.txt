@@ -137,3 +137,12 @@ internal/storage/postgres/retirement/store/fence.go:447:71:cond
 # the deferred receipt exists; if the skip ever gains an apply path, the
 # flag is already correct.
 internal/storage/postgres/schema_bootstrap_lock.go:344:112:bool
+# Audited equivalent mutants (#13761 Wave 2B rebase): both + -> - flips in
+# the edge-row map capacity hint at rulepack/apply.go:406
+# (make(map[string]any, len(srcKeys)+len(tgtKeys)+len(in.Properties))).
+# The hint only presizes the map; a smaller or negative non-constant hint
+# does not panic on go1.26.12 (verified with a scratch program) and the
+# map grows as needed, so the row contents, the written batch and every
+# return value are unchanged. No test can observe the difference.
+internal/reducer/rulepack/apply.go:406:44:arith
+internal/reducer/rulepack/apply.go:406:57:arith

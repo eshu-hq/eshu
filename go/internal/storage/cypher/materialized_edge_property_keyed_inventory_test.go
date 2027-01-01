@@ -92,7 +92,7 @@ func TestPropertyKeyedRelationshipMergesMatchKnownAllowList(t *testing.T) {
 
 	want := map[string]int{
 		"AFFECTED_BY":        1, // edge/writer/advisory/group.go -- registered (advisory_group row), package_id is the edge identity.
-		"DECLARES_CODEOWNER": 1, // canonical/node/codeowners_edges.go -- gated, covered above.
+		"DECLARES_CODEOWNER": 1, // canonical/node/codeowners_edges.go (retained legacy template; production writes run via generic.GenericEdgeWriter for rule pack codeowners_ownership, pinned in edge/materialized/single_type_families.go and rulepack.TestBundledRulePackPropertyKeyedEdgeInventory).
 		"PINS_SUBMODULE":     1, // canonical/node/submodule_edges.go -- gated, covered above.
 		"TAINT_FLOWS_TO":     1, // edge/writer/code/evidence/interproc.go -- outside the registry scope.
 		"DERIVED_FROM":       1, // edge/writer/provenance/derived_from.go -- registered (derived_from row), identity held, not asserted here.
@@ -125,6 +125,11 @@ func scanPropertyKeyedRelationshipMergeTypes(t *testing.T) map[string]int {
 	// The canonical edge-domain families (DECLARES_CODEOWNER, PINS_SUBMODULE,
 	// one RUNS_ON) moved to the canonical/node leaf (#6694); their templates
 	// stay in this inventory for the same reason.
+	// generic/ is included so any hardcoded property-keyed MERGE literal added
+	// there is also caught; dynamic generic edge specs (such as the production
+	// codeowners_ownership DECLARES_CODEOWNER {pattern, source_path} writer)
+	// are pinned via edge/materialized/single_type_families.go and
+	// rulepack.TestBundledRulePackPropertyKeyedEdgeInventory.
 	for _, dir := range []string{
 		".",
 		"canonical/node",
@@ -139,7 +144,7 @@ func scanPropertyKeyedRelationshipMergeTypes(t *testing.T) map[string]int {
 		"edge/writer/kubernetes/correlation",
 		"edge/writer/observability",
 		"edge/writer/provenance",
-		"edge/writer/runtime/declaration",
+		"generic",
 		"reconciliation",
 		"retirement",
 		"retry",

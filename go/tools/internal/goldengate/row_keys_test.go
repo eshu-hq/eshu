@@ -143,6 +143,14 @@ func TestWritePathRowKeysMatchSource(t *testing.T) {
 	if _, ok := writePathRowKeys["cidr"]; ok {
 		t.Fatal("writePathRowKeys must not include retired bespoke CIDR writer key \"cidr\"")
 	}
+	if _, ok := writePathRowKeys["paths"]; !ok {
+		t.Fatal("writePathRowKeys must include generic repo+path-fenced retract key \"paths\"")
+	}
+	for _, k := range []string{"distribution", "runtime"} {
+		if _, ok := writePathRowKeys[k]; ok {
+			t.Fatalf("writePathRowKeys must not include retired runtime declaration writer key %q", k)
+		}
+	}
 }
 
 // readOnlyMapBindings are the UNWIND bindings other than row whose map fields

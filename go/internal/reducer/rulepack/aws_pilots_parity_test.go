@@ -47,17 +47,18 @@ func (r *recordingReader) ListActiveFactsByKinds(_ context.Context, factKinds []
 }
 
 type recordingGraphWriters struct {
-	events       []string
-	nodeSpecs    []generic.NodeWriteSpec
-	nodeRows     [][]map[string]any
-	edgeSpecs    []generic.EdgeWriteSpec
-	edgeRows     [][]map[string]any
-	propSpecs    []generic.NodePropertyWriteSpec
-	propRows     [][]map[string]any
-	edgeRetracts []generic.EdgeRetractSpec
-	nodeRetracts []generic.NodeRetractSpec
-	propRetracts []generic.NodePropertyRetractSpec
-	decisions    []decision.AdmissionDecisionWrite
+	events         []string
+	nodeSpecs      []generic.NodeWriteSpec
+	nodeRows       [][]map[string]any
+	edgeSpecs      []generic.EdgeWriteSpec
+	edgeRows       [][]map[string]any
+	unmatchedEdges int64
+	propSpecs      []generic.NodePropertyWriteSpec
+	propRows       [][]map[string]any
+	edgeRetracts   []generic.EdgeRetractSpec
+	nodeRetracts   []generic.NodeRetractSpec
+	propRetracts   []generic.NodePropertyRetractSpec
+	decisions      []decision.AdmissionDecisionWrite
 }
 
 func (w *recordingGraphWriters) WriteNodesCounted(_ context.Context, spec generic.NodeWriteSpec, rows []map[string]any, _ generic.Provenance) (int64, error) {
@@ -78,6 +79,17 @@ func (w *recordingGraphWriters) WriteEdges(_ context.Context, spec generic.EdgeW
 	w.edgeSpecs = append(w.edgeSpecs, spec)
 	w.edgeRows = append(w.edgeRows, rows)
 	return nil
+}
+
+func (w *recordingGraphWriters) WriteEdgesCounted(_ context.Context, spec generic.EdgeWriteSpec, rows []map[string]any, _ generic.Provenance) (int64, error) {
+	w.events = append(w.events, "write:edge:"+spec.EdgeType)
+	w.edgeSpecs = append(w.edgeSpecs, spec)
+	w.edgeRows = append(w.edgeRows, rows)
+	matched := int64(len(rows)) - w.unmatchedEdges
+	if matched < 0 {
+		matched = 0
+	}
+	return matched, nil
 }
 
 func (w *recordingGraphWriters) RetractEdges(_ context.Context, spec generic.EdgeRetractSpec) error {
@@ -155,17 +167,10 @@ func TestBundledManifestLoadsAllFiveAWSPilotPacks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadEmbedded(bundled.FS): %v", err)
 	}
-	if len(packs) != 11 {
-		t.Fatalf("embedded packs = %d, want 11", len(packs))
+	// 11 AWS packs plus the 2 code-metadata packs (checked in code_metadata_parity_test.go).
+	if len(packs) != 13 {
+		t.Fatalf("embedded packs = %d, want 13", len(packs))
 	}
-	gotDomains := make([]reducercontract.Domain, 0, len(packs))
-	for _, p := range packs {
-		gotDomains = append(gotDomains, p.Domain)
-		if p.WorkerLane != "reducer-cloud-infra" {
-			t.Errorf("pack %s worker_lane = %q, want reducer-cloud-infra", p.Pack.Metadata.Name, p.WorkerLane)
-		}
-	}
-	slices.Sort(gotDomains)
 	want := []reducercontract.Domain{
 		reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization,
 		reducercontract.DomainEC2InstanceIdentityMaterialization,
@@ -179,8 +184,18 @@ func TestBundledManifestLoadsAllFiveAWSPilotPacks(t *testing.T) {
 		reducercontract.DomainSecurityGroupCidrMaterialization,
 		reducercontract.DomainSecurityGroupRuleMaterialization,
 	}
-	if !slices.Equal(gotDomains, want) {
-		t.Fatalf("domains = %v, want %v", gotDomains, want)
+	byDomain := make(map[reducercontract.Domain]rulepack.CompiledPack, len(packs))
+	for _, p := range packs {
+		byDomain[p.Domain] = p
+	}
+	for _, domain := range want {
+		p, ok := byDomain[domain]
+		if !ok {
+			t.Fatalf("bundled AWS pilot pack %s missing from manifest", domain)
+		}
+		if p.WorkerLane != "reducer-cloud-infra" {
+			t.Errorf("pack %s worker_lane = %q, want reducer-cloud-infra", p.Pack.Metadata.Name, p.WorkerLane)
+		}
 	}
 }
 
@@ -404,8 +419,16 @@ func TestBundledS3ExternalPrincipalGrantParity(t *testing.T) {
 	if !w.nodeSpecs[0].PreserveForeignOwner {
 		t.Fatal("ExternalPrincipal NodeWriteSpec must set PreserveForeignOwner=true")
 	}
-	if len(w.nodeRetracts) != 1 || !w.nodeRetracts[0].OrphanOnly {
-		t.Fatalf("ExternalPrincipal NodeRetractSpec must set OrphanOnly=true, got %+v", w.nodeRetracts)
+	// s3_external_principal_grant succeeds a retired same-evidence_source Go
+	// writer, so it opts in to legacy adoption (never to unowned-stub adoption).
+	if !w.nodeSpecs[0].AdoptLegacyUnpackedOwner || w.nodeSpecs[0].AdoptUnownedStubOwner {
+		t.Fatalf("opted-in pack s3_external_principal_grant must adopt legacy owners but never unowned stubs: %+v", w.nodeSpecs[0])
+	}
+	if len(w.nodeRetracts) != 1 || !w.nodeRetracts[0].OrphanOnly || !w.nodeRetracts[0].AdoptLegacyUnpackedOwner {
+		t.Fatalf("ExternalPrincipal NodeRetractSpec must set OrphanOnly=true and AdoptLegacyUnpackedOwner=true, got %+v", w.nodeRetracts)
+	}
+	if len(w.edgeRetracts) != 1 || !w.edgeRetracts[0].AdoptLegacyUnpackedOwner {
+		t.Fatalf("GRANTS_ACCESS_TO EdgeRetractSpec must set AdoptLegacyUnpackedOwner=true, got %+v", w.edgeRetracts)
 	}
 	wantEvents := []string{
 		"retract:edge:GRANTS_ACCESS_TO",

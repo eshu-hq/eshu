@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 )
 
@@ -155,13 +156,13 @@ func TestCodeownersOwnershipIdentityExcludesOrderIndex(t *testing.T) {
 		t.Fatalf("DECLARES_CODEOWNER identity properties = %v, want %v; the row projection in codeownersOwnershipRowsToExpectedEdges must be updated in lockstep with this registry entry", got, want)
 	}
 
-	rows := []map[string]any{
-		{"repo_id": "repo-x", "owner_ref": "org/docs", "pattern": "*.md", "source_path": ".github/CODEOWNERS", "order_index": 1},
-		{"repo_id": "repo-x", "owner_ref": "org/docs", "pattern": "*.md", "source_path": ".github/CODEOWNERS", "order_index": 7},
+	intents := []evaluator.Intent{
+		{Label: "DECLARES_CODEOWNER", From: "repo-x", To: "org/docs", Properties: map[string]string{"pattern": "*.md", "source_path": ".github/CODEOWNERS", "order_index": "1"}},
+		{Label: "DECLARES_CODEOWNER", From: "repo-x", To: "org/docs", Properties: map[string]string{"pattern": "*.md", "source_path": ".github/CODEOWNERS", "order_index": "7"}},
 	}
-	edges := codeownersOwnershipRowsToExpectedEdges(rows)
+	edges := codeownersOwnershipIntentsToExpectedEdges(intents)
 	if len(edges) != 2 {
-		t.Fatalf("codeownersOwnershipRowsToExpectedEdges produced %d edge(s) for 2 rows, want 2", len(edges))
+		t.Fatalf("codeownersOwnershipIntentsToExpectedEdges produced %d edge(s) for 2 intents, want 2", len(edges))
 	}
 	if edges[0].Key() != edges[1].Key() {
 		t.Fatalf("two rows differing only in order_index rendered different keys (%q vs %q); order_index is a SET-only property and must not participate in edge identity", edges[0].Key(), edges[1].Key())

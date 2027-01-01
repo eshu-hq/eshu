@@ -145,16 +145,6 @@ var materializedEdgeFamilyBlockerExpectations = map[string]familyBlockerExpectat
 	// ProjectionDomain: DomainDocumentationEdges and writes them via
 	// h.EdgeWriter -- no IntentWriter field.
 	reducercontract.DomainDocumentationEdges: {routedDomain: DomainDocumentationMaterialization},
-	// codeowners_ownership_materialization.go:271 tags rows
-	// ProjectionDomain: DomainCodeownersOwnershipEdges and writes them via
-	// h.EdgeWriter -- no IntentWriter field. This is the family
-	// TestMaterializedEdgeFamilyBlockerLockstepCatchesWrongTableDeclaration
-	// exercises. The vacuous shared_intent_lock shape it feeds that test is
-	// now SYNTHETIC: #5992 removed it and #6160 replaced it with a fact_records
-	// table lock, so the registry row and its pin both record
-	// table_lock:fact_records today. The tooth is still the right one to keep --
-	// it is the bug class, not a live bug report.
-	reducercontract.DomainCodeownersOwnershipEdges: {routedDomain: DomainCodeownersOwnership},
 	// submodule_pin_materialization.go:249 tags rows
 	// ProjectionDomain: DomainSubmodulePinEdges and writes them via
 	// h.EdgeWriter -- no IntentWriter field.
@@ -166,18 +156,19 @@ var materializedEdgeFamilyBlockerExpectations = map[string]familyBlockerExpectat
 // each with why: none of them fit implementedDefaultDomainDefinitions' clean
 // one-family-one-routed-domain switch shape, so "does the handler have an
 // IntentWriter field" is not well-defined for a single handler the way it is
-// for the 8 families in materializedEdgeFamilyBlockerExpectations.
+// for the 7 families in materializedEdgeFamilyBlockerExpectations.
 // deployable_unit_edges DOES have a row in scripts/lib/ifa_family_registry.sh
 // (table_lock:admission_decisions) but stays excluded here regardless: the
 // registry landing a row for a family does not change whether that family's
 // handler is reachable through the one switch this test reflects over.
 var materializedEdgeFamilyBlockerLockstepExclusions = map[string]string{
-	reducercontract.DomainDeployableUnitEdges: "wired via registry.go's DomainDeployableUnitCorrelation, not defaults_domain_catalog.go's switch; DeployableUnitCorrelationHandler already has its own correctly-scoped admission_decisions table_lock (scripts/lib/ifa_fault_injection_deployable_unit_cells.sh:296), confirmed by its own row in scripts/lib/ifa_family_registry.sh",
-	reducercontract.DomainHandlesRoute:        "shares materialization.Handler with code_calls: buildSymbolRuntimeIntentRows uses the same handler IntentWriter, so this test's reflection cannot distinguish the family from code_calls. The exclusion is structural, not a coverage waiver: its runner_lease_hold lockstep is checked by TestMaterializedEdgeFamilyRunnerLeaseHoldLockstep, while the anchor-scoped graph-write cell remains family-specific.",
-	reducercontract.DomainRunsIn:              "same shared materialization.Handler reflection limitation as handles_route; its runner_lease_hold lockstep is checked separately, and its anchor-scoped graph-write cell remains family-specific.",
-	reducercontract.DomainInvokesCloudAction:  "same shared materialization.Handler reflection limitation as handles_route; its runner_lease_hold lockstep is checked separately, and its anchor-scoped graph-write cell remains family-specific.",
-	reducercontract.DomainRepoDependency:      "three separate producer handlers (crossrepo.CrossRepoRelationshipHandler in cross_repo_resolution.go, the handler in package_source_correlation_handler.go, and code_import_repo_edge_handler.go) with inconsistently named intent-writer fields (IntentWriter vs crossrepo.RepoDependencyIntentWriter) -- not a single handler this test's one-field-name reflection can address",
-	reducercontract.DomainWorkloadDependency:  "written by WorkloadMaterializationHandler.WorkloadDependencyEdgeWriter, a handler shared across many unrelated domains (DomainWorkloadMaterialization etc.) -- not 1:1 with this family",
+	reducercontract.DomainCodeownersOwnershipEdges: "migrated to bundled correlation-pack/v1 rule pack (code/codeowners_ownership.yaml) registered via appendRulePackDomains rather than defaults_domain_catalog.go's bespoke handler switch; its registry row remains table_lock:fact_records",
+	reducercontract.DomainDeployableUnitEdges:      "wired via registry.go's DomainDeployableUnitCorrelation, not defaults_domain_catalog.go's switch; DeployableUnitCorrelationHandler already has its own correctly-scoped admission_decisions table_lock (scripts/lib/ifa_fault_injection_deployable_unit_cells.sh:296), confirmed by its own row in scripts/lib/ifa_family_registry.sh",
+	reducercontract.DomainHandlesRoute:             "shares materialization.Handler with code_calls: buildSymbolRuntimeIntentRows uses the same handler IntentWriter, so this test's reflection cannot distinguish the family from code_calls. The exclusion is structural, not a coverage waiver: its runner_lease_hold lockstep is checked by TestMaterializedEdgeFamilyRunnerLeaseHoldLockstep, while the anchor-scoped graph-write cell remains family-specific.",
+	reducercontract.DomainRunsIn:                   "same shared materialization.Handler reflection limitation as handles_route; its runner_lease_hold lockstep is checked separately, and its anchor-scoped graph-write cell remains family-specific.",
+	reducercontract.DomainInvokesCloudAction:       "same shared materialization.Handler reflection limitation as handles_route; its runner_lease_hold lockstep is checked separately, and its anchor-scoped graph-write cell remains family-specific.",
+	reducercontract.DomainRepoDependency:           "three separate producer handlers (crossrepo.CrossRepoRelationshipHandler in cross_repo_resolution.go, the handler in package_source_correlation_handler.go, and code_import_repo_edge_handler.go) with inconsistently named intent-writer fields (IntentWriter vs crossrepo.RepoDependencyIntentWriter) -- not a single handler this test's one-field-name reflection can address",
+	reducercontract.DomainWorkloadDependency:       "written by WorkloadMaterializationHandler.WorkloadDependencyEdgeWriter, a handler shared across many unrelated domains (DomainWorkloadMaterialization etc.) -- not 1:1 with this family",
 }
 
 // materializedEdgeFamilyNotYetInRegistry is the deliberate, reviewed
@@ -259,17 +250,16 @@ func (noopSharedProjectionEdgeWriter) WriteEdges(context.Context, string, []mode
 // a subset this test quietly stops covering.
 func materializedEdgeFamilyHandlersByDomain() map[reducercontract.Domain]registry.Handler {
 	definitions := implementedDefaultDomainDefinitions(registry.DefaultHandlers{
-		FactLoader:                    noopFactLoader{},
-		CodeCallIntentWriter:          noopIntentWriter{},
-		SQLRelationshipIntentWriter:   noopIntentWriter{},
-		ShellExecIntentWriter:         noopIntentWriter{},
-		InheritanceIntentWriter:       noopIntentWriter{},
-		RationaleEdgeIntentWriter:     noopIntentWriter{},
-		DocumentationEdgeWriter:       noopSharedProjectionEdgeWriter{},
-		CodeownersOwnershipEdgeWriter: noopSharedProjectionEdgeWriter{},
-		SubmodulePinEdgeWriter:        noopSharedProjectionEdgeWriter{},
-		PriorGenerationCheck:          func(context.Context, string, string) (bool, error) { return true, nil },
-		Instruments:                   &telemetry.Instruments{},
+		FactLoader:                  noopFactLoader{},
+		CodeCallIntentWriter:        noopIntentWriter{},
+		SQLRelationshipIntentWriter: noopIntentWriter{},
+		ShellExecIntentWriter:       noopIntentWriter{},
+		InheritanceIntentWriter:     noopIntentWriter{},
+		RationaleEdgeIntentWriter:   noopIntentWriter{},
+		DocumentationEdgeWriter:     noopSharedProjectionEdgeWriter{},
+		SubmodulePinEdgeWriter:      noopSharedProjectionEdgeWriter{},
+		PriorGenerationCheck:        func(context.Context, string, string) (bool, error) { return true, nil },
+		Instruments:                 &telemetry.Instruments{},
 	})
 	byDomain := make(map[reducercontract.Domain]registry.Handler, len(definitions))
 	for _, def := range definitions {

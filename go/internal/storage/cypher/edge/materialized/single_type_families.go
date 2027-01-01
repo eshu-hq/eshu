@@ -21,18 +21,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 )
 
+func mustGenericEdgeUpsertSpecCypher(spec generic.EdgeWriteSpec) string {
+	cypher, err := generic.EdgeUpsertCypher(spec)
+	if err != nil {
+		panic(err)
+	}
+	return cypher
+}
+
 func mustGenericEdgeUpsertCypher(sourceLabel, targetLabel, edgeType string) string {
-	cypher, err := generic.EdgeUpsertCypher(generic.EdgeWriteSpec{
+	return mustGenericEdgeUpsertSpecCypher(generic.EdgeWriteSpec{
 		SourceLabel:        sourceLabel,
 		TargetLabel:        targetLabel,
 		SourceIdentityKeys: []string{"uid"},
 		TargetIdentityKeys: []string{"uid"},
 		EdgeType:           edgeType,
 	})
-	if err != nil {
-		panic(err)
-	}
-	return cypher
 }
 
 func mustGenericEdgeRetractCypher(sourceLabel, targetLabel, edgeType, rulePack string) string {
@@ -41,6 +45,10 @@ func mustGenericEdgeRetractCypher(sourceLabel, targetLabel, edgeType, rulePack s
 		TargetLabel: targetLabel,
 		EdgeTypes:   []string{edgeType},
 		RulePack:    rulePack,
+		// Every caller is an embedded pack that opts in to legacy adoption
+		// (adopt_legacy_owner in the bundled manifest), so the registry cites
+		// the exact retract the rulepack Handler executes.
+		AdoptLegacyUnpackedOwner: true,
 	})
 	if err != nil {
 		panic(err)
@@ -95,9 +103,21 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		IdentityCypher: node.BatchCanonicalInvokesCloudActionUpsertCypher,
 	},
 	"codeowners_ownership_edges": {
-		EdgeTypes:          map[string]string{"DECLARES_CODEOWNER": "CODEOWNERS ownership declaration (BatchCanonicalCodeownersOwnershipEdgeCypher)"},
-		RetractCypher:      node.RetractCodeownersOwnershipEdgesCypher,
-		IdentityCypher:     node.BatchCanonicalCodeownersOwnershipEdgeCypher,
+		EdgeTypes: map[string]string{
+			"DECLARES_CODEOWNER": "CODEOWNERS ownership declaration (rule pack codeowners_ownership via GenericEdgeWriter)",
+		},
+		RetractCypher: mustGenericEdgeRetractCypher("Repository", "CodeownerTeam", "DECLARES_CODEOWNER", "codeowners_ownership"),
+		RetractVariants: []string{
+			node.RetractCodeownersOwnershipEdgesCypher,
+		},
+		IdentityCypher: mustGenericEdgeUpsertSpecCypher(generic.EdgeWriteSpec{
+			SourceLabel:              "Repository",
+			TargetLabel:              "CodeownerTeam",
+			SourceIdentityKeys:       []string{"id"},
+			TargetIdentityKeys:       []string{"ref"},
+			EdgeType:                 "DECLARES_CODEOWNER",
+			RelationshipIdentityKeys: []string{"pattern", "source_path"},
+		}),
 		IdentityProperties: []string{"pattern", "source_path"},
 	},
 	"submodule_pin_edges": {

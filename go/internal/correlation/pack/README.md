@@ -42,12 +42,12 @@ flowchart LR
 | `metadata` | `name`, `version` (MAJOR.MINOR.PATCH), `domain`, optional `description` and `owner`. |
 | `inputs` | Fact kinds the pack reads, each with an optional `schema_version` (`MAJOR.MINOR.PATCH`) and scope mode: `same_scope` (default) joins only facts that share a `ScopeID`, `cross_scope` joins across scopes. |
 | `indexes` | Bucket the keys of one `extract_key` rule (or multiple via `rules`). `conflict_policy` is `first_writer_wins` (first fact in sorted scope/ID order) or `mark_ambiguous` (default; the match abstains). |
-| `rules` | `extract_key` computes a key (optionally gated by `when` and/or per list element with `for_each`), `match` looks it up (with optional `joins` for multi-hop/3-way lookups), `rollup` classifies grouped items into a deterministic fail-closed summary, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
+| `rules` | `extract_key` computes a key (optionally gated by `when` and/or per list element with `for_each`), `match` looks it up (with optional `joins` for multi-hop/3-way lookups), `rollup` classifies grouped items (by subject fact or across facts with `group_by_key`, collecting `unique_values` or `max_int`) into a deterministic fail-closed summary, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
 | `tie_policy` | `abstain_ambiguous` (default) or `abstain_on_conflict`. Neither breaks a tie by identifier order. |
 | `duplicate_policy` | Optional. `first_writer_wins`, `last_writer_wins`, or `max_source_order_key` collapses duplicate node/node_properties intents that share an identity. Empty keeps fail-closed intent collision. |
 | `truth_ceiling` | `derived` (default), `partial`, or `fallback`. `exact` is rejected. |
 | `limits` | `max_rules`, `max_matches`, `max_for_each`, `max_intents`, `max_expression_depth`, `max_input_facts`. All required. |
-| `outputs` | `node`, `edge`, `node_properties`, or `finding` templates a `derive` rule emits. |
+| `outputs` | `node`, `edge` (supporting composite `from_keys`/`to_keys` and parallel `edge_identity_keys`), `node_properties`, or `finding` templates a `derive` rule emits. |
 | `retraction` | The key a later run uses to retract what this run wrote. |
 
 Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`,
@@ -62,7 +62,7 @@ Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`
   `ErrDecode` (and `ErrInvalid` for contract violations).
 - `Pack.Validate`, `Pack.Normalized`, `Pack.Digest` (`sha256:<hex>`).
 - Enums: `RuleKind`, `ScopeMode`, `ConflictPolicy`, `TiePolicy`, `TruthLevel`,
-  `OutputKind`, `NormalizerOp`, `PredicateOp`, `AggregateMode`.
+  `OutputKind`, `NormalizerOp`, `PredicateOp`, `AggregateMode`, `RollupCollectMode`.
 - `WeakerOf(a, b)`.
 - Hard caps: `HardMaxRules`, `HardMaxMatches`, `HardMaxForEach`,
   `HardMaxIntents`, `HardMaxExpressionDepth`, `HardMaxInputFacts`,

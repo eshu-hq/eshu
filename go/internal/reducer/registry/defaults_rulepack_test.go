@@ -6,10 +6,12 @@ package registry
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 
 	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
 	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
@@ -136,3 +138,42 @@ func TestRulePackWritersWiredPerOutputKind(t *testing.T) {
 type stubNodes struct{ rulepack.NodeWriter }
 
 type stubProps struct{ rulepack.PropertyWriter }
+
+// TestMigratedCodeMetadataDomainsHaveNoLegacyDefaultHandler pins that
+// codeowners_ownership and runtime_declaration_projection are absent from the
+// static default catalog and from the handler catalog when no rule packs are
+// wired, and register (as rulepack.Handler) only once the bundled packs and
+// generic writers are wired.
+func TestMigratedCodeMetadataDomainsHaveNoLegacyDefaultHandler(t *testing.T) {
+	migrated := []reducercontract.Domain{
+		reducercontract.DomainCodeownersOwnership,
+		reducercontract.DomainRuntimeDeclarationProjection,
+	}
+	for _, def := range DefaultDomainDefinitions() {
+		if slices.Contains(migrated, def.Domain) {
+			t.Errorf("DefaultDomainDefinitions() still lists migrated domain %s", def.Domain)
+		}
+	}
+	withoutPacks := implementedDefaultDomainDefinitions(DefaultHandlers{
+		FactLoader:      &stubFactLoader{},
+		ReadinessLookup: readyLookup(true, true),
+	})
+	for _, def := range withoutPacks {
+		if slices.Contains(migrated, def.Domain) {
+			t.Errorf("%s registered without compiled rule packs (handler %T)", def.Domain, def.Handler)
+		}
+	}
+
+	packs := loadWave0BRulePacks(t)
+	withPacks := implementedDefaultDomainDefinitions(wave0BRulePackHandlers(packs, &recordingGraphProjectionPhasePublisher{}))
+	for _, domain := range migrated {
+		idx := slices.IndexFunc(withPacks, func(d DomainDefinition) bool { return d.Domain == domain })
+		if idx < 0 {
+			t.Errorf("%s not registered after wiring bundled packs and generic writers", domain)
+			continue
+		}
+		if _, ok := withPacks[idx].Handler.(rulepack.Handler); !ok {
+			t.Errorf("%s handler = %T, want rulepack.Handler", domain, withPacks[idx].Handler)
+		}
+	}
+}

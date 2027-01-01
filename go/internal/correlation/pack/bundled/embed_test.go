@@ -20,8 +20,8 @@ func TestFSEmbedsManifest(t *testing.T) {
 
 func TestFSEmbeddedPacksDecodeAndValidate(t *testing.T) {
 	count := 0
-	err := fs.WalkDir(FS, "aws", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".yaml") {
+	err := fs.WalkDir(FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path == "manifest.yaml" || !strings.HasSuffix(path, ".yaml") {
 			return err
 		}
 		raw, err := FS.ReadFile(path)
@@ -42,7 +42,7 @@ func TestFSEmbeddedPacksDecodeAndValidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 11 {
-		t.Fatalf("bundled AWS packs = %d, want 11", count)
+	if count != 13 {
+		t.Fatalf("bundled packs = %d, want 13", count)
 	}
 }

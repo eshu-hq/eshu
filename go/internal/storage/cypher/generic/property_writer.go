@@ -75,6 +75,13 @@ type NodePropertyRetractSpec struct {
 	EvidenceSource string
 	// RulePack optionally adds `AND n.<prefix>rule_pack = $rule_pack`.
 	RulePack string
+	// AdoptLegacyUnpackedOwner widens the RulePack fence to
+	// `coalesce(n.<prefix>rule_pack, $rule_pack) = $rule_pack` (still fenced by
+	// the prefixed evidence_source) so a retired same-evidence_source writer's
+	// legacy properties, which carry no rule_pack, are cleaned up. Only a
+	// trusted embedded pack that is that writer's declared successor may set it;
+	// it fails closed with a blank RulePack.
+	AdoptLegacyUnpackedOwner bool
 	// GenerationID is recorded in statement metadata diagnostics.
 	GenerationID string
 	// Phase optionally overrides StatementMetadataPhaseKey for diagnostics.
@@ -564,6 +571,9 @@ func (w *GenericNodePropertyWriter) RetractNodeProperties(ctx context.Context, s
 		return fmt.Errorf("generic node property retract: %w", err)
 	}
 	rulePack := strings.TrimSpace(spec.RulePack)
+	if err := requireAdoptRulePack(spec.AdoptLegacyUnpackedOwner, rulePack); err != nil {
+		return err
+	}
 	phase := strings.TrimSpace(spec.Phase)
 	if phase == "" {
 		phase = defaultNodePropertyPhase
@@ -581,7 +591,7 @@ func (w *GenericNodePropertyWriter) RetractNodeProperties(ctx context.Context, s
 	b.WriteString(" = $evidence_source")
 	if rulePack != "" {
 		b.WriteString("\n  AND ")
-		b.WriteString(rulePackAdoptPredicate("n." + spec.ProvenancePrefix + PropRulePack))
+		b.WriteString(rulePackFence("n."+spec.ProvenancePrefix+PropRulePack, spec.AdoptLegacyUnpackedOwner))
 	}
 	b.WriteString("\nREMOVE ")
 	for i, prop := range removeProps {
@@ -643,6 +653,9 @@ func (w *GenericNodePropertyWriter) RetractNodePropertiesByIDs(
 		return fmt.Errorf("generic node property retract by ids: %w", err)
 	}
 	rulePack := strings.TrimSpace(spec.RulePack)
+	if err := requireAdoptRulePack(spec.AdoptLegacyUnpackedOwner, rulePack); err != nil {
+		return err
+	}
 	phase := strings.TrimSpace(spec.Phase)
 	if phase == "" {
 		phase = defaultNodePropertyPhase
@@ -662,7 +675,7 @@ func (w *GenericNodePropertyWriter) RetractNodePropertiesByIDs(
 	b.WriteString(" = $evidence_source")
 	if rulePack != "" {
 		b.WriteString("\n  AND ")
-		b.WriteString(rulePackAdoptPredicate("n." + spec.ProvenancePrefix + PropRulePack))
+		b.WriteString(rulePackFence("n."+spec.ProvenancePrefix+PropRulePack, spec.AdoptLegacyUnpackedOwner))
 	}
 	b.WriteString("\nREMOVE ")
 	for i, prop := range removeProps {

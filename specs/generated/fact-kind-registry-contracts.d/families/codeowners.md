@@ -17,4 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `codeowners.ownership` | `git-core` | `owners/handle` | `GET /api/v0/codeowners/ownership` | `github.com/eshu-hq/eshu-sdk/factschema/schema/codeowners.ownership.v1.schema.json` |
+| `codeowners.ownership` | `git-core` | `none ()` | `GET /api/v0/codeowners/ownership` | `github.com/eshu-hq/eshu-sdk/factschema/schema/codeowners.ownership.v1.schema.json` |
+
+## Correlation pack bindings
+
+| Kind | Pack bindings |
+| --- | --- |
+| `codeowners.ownership` | `pack/codeowners_ownership` |

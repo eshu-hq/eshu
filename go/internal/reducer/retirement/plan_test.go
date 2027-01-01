@@ -493,3 +493,26 @@ func TestRetirementPlanOutgoingEdgeDomainsRetractByRepo(t *testing.T) {
 		}
 	}
 }
+
+// TestRetirementPlanCodeMetadataDomainsCiteMigratedWriters pins that the
+// migrated Wave 2B code metadata domains cite their current rule-pack and
+// generic-writer retirement paths rather than deleted legacy handlers/writers.
+func TestRetirementPlanCodeMetadataDomainsCiteMigratedWriters(t *testing.T) {
+	t.Parallel()
+
+	coPlan, ok := RetirementDomainPlanFor(reducercontract.DomainCodeownersOwnership)
+	if !ok || coPlan.Class != RetireDomainRetractByRepo {
+		t.Fatalf("codeowners_ownership plan = %+v ok=%t, want retract_by_repo", coPlan, ok)
+	}
+	if strings.Contains(coPlan.Reason, "code/owners/handler.go") || !strings.Contains(coPlan.Reason, "rulepack/apply.go") {
+		t.Fatalf("codeowners_ownership reason = %q, want rulepack/apply.go and no stale code/owners/handler.go citation", coPlan.Reason)
+	}
+
+	rdPlan, ok := RetirementDomainPlanFor(reducercontract.DomainRuntimeDeclarationProjection)
+	if !ok || rdPlan.Class != RetireDomainRetractByRepo {
+		t.Fatalf("runtime_declaration_projection plan = %+v ok=%t, want retract_by_repo", rdPlan, ok)
+	}
+	if strings.Contains(rdPlan.Reason, "edge/writer/runtime_declaration.go") || !strings.Contains(rdPlan.Reason, "retirement/graphadapter/adapter.go") {
+		t.Fatalf("runtime_declaration_projection reason = %q, want retirement/graphadapter/adapter.go and no stale edge/writer/runtime_declaration.go citation", rdPlan.Reason)
+	}
+}

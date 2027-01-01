@@ -166,6 +166,9 @@ retractable_node_types:
   - CidrBlock
   - PrefixList
   - SecurityGroupRule
+  # codeowners and runtime declaration nodes materialized by declarative rule packs (eshu-hq/eshu#13761)
+  - CodeownerTeam
+  - RuntimeDeclaration
   # jira work items and documentation documents (eshu-hq/eshu#12263)
   - DocumentationDocument
   - WorkItem
@@ -255,6 +258,9 @@ retractable_edge_types:
   - TAINT_FLOWS_TO
   - TO
   - USES_PROFILE
+  # codeowners and runtime declaration edges materialized by declarative rule packs (eshu-hq/eshu#13761)
+  - DECLARES_CODEOWNER
+  - DECLARES_RUNTIME
   # documentation, rationale, SQL, and shell relationships.
   - DOCUMENTS
   - DOCUMENTS_REPO

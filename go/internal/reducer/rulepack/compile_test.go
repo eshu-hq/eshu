@@ -416,3 +416,122 @@ func TestCompileAndCoercePropertyTypesFailClosed(t *testing.T) {
 		t.Fatalf("wrote %d edge batches despite coercion failure", len(w.edgeRows))
 	}
 }
+
+func TestCompileAdoptLegacyAndRequireEdgeEndpointsFailClosed(t *testing.T) {
+	t.Parallel()
+
+	p, _ := pilotPack(t)
+	digest, _ := p.Digest()
+	cases := map[string]struct {
+		mutate func(*Entry)
+		src    Source
+		want   error
+	}{
+		"external adopt_legacy_owner": {
+			func(e *Entry) { e.Digest = digest; e.AdoptLegacyOwner = true },
+			SourceExternal, ErrGrant,
+		},
+		"external adopt_unowned_stub_labels": {
+			func(e *Entry) {
+				e.Digest = digest
+				e.AdoptUnownedStubLabels = []string{"CodeownerTeam"}
+			},
+			SourceExternal, ErrGrant,
+		},
+		"stub labels without adopt_legacy_owner": {
+			func(e *Entry) {
+				e.Grants.NodeLabels = []string{"CodeownerTeam"}
+				e.AdoptUnownedStubLabels = []string{"CodeownerTeam"}
+			},
+			SourceEmbedded, ErrManifest,
+		},
+		"stub label not granted": {
+			func(e *Entry) {
+				e.AdoptLegacyOwner = true
+				e.AdoptUnownedStubLabels = []string{"CodeownerTeam"}
+			},
+			SourceEmbedded, ErrGrant,
+		},
+		"stub label disallowed RuntimeDeclaration": {
+			func(e *Entry) {
+				e.AdoptLegacyOwner = true
+				e.Grants.NodeLabels = []string{"RuntimeDeclaration"}
+				e.AdoptUnownedStubLabels = []string{"RuntimeDeclaration"}
+			},
+			SourceEmbedded, ErrGrant,
+		},
+		"stub label disallowed ExternalPrincipal": {
+			func(e *Entry) {
+				e.AdoptLegacyOwner = true
+				e.Grants.NodeLabels = []string{"ExternalPrincipal"}
+				e.AdoptUnownedStubLabels = []string{"ExternalPrincipal"}
+			},
+			SourceEmbedded, ErrGrant,
+		},
+		"blank stub label": {
+			func(e *Entry) {
+				e.AdoptLegacyOwner = true
+				e.Grants.NodeLabels = []string{"CodeownerTeam"}
+				e.AdoptUnownedStubLabels = []string{"   "}
+			},
+			SourceEmbedded, ErrManifest,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := pilotEntry()
+			tc.mutate(&e)
+			if _, err := Compile(p, e, tc.src); !errors.Is(err, tc.want) {
+				t.Fatalf("Compile(%s) err = %v, want %v", name, err, tc.want)
+			}
+		})
+	}
+
+	// Valid embedded CodeownerTeam stub opt-in succeeds.
+	valid := pilotEntry()
+	valid.AdoptLegacyOwner = true
+	valid.Grants.NodeLabels = []string{"CodeownerTeam"}
+	valid.AdoptUnownedStubLabels = []string{"CodeownerTeam"}
+	valid.RequireEdgeEndpoints = true
+	cp, err := Compile(p, valid, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("Compile(valid embedded opt-in) error = %v", err)
+	}
+	if !cp.AdoptLegacyOwner || len(cp.AdoptUnownedStubLabels) != 1 || cp.AdoptUnownedStubLabels[0] != "CodeownerTeam" || !cp.RequireEdgeEndpoints {
+		t.Fatalf("unexpected compiled flags: adopt=%v stubs=%v reqEndpoints=%v", cp.AdoptLegacyOwner, cp.AdoptUnownedStubLabels, cp.RequireEdgeEndpoints)
+	}
+
+	// require_edge_endpoints on a pack with no edge outputs fails closed.
+	findingOnly, _ := pilotPack(t)
+	findingOnly.Outputs = []pack.Output{{
+		Name: "f", Kind: pack.OutputFinding, Label: "test",
+		ID: &pack.Expr{Ref: "key"}, TruthLevel: pack.TruthLevelDerived,
+	}}
+	findingOnly.Rules[len(findingOnly.Rules)-2].Emit = []string{"f"}
+	fe := pilotEntry()
+	fe.RequireEdgeEndpoints = true
+	if _, err := Compile(findingOnly, fe, SourceEmbedded); !errors.Is(err, ErrManifest) {
+		t.Fatalf("Compile(require_edge_endpoints without edge output) err = %v, want ErrManifest", err)
+	}
+
+	// preserve_foreign_target_owner on an edge whose target_label is not in grants.node_labels fails closed.
+	badTarget := pilotEntry()
+	badEdge := badTarget.Edges["LOGS_TO"]
+	badEdge.PreserveForeignTargetOwner = true
+	badTarget.Edges["LOGS_TO"] = badEdge
+	if _, err := Compile(p, badTarget, SourceEmbedded); !errors.Is(err, ErrGrant) {
+		t.Fatalf("Compile(preserve_foreign_target_owner without node_labels grant) err = %v, want ErrGrant", err)
+	}
+
+	// preserve_foreign_target_owner succeeds when target_label is granted in node_labels.
+	goodTarget := badTarget
+	goodTarget.Grants.NodeLabels = []string{"CloudResource"}
+	cpTarget, err := Compile(p, goodTarget, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("Compile(preserve_foreign_target_owner with node_labels grant) err = %v", err)
+	}
+	if !cpTarget.Edges["LOGS_TO"].PreserveForeignTargetOwner {
+		t.Fatal("compiled edge binding lost PreserveForeignTargetOwner=true")
+	}
+}

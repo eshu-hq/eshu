@@ -8,12 +8,9 @@ the package contract.
 
 - Owner: graph write path (`cmd/reducer` wires `NewEdgeWriter` and the
   standalone domain writers: code taint, code interproc, incident routing,
-  Kubernetes correlation, observability coverage, and runtime declarations).
-- `RuntimeDeclarationWriter` MERGEs one `RuntimeDeclaration` node per
-  declared runtime version on its five-part key and retracts them per
-  repository (full generation) or per repository and file (delta). The
-  path-scoped retract binds each path list to its own repository, because pin
-  file paths repeat across repositories.
+  Kubernetes correlation, and observability coverage; runtime declarations
+  migrated to the bundled `runtime_declaration_projection` rule pack on
+  `storage/cypher/generic`).
 - Documentation rows route by target kind (`documentation_labels.go`):
   code entities and workloads to `DOCUMENTS` templates, `cloud_resource`
   (matched by uid) to `DOCUMENTS`, an exact `repository` mention (matched by
@@ -29,8 +26,7 @@ the package contract.
 - Leaf subpackages own the standalone domain writers and helpers, each with
   its own README: `workitem/`, `document/`, `supplychain/`, `incidentfinding/`,
   `observability/`, `incident/`, `advisory/`, `provenance/`,
-  `runtime/declaration/`, `kubernetes/correlation/`, `code/evidence/`,
-  `code/call/`, and `deployable/`.
+  `kubernetes/correlation/`, `code/evidence/`, `code/call/`, and `deployable/`.
 - Inputs: reducer projection rows, `sourcecypher.Executor` (group-capable).
 - Outputs: Cypher `MERGE`/`MATCH+DELETE` batches against Neo4j.
 

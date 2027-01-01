@@ -28,18 +28,21 @@ generic/
   provenance.go      — TruthLevel, Provenance, nested map stripping, explicit-nil stamping
   validate.go        — fail-closed label, edge-type, identity-key, and property validators
   dispatch.go        — GroupExecutor upsert dispatch and sequential Execute retract dispatch
-  node_writer.go     — GenericNodeWriter (batched UNWIND/MERGE/SET, identity/scope DETACH DELETE)
-  edge_writer.go     — GenericEdgeWriter (two-MATCH MERGE, scope-fenced DELETE, anchored source-ID DELETE)
-  property_writer.go — GenericNodePropertyWriter (never-create property SET, prefixed provenance, scope-fenced REMOVE)
-  legacy.go          — rule_pack IS NULL adoption fence used by retract and owned-node writes
+  node_writer.go         — GenericNodeWriter (batched UNWIND/MERGE/SET, identity/scope DETACH DELETE)
+  node_writer_retract.go — repo-anchored and repo+path-fenced GenericNodeWriter retracts
+  edge_writer.go         — GenericEdgeWriter (two-MATCH MERGE with optional relationship identity keys and foreign-owner/target-owner fences)
+  edge_writer_counted.go — WriteEdgesCounted reporting matched endpoint row counts
+  edge_writer_retract.go — scope-fenced, anchored source-ID, repo-anchored, and target repo+path-fenced GenericEdgeWriter retracts
+  property_writer.go     — GenericNodePropertyWriter (never-create property SET, prefixed provenance, scope-fenced REMOVE)
+  legacy.go              — rule_pack retract fence builder: strict by default, opt-in legacy (rule_pack IS NULL) adoption
 ```
 
 ## Exported surface
 
 - `TruthLevel` (`TruthLevelExact`, `TruthLevelDerived`, `TruthLevelHeuristic`) and `Provenance`.
 - `ValidateLabel`, `ValidateEdgeType`, `ValidateIdentityKeys`, `ValidatePropertyName`, `ValidateRowToken`.
-- `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `WriteNodesCounted` (reports rows written; with `PreserveForeignOwner` a foreign-owned node is not counted; fails closed with `ErrCountedWriteUnsupported` without a counted-write executor), `RetractNodes`, `RetractNodesByScope`).
-- `GenericEdgeWriter` (`NewGenericEdgeWriter`, `WriteEdges`, `RetractEdges`, `RetractEdgesBySourceIDs`).
+- `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `WriteNodesCounted` (reports rows written; with `PreserveForeignOwner` a foreign-owned node is not counted; `AdoptLegacyUnpackedOwner` permits opted-in embedded packs to adopt same-source legacy unpacked Tier-1 nodes, and `AdoptUnownedStubOwner` additionally permits adopting bare-NULL legacy stubs without overriding foreign writers; fails closed with `ErrCountedWriteUnsupported` without a counted-write executor), `RetractNodes`, `RetractNodesByScope`, `RetractNodesByRepoIDs`, `RetractNodesByRepoPaths`).
+- `GenericEdgeWriter` (`NewGenericEdgeWriter`, `WriteEdges` (supports parallel edges via `RelationshipIdentityKeys`), `WriteEdgesCounted` (reports matched-endpoint edge writes so callers can fail closed when endpoints are not yet materialized), `RetractEdges`, `RetractEdgesBySourceIDs`, `RetractEdgesByRepoIDs`, `RetractEdgesByTargetRepoPaths`).
 - `GenericNodePropertyWriter` (`NewGenericNodePropertyWriter`, `NewGenericNodePropertyWriterWithDialect`, `NewGenericNodePropertyWriterWithExistenceReader`, `WriteNodeProperties`, `RetractNodeProperties`, `RetractNodePropertiesByIDs`).
 
 See `doc.go` for the godoc contract.
@@ -89,11 +92,32 @@ telemetry observe generic writes identically to bespoke canonical writers.
   values and rejects targeting unprefixed primary provenance properties so
   property `SET` and `REMOVE` operations never overwrite or erase the
   underlying node's primary `scope_id` or `evidence_source`.
-- **Foreign-owner guard:** `NodeWriteSpec.PreserveForeignOwner` switches the
-  upsert to `ON CREATE SET` plus an `ON MATCH SET` that assigns each value only
-  when the node's `evidence_source` and `rule_pack` equal the row's. A node
-  another writer created keeps its properties and provenance, so
-  `RetractNodesByScope` under this writer's evidence source never matches it.
+- **Foreign-owner guard:** `NodeWriteSpec.PreserveForeignOwner` and
+  `EdgeWriteSpec.PreserveForeignOwner` switch the upsert to `ON CREATE SET`
+  plus an `ON MATCH SET` that assigns each value only when the node's or
+  relationship's `evidence_source` and `rule_pack` equal the incoming write's
+  (with `AdoptLegacyUnpackedOwner` widening same-source `rule_pack IS NULL`
+  legacy adoption). `EdgeWriteSpec.PreserveForeignTargetOwner` additionally
+  wraps the edge `MERGE` in a `FOREACH` ownership guard on `target` so edges
+  are never created or modified on foreign-owned or bare-NULL target nodes
+  while `WriteEdgesCounted` continues to count matched endpoint pairs. A node
+  or edge another writer created keeps its properties and provenance, so
+  retracts under this writer's evidence source never match or delete it.
+- **Strict rule_pack fence, opt-in legacy adoption:** every node, edge, and
+  node_properties retract fences on `<alias>.rule_pack = $rule_pack` by
+  default. `AdoptLegacyUnpackedOwner` (on `NodeRetractSpec`, `EdgeRetractSpec`,
+  `NodeRepoRetractSpec`, `EdgeRepoRetractSpec`, and `NodePropertyRetractSpec`)
+  widens the fence to the single conjunct
+  `coalesce(<alias>.rule_pack, $rule_pack) = $rule_pack`, still fenced by the
+  same `evidence_source`, so a retired same-evidence_source writer's
+  `rule_pack IS NULL` rows are cleaned up. `evidence_source` alone does not
+  name a single owner (any pack may choose any value), so only a caller that
+  is the declared successor of that retired writer may opt in; the rulepack
+  Handler sets it only for embedded packs with `adopt_legacy_owner: true`.
+  Any adoption flag with a blank `RulePack` fails closed with
+  `ErrAdoptRequiresRulePack`. The counted node `RETURN` compares the
+  post-`SET` `coalesce(n.rule_pack, '')` strictly, so adopted rows (stamped
+  before `RETURN`) count and suppressed legacy rows do not.
 - **Sequential retract dispatch:** every retract (`RetractNodes`,
   `RetractNodesByScope`, `RetractEdges`, `RetractEdgesBySourceIDs`,
   `RetractNodeProperties`, `RetractNodePropertiesByIDs`) executes sequentially

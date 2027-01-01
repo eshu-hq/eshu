@@ -10,7 +10,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
@@ -92,7 +91,6 @@ func TestBenchFactloadCorpusCoversRequestedKinds(t *testing.T) {
 	}
 	requestedBy := map[string]string{}
 	for name, kinds := range map[string][]string{
-		"codeowners":    owners.MaterializationFactKinds(),
 		"documentation": documentationMaterializationFactKinds,
 		"rationale":     rationaleMaterializationFactKinds,
 		"shellexec":     shell.MaterializationFactKinds(),
@@ -121,7 +119,6 @@ func TestFactloadMaterializationWrappersReturnSeededEnvelopes(t *testing.T) {
 	ctx := context.Background()
 
 	wrappers := map[string]func(context.Context, load.FactLoader, string, string) ([]facts.Envelope, error){
-		"codeowners":    owners.LoadMaterializationFacts,
 		"documentation": loadDocumentationMaterializationFacts,
 		"rationale":     loadRationaleMaterializationFacts,
 		"shellexec":     shell.LoadMaterializationFacts,
@@ -176,7 +173,7 @@ func BenchmarkFactloadWrapperFrameOverhead(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			got, err := load.LoadFactsForKinds(ctx, loader, "scope", "gen", owners.MaterializationFactKinds())
+			got, err := load.LoadFactsForKinds(ctx, loader, "scope", "gen", submodulePinMaterializationFactKinds)
 			if err != nil {
 				b.Fatalf("error = %v", err)
 			}
@@ -190,7 +187,7 @@ func BenchmarkFactloadWrapperFrameOverhead(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			got, err := owners.LoadMaterializationFacts(ctx, loader, "scope", "gen")
+			got, err := loadSubmodulePinMaterializationFacts(ctx, loader, "scope", "gen")
 			if err != nil {
 				b.Fatalf("error = %v", err)
 			}
@@ -199,23 +196,6 @@ func BenchmarkFactloadWrapperFrameOverhead(b *testing.B) {
 			}
 		}
 	})
-}
-
-func BenchmarkLoadCodeownersOwnershipMaterializationFacts(b *testing.B) {
-	envelopes := benchFactloadCorpusEnvelopes(100)
-	loader := &stubFactLoader{envelopes: envelopes}
-	ctx := context.Background()
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		got, err := owners.LoadMaterializationFacts(ctx, loader, "scope", "gen")
-		if err != nil {
-			b.Fatalf("error = %v", err)
-		}
-		if len(got) != len(envelopes) {
-			b.Fatalf("got %d envelopes, want %d", len(got), len(envelopes))
-		}
-	}
 }
 
 func BenchmarkLoadDocumentationMaterializationFacts(b *testing.B) {

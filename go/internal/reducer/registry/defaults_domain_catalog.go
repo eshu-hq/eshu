@@ -9,7 +9,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
@@ -19,7 +18,6 @@ import (
 	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 )
 
 // implementedDefaultDomainDefinitions binds the reducer-owned handlers to the
@@ -157,24 +155,10 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				FactLoader:   handlers.FactLoader,
 				IntentWriter: handlers.RationaleEdgeIntentWriter,
 			}
-		case reducercontract.DomainCodeownersOwnership:
-			def.Handler = owners.Handler{
-				FactLoader:           handlers.FactLoader,
-				EdgeWriter:           handlers.CodeownersOwnershipEdgeWriter,
-				PriorGenerationCheck: handlers.PriorGenerationCheck,
-				Instruments:          handlers.Instruments,
-			}
 		case reducercontract.DomainSubmodulePin:
 			def.Handler = dependency.SubmodulePinEdgeMaterializationHandler{
 				FactLoader:           handlers.FactLoader,
 				EdgeWriter:           handlers.SubmodulePinEdgeWriter,
-				PriorGenerationCheck: handlers.PriorGenerationCheck,
-				Instruments:          handlers.Instruments,
-			}
-		case reducercontract.DomainRuntimeDeclarationProjection:
-			def.Handler = declaration.Handler{
-				FactLoader:           handlers.FactLoader,
-				Writer:               handlers.RuntimeDeclarationWriter,
 				PriorGenerationCheck: handlers.PriorGenerationCheck,
 				Instruments:          handlers.Instruments,
 			}

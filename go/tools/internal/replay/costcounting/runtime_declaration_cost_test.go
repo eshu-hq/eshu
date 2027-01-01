@@ -5,7 +5,9 @@ package costcounting_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -13,29 +15,74 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/bundled"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 var runtimeDeclarationBudgetRelPath = filepath.Join(
 	"..", "..", "..", "..", "..", "testdata", "cassettes", "replayoffline", "runtime-declaration-projection.cost-budget.json",
 )
 
-type runtimeDeclarationFactLoader struct{ envelopes []facts.Envelope }
+type costCountingSnapshotReader struct{ envs []facts.Envelope }
 
-func (l runtimeDeclarationFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
-	return l.envelopes, nil
+func (r costCountingSnapshotReader) WithSnapshot(_ context.Context, read func(rulepack.FactReader) error) error {
+	return read(r)
 }
 
-// runtimeDeclarationCostFacts is one full generation of one repository: a
-// .tool-versions line pinning two node versions and a .python-version line.
+func (r costCountingSnapshotReader) ListFactsByKind(_ context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error) {
+	var out []facts.Envelope
+	for _, e := range r.envs {
+		if e.ScopeID == scopeID && e.GenerationID == generationID && slices.Contains(factKinds, e.FactKind) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (r costCountingSnapshotReader) ListActiveFactsByKinds(_ context.Context, factKinds []string) ([]facts.Envelope, error) {
+	var out []facts.Envelope
+	for _, e := range r.envs {
+		if slices.Contains(factKinds, e.FactKind) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+type noopCostAdmissionWriter struct{}
+
+func (noopCostAdmissionWriter) WriteAdmissionDecisions(context.Context, []decision.AdmissionDecisionWrite) error {
+	return nil
+}
+
+func loadBundledCostPack(t *testing.T, domain reducercontract.Domain) rulepack.CompiledPack {
+	t.Helper()
+	packs, err := rulepack.LoadEmbedded(bundled.FS)
+	if err != nil {
+		t.Fatalf("LoadEmbedded(bundled.FS): %v", err)
+	}
+	for _, p := range packs {
+		if p.Domain == domain {
+			return p
+		}
+	}
+	t.Fatalf("bundled pack for domain %q not found", domain)
+	return rulepack.CompiledPack{}
+}
+
 func runtimeDeclarationCostFacts(t *testing.T) []facts.Envelope {
 	t.Helper()
-	out := []facts.Envelope{{FactKind: "repository", Payload: map[string]any{"repo_id": "repo-1"}}}
-	for _, v := range []runtimedeclarationv1.Version{
+	out := []facts.Envelope{{
+		FactID: "repo-1-fact", ScopeID: "scope-1", GenerationID: "gen-1",
+		FactKind: "repository", SourceConfidence: facts.SourceConfidenceObserved,
+		Payload: map[string]any{"repo_id": "repo-1"},
+	}}
+	for i, v := range []runtimedeclarationv1.Version{
 		{RelativePath: ".tool-versions", OrderIndex: 0, Runtime: "node", RawSpec: "20.11.1", SourceKind: "tool_versions"},
 		{RelativePath: ".tool-versions", OrderIndex: 1, Runtime: "node", RawSpec: "18.19.0", SourceKind: "tool_versions"},
 		{RelativePath: ".python-version", OrderIndex: 0, Runtime: "python", RawSpec: "3.12.1", SourceKind: "python_version"},
@@ -46,38 +93,67 @@ func runtimeDeclarationCostFacts(t *testing.T) []facts.Envelope {
 			t.Fatalf("encode runtime declaration: %v", err)
 		}
 		out = append(out, facts.Envelope{
-			FactKind:      facts.RuntimeDeclarationVersionFactKind,
-			SchemaVersion: facts.RuntimeDeclarationSchemaVersionV1,
-			Payload:       payload,
+			FactID:           fmt.Sprintf("rd-cost-%d", i),
+			ScopeID:          "scope-1",
+			GenerationID:     "gen-1",
+			FactKind:         facts.RuntimeDeclarationVersionFactKind,
+			SchemaVersion:    facts.RuntimeDeclarationSchemaVersionV1,
+			SourceConfidence: facts.SourceConfidenceObserved,
+			Payload:          payload,
 		})
 	}
 	return out
 }
 
-func newInstrumentedRuntimeDeclarationWriter(t *testing.T) (*cypherruntimedeclwriter.RuntimeDeclarationWriter, *groupCountingExecutor, *sdkmetric.ManualReader) {
+type countedGroupCountingExecutor struct {
+	*groupCountingExecutor
+}
+
+func (e *countedGroupCountingExecutor) ExecuteCountedWrite(ctx context.Context, stmt cypher.Statement) (int64, error) {
+	if err := e.Execute(ctx, stmt); err != nil {
+		return 0, err
+	}
+	if rows, ok := stmt.Parameters["rows"].([]map[string]any); ok {
+		return int64(len(rows)), nil
+	}
+	return 1, nil
+}
+
+func (e *countedGroupCountingExecutor) ExecuteCountedWriteGroup(ctx context.Context, stmts []cypher.Statement) ([]int64, error) {
+	if err := e.ExecuteGroup(ctx, stmts); err != nil {
+		return nil, err
+	}
+	counts := make([]int64, len(stmts))
+	for i, stmt := range stmts {
+		if rows, ok := stmt.Parameters["rows"].([]map[string]any); ok {
+			counts[i] = int64(len(rows))
+		} else {
+			counts[i] = 1
+		}
+	}
+	return counts, nil
+}
+
+func newInstrumentedRulePackWriters(t *testing.T) (*generic.GenericNodeWriter, *generic.GenericEdgeWriter, *groupCountingExecutor, *sdkmetric.ManualReader) {
 	t.Helper()
 	inst, reader := newManualReaderInstruments(t)
 	exec := &groupCountingExecutor{}
-	instrumented := &cypher.InstrumentedExecutor{Inner: exec, Instruments: inst}
-	return cypherruntimedeclwriter.NewRuntimeDeclarationWriter(instrumented, 500), exec, reader
+	instrumented := &cypher.InstrumentedExecutor{Inner: &countedGroupCountingExecutor{groupCountingExecutor: exec}, Instruments: inst}
+	return generic.NewGenericNodeWriter(instrumented, 500), generic.NewGenericEdgeWriter(instrumented, 500), exec, reader
 }
 
-// TestCostBudget_RuntimeDeclarationProjection is the positive cost gate for
-// the runtime_declaration_projection reducer domain (#8816). It drives the
-// production declaration.Handler over the production RuntimeDeclarationWriter
-// through cypher.InstrumentedExecutor and asserts
-// eshu_dp_neo4j_batches_executed_total (one per UNWIND statement carrying a
-// "rows" parameter) stays within the committed budget: one write batch for
-// the whole intent. The whole-repository retract carries no "rows" parameter,
-// so it shows only in statements_executed.
 func TestCostBudget_RuntimeDeclarationProjection(t *testing.T) {
 	t.Parallel()
 
 	budget := loadBudgetFrom(t, runtimeDeclarationBudgetRelPath)
-	writer, exec, reader := newInstrumentedRuntimeDeclarationWriter(t)
-	handler := declaration.Handler{
-		FactLoader:           runtimeDeclarationFactLoader{envelopes: runtimeDeclarationCostFacts(t)},
-		Writer:               writer,
+	nodes, edges, exec, reader := newInstrumentedRulePackWriters(t)
+	cp := loadBundledCostPack(t, reducercontract.DomainRuntimeDeclarationProjection)
+	handler := rulepack.Handler{
+		Pack:                 cp,
+		Reader:               costCountingSnapshotReader{envs: runtimeDeclarationCostFacts(t)},
+		Nodes:                nodes,
+		Edges:                edges,
+		AdmissionWriter:      noopCostAdmissionWriter{},
 		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
 	}
 	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
@@ -104,24 +180,27 @@ func TestCostBudget_RuntimeDeclarationProjection(t *testing.T) {
 	}
 }
 
-// TestCostBudget_RuntimeDeclarationProjection_N1_ExceedsBudget is the
-// negative control: writing each declaration in its own call (the N+1 shape)
-// through the same production writer and instrument must exceed the budget.
 func TestCostBudget_RuntimeDeclarationProjection_N1_ExceedsBudget(t *testing.T) {
 	t.Parallel()
 
 	budget := loadBudgetFrom(t, runtimeDeclarationBudgetRelPath)
-	rows, _, err := declaration.ExtractRows(runtimeDeclarationCostFacts(t))
-	if err != nil {
-		t.Fatalf("ExtractRows() error = %v", err)
-	}
-	if len(rows) < 2 {
-		t.Fatalf("N+1 control needs >=2 rows; fixture has %d", len(rows))
-	}
-	writer, _, reader := newInstrumentedRuntimeDeclarationWriter(t)
-	for _, row := range rows {
-		if err := writer.WriteRuntimeDeclarations(context.Background(), []map[string]any{row}, "gen-1", declaration.EvidenceSource); err != nil {
-			t.Fatalf("N+1 WriteRuntimeDeclarations() error = %v", err)
+	allFacts := runtimeDeclarationCostFacts(t)
+	nodes, edges, _, reader := newInstrumentedRulePackWriters(t)
+	cp := loadBundledCostPack(t, reducercontract.DomainRuntimeDeclarationProjection)
+	for _, fact := range allFacts[1:] {
+		handler := rulepack.Handler{
+			Pack:                 cp,
+			Reader:               costCountingSnapshotReader{envs: []facts.Envelope{allFacts[0], fact}},
+			Nodes:                nodes,
+			Edges:                edges,
+			AdmissionWriter:      noopCostAdmissionWriter{},
+			PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+		}
+		if _, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID: "intent-n1", ScopeID: "scope-1", GenerationID: "gen-1",
+			Domain: reducercontract.DomainRuntimeDeclarationProjection, AttemptCount: 1,
+		}); err != nil {
+			t.Fatalf("N+1 Handle() error = %v", err)
 		}
 	}
 	var rm metricdata.ResourceMetrics

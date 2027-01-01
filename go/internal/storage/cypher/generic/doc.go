@@ -31,4 +31,12 @@
 // sequentially through Execute (never ExecuteGroup) with scope-fenced DELETE,
 // DETACH DELETE, or REMOVE predicates so foreign-scope and foreign-writer
 // state is never modified.
+//
+// Retract rule_pack fences are strict (rule_pack = $rule_pack) by default.
+// A spec's AdoptLegacyUnpackedOwner flag widens them, and the owned-node
+// upsert guard, to also adopt same-evidence_source rows whose rule_pack is
+// NULL, using the single conjunct coalesce(rule_pack, $rule_pack) =
+// $rule_pack. Only the declared successor of a retired writer with the same
+// evidence_source may set it; adoption with a blank RulePack fails closed
+// with ErrAdoptRequiresRulePack.
 package generic

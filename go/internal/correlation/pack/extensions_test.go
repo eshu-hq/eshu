@@ -238,8 +238,115 @@ func TestExtensionsValidationRejectsInvalidForms(t *testing.T) {
 		"unknown cidr_canonical args": clone(func(p *pack.Pack) {
 			p.Rules[0].Key = &pack.Expr{Ref: "fact.attributes.account", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical, Arg: "nope"}}}
 		}),
+		"rollup collect unknown mode": clone(func(p *pack.Pack) {
+			p.Rules[5].Collect["ids"] = pack.RollupCollect{Mode: "sum_int", Expr: &pack.Expr{Ref: "key"}}
+		}),
+		"group_by_key on non-rollup": clone(func(p *pack.Pack) {
+			p.Rules[4].GroupByKey = true
+		}),
+		"edge_identity_keys on non-edge": clone(func(p *pack.Pack) {
+			p.Outputs[0].EdgeIdentityKeys = []string{"total"}
+		}),
+		"from_keys on non-edge": clone(func(p *pack.Pack) {
+			p.Outputs[0].FromKeys = map[string]pack.Expr{"id": {Ref: "left.id"}}
+		}),
+		"to_keys on non-edge": clone(func(p *pack.Pack) {
+			p.Outputs[0].ToKeys = map[string]pack.Expr{"id": {Ref: "left.id"}}
+		}),
 	}
 	for name, p := range cases {
+		if err := p.Validate(); !errors.Is(err, pack.ErrInvalid) {
+			t.Errorf("%s: Validate() = %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestEdgeCompositeKeysAndEdgeIdentityKeysValidation(t *testing.T) {
+	t.Parallel()
+
+	const validYAML = `
+api_version: correlation-pack/v1
+metadata:
+  name: composite_edge_ext
+  version: 1.0.0
+  domain: composite_edge_ext
+limits:
+  max_rules: 8
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 100
+  max_expression_depth: 6
+  max_input_facts: 100
+inputs:
+  - name: decls
+    fact_kind: runtime_declaration.version
+rules:
+  - name: extract-decl
+    kind: extract_key
+    input: decls
+    key: {ref: fact.id}
+  - name: match-decl
+    kind: match
+    left: extract-decl
+    max_matches: 1
+  - name: admit-decl
+    kind: admit
+    match: match-decl
+    when: {op: exists, left: {ref: left.attributes.repo_id}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-decl
+    kind: derive
+    from: admit-decl
+    emit: [decl-edge]
+outputs:
+  - name: decl-edge
+    kind: edge
+    label: DECLARES_RUNTIME
+    from: {ref: left.attributes.repo_id}
+    to_keys:
+      repo_id: {ref: left.attributes.repo_id}
+      relative_path: {ref: left.attributes.relative_path}
+    edge_identity_keys: [pattern]
+    properties:
+      pattern: {ref: left.attributes.pattern}
+retraction:
+  key: {ref: left.id}
+`
+	base, err := pack.Decode([]byte(validYAML))
+	if err != nil {
+		t.Fatalf("Decode(validYAML): %v", err)
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("Validate(validYAML): %v", err)
+	}
+
+	clone := func(fn func(*pack.Pack)) pack.Pack {
+		cp, err := pack.Decode([]byte(validYAML))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn(&cp)
+		return cp
+	}
+	bad := map[string]pack.Pack{
+		"both to and to_keys": clone(func(p *pack.Pack) {
+			p.Outputs[0].To = &pack.Expr{Ref: "left.id"}
+		}),
+		"neither to nor to_keys": clone(func(p *pack.Pack) {
+			p.Outputs[0].ToKeys = nil
+		}),
+		"both from and from_keys": clone(func(p *pack.Pack) {
+			p.Outputs[0].FromKeys = map[string]pack.Expr{"id": {Ref: "left.attributes.repo_id"}}
+		}),
+		"edge_identity_key missing from properties": clone(func(p *pack.Pack) {
+			p.Outputs[0].EdgeIdentityKeys = []string{"undeclared"}
+		}),
+		"duplicate edge_identity_key": clone(func(p *pack.Pack) {
+			p.Outputs[0].EdgeIdentityKeys = []string{"pattern", "pattern"}
+		}),
+	}
+	for name, p := range bad {
 		if err := p.Validate(); !errors.Is(err, pack.ErrInvalid) {
 			t.Errorf("%s: Validate() = %v, want ErrInvalid", name, err)
 		}

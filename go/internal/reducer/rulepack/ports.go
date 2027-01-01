@@ -49,8 +49,33 @@ type PropertyWriter interface {
 	RetractNodeProperties(ctx context.Context, spec generic.NodePropertyRetractSpec) error
 }
 
+// CountedEdgeWriter is the optional counted edge-write subset of
+// *generic.GenericEdgeWriter used by packs that set require_edge_endpoints so
+// missing endpoints defer with NodesNotReadyError instead of silently writing
+// zero edges.
+type CountedEdgeWriter interface {
+	WriteEdgesCounted(ctx context.Context, spec generic.EdgeWriteSpec, rows []map[string]any, prov generic.Provenance) (int64, error)
+}
+
+// RepoNodeRetracter is the optional repository-anchored retract subset of
+// *generic.GenericNodeWriter used by packs that configure delta_retraction.
+type RepoNodeRetracter interface {
+	RetractNodesByRepoIDs(ctx context.Context, spec generic.NodeRepoRetractSpec, repoIDs []string) error
+	RetractNodesByRepoPaths(ctx context.Context, spec generic.NodeRepoRetractSpec, pathsByRepoID map[string][]string) error
+}
+
+// RepoEdgeRetracter is the optional repository-anchored retract subset of
+// *generic.GenericEdgeWriter used by packs that configure delta_retraction.
+type RepoEdgeRetracter interface {
+	RetractEdgesByRepoIDs(ctx context.Context, spec generic.EdgeRepoRetractSpec, repoIDs []string) error
+	RetractEdgesByTargetRepoPaths(ctx context.Context, spec generic.EdgeRepoRetractSpec, pathsByRepoID map[string][]string) error
+}
+
 var (
-	_ NodeWriter     = (*generic.GenericNodeWriter)(nil)
-	_ EdgeWriter     = (*generic.GenericEdgeWriter)(nil)
-	_ PropertyWriter = (*generic.GenericNodePropertyWriter)(nil)
+	_ NodeWriter        = (*generic.GenericNodeWriter)(nil)
+	_ EdgeWriter        = (*generic.GenericEdgeWriter)(nil)
+	_ CountedEdgeWriter = (*generic.GenericEdgeWriter)(nil)
+	_ PropertyWriter    = (*generic.GenericNodePropertyWriter)(nil)
+	_ RepoNodeRetracter = (*generic.GenericNodeWriter)(nil)
+	_ RepoEdgeRetracter = (*generic.GenericEdgeWriter)(nil)
 )

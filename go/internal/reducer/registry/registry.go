@@ -8,7 +8,6 @@ import (
 	"sort"
 
 	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -282,21 +281,6 @@ func DefaultDomainDefinitions() []DomainDefinition {
 			},
 		},
 		{
-			Domain:  reducercontract.DomainCodeownersOwnership,
-			Summary: "materialize canonical DECLARES_CODEOWNER edges from directly-emitted codeowners.ownership facts to the CodeownerTeam a CODEOWNERS rule pattern names",
-			Ownership: OwnershipShape{
-				CrossSource:    true,
-				CrossScope:     true,
-				CanonicalWrite: true,
-			},
-			TruthContract: truth.Contract{
-				CanonicalKind: "codeowners_ownership",
-				SourceLayers: []truth.Layer{
-					truth.LayerSourceDeclaration,
-				},
-			},
-		},
-		{
 			Domain:  reducercontract.DomainSubmodulePin,
 			Summary: "materialize canonical PINS_SUBMODULE edges from directly-emitted submodule.pin facts between a parent Repository and the Repository its submodule URL resolved to",
 			Ownership: OwnershipShape{
@@ -311,7 +295,6 @@ func DefaultDomainDefinitions() []DomainDefinition {
 				},
 			},
 		},
-		declaration.Definition(),
 		advisorygroup.Definition(),
 	}
 }

@@ -7,6 +7,6 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/codeowners.ownersh
 payload_schema_registered: true
 producers:
     - git-core
-reducer_bindings:
-    - owners/handle
+pack_bindings:
+    - pack/codeowners_ownership
 declaration: go/internal/facts/codeowners.go:59

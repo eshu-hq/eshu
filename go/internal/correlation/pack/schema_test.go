@@ -182,6 +182,10 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 			"aggregate mode", defs["predicate"].(map[string]any)["properties"].(map[string]any)["mode"],
 			[]string{string(pack.AggregateAll), string(pack.AggregateAny), string(pack.AggregateNone)},
 		},
+		{
+			"rollup collect mode", defs["rollup_collect"].(map[string]any)["properties"].(map[string]any)["mode"],
+			[]string{string(pack.RollupCollectUniqueValues), string(pack.RollupCollectMaxInt)},
+		},
 	}
 	for _, e := range enums {
 		want := slices.Clone(e.want)

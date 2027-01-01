@@ -104,13 +104,3 @@ tests:
     class: scheduled
     reason: "#10411 criterion-9 queue-drain proof: production AdvisoryGroupProjectionEnqueuer into the production reducer queue, production claim (conflict-key partition), handler, ack until the queue drains empty, graph readback matches the qualifying winners; needs BOTH a disposable PostgreSQL (ESHU_POSTGRES_TEST_DSN) and Neo4j (ESHU_NEO4J_URI), which no single CI job provides today, so it runs in the scheduled live lane / on demand; local both-backend run took 0.18 s package wall"
     backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/runtime/declaration/writer_live_test.go
-    tag: live_neo4j_answer_truth
-    class: ci
-    reason: "#8816 seeded Neo4j proof of the runtime_declaration_projection handler over the production RuntimeDeclarationWriter: idempotent replay, in-place edit, full-generation and delta retracts, and 8 concurrent repositories sharing pin-file paths (run-unique repository ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend and the proof relies on its composite uniqueness constraint; local -race runs on neo4j:2026-community took 1.17-1.27 s package wall (3 runs)"
-    backends: neo4j
-  - file: go/internal/storage/cypher/edge/writer/runtime/declaration/retract_live_test.go
-    tag: live_neo4j_answer_truth
-    class: ci
-    reason: "#8816 seeded Neo4j retract edge cases for the runtime_declaration_projection handler and RuntimeDeclarationWriter: a delta that shrinks a pin file, a renamed pin file, a full generation after the last pin file is deleted (a foreign evidence_source node survives), and one path retract over two repositories with crossed path lists (run-unique repository ids, cleanup on pass and fail); Neo4j-only for the same reason as runtime_declaration_live_test.go; local -race run of all five runtime declaration live tests took 3.06 s package wall"
-    backends: neo4j
