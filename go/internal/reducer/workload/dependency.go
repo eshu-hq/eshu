@@ -10,6 +10,7 @@ type RepoDependencyRow struct {
 	DependencyName string
 	RepoID         string
 	TargetRepoID   string
+	Reason         string
 }
 
 // WorkloadDependencyRow is one canonical workload DEPENDS_ON edge payload.
@@ -48,6 +49,7 @@ func BuildRepoDependencyRows(
 				DependencyName: depName,
 				RepoID:         descriptor.RepoID,
 				TargetRepoID:   targetRepoID,
+				Reason:         "Runtime services list declares dependency on " + depName,
 			})
 		}
 	}

@@ -4,6 +4,8 @@
 package cypher
 
 import (
+	"strings"
+
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
@@ -21,6 +23,7 @@ type CanonicalRepoRelationshipParams struct {
 	EvidenceKinds    []string
 	ResolutionSource string
 	Confidence       float64
+	Reason           string
 	Rationale        string
 	// SourceTool is the normalized provenance token for the producing tool
 	// (#3997/#3999), derived from the edge's primary evidence kind. Empty when no
@@ -68,6 +71,7 @@ func BuildCanonicalRepoRelationshipUpsert(p CanonicalRepoRelationshipParams, evi
 			"evidence_kinds":          p.EvidenceKinds,
 			"resolution_source":       p.ResolutionSource,
 			"confidence":              RepoRelationshipConfidence(p.Confidence),
+			"reason":                  RepoRelationshipReason(p.Reason, p.Rationale, p.EvidenceType, p.RelationshipType),
 			"rationale":               p.Rationale,
 			"source_tool":             p.SourceTool,
 			"source_revision":         p.SourceRevision,
@@ -81,6 +85,39 @@ func RepoRelationshipConfidence(value float64) float64 {
 		return 0.9
 	}
 	return value
+}
+
+// RepoRelationshipReason resolves the human-readable reason stamped onto a
+// canonical repository relationship edge. Explicit reason wins, followed by
+// evidence rationale, followed by evidence type, and finally neutral wording
+// for the relationship type so non-runtime-services edges are never
+// misattributed.
+func RepoRelationshipReason(reason, rationale, evidenceType, relationshipType string) string {
+	if trimmed := strings.TrimSpace(reason); trimmed != "" {
+		return trimmed
+	}
+	if trimmed := strings.TrimSpace(rationale); trimmed != "" {
+		return trimmed
+	}
+	if trimmed := strings.TrimSpace(evidenceType); trimmed != "" {
+		return trimmed
+	}
+	switch strings.TrimSpace(relationshipType) {
+	case string(edgetype.DeploysFrom):
+		return "Repository deploys from target repository"
+	case string(edgetype.DiscoversConfigIn):
+		return "Repository discovers configuration in target repository"
+	case string(edgetype.ProvisionsDependencyFor):
+		return "Repository provisions dependency for target repository"
+	case string(edgetype.UsesModule):
+		return "Repository uses module from target repository"
+	case string(edgetype.ReadsConfigFrom):
+		return "Repository reads configuration from target repository"
+	case "", string(edgetype.DependsOn):
+		return "Repository depends on target repository"
+	default:
+		return "Repository relationship"
+	}
 }
 
 func canonicalTypedRepoRelationshipUpsertCypher(relationshipType string) string {

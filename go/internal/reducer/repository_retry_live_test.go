@@ -303,7 +303,7 @@ func TestLiveRepositoryRetryRefreshesProjectorProperties(t *testing.T) {
 		"repo_id": repoID, "target_repo_id": live.repoID(retryFixtureOther.name),
 		"evidence_source": "resolver/cross-repo", "generation_id": "reducer-gen", "confidence": 0.9,
 		"evidence_type": "test", "resolved_id": "resolved-7285", "evidence_count": 1,
-		"evidence_kinds": []string{"test"}, "resolution_source": "test", "rationale": "#7285", "source_tool": "test",
+		"evidence_kinds": []string{"test"}, "resolution_source": "test", "reason": "#7285", "rationale": "#7285", "source_tool": "test",
 	})
 	live.write(ctx, t, writer, live.materialization(retryFixtureRepo, "gen-1", true))
 

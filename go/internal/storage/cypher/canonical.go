@@ -111,7 +111,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'DEPENDS_ON',
@@ -170,7 +170,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'DEPENDS_ON',
@@ -311,6 +311,7 @@ type CanonicalRepoDependencyParams struct {
 	EvidenceKinds    []string
 	ResolutionSource string
 	Confidence       float64
+	Reason           string
 	Rationale        string
 	// SourceTool is the normalized provenance token for the producing tool
 	// (#3997/#3999), derived from the edge's primary evidence kind. Empty when no
@@ -421,6 +422,7 @@ func BuildCanonicalRepoDependencyUpsert(p CanonicalRepoDependencyParams, evidenc
 			"evidence_kinds":    p.EvidenceKinds,
 			"resolution_source": p.ResolutionSource,
 			"confidence":        RepoRelationshipConfidence(p.Confidence),
+			"reason":            RepoRelationshipReason(p.Reason, p.Rationale, p.EvidenceType, "DEPENDS_ON"),
 			"rationale":         p.Rationale,
 			"source_tool":       p.SourceTool,
 		},

@@ -208,7 +208,7 @@ func TestLiveRepositoryFirstCreationMergeRaceKeepsOneNode(t *testing.T) {
 							"evidence_source": "resolver/cross-repo", "generation_id": "reducer-gen",
 							"confidence": 0.9, "evidence_type": "test", "resolved_id": "resolved-" + repoID,
 							"evidence_count": 1, "evidence_kinds": []string{"test"}, "resolution_source": "test",
-							"rationale": "#7285 race", "source_tool": "test",
+							"reason": "#7285 race", "rationale": "#7285 race", "source_tool": "test",
 						},
 					}})
 				}
