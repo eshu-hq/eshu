@@ -241,6 +241,10 @@ type Config struct {
 	// deltas into core's cumulative MeterProvider. Nil defaults to a replayer
 	// backed by otel.GetMeterProvider().Meter(CollectorTelemetryMeterName).
 	TelemetryReplayer *TelemetryReplayer
+	// QuotaOverride is the operator facts-per-generation bound. A set
+	// MaxFactsPerGeneration wins over the manifest declaration
+	// (component.Quota.Resolve). The zero value keeps the manifest bound.
+	QuotaOverride component.Quota
 }
 
 // Source implements collector.ClaimedSource for collector SDK extensions.
@@ -299,4 +303,7 @@ type Source struct {
 	// telemetryReplayer replays validated Result.Telemetry deltas into core's
 	// cumulative MeterProvider.
 	telemetryReplayer *TelemetryReplayer
+	// quotaOverride is the operator facts-per-generation bound applied
+	// through component.Quota.Resolve at emission.
+	quotaOverride component.Quota
 }

@@ -63,6 +63,16 @@ func (v *indexVerifier) validateRulePack(prefix, componentID string, entry Entry
 		if len(fact.SchemaVersions) == 0 {
 			v.add(IssueMissingMetadata, fmt.Sprintf("%s.consumedFacts[%d].schemaVersions", prefix, i), componentID, "at least one schema version is required")
 		}
+		for j, version := range fact.SchemaVersions {
+			if strings.TrimSpace(version) == "" {
+				v.add(
+					IssueMissingMetadata,
+					fmt.Sprintf("%s.consumedFacts[%d].schemaVersions[%d]", prefix, i, j),
+					componentID,
+					"schema version must not be blank",
+				)
+			}
+		}
 	}
 	if len(entry.EmittedGraph.Nodes)+len(entry.EmittedGraph.Edges)+len(entry.EmittedGraph.Findings) == 0 {
 		v.add(IssueMissingMetadata, prefix+".emittedGraph", componentID, "emittedGraph must declare at least one node, edge, or finding")

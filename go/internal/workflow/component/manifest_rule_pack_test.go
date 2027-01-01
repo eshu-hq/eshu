@@ -110,6 +110,82 @@ func TestManifestValidateRejectsRulePackOutsidePublisherNamespace(t *testing.T) 
 	}
 }
 
+func TestManifestValidateRejectsRulePackPublisherNamespaceSpoof(t *testing.T) {
+	t.Parallel()
+
+	manifest := validRulePack()
+	manifest.Metadata.ID = "evil.eshu-hq.x"
+	manifest.Metadata.Publisher = "eshu-hq"
+
+	err := manifest.Validate()
+	if err == nil {
+		t.Fatal("Validate() error = nil, want publisher namespace spoof rejection")
+	}
+	if !strings.Contains(err.Error(), "publisher namespace") {
+		t.Fatalf("Validate() error = %v, want publisher namespace error", err)
+	}
+}
+
+func TestPublisherNamespaceGrantedRejectsSegmentAnywhereSpoof(t *testing.T) {
+	t.Parallel()
+
+	if PublisherNamespaceGranted("evil.eshu-hq.x", "eshu-hq") {
+		t.Fatal("PublisherNamespaceGranted(evil.eshu-hq.x, eshu-hq) = true, want false")
+	}
+	if !PublisherNamespaceGranted("dev.eshu.rulepack.s3-logs", "eshu-hq") {
+		t.Fatal("PublisherNamespaceGranted(dev.eshu.rulepack.s3-logs, eshu-hq) = false, want true")
+	}
+	if !PublisherNamespaceGranted("dev.example.rulepack.s3-logs", "example") {
+		t.Fatal("PublisherNamespaceGranted(dev.example.rulepack.s3-logs, example) = false, want true")
+	}
+}
+
+func TestManifestValidateRejectsRulePackCollectorOnlyFields(t *testing.T) {
+	t.Parallel()
+
+	manifest := validRulePack()
+	manifest.Spec.EmittedFacts = []FactFamily{{
+		Kind:             "content_entity",
+		SchemaVersions:   []string{"1.0.0"},
+		SourceConfidence: []string{"reported"},
+	}}
+	if err := manifest.Validate(); err == nil {
+		t.Fatal("Validate() error = nil, want emittedFacts rejection on rule-pack")
+	}
+
+	manifest = validRulePack()
+	manifest.Spec.CollectorKinds = []string{"aws"}
+	if err := manifest.Validate(); err == nil {
+		t.Fatal("Validate() error = nil, want collectorKinds rejection on rule-pack")
+	}
+
+	manifest = validRulePack()
+	manifest.Spec.Runtime = RuntimeContract{
+		SDKProtocol: CollectorSDKProtocolV1Alpha1,
+		Adapter:     RuntimeAdapterOCI,
+	}
+	if err := manifest.Validate(); err == nil {
+		t.Fatal("Validate() error = nil, want runtime rejection on rule-pack")
+	}
+}
+
+func TestManifestValidateRejectsRulePackGraphIntentDelimiters(t *testing.T) {
+	t.Parallel()
+
+	for _, label := range []string{"S3Bucket;extra", "LOGS_TO,OTHER", "nodes=S3Bucket", "FINDING|X"} {
+		manifest := validRulePack()
+		manifest.Spec.EmittedGraph = EmittedGraph{Nodes: []string{label}}
+		if err := manifest.Validate(); err == nil {
+			t.Fatalf("Validate() error = nil, want delimiter rejection for %q", label)
+		}
+	}
+
+	manifest := validRulePack()
+	if err := manifest.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v, want nil for delimiter-free graph intents", err)
+	}
+}
+
 func validRulePack() Manifest {
 	return Manifest{
 		APIVersion: "eshu.dev/v1alpha1",

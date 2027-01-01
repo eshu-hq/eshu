@@ -224,6 +224,7 @@ func buildClaimedService(
 		Config:               config.ExtensionConfig,
 		Runner:               runner,
 		MaxExecutionDuration: config.MaxExecutionDuration,
+		QuotaOverride:        config.FactQuotaOverride,
 		// Slot-scope and Go reachability run-row reads follow the selected
 		// claim store: core Postgres on the in-tree path, and workflow.v1
 		// GetRunStatus on the claim-plane cutover path so derived runs

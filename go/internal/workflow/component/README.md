@@ -120,9 +120,11 @@ The CLI in `go/cmd/eshu-admin` calls this package for `eshu component inspect`,
   and the first supported adapters are `oci` and `process`.
 - Rule-pack manifests declare `componentType: rule-pack`, a digest-pinned
   bundle, `consumedFacts`, `emittedGraph`, a `correlation-dsl` conformance
-  proof, and a component ID in the publisher namespace. `componentType:
-  reducer` fails closed until ADR-007 Decision Gate 3. Index membership never
-  grants runtime trust.
+  proof, and a component ID whose prefix is the publisher namespace
+  (`<publisher>.`, `dev.<publisher>.`, or first-party `dev.eshu.` /
+  `eshu.`). Collector-only `emittedFacts`, `collectorKinds`, and `runtime`
+  fail closed. `componentType: reducer` fails closed until ADR-007 Decision
+  Gate 3. Index membership never grants runtime trust.
 - Component manifests must declare source-confidence values per emitted fact
   family. `unknown` remains a storage compatibility fallback, not component
   output.

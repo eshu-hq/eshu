@@ -35,6 +35,24 @@ func TestValidateRejectsUnsignedRulePackEntry(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsPublisherNamespaceSpoofRulePackEntry(t *testing.T) {
+	entry := validRulePackEntry()
+	entry.ComponentID = "evil.eshu-hq.x"
+	entry.Publisher = "eshu-hq"
+
+	report := Validate(Index{
+		APIVersion: indexAPIVersion,
+		Kind:       indexKind,
+		Entries:    []Entry{entry},
+	})
+	if report.Valid {
+		t.Fatal("Validate() valid = true, want publisher namespace spoof rejection")
+	}
+	if !hasIssue(report.Issues, IssueUngrantedNamespace) {
+		t.Fatalf("Validate() issues = %+v, want ungranted_namespace", report.Issues)
+	}
+}
+
 func TestValidateRejectsUngrantedNamespaceRulePackEntry(t *testing.T) {
 	entry := validRulePackEntry()
 	entry.ComponentID = "dev.other.rulepack.s3-logs"
@@ -84,6 +102,23 @@ func TestValidateRejectsReservedReducerEntry(t *testing.T) {
 	}
 	if !hasIssue(report.Issues, IssueReservedComponentType) {
 		t.Fatalf("Validate() issues = %+v, want reserved_component_type", report.Issues)
+	}
+}
+
+func TestValidateRejectsBlankSchemaVersionRulePackEntry(t *testing.T) {
+	entry := validRulePackEntry()
+	entry.ConsumedFacts[0].SchemaVersions = []string{"1.0.0", "  "}
+
+	report := Validate(Index{
+		APIVersion: indexAPIVersion,
+		Kind:       indexKind,
+		Entries:    []Entry{entry},
+	})
+	if report.Valid {
+		t.Fatal("Validate() valid = true, want blank schemaVersions rejection")
+	}
+	if !hasIssue(report.Issues, IssueMissingMetadata) {
+		t.Fatalf("Validate() issues = %+v, want missing_metadata for blank schema version", report.Issues)
 	}
 }
 

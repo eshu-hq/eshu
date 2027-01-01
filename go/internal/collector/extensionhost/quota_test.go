@@ -10,7 +10,11 @@ import (
 	"testing"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
@@ -105,6 +109,205 @@ func TestCollectPagesFailsClosedBeforeExceedingGenerationQuota(t *testing.T) {
 	}
 	if len(runner.requests) != 2 {
 		t.Fatalf("paged runner calls = %d, want 2 (abort on the page that exceeds)", len(runner.requests))
+	}
+}
+
+func TestNextClaimedRecordsFactQuotaAbortMetric(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+
+	item := testWorkItem()
+	facts := nScorecardFacts(item, 3)
+	runner := &recordingRunner{result: completeResult(item, facts...)}
+	source, err := NewSource(Config{
+		Manifest:            quotaManifest(2),
+		CollectorInstanceID: "scorecard-instance",
+		ScopeKind:           scope.KindRepository,
+		ConfigHandle:        "cfg-scorecard",
+		Config:              map[string]any{"fixture": "scorecard"},
+		Runner:              runner,
+		StatusRecorder:      &recordingStatusRecorder{},
+		Clock:               testObservedAt,
+		Instruments:         inst,
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v, want nil", err)
+	}
+
+	_, _, err = source.NextClaimed(context.Background(), item)
+	if err == nil {
+		t.Fatal("NextClaimed() error = nil, want fact quota exceeded")
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v, want nil", err)
+	}
+	got := int64(0)
+	found := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_component_extension_fact_quota_aborts_total" {
+				continue
+			}
+			found = true
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric data = %T, want Sum[int64]", m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				attrs := map[string]string{}
+				for _, kv := range dp.Attributes.ToSlice() {
+					attrs[string(kv.Key)] = kv.Value.AsString()
+					if kv.Key != "collector_kind" {
+						t.Fatalf("unexpected metric label %q", kv.Key)
+					}
+				}
+				if attrs["collector_kind"] != "repo" {
+					t.Fatalf("collector_kind = %q, want repo", attrs["collector_kind"])
+				}
+				got += dp.Value
+			}
+		}
+	}
+	if !found {
+		t.Fatal("eshu_dp_component_extension_fact_quota_aborts_total missing after quota abort")
+	}
+	if got != 1 {
+		t.Fatalf("fact quota abort count = %d, want 1", got)
+	}
+}
+
+func TestNextClaimedDoesNotRecordFactQuotaAbortMetricWhenAdmitted(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+
+	item := testWorkItem()
+	facts := nScorecardFacts(item, 2)
+	runner := &recordingRunner{result: completeResult(item, facts...)}
+	source, err := NewSource(Config{
+		Manifest:            quotaManifest(2),
+		CollectorInstanceID: "scorecard-instance",
+		ScopeKind:           scope.KindRepository,
+		ConfigHandle:        "cfg-scorecard",
+		Config:              map[string]any{"fixture": "scorecard"},
+		Runner:              runner,
+		StatusRecorder:      &recordingStatusRecorder{},
+		Clock:               testObservedAt,
+		Instruments:         inst,
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v, want nil", err)
+	}
+
+	if _, ok, err := source.NextClaimed(context.Background(), item); err != nil || !ok {
+		t.Fatalf("NextClaimed() = (_, %v, %v), want admitted generation", ok, err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v, want nil", err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_component_extension_fact_quota_aborts_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric data = %T, want Sum[int64]", m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				if dp.Value != 0 {
+					t.Fatalf("fact quota abort count = %d, want 0 on admitted generation", dp.Value)
+				}
+			}
+		}
+	}
+}
+
+func TestNextClaimedEnforcesStricterOperatorFactQuotaOverride(t *testing.T) {
+	t.Parallel()
+
+	item := testWorkItem()
+	facts := nScorecardFacts(item, 3)
+	runner := &recordingRunner{result: completeResult(item, facts...)}
+	override := 2
+	source, err := NewSource(Config{
+		Manifest:            quotaManifest(5),
+		CollectorInstanceID: "scorecard-instance",
+		ScopeKind:           scope.KindRepository,
+		ConfigHandle:        "cfg-scorecard",
+		Config:              map[string]any{"fixture": "scorecard"},
+		Runner:              runner,
+		StatusRecorder:      &recordingStatusRecorder{},
+		Clock:               testObservedAt,
+		QuotaOverride:       component.Quota{MaxFactsPerGeneration: &override},
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v, want nil", err)
+	}
+
+	collected, ok, err := source.NextClaimed(context.Background(), item)
+	if err == nil {
+		t.Fatal("NextClaimed() error = nil, want operator quota override abort")
+	}
+	if ok {
+		t.Fatal("NextClaimed() ok = true, want false")
+	}
+	if collected.Facts != nil {
+		t.Fatal("NextClaimed() returned a fact stream after quota abort")
+	}
+	var quotaErr *FactQuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("NextClaimed() error = %v, want *FactQuotaExceededError", err)
+	}
+	if quotaErr.Limit != 2 || quotaErr.Observed != 3 {
+		t.Fatalf("FactQuotaExceededError = %+v, want limit 2 observed 3", quotaErr)
+	}
+}
+
+func TestNextClaimedAdmitsFactsAtOperatorFactQuotaOverride(t *testing.T) {
+	t.Parallel()
+
+	item := testWorkItem()
+	facts := nScorecardFacts(item, 2)
+	runner := &recordingRunner{result: completeResult(item, facts...)}
+	override := 2
+	source, err := NewSource(Config{
+		Manifest:            quotaManifest(5),
+		CollectorInstanceID: "scorecard-instance",
+		ScopeKind:           scope.KindRepository,
+		ConfigHandle:        "cfg-scorecard",
+		Config:              map[string]any{"fixture": "scorecard"},
+		Runner:              runner,
+		StatusRecorder:      &recordingStatusRecorder{},
+		Clock:               testObservedAt,
+		QuotaOverride:       component.Quota{MaxFactsPerGeneration: &override},
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v, want nil", err)
+	}
+
+	collected, ok, err := source.NextClaimed(context.Background(), item)
+	if err != nil {
+		t.Fatalf("NextClaimed() error = %v, want nil", err)
+	}
+	if !ok {
+		t.Fatal("NextClaimed() ok = false, want true")
+	}
+	if got, want := len(collectFacts(t, collected)), 2; got != want {
+		t.Fatalf("emitted facts = %d, want %d", got, want)
 	}
 }
 

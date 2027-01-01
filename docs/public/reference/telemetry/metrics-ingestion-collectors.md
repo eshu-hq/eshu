@@ -69,6 +69,7 @@ Extracted collectors run as bounded stdio subprocesses under `collector-componen
 | `eshu_dp_component_extension_source_latency_seconds` | `collector_kind`, `state`, `status_class` | Source fetch latency reported in SDK status rows. |
 | `eshu_dp_component_extension_retry_after_seconds` | `collector_kind`, `failure_class` | Retry-After delay requested by a retryable satellite result (not the applied delay). |
 | `eshu_dp_extension_execution_aborts_total` | `collector_kind`, `reason` (`execution_timeout`, `claim_lease_lost`, `context_deadline_exceeded`, `context_canceled`) | Aborted satellite executions, paired with span event `extensionhost.execution_aborted`. |
+| `eshu_dp_component_extension_fact_quota_aborts_total` | `collector_kind` | Generations aborted because emission would exceed the effective facts-per-generation quota. |
 | `eshu_dp_extensionhost_collector_telemetry_drops_total` | `reason` (`invalid_snapshot`, `series_cap`, `instrument_cap`, `forbidden_label`, `bounds_mismatch`, `negative_value`, `count_truncated`) | Dropped or truncated satellite `sdk.Result.Telemetry` counter/histogram deltas during host cumulative replay. |
 | `eshu_dp_component_producer_grant_decisions_total` | `decision`, `stage`, `reason`, `fact_kind` | Producer-grant allow/deny decisions at emission and install stages. |
 

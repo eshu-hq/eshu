@@ -35,6 +35,14 @@ func TestRunIndexVerifyRejectsUngrantedNamespaceRulePack(t *testing.T) {
 	assertIndexVerifyIssue(t, strings.Replace(validRulePackIndexYAML(), "dev.example.rulepack.s3-logs", "dev.other.rulepack.s3-logs", 1), "ungranted_namespace")
 }
 
+func TestRunIndexVerifyRejectsPublisherNamespaceSpoofRulePack(t *testing.T) {
+	t.Parallel()
+
+	body := strings.Replace(validRulePackIndexYAML(), "dev.example.rulepack.s3-logs", "evil.eshu-hq.x", 1)
+	body = strings.Replace(body, "publisher: example", "publisher: eshu-hq", 1)
+	assertIndexVerifyIssue(t, body, "ungranted_namespace")
+}
+
 func TestRunIndexVerifyRejectsRevokedInstallableRulePack(t *testing.T) {
 	t.Parallel()
 

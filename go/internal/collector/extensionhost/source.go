@@ -110,6 +110,7 @@ func NewSource(config Config) (*Source, error) {
 		scopeCursorStore:      config.ScopeCursorStore,
 		tracer:                config.Tracer,
 		telemetryReplayer:     replayer,
+		quotaOverride:         config.QuotaOverride,
 	}, nil
 }
 

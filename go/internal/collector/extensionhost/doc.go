@@ -9,7 +9,7 @@
 // failures for collector.ClaimedService. When the manifest sets
 // spec.quotas.maxFactsPerGeneration, the host counts emitted facts across
 // pages and fails closed with FactQuotaExceededError before exceeding the
-// cap. It validates SDK output and
+// effective cap after Config.QuotaOverride (Quota.Resolve). It validates SDK output and
 // manifest-declared payload schema references before mapping facts, rejects
 // returned claim identity mismatches, and keeps workflow claim mutation,
 // stale-fence handling, and commits outside the extension boundary.

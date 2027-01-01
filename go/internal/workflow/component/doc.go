@@ -26,5 +26,6 @@
 // reducer is reserved and fails closed until ADR-007 Decision Gate 3.
 // Rule-pack manifests require a digest-pinned bundle, a correlation-dsl
 // conformance proof, consumedFacts, emittedGraph, and a publisher-namespace
-// component ID. Index membership never grants runtime trust.
+// component ID. They reject collector-only emittedFacts, collectorKinds, and
+// runtime. Index membership never grants runtime trust.
 package component

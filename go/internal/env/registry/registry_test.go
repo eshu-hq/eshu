@@ -529,6 +529,24 @@ func TestDefaultRegistryOmitsRetiredDifferentialCaptureVars(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryDescribesFactQuotaOverrideAsRuntimeEnforced(t *testing.T) {
+	t.Parallel()
+	const name = "ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION"
+	entry, ok := Default().Lookup(name)
+	if !ok {
+		t.Fatalf("%s missing from default registry", name)
+	}
+	if entry.Type != VarInt {
+		t.Fatalf("%s type = %q, want %q", name, entry.Type, VarInt)
+	}
+	if strings.Contains(entry.Description, "not runtime-enforced") {
+		t.Fatalf("%s description still says the override is not runtime-enforced: %q", name, entry.Description)
+	}
+	if !strings.Contains(entry.Description, "extension-host") && !strings.Contains(entry.Description, "emission") {
+		t.Fatalf("%s description = %q, want runtime emission enforcement", name, entry.Description)
+	}
+}
+
 func TestESHUAPIRefDescriptionNamesGoE2ERunner(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_API_REF")

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	goruntime "runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,23 +21,24 @@ import (
 )
 
 const (
-	envComponentHome                 = "ESHU_COMPONENT_HOME"
-	envComponentTrustMode            = "ESHU_COMPONENT_TRUST_MODE"
-	envComponentAllowIDs             = "ESHU_COMPONENT_ALLOW_IDS"
-	envComponentAllowPublishers      = "ESHU_COMPONENT_ALLOW_PUBLISHERS"
-	envComponentRevokeIDs            = "ESHU_COMPONENT_REVOKE_IDS"
-	envComponentRevokePublishers     = "ESHU_COMPONENT_REVOKE_PUBLISHERS"
-	envComponentCoreVersion          = "ESHU_COMPONENT_CORE_VERSION"
-	envCollectorInstanceID           = "ESHU_COMPONENT_COLLECTOR_INSTANCE_ID"
-	envCollectorOwnerID              = "ESHU_COMPONENT_COLLECTOR_OWNER_ID"
-	envCollectorPollInterval         = "ESHU_COMPONENT_COLLECTOR_POLL_INTERVAL"
-	envCollectorClaimLeaseTTL        = "ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL"
-	envCollectorMaxExecutionDuration = "ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION"
-	envCollectorHeartbeatInterval    = "ESHU_COMPONENT_COLLECTOR_HEARTBEAT_INTERVAL"
-	envCollectorScopeKind            = "ESHU_COMPONENT_COLLECTOR_SCOPE_KIND"
-	envGitHubAppID                   = "ESHU_GITHUB_APP_ID"
-	envGitHubAppPrivateKey           = "ESHU_GITHUB_APP_PRIVATE_KEY"
-	envGitHubAppInstallations        = "ESHU_GITHUB_APP_INSTALLATIONS"
+	envComponentHome                       = "ESHU_COMPONENT_HOME"
+	envComponentTrustMode                  = "ESHU_COMPONENT_TRUST_MODE"
+	envComponentAllowIDs                   = "ESHU_COMPONENT_ALLOW_IDS"
+	envComponentAllowPublishers            = "ESHU_COMPONENT_ALLOW_PUBLISHERS"
+	envComponentRevokeIDs                  = "ESHU_COMPONENT_REVOKE_IDS"
+	envComponentRevokePublishers           = "ESHU_COMPONENT_REVOKE_PUBLISHERS"
+	envComponentCoreVersion                = "ESHU_COMPONENT_CORE_VERSION"
+	envCollectorInstanceID                 = "ESHU_COMPONENT_COLLECTOR_INSTANCE_ID"
+	envCollectorOwnerID                    = "ESHU_COMPONENT_COLLECTOR_OWNER_ID"
+	envCollectorPollInterval               = "ESHU_COMPONENT_COLLECTOR_POLL_INTERVAL"
+	envCollectorClaimLeaseTTL              = "ESHU_COMPONENT_COLLECTOR_CLAIM_LEASE_TTL"
+	envCollectorMaxExecutionDuration       = "ESHU_COMPONENT_COLLECTOR_MAX_EXECUTION_DURATION"
+	envCollectorHeartbeatInterval          = "ESHU_COMPONENT_COLLECTOR_HEARTBEAT_INTERVAL"
+	envCollectorScopeKind                  = "ESHU_COMPONENT_COLLECTOR_SCOPE_KIND"
+	envComponentQuotaMaxFactsPerGeneration = "ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION"
+	envGitHubAppID                         = "ESHU_GITHUB_APP_ID"
+	envGitHubAppPrivateKey                 = "ESHU_GITHUB_APP_PRIVATE_KEY"
+	envGitHubAppInstallations              = "ESHU_GITHUB_APP_INSTALLATIONS"
 	// envCutoverEnabled is the default-off gate for the extension-host
 	// enabled flow (eshu-hq/eshu#8877 leaf 1). Unset or blank keeps the
 	// in-tree claim path byte-identically: no remote client is built and
@@ -66,6 +68,7 @@ type runtimeConfig struct {
 	ClaimLeaseTTL        time.Duration
 	MaxExecutionDuration time.Duration
 	HeartbeatInterval    time.Duration
+	FactQuotaOverride    component.Quota
 	Runner               extensionhost.Runner
 	ExtensionConfig      map[string]any
 	ComponentConfig      component.Activation
@@ -163,6 +166,10 @@ func loadRuntimeConfigObserved(getenv func(string) string, observer component.Gr
 	if err != nil {
 		return runtimeConfig{}, err
 	}
+	factQuotaOverride, err := envPositiveIntOverride(getenv, envComponentQuotaMaxFactsPerGeneration)
+	if err != nil {
+		return runtimeConfig{}, err
+	}
 	if heartbeatInterval >= claimLeaseTTL {
 		return runtimeConfig{}, fmt.Errorf("component extension collector heartbeat interval must be less than claim lease TTL")
 	}
@@ -188,6 +195,7 @@ func loadRuntimeConfigObserved(getenv func(string) string, observer component.Gr
 		ClaimLeaseTTL:        claimLeaseTTL,
 		MaxExecutionDuration: maxExecutionDuration,
 		HeartbeatInterval:    heartbeatInterval,
+		FactQuotaOverride:    component.Quota{MaxFactsPerGeneration: factQuotaOverride},
 		Runner:               runner,
 		ExtensionConfig:      fileConfig.Config,
 		ComponentConfig:      candidate.activation,
@@ -369,6 +377,21 @@ func componentPolicyFromEnv(getenv func(string) string) component.Policy {
 		RevokedPublishers: envStringList(getenv(envComponentRevokePublishers)),
 		CoreVersion:       strings.TrimSpace(getenv(envComponentCoreVersion)),
 	}, getenv)
+}
+
+func envPositiveIntOverride(getenv func(string) string, key string) (*int, error) {
+	raw := strings.TrimSpace(getenv(key))
+	if raw == "" {
+		return nil, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", key, err)
+	}
+	if value < 1 {
+		return nil, fmt.Errorf("%s must be a positive integer", key)
+	}
+	return &value, nil
 }
 
 func envDuration(getenv func(string) string, key string, fallback time.Duration) (time.Duration, error) {

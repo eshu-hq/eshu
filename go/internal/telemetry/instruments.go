@@ -3943,6 +3943,12 @@ type Instruments struct {
 	// context_canceled) (#12854). Registered by
 	// registerComponentExtensionInstruments.
 	ExtensionExecutionAborts metric.Int64Counter
+	// ComponentExtensionFactQuotaAborts counts generations aborted because
+	// emission would exceed the effective facts-per-generation quota
+	// (manifest bound resolved with the operator override). Labeled by
+	// closed collector_kind only. Registered by
+	// registerComponentExtensionInstruments.
+	ComponentExtensionFactQuotaAborts metric.Int64Counter
 
 	// AWSCarryForwardSlices and AWSCarryForwardFacts are the #12471 AWS
 	// carry-forward family: slices of a multi-service AWS claim whose loader

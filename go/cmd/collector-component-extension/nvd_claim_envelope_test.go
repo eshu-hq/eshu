@@ -109,3 +109,53 @@ func TestLoadRuntimeConfigMaxExecutionDurationOverridesAndValidation(t *testing.
 		}
 	}
 }
+
+func TestLoadRuntimeConfigFactQuotaOverride(t *testing.T) {
+	t.Parallel()
+
+	componentHome := t.TempDir()
+	configPath := writeComponentExtensionConfig(t)
+	installEnabledComponent(t, componentHome, "process", configPath)
+
+	base := func(extra map[string]string) map[string]string {
+		env := map[string]string{
+			envComponentHome:            componentHome,
+			envComponentTrustMode:       component.TrustModeAllowlist,
+			envComponentAllowIDs:        "dev.eshu.examples.scorecard",
+			envComponentAllowPublishers: "eshu-hq",
+			envComponentCoreVersion:     "dev",
+			envCollectorInstanceID:      "scorecard-local",
+			envCollectorOwnerID:         "component-owner-a",
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return env
+	}
+
+	cfg, err := loadRuntimeConfig(mapEnv(base(nil)))
+	if err != nil {
+		t.Fatalf("loadRuntimeConfig() error = %v, want nil", err)
+	}
+	if cfg.FactQuotaOverride.MaxFactsPerGeneration != nil {
+		t.Fatalf("FactQuotaOverride = %+v, want unset when env is blank", cfg.FactQuotaOverride)
+	}
+
+	cfg, err = loadRuntimeConfig(mapEnv(base(map[string]string{
+		envComponentQuotaMaxFactsPerGeneration: "7",
+	})))
+	if err != nil {
+		t.Fatalf("loadRuntimeConfig(7) error = %v, want nil", err)
+	}
+	if cfg.FactQuotaOverride.MaxFactsPerGeneration == nil || *cfg.FactQuotaOverride.MaxFactsPerGeneration != 7 {
+		t.Fatalf("FactQuotaOverride = %+v, want maxFactsPerGeneration 7", cfg.FactQuotaOverride)
+	}
+
+	for _, raw := range []string{"0", "-3", "nope"} {
+		if _, err := loadRuntimeConfig(mapEnv(base(map[string]string{
+			envComponentQuotaMaxFactsPerGeneration: raw,
+		}))); err == nil {
+			t.Fatalf("loadRuntimeConfig(%q) error = nil, want rejection", raw)
+		}
+	}
+}

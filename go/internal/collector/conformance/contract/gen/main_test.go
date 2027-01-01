@@ -284,3 +284,26 @@ func TestFormatStringSlice(t *testing.T) {
 		t.Errorf("formatStringSlice = %q, want %q", got, want)
 	}
 }
+
+func TestRenderContractYAMLEndsWithSingleNewline(t *testing.T) {
+	rendered, err := renderContractYAML(&contractSpec{
+		Version: supportedVersion,
+		Collectors: map[string]collectorSpec{
+			"aws": {
+				CollectorKind: "aws",
+				FactKinds: map[string]factSpec{
+					"aws_resource": {RequiredPayloadKeys: []string{"arn"}},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("renderContractYAML() error = %v, want nil", err)
+	}
+	if !bytes.HasSuffix(rendered, []byte("\n")) {
+		t.Fatal("renderContractYAML() missing trailing newline")
+	}
+	if bytes.HasSuffix(rendered, []byte("\n\n")) {
+		t.Fatalf("renderContractYAML() ends with a blank line (%q), want a single trailing newline", rendered[len(rendered)-8:])
+	}
+}

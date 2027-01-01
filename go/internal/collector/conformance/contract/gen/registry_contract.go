@@ -197,5 +197,5 @@ func renderContractYAML(spec *contractSpec) ([]byte, error) {
 		}
 		buf.WriteString("\n")
 	}
-	return buf.Bytes(), nil
+	return append(bytes.TrimRight(buf.Bytes(), "\n"), '\n'), nil
 }

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
@@ -32,7 +33,7 @@ func (e *FactQuotaExceededError) Error() string {
 }
 
 func (s *Source) factQuotaLimit() (int, bool) {
-	return s.manifest.Spec.Quotas.FactsPerGenerationLimit()
+	return s.manifest.Spec.Quotas.Resolve(s.quotaOverride).FactsPerGenerationLimit()
 }
 
 func (s *Source) enforceFactQuota(ctx context.Context, collectorKind scope.CollectorKind, observed int) error {
@@ -68,6 +69,11 @@ func (s *Source) recordFactQuotaAbort(ctx context.Context, collectorKind scope.C
 		span.AddEvent("extensionhost.fact_quota_exceeded", trace.WithAttributes(
 			attribute.Int("quota_limit", quotaErr.Limit),
 			attribute.Int("quota_observed", quotaErr.Observed),
+		))
+	}
+	if s.instruments != nil && s.instruments.ComponentExtensionFactQuotaAborts != nil {
+		s.instruments.ComponentExtensionFactQuotaAborts.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("collector_kind", kind),
 		))
 	}
 }

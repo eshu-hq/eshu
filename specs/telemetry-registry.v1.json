@@ -150,6 +150,7 @@
     "eshu_dp_collector_repository_selection_scopes",
     "eshu_dp_collector_sweep_yields_total",
     "eshu_dp_collector_terminal_failure_acknowledgements_total",
+    "eshu_dp_component_extension_fact_quota_aborts_total",
     "eshu_dp_component_extension_reported_facts_total",
     "eshu_dp_component_extension_reported_warnings_total",
     "eshu_dp_component_extension_results_total",

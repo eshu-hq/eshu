@@ -38,6 +38,15 @@ func (m Manifest) validateRulePackIdentity() error {
 	if err := validatePublisherNamespace(m.Metadata.ID, m.Metadata.Publisher); err != nil {
 		return err
 	}
+	if len(m.Spec.EmittedFacts) > 0 {
+		return fmt.Errorf("spec.emittedFacts is collector-only and must be empty for componentType %q", ComponentTypeRulePack)
+	}
+	if len(m.Spec.CollectorKinds) > 0 {
+		return fmt.Errorf("spec.collectorKinds is collector-only and must be empty for componentType %q", ComponentTypeRulePack)
+	}
+	if strings.TrimSpace(m.Spec.Runtime.SDKProtocol) != "" || strings.TrimSpace(m.Spec.Runtime.Adapter) != "" {
+		return fmt.Errorf("spec.runtime is collector-only and must be empty for componentType %q", ComponentTypeRulePack)
+	}
 	if len(m.Spec.Artifacts) == 0 {
 		return fmt.Errorf("spec.artifacts must include at least one digest-pinned bundle ref")
 	}
@@ -96,6 +105,9 @@ func validateGraphIntent(label string) error {
 	if label != trimmed {
 		return fmt.Errorf("emitted graph intent %q must be canonical without surrounding whitespace", label)
 	}
+	if strings.ContainsAny(label, ";,=|") {
+		return fmt.Errorf("emitted graph intent %q must not contain annotation delimiter characters", label)
+	}
 	return nil
 }
 
@@ -127,10 +139,8 @@ func validatePublisherNamespace(componentID, publisher string) error {
 	if !strings.Contains(id, ".") {
 		return fmt.Errorf("component id %q must be namespaced under publisher namespace %q", id, pub)
 	}
-	for _, segment := range strings.Split(id, ".") {
-		if segment == pub {
-			return nil
-		}
+	if strings.HasPrefix(id, pub+".") || strings.HasPrefix(id, "dev."+pub+".") {
+		return nil
 	}
 	if pub == "eshu-hq" && (strings.HasPrefix(id, "dev.eshu.") || strings.HasPrefix(id, "eshu.")) {
 		return nil
