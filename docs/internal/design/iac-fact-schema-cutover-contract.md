@@ -28,8 +28,8 @@ in `boundary_guard_test.go`:
 
 - The exact allowlist of all non-test `.go` files under
   `go/internal/relationships/` is frozen; no new format-specific extractor file
-  (whether suffixed `*_evidence.go` or not, e.g. `pulumi.go`, `cdk/cdk.go`, or
-  `nomad_evidence.go`) may be added in core.
+  (whether suffixed `*_evidence.go` or under a new subdirectory for Pulumi,
+  CDK, or Nomad) may be added in core.
 - No new file under `go/internal/relationships/` may import `gopkg.in/yaml.v3`,
   `go.yaml.in/yaml/v3`, `gopkg.in/yaml.v2`, or `github.com/hashicorp/hcl/v2`.
 - Raw YAML imports are frozen to `ansible_evidence.go` (retained only until
@@ -159,7 +159,7 @@ format.
 1. **Structured `eshu-parser/hcl` coverage:** `eshu-parser` emits `iac.resource`,
    `iac.module_ref`, `iac.state_backend`, `iac.remote_state_read`, and
    `iac.repo_ref` (or equivalent typed `parsed_file_data` buckets) covering
-   `.tf`, `.tofu`, `.tf.json`, `.tofu.json`, and `.tfvars` files, including
+   `.tf`, `.tofu`, JSON-syntax Terraform/OpenTofu, and `.tfvars` files, including
    provider major pins, sensitive/write-only attribute exclusion, IAM SSM
    parameter ARN statements, and runtime-service module blocks.
 2. **Differential fixture parity:** A differential test suite matching
