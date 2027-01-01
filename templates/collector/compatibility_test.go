@@ -11,10 +11,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/conformance"
 )
 
-// supportedCoreRange is the manifest compatibleCore this template pins,
-// matching the sdk-compatibility row for the pinned collector and factschema
-// SDK modules.
-const supportedCoreRange = ">=0.0.5 <0.2.0"
+// supportedCoreRange is the manifest compatibleCore this template pins for
+// collector v0.6.1 and factschema v0.4.0.
+const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned SDK wire protocol
 // and manifest range pass conformance together.
@@ -28,8 +27,11 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if manifest.Spec.Runtime.SDKProtocol != sdk.ProtocolVersionV1Alpha1 {
 		t.Fatalf("SDKProtocol = %q, want %q", manifest.Spec.Runtime.SDKProtocol, sdk.ProtocolVersionV1Alpha1)
 	}
-	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
-		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
+	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.1") {
+		t.Fatalf("pinned range %q must cover supported core 0.1.1", manifest.Spec.CompatibleCore)
+	}
+	if !hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
+		t.Fatalf("pinned range %q must reject unsupported core 0.1.0", manifest.Spec.CompatibleCore)
 	}
 	result := mustCollect(t, "complete.json", testClaim(), testObservedAt(), "")
 	report := conformance.Run(conformance.Request{Manifest: manifest, Fixtures: []sdk.Result{result}, Mode: conformance.ModeFixture})
@@ -63,8 +65,8 @@ func TestCompatibilityMatrixRejectsUnsupportedVersions(t *testing.T) {
 
 	futureCore := loadManifestForMatrix(t)
 	futureCore.Spec.CompatibleCore = ">=9.0.0 <10.0.0"
-	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.0") {
-		t.Fatal("future core range must not cover running core 0.1.0")
+	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.1") {
+		t.Fatal("future core range must not cover running core 0.1.1")
 	}
 }
 

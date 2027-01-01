@@ -23,12 +23,12 @@ fixtures:
 
 ## Pinned SDK modules
 
-This template pins the published SDK pair for core `>=0.0.5 <0.2.0`:
+This template pins the published SDK pair for core `>=0.1.1 <0.2.0`:
 
 | Module | Pinned version | Role |
 | --- | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` | Wire contract (`collector-sdk/v1alpha1`), redaction helpers, and `conformance` harness |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.3.0` | Versioned fact schemas and `fixturepack` validation vectors |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.1` | Wire contract (`collector-sdk/v1alpha1`), redaction helpers, and `conformance` harness |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.4.0` | Versioned fact schemas and `fixturepack` validation vectors |
 
 ## Quickstart for a new collector
 
@@ -139,12 +139,14 @@ prefix contract are documented in
 
 ## Upgrades
 
-Pin exact SDK versions in [go.mod](go.mod). Before bumping
-`eshu-sdk/collector` or `eshu-sdk/factschema`, re-run conformance in the
-collector's own CI so any payload shape rejected by newer schemas fails closed
-here before reaching a reducer. Keep `spec.compatibleCore` in
-[manifest.yaml](manifest.yaml) aligned with
-[Extend Eshu And SDK Compatibility](https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/index.md).
+Pin exact SDK versions in [go.mod](go.mod) (currently `eshu-sdk/collector v0.6.1`
+and `eshu-sdk/factschema v0.4.0`). Before bumping either module, re-run
+conformance in the collector's own CI so any payload shape rejected by newer
+schemas fails closed here before reaching a reducer. Keep `spec.compatibleCore`
+in [manifest.yaml](manifest.yaml) at `>=0.1.1 <0.2.0` (the floor matching this
+template's pinned SDK pair and [compatibility_test.go](compatibility_test.go));
+see [Extend Eshu And SDK Compatibility](https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/index.md)
+for the overall core-compatibility policy.
 
 ## Producer grants, revocation, and rollback
 

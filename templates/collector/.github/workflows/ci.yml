@@ -133,7 +133,7 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
     with:
       module: collector
       go-version-file: go.mod
@@ -174,7 +174,7 @@ jobs:
 
   public-hygiene:
     name: public-hygiene
-    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@82d8d31c7601abbacea50d936d2dd2c2a73f6279 # v3 (main commit pending v3 tag)
+    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
 
   ci-complete:
     name: ci-complete
