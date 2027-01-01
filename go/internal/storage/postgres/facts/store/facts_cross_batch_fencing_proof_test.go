@@ -243,17 +243,22 @@ func openFactCrossBatchFencingSchema(t *testing.T, ctx context.Context, dsn stri
 	}
 	postgresproof.InstallTrigramExtension(ctx, t, db)
 
-	for _, stmt := range append(baselineStatementsForTest(),
-		factRecordSchemaSQL,
-		`ALTER TABLE fact_records ALTER COLUMN domain_family SET NOT NULL`,
-		`ALTER TABLE fact_records DROP CONSTRAINT fact_records_pkey`,
-		`ALTER TABLE fact_records ADD PRIMARY KEY (domain_family, fact_id)`,
-	) {
+	for _, stmt := range factCrossBatchFencingSchemaStatements() {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply fencing schema: %v", err)
 		}
 	}
 	return db, schemaName
+}
+
+// factCrossBatchFencingSchemaStatements returns the executable bootstrap DDL
+// for openFactCrossBatchFencingSchema. The shipped baseline already creates
+// the partitioned fact_records table with domain_family NOT NULL and primary
+// key (domain_family, fact_id) plus all indexes; appending raw Go source text
+// from factRecordSchemaSourceForTest breaks every live caller with SQLSTATE
+// 42601 (#13798).
+func factCrossBatchFencingSchemaStatements() []string {
+	return baselineStatementsForTest()
 }
 
 func seedFactCrossBatchFencingScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID, generationID string, now time.Time) {

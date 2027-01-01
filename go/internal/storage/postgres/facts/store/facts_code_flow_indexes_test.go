@@ -24,16 +24,16 @@ func TestFactRecordSchemaIncludesCodeFlowRepoIndex(t *testing.T) {
 		"fact_records_code_flow_repo_idx",
 		"((payload->>'repo_id'), scope_id, generation_id, fact_id)",
 	} {
-		if !strings.Contains(factRecordSchemaSQL, want) {
-			t.Fatalf("factRecordSchemaSQL missing %q", want)
+		if !strings.Contains(factRecordSchemaSourceForTest, want) {
+			t.Fatalf("factRecordSchemaSourceForTest missing %q", want)
 		}
 	}
 
-	start := strings.Index(factRecordSchemaSQL, "fact_records_code_flow_repo_idx")
+	start := strings.Index(factRecordSchemaSourceForTest, "fact_records_code_flow_repo_idx")
 	if start < 0 {
 		t.Fatal("code-flow repo index statement not found in schema")
 	}
-	idx := factRecordSchemaSQL[start:]
+	idx := factRecordSchemaSourceForTest[start:]
 	if end := strings.Index(idx, ";"); end >= 0 {
 		idx = idx[:end+1]
 	}
