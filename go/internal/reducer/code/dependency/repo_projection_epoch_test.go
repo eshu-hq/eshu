@@ -6,6 +6,7 @@ package dependency
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,26 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
+
+type capturingEpochLogHandler struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (h *capturingEpochLogHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *capturingEpochLogHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, r.Clone())
+	return nil
+}
+func (h *capturingEpochLogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *capturingEpochLogHandler) WithGroup(string) slog.Handler      { return h }
+func (h *capturingEpochLogHandler) count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.records)
+}
 
 type fakeEpochIntentStore struct {
 	*fakeRepoDependencyIntentStore
@@ -318,4 +339,165 @@ func TestRepoDependencyProjectionRunnerSkipsStaleEpochReopenWhenPendingOrNonLead
 			t.Fatalf("processOnce() error = %v, want %v", err, wantErr)
 		}
 	})
+}
+
+type failingEpochCompleterReader struct {
+	*fakeRepoDependencyIntentStore
+	epochErr  error
+	legacyErr error
+}
+
+func (f *failingEpochCompleterReader) MarkIntentsCompleted(ctx context.Context, intentIDs []string, completedAt time.Time) (int64, error) {
+	if f.legacyErr != nil {
+		return 0, f.legacyErr
+	}
+	return f.fakeRepoDependencyIntentStore.MarkIntentsCompleted(ctx, intentIDs, completedAt)
+}
+
+func (f *failingEpochCompleterReader) MarkIntentsCompletedWithEpoch(
+	_ context.Context,
+	_ []string,
+	_ time.Time,
+	_ int,
+) (int64, error) {
+	return 0, f.epochErr
+}
+
+func TestMarkAcceptanceIntentsCompletedWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2027, time.January, 1, 21, 0, 0, 0, time.UTC)
+
+	t.Run("epoch completer error preserves cause", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("epoch mark failed")
+		reader := &failingEpochCompleterReader{
+			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{},
+			epochErr:                      wantErr,
+		}
+		runner := RepoDependencyProjectionRunner{ProjectionEpoch: RepoDependencyProjectionEpoch}
+		if _, err := runner.markAcceptanceIntentsCompleted(t.Context(), reader, []string{"i-1"}, now); !errors.Is(err, wantErr) {
+			t.Fatalf("markAcceptanceIntentsCompleted() error = %v, want wrapping %v", err, wantErr)
+		}
+	})
+
+	t.Run("legacy completer fallback error preserves cause", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("legacy mark failed")
+		reader := &failingEpochCompleterReader{
+			fakeRepoDependencyIntentStore: &fakeRepoDependencyIntentStore{},
+			legacyErr:                     wantErr,
+		}
+		runner := RepoDependencyProjectionRunner{ProjectionEpoch: 0}
+		if _, err := runner.markAcceptanceIntentsCompleted(t.Context(), reader, []string{"i-1"}, now); !errors.Is(err, wantErr) {
+			t.Fatalf("markAcceptanceIntentsCompleted() error = %v, want wrapping %v", err, wantErr)
+		}
+	})
+}
+
+func TestReopenStaleEpochWorkLoggingAndCountSum(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2027, time.January, 1, 21, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name            string
+		reopenedUnits   int
+		stampedInactive int
+		wantTotal       int
+		wantLogs        int
+	}{
+		{name: "both zero logs nothing", reopenedUnits: 0, stampedInactive: 0, wantTotal: 0, wantLogs: 0},
+		{name: "only reopened units logs once", reopenedUnits: 2, stampedInactive: 0, wantTotal: 2, wantLogs: 1},
+		{name: "only stamped inactive logs once", reopenedUnits: 0, stampedInactive: 3, wantTotal: 3, wantLogs: 1},
+		{name: "both non-zero returns exact sum and logs once", reopenedUnits: 2, stampedInactive: 3, wantTotal: 5, wantLogs: 1},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := newFakeEpochIntentStore()
+			store.reopenFn = func(string, int, int, time.Time) (int, int, error) {
+				return tc.reopenedUnits, tc.stampedInactive, nil
+			}
+			logHandler := &capturingEpochLogHandler{}
+			runner := RepoDependencyProjectionRunner{
+				ProjectionEpoch:    RepoDependencyProjectionEpoch,
+				StaleEpochReopener: store,
+				Logger:             slog.New(logHandler),
+			}
+			got, err := runner.reopenStaleEpochWork(t.Context(), now)
+			if err != nil {
+				t.Fatalf("reopenStaleEpochWork() error = %v", err)
+			}
+			if got != tc.wantTotal {
+				t.Fatalf("reopenStaleEpochWork() = %d, want %d", got, tc.wantTotal)
+			}
+			if gotLogs := logHandler.count(); gotLogs != tc.wantLogs {
+				t.Fatalf("logged records = %d, want %d", gotLogs, tc.wantLogs)
+			}
+		})
+	}
+}
+
+func TestRepoDependencyProjectionRunnerRunResetsBackoffOnStaleEpochReopen(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeEpochIntentStore()
+	cycle := 0
+	store.reopenFn = func(string, int, int, time.Time) (int, int, error) {
+		cycle++
+		if cycle == 2 {
+			return 1, 0, nil
+		}
+		return 0, 0, nil
+	}
+
+	const poll = 10 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	var delays []time.Duration
+	runner := RepoDependencyProjectionRunner{
+		IntentReader:                    store,
+		LeaseManager:                    store,
+		AcceptanceUnitGate:              store,
+		EdgeWriter:                      &recordingCodeCallProjectionEdgeWriter{},
+		WorkloadMaterializationReplayer: &recordingWorkloadMaterializationReplayer{},
+		WorkloadReadinessPrefetch:       readyRepoDependencyWorkloadPrefetch,
+		AcceptedGen:                     acceptedGenerationFixed("", false),
+		ProjectionEpoch:                 RepoDependencyProjectionEpoch,
+		StaleEpochReopener:              store,
+		Config: RepoDependencyProjectionRunnerConfig{
+			LeaseOwner:     "epoch-backoff-worker",
+			PollInterval:   poll,
+			LeaseTTL:       5 * time.Minute,
+			CycleTimeout:   30 * time.Second,
+			PartitionID:    0,
+			PartitionCount: 1,
+		},
+		Wait: func(_ context.Context, delay time.Duration) error {
+			delays = append(delays, delay)
+			if len(delays) >= 3 {
+				cancel()
+				return context.Canceled
+			}
+			return nil
+		},
+	}
+
+	if err := runner.Run(ctx); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(delays) != 3 {
+		t.Fatalf("wait delays = %v, want 3 entries", delays)
+	}
+	// Cycle 1: empty (consecutiveEmpty=1 -> poll).
+	// Cycle 2: reopened stale epoch -> consecutiveEmpty reset to 0 -> waits base poll (not 2*poll).
+	// Cycle 3: empty (consecutiveEmpty=1 -> poll, proving consecutiveEmpty was reset).
+	for i, got := range delays {
+		if got != poll {
+			t.Fatalf("delay[%d] = %v, want %v (all delays=%v)", i, got, poll, delays)
+		}
+	}
 }

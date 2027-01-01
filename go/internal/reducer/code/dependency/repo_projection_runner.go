@@ -129,16 +129,16 @@ func (r *RepoDependencyProjectionRunner) runSerial(ctx context.Context) error {
 			}
 			continue
 		}
-		if result.ProcessedIntents > 0 || result.ReopenedStaleEpochIntents > 0 {
+		if result.ProcessedIntents > 0 {
 			consecutiveEmpty = 0
 			continue
 		}
-		// A quiescence-blocked cycle is neither work nor idleness: the lane
-		// is held shut by the canonical-code gate, so reset the empty
-		// backoff and re-poll at the base interval instead of backing off
-		// into a sleep that delays post-quiescence recovery. Mirrors the
-		// code-call lane's BlockedReadiness branch.
-		if result.BlockedReadiness > 0 {
+		// A quiescence-blocked cycle or stale-epoch backfill reopen is neither
+		// ordinary drain work nor idleness: reset the empty backoff and re-poll
+		// at the base interval instead of backing off into a sleep that delays
+		// recovery or epoch backfill. Mirrors the code-call lane's
+		// BlockedReadiness branch.
+		if result.BlockedReadiness > 0 || result.ReopenedStaleEpochIntents > 0 {
 			consecutiveEmpty = 0
 			if err := r.wait(ctx, r.Config.pollInterval()); err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {

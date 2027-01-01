@@ -237,8 +237,9 @@ func TestRepoDependencyStaleEpochReopenAndExplainLive(t *testing.T) {
 	if strings.Contains(planText, "Seq Scan on shared_projection_intents") {
 		t.Fatalf("steady-state plan unexpectedly used Seq Scan on shared_projection_intents:\n%s", planText)
 	}
-	if !strings.Contains(planText, "rows=0.00") && !strings.Contains(planText, "rows=0 ") {
-		t.Fatalf("steady-state plan did not prove 0 actual rows returned:\n%s", planText)
+	firstLine := strings.SplitN(strings.TrimSpace(planText), "\n", 2)[0]
+	if !strings.HasPrefix(firstLine, "Limit") || (!strings.Contains(firstLine, "rows=0.00") && !strings.Contains(firstLine, "rows=0 ")) {
+		t.Fatalf("steady-state Limit node did not prove 0 actual rows returned (firstLine=%q):\n%s", firstLine, planText)
 	}
 	if !strings.Contains(planText, "(never executed)") {
 		t.Fatalf("steady-state plan executed nested probes despite 0 stale index entries:\n%s", planText)
@@ -538,8 +539,14 @@ func TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence(t *testi
 		},
 		Wait: func(_ context.Context, _ time.Duration) error {
 			idleWaits++
-			cancel()
-			return context.Canceled
+			writer.mu.Lock()
+			done := len(writer.written) > 0
+			writer.mu.Unlock()
+			if done || idleWaits >= 4 {
+				cancel()
+				return context.Canceled
+			}
+			return nil
 		},
 	}
 
@@ -567,7 +574,7 @@ func TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence(t *testi
 	if gotEpoch != dependency.RepoDependencyProjectionEpoch {
 		t.Fatalf("intent projection_epoch = %d, want %d", gotEpoch, dependency.RepoDependencyProjectionEpoch)
 	}
-	if idleWaits != 1 {
-		t.Fatalf("idleWaits = %d, want 1 (runner should stop on first idle cycle after convergence)", idleWaits)
+	if idleWaits != 2 {
+		t.Fatalf("idleWaits = %d, want 2 (one poll wait after reopen, one idle wait after convergence)", idleWaits)
 	}
 }
