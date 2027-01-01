@@ -62,11 +62,12 @@ func TestProjectPartialSnapshotPrunesSecretOnlyWhenAllSourceScopesUnwarned(t *te
 	base := []facts.Envelope{
 		envelope(t, cloud.KubernetesPodTemplateFactKind, "f-pod", objectPayload("pod-1", map[string]any{"group_version_resource": "core/v1/pods"})),
 		envelope(t, cloud.KubernetesExternalSecretFactKind, "f-es", objectPayload("es-1", map[string]any{"source_kind": "ExternalSecret"})),
+		envelope(t, cloud.KubernetesExternalSecretFactKind, "f-spc", objectPayload("spc-1", map[string]any{"source_kind": "SecretProviderClass"})),
 		envelope(t, cloud.KubernetesSecretMetadataFactKind, "f-sec", objectPayload("sec-1", map[string]any{"observation_source": "inferred_ref"})),
 		warningEnv(t, "w-xp", "c1", "forbidden_resource", "crossplane_composites"),
 	}
 	_, w := project(t, Request{ClusterID: "c1", ReconcileComplete: false, Envelopes: base})
-	want := []string{"ExternalSecret", "Pod", "Secret"}
+	want := []string{"ExternalSecret", "Pod", "Secret", "SecretProviderClass"}
 	if !slices.Equal(w.writes[0].PruneKinds, want) {
 		t.Fatalf("all secret sources unwarned: PruneKinds = %v, want %v", w.writes[0].PruneKinds, want)
 	}
@@ -74,9 +75,19 @@ func TestProjectPartialSnapshotPrunesSecretOnlyWhenAllSourceScopesUnwarned(t *te
 	// Blocking ingress warning must suppress Ingress AND Secret (which reads Ingress TLS refs).
 	withIngressWarn := append(slices.Clone(base), warningEnv(t, "w-ing", "c1", "forbidden_resource", "ingresses"))
 	_, w2 := project(t, Request{ClusterID: "c1", ReconcileComplete: false, Envelopes: withIngressWarn})
-	wantNoSecret := []string{"ExternalSecret", "Pod"}
+	wantNoSecret := []string{"ExternalSecret", "Pod", "SecretProviderClass"}
 	if !slices.Equal(w2.writes[0].PruneKinds, wantNoSecret) {
 		t.Fatalf("ingresses warned: PruneKinds = %v, want %v", w2.writes[0].PruneKinds, wantNoSecret)
+	}
+
+	// Blocking secretproviderclasses warning must suppress SecretProviderClass AND
+	// Secret (which infers Secret names from SecretProviderClass objects) while
+	// leaving unwarned Pod and ExternalSecret prunable.
+	withSPCWarn := append(slices.Clone(base), warningEnv(t, "w-spc", "c1", "forbidden_resource", "secretproviderclasses"))
+	_, w3 := project(t, Request{ClusterID: "c1", ReconcileComplete: false, Envelopes: withSPCWarn})
+	wantNoSPCOrSecret := []string{"ExternalSecret", "Pod"}
+	if !slices.Equal(w3.writes[0].PruneKinds, wantNoSPCOrSecret) {
+		t.Fatalf("secretproviderclasses warned: PruneKinds = %v, want %v", w3.writes[0].PruneKinds, wantNoSPCOrSecret)
 	}
 }
 

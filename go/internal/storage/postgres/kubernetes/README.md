@@ -81,8 +81,10 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
    complete generations.
 5. When `Complete` is true, delete this scope's rows for the cluster that the
    generation did not observe (`PruneStatusApplied`). When `Complete` is false
-   and `PruneKinds` is non-empty, restrict that same fenced delete to
-   `kind = ANY($7::text[])` (`PruneStatusPartialApplied`), leaving rows of all
+   and `PruneKinds` is non-empty, restrict that same delete to the named kinds
+   (`pruneAbsentObjectsByKindsSQL` with `kind = ANY($7::text[])` when fenced,
+   or `pruneAbsentObjectsByKindsByWatermarkSQL` with `kind = ANY($5::text[])`
+   when watermark-only; `PruneStatusPartialApplied`), leaving rows of all
    other kinds untouched. In both cases a row is pruned only when the prune
    fence (`GenerationID`, token, watermark) strictly outranks it under the same
    generation-aware ordering upserts use.

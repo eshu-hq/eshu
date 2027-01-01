@@ -40,12 +40,19 @@ func NewStore(database db.ExecQueryer) *Store {
 
 // ReplaceClusterGeneration applies one cluster scope generation in a single
 // transaction: it takes the cluster advisory lock, upserts every object under
-// the fencing guard, removes tombstoned objects under the same guard, and,
-// only when write.Complete is true, prunes this scope's rows for the cluster
-// that the generation did not observe and that are strictly older under the
-// fencing rule (see GenerationWrite.HasFencingToken for how the bound is
-// resolved). A partial generation never prunes. A
-// write whose generation is no longer the scope's active generation when the
+// the fencing guard, removes tombstoned objects under the same guard, and
+// prunes this scope's rows for the cluster that the generation did not observe
+// and that are strictly older under the fencing rule (see
+// GenerationWrite.HasFencingToken for how the bound is resolved):
+//   - when write.Complete is true, every absent row for the scope and cluster
+//     is eligible (PruneStatusApplied);
+//   - when write.Complete is false and write.PruneKinds is non-empty, only
+//     absent rows whose kind is in normalized PruneKinds are eligible
+//     (PruneStatusPartialApplied), leaving all other kinds untouched;
+//   - when write.Complete is false and PruneKinds is empty, no prune runs
+//     (PruneStatusNotComplete).
+//
+// A write whose generation is no longer the scope's active generation when the
 // lock is held changes nothing and reports Superseded.
 // Retrying the same write converges to the same rows.
 func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWrite) (WriteResult, error) {

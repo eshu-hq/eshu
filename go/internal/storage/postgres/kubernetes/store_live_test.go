@@ -315,4 +315,63 @@ SELECT object_id FROM kubernetes_live_objects_current WHERE image_refs @> ARRAY[
 		"scope-1", "cluster-1", "{obj-00001,obj-00002}", t1.Add(time.Second))
 	assertNoSeqScan(t, "prune_watermark_only", plan)
 	assertUsesIndex(t, "prune_watermark_only", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
+	plan = explainK8sJSON(ctx, t, tx, "prune_by_kinds", pgkubernetes.PruneAbsentObjectsByKindsSQL,
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", "gen-1", int64(0), t1.Add(time.Second), "{Deployment,Pod}")
+	assertNoSeqScan(t, "prune_by_kinds", plan)
+	assertUsesIndex(t, "prune_by_kinds", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
+	plan = explainK8sJSON(ctx, t, tx, "prune_by_kinds_watermark_only", pgkubernetes.PruneAbsentObjectsByKindsByWatermarkSQL,
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", t1.Add(time.Second), "{Deployment,Pod}")
+	assertNoSeqScan(t, "prune_by_kinds_watermark_only", plan)
+	assertUsesIndex(t, "prune_by_kinds_watermark_only", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
+}
+
+func TestKubernetesObjectsStoreLivePartialPruneKindsRemovesOnlyNamedAbsentKinds(t *testing.T) {
+	ctx, db := openKubernetesObjectsProofDB(t)
+	store := pgkubernetes.NewStore(postgres.SQLDB{DB: db})
+	t1 := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+	t2 := t1.Add(10 * time.Minute)
+
+	objWithKind := func(id, kind string, token int64, observed time.Time) pgkubernetes.Object {
+		o := liveObject(id, token, observed)
+		o.Kind = kind
+		return o
+	}
+
+	seedClusterScope(ctx, t, db, "scope-a", "gen-1", "", t1)
+	seedClusterScope(ctx, t, db, "scope-a", "gen-2", "", t2)
+	mustReplace(ctx, t, store, liveWrite("scope-a", "gen-1", true,
+		objWithKind("pod-live", "Pod", 1, t1),
+		objWithKind("pod-stale", "Pod", 1, t1),
+		objWithKind("dep-live", "Deployment", 1, t1),
+		objWithKind("dep-stale", "Deployment", 1, t1),
+		objWithKind("node-stale", "Node", 1, t1),
+		objWithKind("es-stale", "ExternalSecret", 1, t1),
+	))
+
+	// Partial generation observes pod-live and dep-live, and requests pruning
+	// only for Pod and Deployment. Node and ExternalSecret must survive untouched.
+	partial := liveWrite("scope-a", "gen-2", false,
+		objWithKind("pod-live", "Pod", 1, t2),
+		objWithKind("dep-live", "Deployment", 1, t2),
+	)
+	partial.PruneKinds = []string{"Pod", "Deployment"}
+	got := mustReplace(ctx, t, store, partial)
+	if got.Superseded || got.PruneStatus != pgkubernetes.PruneStatusPartialApplied || got.Pruned != 2 {
+		t.Fatalf("partial prune write = %+v, want status=%q pruned=2", got, pgkubernetes.PruneStatusPartialApplied)
+	}
+	wantKeys := []string{"dep-live", "es-stale", "node-stale", "pod-live"}
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, wantKeys) {
+		t.Fatalf("rows after partial prune = %v, want %v", keys, wantKeys)
+	}
+
+	// Late older-generation partial retry must not prune gen-2's live Pod.
+	lateRetry := liveWrite("scope-a", "gen-1", false, objWithKind("dep-live-old", "Deployment", 5, t1))
+	lateRetry.PruneKinds = []string{"Pod"}
+	got = mustReplace(ctx, t, store, lateRetry)
+	if got.Pruned != 0 {
+		t.Fatalf("late older-generation partial retry pruned %d newer rows", got.Pruned)
+	}
+	if _, ok := readRows(ctx, t, db, liveCluster)["pod-live"]; !ok {
+		t.Fatal("late older-generation partial retry deleted newer generation's pod-live")
+	}
 }

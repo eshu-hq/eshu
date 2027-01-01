@@ -247,6 +247,7 @@ var partialPrunableKindScopes = map[string][]string{
 	"Secret": {
 		"pods", "deployments", "replicasets", "statefulsets",
 		"daemonsets", "jobs", "cronjobs", "ingresses", "externalsecrets",
+		"secretproviderclasses",
 	},
 	"SecretProviderClass": {"secretproviderclasses"},
 	"Service":             {"services"},

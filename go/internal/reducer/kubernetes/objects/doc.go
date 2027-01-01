@@ -23,10 +23,19 @@
 // resource, not a Kubernetes RBAC Role. rbac.authorization.k8s.io, bare
 // aws.upbound.io, and every other group and resource stay denied.
 //
-// A generation prunes absent rows only when the collector marked it
-// complete, no warning has a blocking reason (anything other than
-// invalid_owner_reference or selector_ambiguous, so an unknown reason is
-// blocking), and nothing was quarantined.
+// A generation performs a full-cluster prune of absent rows only when the
+// collector marked it complete, no warning has a blocking reason (anything
+// other than invalid_owner_reference or selector_ambiguous, so an unknown
+// reason is blocking), and nothing was quarantined. On a partial snapshot with
+// zero quarantined facts, at least one active same-cluster warning explaining
+// partialness, and every blocking warning matching a known non-"namespaces"
+// collector scope (bare token or canonical "<group>/<version>/<resource>"),
+// Projector.Project passes PruneKinds for the observed static kinds whose
+// required collector scopes had zero blocking warnings (including all ten
+// Secret source scopes: workloads, ingresses, externalsecrets, and
+// secretproviderclasses). Dynamic Crossplane kinds, warned kinds, empty kinds,
+// foreign-cluster warnings, unknown scopes, and zero-warning partials fail
+// closed and leave PruneKinds empty.
 //
 // Rows hold metadata only. Object annotations are never stored; the single
 // annotation read is argocd.argoproj.io/tracking-id, reduced to its app

@@ -5,15 +5,19 @@ package kubernetes
 
 // Exported for the live EXPLAIN proofs in package kubernetes_test, so the
 // plans are taken over the shipped statements, not hand-copied ones.
-var PruneAbsentObjectsSQL = pruneAbsentObjectsSQL
+var (
+	PruneAbsentObjectsSQL        = pruneAbsentObjectsSQL
+	PruneAbsentObjectsByKindsSQL = pruneAbsentObjectsByKindsSQL
+)
 
 const (
-	PruneAbsentObjectsByWatermarkSQL     = pruneAbsentObjectsByWatermarkSQL
-	PruneOwnershipCompleteSQL            = pruneOwnershipCompleteSQL
-	PruneOwnershipObservedSQL            = pruneOwnershipObservedSQL
-	SyncLiveObjectsOwnershipSQL          = syncLiveObjectsOwnershipSQL
-	ClearLiveObjectsOwnershipCompleteSQL = clearLiveObjectsOwnershipCompleteSQL
-	ClearLiveObjectsOwnershipObservedSQL = clearLiveObjectsOwnershipObservedSQL
+	PruneAbsentObjectsByWatermarkSQL        = pruneAbsentObjectsByWatermarkSQL
+	PruneAbsentObjectsByKindsByWatermarkSQL = pruneAbsentObjectsByKindsByWatermarkSQL
+	PruneOwnershipCompleteSQL               = pruneOwnershipCompleteSQL
+	PruneOwnershipObservedSQL               = pruneOwnershipObservedSQL
+	SyncLiveObjectsOwnershipSQL             = syncLiveObjectsOwnershipSQL
+	ClearLiveObjectsOwnershipCompleteSQL    = clearLiveObjectsOwnershipCompleteSQL
+	ClearLiveObjectsOwnershipObservedSQL    = clearLiveObjectsOwnershipObservedSQL
 
 	ActiveAWSResourcesByTargetKeySQLForTest               = activeAWSResourcesByTargetKeySQL
 	ActiveAWSResourcesByARNSQLForTest                     = activeAWSResourcesByARNSQL

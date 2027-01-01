@@ -112,8 +112,8 @@ type WriteResult struct {
 	StaleSkipped int64
 	// Deleted counts rows removed by Deletions.
 	Deleted int64
-	// Pruned counts rows removed because a complete generation did not
-	// observe them.
+	// Pruned counts rows removed because a complete or kind-scoped partial
+	// generation did not observe them.
 	Pruned int64
 	// PruneStatus is "applied", "partial_applied", "not_complete",
 	// "no_watermark", "not_active", or "superseded".
