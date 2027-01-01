@@ -80,14 +80,14 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 
 		if filePath != "" {
 			var flags structuredFileFlags
-			hasHelmCharts := hasNonEmptyRawBucket(parsedFileData, "helm_charts")
-			if hasHelmCharts || hasNonEmptyRawBucket(parsedFileData, "helm_values") {
+			hasHelmCharts := hasDecodableRawBucketRows(parsedFileData, "helm_charts")
+			if hasHelmCharts || hasDecodableRawBucketRows(parsedFileData, "helm_values") {
 				flags.helmDeps = true
 				if hasHelmCharts && hasRawHelmHomeAndSources(parsedFileData) {
 					flags.helmHomeAndSources = true
 				}
 			}
-			if hasNonEmptyRawBucket(parsedFileData, "kustomize_overlays") {
+			if hasDecodableRawBucketRows(parsedFileData, "kustomize_overlays") {
 				flags.kustomize = true
 			}
 			argoCovered, hasGenAppSet := inspectRawArgoCDBuckets(parsedFileData)
@@ -123,7 +123,7 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 			}
 		}
 
-		if repoID != "" && (hasNonEmptyRawBucket(parsedFileData, "cloudformation_cross_stack_exports") || hasNonEmptyRawBucket(parsedFileData, "cloudformation_outputs")) {
+		if repoID != "" && (hasDecodableRawBucketRows(parsedFileData, "cloudformation_cross_stack_exports") || hasDecodableRawBucketRows(parsedFileData, "cloudformation_outputs")) {
 			if cfnExports == nil {
 				cfnExports = make(cloudFormationExportIndex)
 			}
@@ -142,7 +142,11 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 	return contentIndex, coverage, cfnExports
 }
 
-func hasNonEmptyRawBucket(parsedFileData map[string]any, key string) bool {
+// hasDecodableRawBucketRows mirrors factschema's tolerant slice decoder without
+// allocating typed structs: it accepts only []map[string]any or []any carrying
+// at least one map[string]any row, so malformed non-object rows or single-object
+// buckets never mark a file covered and suppress raw YAML fallback.
+func hasDecodableRawBucketRows(parsedFileData map[string]any, key string) bool {
 	raw, ok := parsedFileData[key]
 	if !ok || raw == nil {
 		return false
@@ -151,9 +155,12 @@ func hasNonEmptyRawBucket(parsedFileData map[string]any, key string) bool {
 	case []map[string]any:
 		return len(v) > 0
 	case []any:
-		return len(v) > 0
-	case map[string]any:
-		return len(v) > 0
+		for _, item := range v {
+			if _, ok := item.(map[string]any); ok {
+				return true
+			}
+		}
+		return false
 	default:
 		return false
 	}
@@ -230,8 +237,8 @@ func hasRawHelmHomeAndSources(parsedFileData map[string]any) bool {
 // structured Argo CD coverage holds and whether any ApplicationSet declares
 // generator_source_repos (which may mix literal and templated repoURLs).
 func inspectRawArgoCDBuckets(parsedFileData map[string]any) (covered, hasGenerator bool) {
-	hasApps := hasNonEmptyRawBucket(parsedFileData, "argocd_applications")
-	hasAppSets := hasNonEmptyRawBucket(parsedFileData, "argocd_applicationsets")
+	hasApps := hasDecodableRawBucketRows(parsedFileData, "argocd_applications")
+	hasAppSets := hasDecodableRawBucketRows(parsedFileData, "argocd_applicationsets")
 	if !hasApps && !hasAppSets {
 		return false, false
 	}

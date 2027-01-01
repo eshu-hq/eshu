@@ -126,3 +126,90 @@ func TestPureLiteralApplicationSetStillSuppressesRawFallback(t *testing.T) {
 		}
 	}
 }
+
+// TestUndecodableStructuredBucketDoesNotSuppressRawFallback proves malformed
+// non-object slice rows or single-object buckets never mark a file covered and
+// drop the sibling content fact's raw YAML evidence.
+func TestUndecodableStructuredBucketDoesNotSuppressRawFallback(t *testing.T) {
+	t.Parallel()
+
+	rawContent := `apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/acme/gitops-config.git
+        files:
+          - path: apps/*/config.yaml
+  template:
+    spec:
+      sources:
+        - repoURL: https://github.com/acme/charts-repo.git
+          chart: shared
+`
+	cases := []struct {
+		name   string
+		bucket any
+	}{
+		{name: "non-object slice row", bucket: []any{"not-a-map"}},
+		{name: "single object map", bucket: map[string]any{"template_source_repos": "https://github.com/acme/charts-repo.git"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			envelopes := []facts.Envelope{
+				{
+					ScopeID:  "repo-gitops",
+					FactKind: "file",
+					Payload: map[string]any{
+						"artifact_type":    "argocd",
+						"relative_path":    "appset.yaml",
+						"parsed_file_data": map[string]any{"argocd_applicationsets": tc.bucket},
+					},
+				},
+				{
+					ScopeID:  "repo-gitops",
+					FactKind: "content",
+					Payload: map[string]any{
+						"artifact_type": "argocd",
+						"relative_path": "appset.yaml",
+						"content":       rawContent,
+					},
+				},
+			}
+			evidence := DiscoverEvidence(envelopes, mixedAppSetCatalog)
+			if !hasDeploySourceEdge(evidence, "repo-charts") {
+				t.Fatalf("raw charts-repo edge suppressed by undecodable bucket (%s): %+v", tc.name, evidence)
+			}
+		})
+	}
+}
+
+// TestGeneratorWithoutTemplateSourceAndNoBracesKeepsRawFallback pins the
+// generator-with-empty-template_source_repos guard even when raw content has
+// no Go template braces.
+func TestGeneratorWithoutTemplateSourceAndNoBracesKeepsRawFallback(t *testing.T) {
+	t.Parallel()
+
+	contentNoBraces := `apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/acme/gitops-config.git
+        files:
+          - path: apps/*/config.yaml
+  template:
+    spec:
+      sources:
+        - repoURL: https://github.com/acme/charts-repo.git
+          chart: shared
+`
+	evidence := DiscoverEvidence(
+		mixedAppSetEnvelopes(contentNoBraces, ""),
+		mixedAppSetCatalog,
+	)
+	if !hasDeploySourceEdge(evidence, "repo-charts") {
+		t.Fatalf("charts-repo edge lost when template_source_repos is empty and content has no braces: %+v", evidence)
+	}
+}
