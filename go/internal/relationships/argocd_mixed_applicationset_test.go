@@ -153,6 +153,16 @@ spec:
 	}{
 		{name: "non-object slice row", bucket: []any{"not-a-map"}},
 		{name: "single object map", bucket: map[string]any{"template_source_repos": "https://github.com/acme/charts-repo.git"}},
+		{
+			name: "object row failing typed decode",
+			bucket: []any{
+				map[string]any{
+					"name":                   "mixed",
+					"generator_source_repos": 7,
+					"template_source_repos":  "https://github.com/acme/charts-repo.git",
+				},
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

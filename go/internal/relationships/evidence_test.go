@@ -2635,7 +2635,7 @@ spec:
 		},
 	}
 
-	idx, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
+	idx, _, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
 	if len(idx) != 0 {
 		t.Fatalf("buildEvidenceIndexes(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
 	}

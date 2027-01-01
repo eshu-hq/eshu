@@ -25,12 +25,18 @@ import (
 func discoverStructuredHelmEvidence(
 	sourceRepoID, filePath, commitSHA string,
 	parsedFileData map[string]any,
+	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
-	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	var charts []codegraphv1.HelmChart
+	if decoded != nil {
+		charts = decoded.helmCharts
+	} else {
+		charts, _ = factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	}
 	for _, chart := range charts {
 		chartName := strings.TrimSpace(chart.Name)
 		if home := stringValue(chart.Attributes["home"]); home != "" && isURLShapedRef(home) {
@@ -90,7 +96,12 @@ func discoverStructuredHelmEvidence(
 		}
 	}
 
-	valuesRows, _ := factschema.DecodeParsedFileDataHelmValues(parsedFileData)
+	var valuesRows []codegraphv1.HelmValues
+	if decoded != nil {
+		valuesRows = decoded.helmValues
+	} else {
+		valuesRows, _ = factschema.DecodeParsedFileDataHelmValues(parsedFileData)
+	}
 	for _, valuesRow := range valuesRows {
 		valuesName := strings.TrimSpace(valuesRow.Name)
 		for _, candidate := range csvValues(valuesRow.ImageRepositories) {
@@ -259,13 +270,19 @@ func discoverStructuredCloudFormationEvidence(
 func discoverStructuredArgoCDEvidence(
 	sourceRepoID, filePath string,
 	parsedFileData map[string]any,
+	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
-	applications, _ := factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
+	var applications []codegraphv1.ArgoCDApplication
+	if decoded != nil {
+		applications = decoded.argoApplications
+	} else {
+		applications, _ = factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
+	}
 	for _, application := range applications {
 		appName := strings.TrimSpace(application.Name)
 		for _, source := range argoApplicationSourceRefs(application) {
@@ -303,7 +320,12 @@ func discoverStructuredArgoCDEvidence(
 		}
 	}
 
-	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	var appSets []codegraphv1.ArgoCDApplicationSet
+	if decoded != nil {
+		appSets = decoded.argoAppSets
+	} else {
+		appSets, _ = factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	}
 	for _, appSet := range appSets {
 		evidence = append(evidence, appendStructuredApplicationSetEvidence(
 			sourceRepoID, filePath, appSet, matcher, seen, stats,

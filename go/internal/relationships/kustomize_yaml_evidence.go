@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 )
 
 // discoverKustomizeDocumentEvidence extracts DEPLOYS_FROM evidence from one
@@ -182,11 +183,21 @@ func withoutLocalManifestFiles(refs []string) []string {
 func discoverStructuredKustomizeEvidence(
 	sourceRepoID, filePath, commitSHA string,
 	parsedFileData map[string]any,
+	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
-	overlays, err := factschema.DecodeParsedFileDataKustomizeOverlays(parsedFileData)
-	if err != nil || len(overlays) == 0 {
+	var overlays []codegraphv1.KustomizeOverlay
+	if decoded != nil {
+		overlays = decoded.kustomizeOverlays
+	} else {
+		var err error
+		overlays, err = factschema.DecodeParsedFileDataKustomizeOverlays(parsedFileData)
+		if err != nil {
+			return nil
+		}
+	}
+	if len(overlays) == 0 {
 		return nil
 	}
 

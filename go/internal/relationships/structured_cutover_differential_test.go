@@ -207,7 +207,7 @@ dependencies:
 
 		structuredMatcher, structuredSeen := matcherFor()
 		structured := discoverStructuredHelmEvidence(
-			"repo-checkout", "Chart.yaml", "sha-helm-1", payload, structuredMatcher, structuredSeen,
+			"repo-checkout", "Chart.yaml", "sha-helm-1", payload, nil, structuredMatcher, structuredSeen,
 		)
 
 		rawMatcher, rawSeen := matcherFor()
@@ -296,7 +296,7 @@ dependencies:
 
 		structured := discoverStructuredHelmEvidence(
 			"repo-deploy", "charts/app/Chart.yaml", "sha-helm-2",
-			structuredPayload, newCatalogMatcher(shortNamedCatalog()), make(map[evidenceKey]struct{}),
+			structuredPayload, nil, newCatalogMatcher(shortNamedCatalog()), make(map[evidenceKey]struct{}),
 		)
 		raw := discoverHelmEvidence(
 			"repo-deploy", "charts/app/Chart.yaml", chartFreeTextFixture, "sha-helm-2",
@@ -374,7 +374,7 @@ spec:
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), nil, &DiscoveryStats{},
 		)
 		structured := discoverStructuredArgoCDEvidence(
-			"repo-appdef", "application.yaml", appPayload,
+			"repo-appdef", "application.yaml", appPayload, nil,
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), &DiscoveryStats{},
 		)
 		rawKeys := evidenceTargetKinds(raw)
@@ -418,7 +418,7 @@ spec:
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), nil, &DiscoveryStats{},
 		)
 		structured := discoverStructuredArgoCDEvidence(
-			"repo-appdef", "applicationset.yaml", appSetPayload,
+			"repo-appdef", "applicationset.yaml", appSetPayload, nil,
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), &DiscoveryStats{},
 		)
 		rawKeys := evidenceTargetKinds(raw)

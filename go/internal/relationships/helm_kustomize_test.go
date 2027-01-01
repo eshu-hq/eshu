@@ -454,7 +454,7 @@ func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 	structuredMatcher, structuredSeen := matcherFor()
 	structured := discoverStructuredKustomizeEvidence(
 		"repo-infra", "overlays/kustomization.yaml", "sha-1",
-		payload, structuredMatcher, structuredSeen,
+		payload, nil, structuredMatcher, structuredSeen,
 	)
 
 	rawMatcher, rawSeen := matcherFor()

@@ -66,20 +66,64 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 	var evidence []EvidenceFact
 	var stats DiscoveryStats
 	seen := make(map[evidenceKey]struct{})
-	contentIndex, structuredCoverage, cfnExports := buildEvidenceIndexes(envelopes)
+	contentIndex, structuredCoverage, cfnExports, decodedByIndex := buildEvidenceIndexes(envelopes)
 	matcher := newCatalogMatcher(catalog)
 
 	for i := range envelopes {
 		if envelopes[i].IsTombstone {
 			continue
 		}
+		var decoded *decodedStructuredBuckets
+		if d, ok := decodedByIndex[i]; ok {
+			decoded = &d
+		}
 		discovered := discoverFromEnvelopeWithIndex(
-			envelopes[i], matcher, seen, contentIndex, structuredCoverage, cfnExports, &stats,
+			envelopes[i], matcher, seen, contentIndex, structuredCoverage, cfnExports, decoded, &stats,
 		)
 		evidence = append(evidence, discovered...)
 	}
 
 	return evidence, stats
+}
+
+// discoverStructuredParsedFileEvidence runs all structured parsed_file_data
+// extractors for one file envelope, reusing pre-decoded Helm/Argo CD slices.
+func discoverStructuredParsedFileEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	helmKustomizeBlocked bool,
+	parsedFileData map[string]any,
+	cfnExports cloudFormationExportIndex,
+	decoded *decodedStructuredBuckets,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) ([]EvidenceFact, bool) {
+	evidence, terraformResourcesParsed := discoverStructuredTerraformEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+	)
+	evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	if !helmKustomizeBlocked && decoded != nil && (len(decoded.helmCharts) > 0 || len(decoded.helmValues) > 0) {
+		evidence = append(evidence, discoverStructuredHelmEvidence(
+			sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
+		)...)
+	}
+	if decoded != nil && (len(decoded.argoApplications) > 0 || len(decoded.argoAppSets) > 0) {
+		evidence = append(evidence, discoverStructuredArgoCDEvidence(
+			sourceRepoID, filePath, parsedFileData, decoded, matcher, seen, stats,
+		)...)
+	}
+	evidence = append(evidence, discoverStructuredFluxEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+	)...)
+	evidence = append(evidence, discoverStructuredAnsibleEvidence(
+		sourceRepoID, filePath, content, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverStructuredCloudFormationEvidence(
+		sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen, stats,
+	)...)
+	return evidence, terraformResourcesParsed
 }
 
 // evidenceKey deduplicates evidence within a single discovery pass.
@@ -112,6 +156,7 @@ func discoverFromEnvelopeWithIndex(
 	contentIndex evidenceContentIndex,
 	structuredCoverage structuredFileCoverage,
 	cfnExports cloudFormationExportIndex,
+	decoded *decodedStructuredBuckets,
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	if envelope.IsTombstone {
@@ -161,30 +206,11 @@ func discoverFromEnvelopeWithIndex(
 	terraformResourcesParsed := false
 	if len(parsedFileData) > 0 {
 		var structured []EvidenceFact
-		structured, terraformResourcesParsed = discoverStructuredTerraformEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		structured, terraformResourcesParsed = discoverStructuredParsedFileEvidence(
+			sourceRepoID, filePath, content, commitSHA, helmKustomizeBlocked,
+			parsedFileData, cfnExports, decoded, matcher, seen, stats,
 		)
 		evidence = append(evidence, structured...)
-		evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen,
-		)...)
-		if !helmKustomizeBlocked {
-			evidence = append(evidence, discoverStructuredHelmEvidence(
-				sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
-			)...)
-		}
-		evidence = append(evidence, discoverStructuredArgoCDEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
-		)...)
-		evidence = append(evidence, discoverStructuredFluxEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
-		)...)
-		evidence = append(evidence, discoverStructuredAnsibleEvidence(
-			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
-		)...)
-		evidence = append(evidence, discoverStructuredCloudFormationEvidence(
-			sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen, stats,
-		)...)
 	}
 
 	// Crossplane package references (issue #12641) run outside the
@@ -227,9 +253,11 @@ func discoverFromEnvelopeWithIndex(
 	// fallback on both the file fact and any sibling content fact (#13751).
 	case isKustomizeArtifact(filePath):
 		if len(parsedFileData) > 0 {
-			evidence = append(evidence, discoverStructuredKustomizeEvidence(
-				sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
-			)...)
+			if decoded != nil && len(decoded.kustomizeOverlays) > 0 {
+				evidence = append(evidence, discoverStructuredKustomizeEvidence(
+					sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
+				)...)
+			}
 			break
 		}
 		if structuredCoverage.coversKustomize(sourceRepoID, filePath) {

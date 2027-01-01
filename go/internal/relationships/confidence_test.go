@@ -275,7 +275,7 @@ func TestHelmEvidenceReadsConfidenceFromRegistry(t *testing.T) {
 				},
 			}
 
-			evidence := discoverStructuredHelmEvidence("repo-infra", "charts/app/values.yaml", "", parsedFileData, matcher, seen)
+			evidence := discoverStructuredHelmEvidence("repo-infra", "charts/app/values.yaml", "", parsedFileData, nil, matcher, seen)
 
 			got := requireEvidenceConfidence(t, evidence, EvidenceKindHelmValues)
 			if got != 0.62 {
