@@ -6,6 +6,7 @@ package testfixtures
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -342,14 +343,32 @@ ON CONFLICT DO NOTHING`,
 			t.Fatalf("no fixture for source repo %q", sourceRepoID)
 		}
 		factID := "content-" + sourceRepoID
-		content := fmt.Sprintf(`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"%s\""}`,
-			sourceRepoID, targetAlias)
+		payload, err := json.Marshal(map[string]any{
+			"repo_id":       sourceRepoID,
+			"artifact_type": "terraform",
+			"relative_path": "main.tf",
+			"content":       fmt.Sprintf(`app_repo = "%s"`, targetAlias),
+			"parsed_file_data": map[string]any{
+				"artifact_type": "terraform_hcl",
+				"lang":          "hcl",
+				"terraform_repo_references": []any{
+					map[string]any{
+						"name":     targetAlias,
+						"ref_kind": "app_repo",
+						"value":    targetAlias,
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("marshal content fact for %q: %v", sourceRepoID, err)
+		}
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)
 ON CONFLICT DO NOTHING`,
-			factID, ScopeID, GenID, base, content); err != nil {
+			factID, ScopeID, GenID, base, payload); err != nil {
 			t.Fatalf("seed content fact for %q: %v", sourceRepoID, err)
 		}
 	}

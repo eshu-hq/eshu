@@ -184,7 +184,13 @@ INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"appset-control", "git:scope-control", "gen-control", base,
-		mustJSONPayload(t, "repo-control", "argocd", "appset.yaml", appSetYAML)); err != nil {
+		mustJSONPayloadMap(t, map[string]any{
+			"repo_id":          "repo-control",
+			"artifact_type":    "argocd",
+			"relative_path":    "appset.yaml",
+			"content":          appSetYAML,
+			"parsed_file_data": argoCDGitFileGeneratorAppSetParsedFileDataForReopen(),
+		})); err != nil {
 		t.Fatalf("seed ApplicationSet fact: %v", err)
 	}
 
@@ -215,7 +221,13 @@ INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"content-config-1", "git:scope-config", "gen-config-1", base,
-		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v1.git\n"}`); err != nil {
+		mustJSONPayloadMap(t, map[string]any{
+			"repo_id":          "repo-config",
+			"artifact_type":    "yaml",
+			"relative_path":    "services/demo/service.yaml",
+			"content":          "service:\n  repoURL: https://github.com/example/repo-target-v1.git\n",
+			"parsed_file_data": yamlServiceRepoURLParsedFileDataForReopen("https://github.com/example/repo-target-v1.git"),
+		})); err != nil {
 		t.Fatalf("seed repo-config v1 content fact: %v", err)
 	}
 
@@ -243,21 +255,33 @@ VALUES ($1, $2, $3, 'repository', $1, 'git', $1, $4, $4, $5::jsonb)`,
 	}
 }
 
-// mustJSONPayload builds the file-fact payload JSON for the ArgoCD fixture,
-// matching the shape TestDeferredBackfillPartitionMemoArgoCDCarveOutAlwaysReloads
-// constructs inline via fmt.Sprintf.
-func mustJSONPayload(t *testing.T, repoID, artifactType, relativePath, content string) string {
+func mustJSONPayloadMap(t *testing.T, payload map[string]any) string {
 	t.Helper()
-	escaped := ""
-	for _, r := range content {
-		switch r {
-		case '\n':
-			escaped += `\n`
-		case '"':
-			escaped += `\"`
-		default:
-			escaped += string(r)
-		}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal fact payload: %v", err)
 	}
-	return `{"repo_id":"` + repoID + `","artifact_type":"` + artifactType + `","relative_path":"` + relativePath + `","content":"` + escaped + `"}`
+	return string(raw)
+}
+
+func argoCDGitFileGeneratorAppSetParsedFileDataForReopen() map[string]any {
+	return map[string]any{
+		"argocd_applicationsets": []any{
+			map[string]any{
+				"name":                   "demo",
+				"generator_source_paths": "services/*/service.yaml",
+				"generator_source_repos": "https://github.com/example/repo-config.git",
+				"generator_source_roots": "services/",
+				"template_source_repos":  "{{ .service.repoURL }}",
+			},
+		},
+	}
+}
+
+func yamlServiceRepoURLParsedFileDataForReopen(repoURL string) map[string]any {
+	return map[string]any{
+		"config_params": map[string]any{
+			"service.repoURL": repoURL,
+		},
+	}
 }
