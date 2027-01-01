@@ -3,7 +3,7 @@
 ## Purpose
 Reusable fact-shape contract test helpers that any collector package can import
 to assert its emitted facts match the declared contract in
-`specs/collector_fact_contract.v1.yaml`.
+`specs/collector_fact_contract.v1.yaml`, generated from `specs/fact-kind-registry.v1.yaml`.
 
 ## Ownership boundary
 This package owns the shared `AssertFactShape`, `AssertFactKinds`,
@@ -32,4 +32,5 @@ No runtime telemetry. This package is test-only.
   has its existing tests.
 
 ## Related docs
-- `specs/collector_fact_contract.v1.yaml` — the per-collector contract spec.
+- `specs/fact-kind-registry.v1.yaml` — source of truth for fact kinds.
+- `specs/collector_fact_contract.v1.yaml` — generated per-collector contract.

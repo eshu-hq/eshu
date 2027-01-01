@@ -1,12 +1,7 @@
-# Per-collector fact-shape contract v1
-#
-# Each collector declares the fact kinds it may emit and the required payload
-# keys for each. CI contracts (to be wired separately) assert every emit site
-# matches. This is the source-of-truth spec; the Go contract package
-# consumes a programmatic equivalent.
-#
+# Generated from specs/fact-kind-registry.v1.yaml and its generated shards.
+# DO NOT EDIT. Required payload keys come from the pinned factschema JSON Schema required arrays.
 # Version: 1.0.0
-# Owner:   eshu-hq/eshu/issues/3736 (Epic A)
+# Owner:   specs/fact-kind-registry.v1.yaml
 
 version: "1.0.0"
 
@@ -14,186 +9,888 @@ collectors:
   aws:
     collector_kind: aws
     fact_kinds:
-      aws_resource:
+      aws_cloudtrail_activity_summary:
         required_payload_keys:
           - account_id
+          - anchor_finding_uid
+          - anchor_finding_updated_at
+          - anchor_kind
+          - anchor_value
+          - events
           - region
-          - service_kind
-          - collector_instance_id
-          - arn
-          - resource_id
-          - resource_type
-          - name
-          - state
-          - tags
-          - attributes
-          - correlation_anchors
-
+          - truncated
+          - window_end
+          - window_start
+      aws_dns_record:
+        required_payload_keys:
+          - account_id
+          - hosted_zone_id
+          - normalized_record_name
+          - record_name
+          - record_type
+          - region
+      aws_iam_permission:
+        required_payload_keys:
+          - account_id
+          - effect
+          - policy_source
+          - principal_arn
+          - region
+      aws_image_reference:
+        required_payload_keys:
+          - account_id
+          - image_digest
+          - manifest_digest
+          - region
+          - repository_name
       aws_relationship:
         required_payload_keys:
           - account_id
           - region
-          - service_kind
-          - collector_instance_id
           - relationship_type
           - source_resource_id
-          - source_arn
           - target_resource_id
-          - target_arn
-          - target_type
-          - attributes
-
-      aws_image_reference:
+      aws_resource:
         required_payload_keys:
           - account_id
           - region
-          - service_kind
-          - collector_instance_id
-          - repository_arn
-          - repository_name
-          - registry_id
-          - image_digest
-          - manifest_digest
-          - tag
-          - correlation_anchors
-
-      aws_dns_record:
+          - resource_id
+          - resource_type
+      aws_resource_policy_permission:
         required_payload_keys:
           - account_id
+          - effect
+          - region
+          - resource_arn
+          - resource_type
+      aws_security_group_rule:
+        required_payload_keys:
+          - account_id
+          - direction
+          - group_id
+          - ip_protocol
+          - region
+          - source_kind
+          - source_value
+      aws_service_attempt:
+        required_payload_keys:
+          - account_id
+          - outcome
           - region
           - service_kind
-          - collector_instance_id
-          - hosted_zone_id
-          - hosted_zone_name
-          - record_name
-          - record_type
-          - correlation_anchors
-
+      aws_ssm_host_application:
+        required_payload_keys:
+          - account_id
+          - capture_time
+          - instance_id
+          - partition
+          - region
+          - resource_type
+          - schema_version
+          - source_type
+      aws_ssm_host_platform:
+        required_payload_keys:
+          - account_id
+          - instance_id
+          - observation_time
+          - partition
+          - region
+          - resource_type
+          - source_type
+      aws_tag_observation:
+        required_payload_keys: []
       aws_warning:
         required_payload_keys:
           - account_id
           - region
-          - service_kind
-          - collector_instance_id
           - warning_kind
-          - error_class
-
-      aws_security_group_rule:
+      cloud_resource_vulnerability_posture:
         required_payload_keys:
           - account_id
+          - critical_count
+          - critical_with_exploit_and_fix_count
+          - fix_app_dep
+          - fix_kernel_reboot
+          - fix_os_update
+          - high_count
+          - informational_count
+          - low_count
+          - medium_count
+          - no_fix_yet
+          - provider
+          - public_exploit_count
           - region
-          - service_kind
-          - collector_instance_id
-          - rule_id
-          - group_id
-          - direction
-          - source_kind
-          - source_value
-
-      aws_iam_permission:
-        required_payload_keys:
-          - account_id
-          - region
-          - service_kind
-          - collector_instance_id
-          - principal_arn
-          - principal_type
-          - policy_source
-          - effect
-          - actions
-
-      aws_resource_policy_permission:
-        required_payload_keys:
-          - account_id
-          - region
-          - service_kind
-          - collector_instance_id
-          - resource_arn
+          - resource_id
           - resource_type
-          - effect
-          - actions
-
-      s3_bucket_posture:
+          - scan_status
+          - source_service
+          - total_findings_count
+      cloud_security_finding:
         required_payload_keys:
           - account_id
+          - dedup_key
+          - finding_id
+          - finding_type
+          - provider
+          - record_state
           - region
-          - service_kind
-          - collector_instance_id
-          - bucket_arn
-          - bucket_name
-
-      s3_external_principal_grant:
+          - severity_label
+          - source_service
+      cloud_trusted_advisor_check:
         required_payload_keys:
           - account_id
-          - region
-          - service_kind
-          - collector_instance_id
-          - bucket_arn
-          - bucket_name
-          - principal_kind
-          - principal_value
-          - grant_outcome
-
+          - check_id
+          - dedup_key
+          - error_count
+          - name
+          - ok_count
+          - provider
+          - source
+          - status
+          - suppressed_count
+          - warning_count
+      cloud_trusted_advisor_resource:
+        required_payload_keys:
+          - account_id
+          - check_id
+          - dedup_key
+          - provider
+          - resource_id
+          - status
       ec2_instance_posture:
         required_payload_keys:
           - account_id
           - region
-          - service_kind
-          - collector_instance_id
-          - instance_id
-          - imds_v2_required
-
-      secrets_iam_principal:
+      rds_instance_posture:
         required_payload_keys:
-          - scope_id
-          - principal_arn
-          - principal_type
-          - collector_kind
-
-      secrets_iam_trust_policy:
+          - account_id
+          - backup_retention_period
+          - deletion_protection
+          - iam_database_authentication_enabled
+          - multi_az
+          - performance_insights_enabled
+          - performance_insights_retention_days
+          - publicly_accessible
+          - region
+          - storage_encrypted
+      s3_bucket_posture:
         required_payload_keys:
-          - scope_id
-          - principal_arn
-          - principal_type
-          - collector_instance_id
-
-      secrets_iam_permission_policy:
+          - account_id
+          - region
+      s3_external_principal_grant:
         required_payload_keys:
-          - scope_id
-          - principal_arn
-          - principal_type
-          - policy_source
-          - effect
-          - actions
-          - collector_kind
+          - account_id
+          - grant_outcome
+          - is_cross_account
+          - is_public
+          - is_service_principal
+          - is_unsupported
+          - principal_kind
+          - principal_value
+          - region
 
-      secrets_iam_policy_attachment:
+  azure:
+    collector_kind: azure
+    fact_kinds:
+      azure_cloud_relationship:
         required_payload_keys:
-          - scope_id
-          - principal_arn
-          - principal_type
-          - policy_arn
-          - collector_kind
-
-      secrets_iam_permission_boundary:
+          - relationship_type
+          - source_arm_resource_id
+          - target_arm_resource_id
+      azure_cloud_resource:
         required_payload_keys:
-          - scope_id
-          - principal_arn
-          - principal_type
-          - boundary_policy_arn
-          - collector_kind
-
-      secrets_iam_instance_profile:
+          - arm_resource_id
+          - location
+          - resource_type
+          - subscription_id
+      azure_collection_warning:
         required_payload_keys:
-          - scope_id
-          - profile_arn
-          - profile_name
-          - collector_kind
-
-      secrets_iam_coverage_warning:
-        required_payload_keys:
-          - scope_id
+          - outcome
           - warning_kind
-          - source_state
-          - error_class
-          - collector_kind
+      azure_dns_record:
+        required_payload_keys:
+          - record_name_fingerprint
+          - record_type
+          - zone_arm_resource_id
+      azure_identity_observation:
+        required_payload_keys:
+          - arm_resource_id
+          - identity_type
+          - normalized_resource_id
+          - resource_type
+      azure_image_reference:
+        required_payload_keys:
+          - owning_arm_resource_id
+          - owning_normalized_id
+          - owning_resource_type
+          - tag_digest_confidence
+      azure_resource_change:
+        required_payload_keys:
+          - change_time
+          - change_type
+          - target_arm_resource_id
+          - target_normalized_id
+          - target_resource_type
+      azure_tag_observation:
+        required_payload_keys:
+          - arm_resource_id
+          - normalized_resource_id
+          - resource_type
+          - tag_value_fingerprints
+
+  cicd_run:
+    collector_kind: cicd_run
+    fact_kinds:
+      ci.artifact:
+        required_payload_keys:
+          - provider
+          - run_id
+      ci.deployment_event:
+        required_payload_keys:
+          - deployment_id
+          - environment
+          - provider
+          - sha
+      ci.environment_observation:
+        required_payload_keys:
+          - provider
+          - run_id
+      ci.job:
+        required_payload_keys: []
+      ci.pipeline_definition:
+        required_payload_keys: []
+      ci.run:
+        required_payload_keys:
+          - provider
+          - run_id
+      ci.step:
+        required_payload_keys:
+          - provider
+          - run_id
+      ci.trigger_edge:
+        required_payload_keys:
+          - provider
+          - run_id
+      ci.warning:
+        required_payload_keys: []
+
+  cloudflare:
+    collector_kind: cloudflare
+    fact_kinds:
+      cloudflare_access_app:
+        required_payload_keys:
+          - account_id
+          - app_id
+          - app_type
+          - name
+      cloudflare_collection_warning:
+        required_payload_keys:
+          - account_id
+          - outcome
+          - warning_kind
+      cloudflare_dns_record:
+        required_payload_keys:
+          - account_id
+          - normalized_record_name
+          - proxied
+          - record_id
+          - record_name
+          - record_type
+          - zone_id
+      cloudflare_edge_rule:
+        required_payload_keys:
+          - account_id
+          - enabled
+          - rule_family
+          - rule_id
+          - zone_id
+      cloudflare_logpush_job:
+        required_payload_keys:
+          - account_id
+          - dataset
+          - destination_scheme
+          - enabled
+          - job_id
+      cloudflare_waf_ruleset:
+        required_payload_keys:
+          - account_id
+          - kind
+          - name
+          - phase
+          - ruleset_id
+      cloudflare_zero_trust_tunnel:
+        required_payload_keys:
+          - account_id
+          - name
+          - status
+          - tunnel_id
+      cloudflare_zone:
+        required_payload_keys:
+          - account_id
+          - status
+          - zone_id
+          - zone_name
+
+  document_import:
+    collector_kind: document_import
+    fact_kinds:
+      documentation_document:
+        required_payload_keys:
+          - document_id
+      documentation_section:
+        required_payload_keys:
+          - document_id
+          - revision_id
+          - section_id
+
+  gcp:
+    collector_kind: gcp
+    fact_kinds:
+      gcp_cloud_relationship:
+        required_payload_keys:
+          - relationship_type
+          - source_full_resource_name
+          - target_full_resource_name
+      gcp_cloud_resource:
+        required_payload_keys:
+          - asset_type
+          - full_resource_name
+      gcp_collection_warning:
+        required_payload_keys:
+          - outcome
+          - warning_kind
+      gcp_dns_record:
+        required_payload_keys:
+          - managed_zone_full_resource_name
+          - record_name_fingerprint
+          - record_type
+      gcp_iam_policy_observation:
+        required_payload_keys:
+          - asset_type
+          - full_resource_name
+          - members
+          - role
+      gcp_image_reference:
+        required_payload_keys:
+          - owning_full_resource_name
+          - tag_digest_confidence
+      gcp_tag_observation:
+        required_payload_keys:
+          - asset_type
+          - full_resource_name
+          - tag_value_fingerprints
+
+  grafana:
+    collector_kind: grafana
+    fact_kinds:
+      observability.active_alert:
+        required_payload_keys:
+          - alert_uid
+          - source_instance_id
+      observability.contact_point:
+        required_payload_keys:
+          - contact_point_uid
+          - source_instance_id
+      observability.observed_dashboard:
+        required_payload_keys:
+          - provider_object_uid
+          - source_instance_id
+      observability.observed_rule:
+        required_payload_keys:
+          - source_instance_id
+      observability.source_instance:
+        required_payload_keys:
+          - source_instance_id
+
+  jira:
+    collector_kind: jira
+    fact_kinds:
+      work_item.external_link:
+        required_payload_keys:
+          - provider
+      work_item.field_metadata:
+        required_payload_keys:
+          - provider
+      work_item.issue_type_metadata:
+        required_payload_keys:
+          - issue_type_id
+          - provider
+      work_item.metadata_warning:
+        required_payload_keys:
+          - metadata_type
+          - provider
+          - reason
+      work_item.project_metadata:
+        required_payload_keys:
+          - provider
+      work_item.record:
+        required_payload_keys:
+          - provider
+          - provider_work_item_id
+          - work_item_key
+      work_item.status_metadata:
+        required_payload_keys:
+          - provider
+          - status_id
+      work_item.transition:
+        required_payload_keys:
+          - provider
+          - provider_changelog_id
+      work_item.workflow_metadata:
+        required_payload_keys:
+          - provider
+          - workflow_id
+
+  kubernetes_live:
+    collector_kind: kubernetes_live
+    fact_kinds:
+      kubernetes_live.config_map_metadata:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.external_secret:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.gateway_route:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.gitops_application:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.hpa:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.ingress:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.namespace:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.network_policy:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.node:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.pdb:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.persistent_volume:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.persistent_volume_claim:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.platform_resource:
+        required_payload_keys:
+          - family
+          - group_version_resource
+          - kind
+          - object_id
+      kubernetes_live.pod_template:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.relationship:
+        required_payload_keys:
+          - from_object_id
+          - relationship_type
+          - to_object_id
+      kubernetes_live.secret_metadata:
+        required_payload_keys:
+          - object_id
+          - observation_source
+      kubernetes_live.service:
+        required_payload_keys:
+          - object_id
+      kubernetes_live.warning:
+        required_payload_keys:
+          - cluster_id
+          - reason
+
+  loki:
+    collector_kind: loki
+    fact_kinds:
+      observability.active_alert:
+        required_payload_keys:
+          - alert_uid
+          - source_instance_id
+      observability.coverage_warning:
+        required_payload_keys:
+          - source_instance_id
+      observability.observed_log_signal:
+        required_payload_keys:
+          - provider_object_uid
+          - source_instance_id
+      observability.observed_rule:
+        required_payload_keys:
+          - source_instance_id
+      observability.source_instance:
+        required_payload_keys:
+          - source_instance_id
+
+  media_import:
+    collector_kind: media_import
+    fact_kinds:
+      documentation_document:
+        required_payload_keys:
+          - document_id
+      documentation_section:
+        required_payload_keys:
+          - document_id
+          - revision_id
+          - section_id
+
+  oci_registry:
+    collector_kind: oci_registry
+    fact_kinds:
+      oci_registry.image_descriptor:
+        required_payload_keys:
+          - digest
+          - repository_id
+      oci_registry.image_index:
+        required_payload_keys:
+          - digest
+          - repository_id
+      oci_registry.image_manifest:
+        required_payload_keys:
+          - digest
+          - repository_id
+      oci_registry.image_referrer:
+        required_payload_keys:
+          - referrer_digest
+          - repository_id
+          - subject_digest
+      oci_registry.image_tag_observation:
+        required_payload_keys:
+          - repository_id
+          - resolved_digest
+          - tag
+      oci_registry.repository:
+        required_payload_keys:
+          - repository_id
+      oci_registry.warning:
+        required_payload_keys:
+          - warning_code
+
+  package_registry:
+    collector_kind: package_registry
+    fact_kinds:
+      package_registry.package:
+        required_payload_keys:
+          - package_id
+      package_registry.package_artifact:
+        required_payload_keys:
+          - artifact_key
+          - package_id
+          - version_id
+      package_registry.package_dependency:
+        required_payload_keys:
+          - dependency_package_id
+          - package_id
+          - version_id
+      package_registry.package_version:
+        required_payload_keys:
+          - package_id
+          - version
+          - version_id
+      package_registry.registry_event:
+        required_payload_keys:
+          - event_key
+          - event_type
+      package_registry.repository_hosting:
+        required_payload_keys:
+          - provider
+          - registry
+          - repository
+      package_registry.source_hint:
+        required_payload_keys:
+          - hint_kind
+          - package_id
+      package_registry.vulnerability_hint:
+        required_payload_keys:
+          - advisory_id
+          - advisory_source
+          - package_id
+      package_registry.warning:
+        required_payload_keys:
+          - warning_code
+          - warning_key
+
+  pagerduty:
+    collector_kind: pagerduty
+    fact_kinds:
+      change.record:
+        required_payload_keys:
+          - provider
+          - provider_change_id
+      incident.alert:
+        required_payload_keys:
+          - alert_id
+          - incident_id
+          - provider
+      incident.lifecycle_event:
+        required_payload_keys:
+          - provider
+          - provider_event_id
+          - provider_incident_id
+      incident.record:
+        required_payload_keys:
+          - provider
+          - provider_incident_id
+      incident_routing.coverage_warning:
+        required_payload_keys:
+          - declared_match_state
+          - outcome
+          - reason
+          - redaction_state
+          - scope_id
+          - source_class
+          - source_kind
+      incident_routing.observed_pagerduty_escalation_policy:
+        required_payload_keys:
+          - policy_id
+          - provider
+      incident_routing.observed_pagerduty_integration:
+        required_payload_keys:
+          - declared_match_state
+          - integration_id
+          - outcome
+          - provider
+          - provider_object_id
+          - redaction_state
+          - resource_class
+          - scope_id
+          - source_class
+          - source_kind
+      incident_routing.observed_pagerduty_schedule:
+        required_payload_keys:
+          - provider
+          - schedule_id
+      incident_routing.observed_pagerduty_service:
+        required_payload_keys:
+          - declared_match_state
+          - outcome
+          - provider
+          - provider_object_id
+          - redaction_state
+          - resource_class
+          - scope_id
+          - service_id
+          - source_class
+          - source_kind
+      incident_routing.observed_pagerduty_service_dependency:
+        required_payload_keys:
+          - dependency_id
+          - dependent_service_id
+          - provider
+          - supporting_service_id
+
+  prometheus_mimir:
+    collector_kind: prometheus_mimir
+    fact_kinds:
+      observability.active_alert:
+        required_payload_keys:
+          - alert_uid
+          - source_instance_id
+      observability.coverage_warning:
+        required_payload_keys:
+          - source_instance_id
+      observability.observed_rule:
+        required_payload_keys:
+          - source_instance_id
+      observability.observed_target:
+        required_payload_keys:
+          - provider_object_uid
+          - source_instance_id
+      observability.service_graph_edge:
+        required_payload_keys:
+          - client_service
+          - server_service
+          - source_instance_id
+      observability.source_instance:
+        required_payload_keys:
+          - source_instance_id
+
+  sbom_attestation:
+    collector_kind: sbom_attestation
+    fact_kinds:
+      attestation.signature_verification:
+        required_payload_keys:
+          - statement_id
+      attestation.slsa_provenance:
+        required_payload_keys:
+          - statement_id
+      attestation.statement:
+        required_payload_keys:
+          - statement_id
+      sbom.component:
+        required_payload_keys:
+          - document_id
+      sbom.dependency_relationship:
+        required_payload_keys:
+          - document_id
+      sbom.document:
+        required_payload_keys:
+          - document_id
+      sbom.external_reference:
+        required_payload_keys:
+          - document_id
+      sbom.warning:
+        required_payload_keys: []
+
+  security_alerts:
+    collector_kind: security_alerts
+    fact_kinds:
+      security_alert.code_scanning_alert:
+        required_payload_keys:
+          - repository_id
+          - rule_id
+      security_alert.repository_alert:
+        required_payload_keys:
+          - repository_id
+      security_alert.scanning_coverage:
+        required_payload_keys:
+          - alert_kind
+          - collection_coverage_state
+          - collection_truncated
+          - provider
+      security_alert.secret_scanning_alert:
+        required_payload_keys:
+          - repository_id
+          - secret_type
+
+  tempo:
+    collector_kind: tempo
+    fact_kinds:
+      observability.coverage_warning:
+        required_payload_keys:
+          - source_instance_id
+      observability.observed_trace_signal:
+        required_payload_keys:
+          - provider_object_uid
+          - source_instance_id
+      observability.service_graph_edge:
+        required_payload_keys:
+          - client_service
+          - server_service
+          - source_instance_id
+      observability.source_instance:
+        required_payload_keys:
+          - source_instance_id
+
+  terraform_state:
+    collector_kind: terraform_state
+    fact_kinds:
+      incident_routing.applied_alert_route:
+        required_payload_keys:
+          - backend_kind
+          - declared_match_state
+          - locator_hash
+          - module_address
+          - outcome
+          - provider_address
+          - redaction_state
+          - resource_name
+          - resource_type
+          - route_type
+          - scope_id
+          - source_class
+          - source_kind
+          - state_generation_id
+          - state_lineage
+          - terraform_state_address
+      incident_routing.applied_pagerduty_resource:
+        required_payload_keys:
+          - backend_kind
+          - declared_match_state
+          - locator_hash
+          - module_address
+          - outcome
+          - provider_address
+          - redaction_state
+          - resource_class
+          - resource_name
+          - resource_type
+          - scope_id
+          - source_class
+          - source_kind
+          - state_generation_id
+          - state_lineage
+          - terraform_state_address
+      incident_routing.coverage_warning:
+        required_payload_keys:
+          - declared_match_state
+          - outcome
+          - reason
+          - redaction_state
+          - scope_id
+          - source_class
+          - source_kind
+      terraform_state_module:
+        required_payload_keys:
+          - module_address
+      terraform_state_output:
+        required_payload_keys:
+          - name
+      terraform_state_provider_binding:
+        required_payload_keys:
+          - provider_address
+          - resource_address
+      terraform_state_resource:
+        required_payload_keys:
+          - address
+      terraform_state_snapshot:
+        required_payload_keys: []
+      terraform_state_tag_observation:
+        required_payload_keys:
+          - resource_address
+          - tag_key_hash
+      terraform_state_warning:
+        required_payload_keys:
+          - reason
+          - source
+          - warning_kind
+
+  vulnerability_intelligence:
+    collector_kind: vulnerability_intelligence
+    fact_kinds:
+      vulnerability.affected_package:
+        required_payload_keys:
+          - advisory_id
+      vulnerability.affected_product:
+        required_payload_keys: []
+      vulnerability.cve:
+        required_payload_keys:
+          - advisory_id
+      vulnerability.epss_score:
+        required_payload_keys:
+          - cve_id
+      vulnerability.go_call_reachability:
+        required_payload_keys:
+          - osv_id
+          - repository_id
+      vulnerability.go_module_evidence:
+        required_payload_keys:
+          - module_path
+          - relative_path
+          - repository_id
+      vulnerability.known_exploited:
+        required_payload_keys:
+          - cve_id
+      vulnerability.reference:
+        required_payload_keys:
+          - url
+      vulnerability.source_snapshot:
+        required_payload_keys:
+          - complete
+          - source
+
+  vulnerability_intelligence_delta:
+    collector_kind: vulnerability_intelligence_delta
+    fact_kinds:
+      vulnerability.changed_name:
+        required_payload_keys:
+          - advisory_id
+          - ecosystem
+          - feed_timestamp
+          - package_name
+          - withdrawn

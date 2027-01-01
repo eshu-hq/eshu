@@ -85,6 +85,9 @@ output itself.
   this package touches.
 - `loadComponentIndex` deliberately replaces the file-read error with a fixed
   message so an operator's local path never leaks into archivable output.
+- `RunIndexVerify` reports discovery metadata only. A verified rule-pack
+  listing never installs, enables, or grants runtime trust. Reserved
+  `reducer` entries fail closed.
 
 ## Related docs
 

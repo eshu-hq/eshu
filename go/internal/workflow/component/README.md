@@ -115,9 +115,14 @@ The CLI in `go/cmd/eshu-admin` calls this package for `eshu component inspect`,
 - Registry writes are atomic so a partial write cannot corrupt
   `registry.json`.
 - Component manifests must pin artifact images by digest.
-- Component manifests must declare a supported collector SDK protocol and
+- Collector manifests must declare a supported collector SDK protocol and
   runtime adapter. The first supported protocol is `collector-sdk/v1alpha1`,
   and the first supported adapters are `oci` and `process`.
+- Rule-pack manifests declare `componentType: rule-pack`, a digest-pinned
+  bundle, `consumedFacts`, `emittedGraph`, a `correlation-dsl` conformance
+  proof, and a component ID in the publisher namespace. `componentType:
+  reducer` fails closed until ADR-007 Decision Gate 3. Index membership never
+  grants runtime trust.
 - Component manifests must declare source-confidence values per emitted fact
   family. `unknown` remains a storage compatibility fallback, not component
   output.

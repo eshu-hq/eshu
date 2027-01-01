@@ -75,7 +75,11 @@ func (p Policy) verifyWithGrants(ctx context.Context, manifest Manifest, grants 
 		mode = TrustModeDisabled
 	}
 	if err := manifest.ValidateWithGrants(grants); err != nil {
-		return VerificationResult{Mode: mode, Code: ErrorCodeInvalidManifest, Reason: err.Error()}
+		code := ErrorCodeInvalidManifest
+		if got := ErrorCodeOf(err); got != "" {
+			code = got
+		}
+		return VerificationResult{Mode: mode, Code: code, Reason: err.Error()}
 	}
 	result := VerificationResult{
 		Mode:      mode,

@@ -29,6 +29,8 @@ The package owns only the intake boundary:
 - compare the returned claim identity with the host claim
 - reassemble v1alpha3 pages with gapless sequence, pinned generation, and
   declared-total accounting (bounded by `Config.MaxResultPages`, default 64)
+- enforce `spec.quotas.maxFactsPerGeneration` fail-closed at emission, counting
+  facts across pages and aborting before the cap with `FactQuotaExceededError`
 - map accepted SDK facts into internal `facts.Envelope` values
 - classify retryable, terminal, invalid-result, and identity-mismatch outcomes
 - carry the extension's provider retry delay on retryable results

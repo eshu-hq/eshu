@@ -30,7 +30,7 @@ Per-source reducer backpressure engages when at least `ESHU_SOURCE_BACKPRESSURE_
 
 ## Claim Quotas
 
-`spec.quotas.maxGenerationsPerHour` is enforced per `(component, scope)` per hour inside the coordinator grant transaction (so N scopes can grant up to N×limit/hour). The coordinator builds its lookup once at startup from admitted manifests with at least one claims-enabled instance (conflicting declarations for the same kind fail startup; dormant manifests contribute no budget). Uniform overrides `ESHU_COMPONENT_QUOTA_MAX_GENERATIONS_PER_HOUR` and `ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION` (validated, not yet runtime-enforced) override contributing manifests on restart; invalid values fail startup.
+`spec.quotas.maxGenerationsPerHour` is enforced per `(component, scope)` per hour inside the coordinator grant transaction (so N scopes can grant up to N×limit/hour). `spec.quotas.maxFactsPerGeneration` is enforced fail-closed at extension-host emission: the host counts facts across pages and aborts before exceeding the cap. The coordinator builds its lookup once at startup from admitted manifests with at least one claims-enabled instance (conflicting declarations for the same kind fail startup; dormant manifests contribute no budget). Uniform override `ESHU_COMPONENT_QUOTA_MAX_GENERATIONS_PER_HOUR` overrides contributing manifests on restart. `ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION` is validated at startup; emission currently enforces the manifest bound. Invalid values fail startup.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |

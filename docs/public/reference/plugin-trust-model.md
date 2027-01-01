@@ -12,7 +12,7 @@ Before activating a plugin, Eshu verifies artifact identity, artifact provenance
 
 ### Publication Policy and Compatibility Badges
 
-Community index publication is a maintainer-reviewed discovery signal, never a runtime trust grant. Eligibility requires digest-pinned signed artifacts, bound provenance, declared capabilities (egress, credential-reference classes, resource limits, adapter, scope class), credential handles only (no secret values or private endpoints), non-colliding namespaced fact kinds (or explicit core producer grants), declared provenance-only vs. core consumer contracts, and explicit revocation state. The offline community index verifier checks metadata only; local and hosted runtimes always re-verify before install, enable, or claiming.
+Community index publication is a maintainer-reviewed discovery signal, never a runtime trust grant. Rule-pack index entries follow the same rule: a verified listing does not install, enable, or authorize graph writes. Eligibility requires digest-pinned signed artifacts, bound provenance, declared capabilities (egress, credential-reference classes, resource limits, adapter, scope class), credential handles only (no secret values or private endpoints), non-colliding namespaced fact kinds (or explicit core producer grants), declared provenance-only vs. core consumer contracts, and explicit revocation state. The offline community index verifier checks metadata only; local and hosted runtimes always re-verify before install, enable, or claiming.
 
 Compatibility badges must be machine-derived from the same structured metadata (`installable`, `blocked`, `revoked`, `incompatible`, `missing_proof`, `unsupported_runtime`), never hand-authored from README prose.
 

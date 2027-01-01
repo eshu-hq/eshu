@@ -1,10 +1,10 @@
 # contract-gen
 
 ## Purpose
-Reads `specs/collector_fact_contract.v1.yaml` (the source-of-truth fact-shape
-contract spec) and emits `go/internal/collector/conformance/contract/data.go`
-with the corresponding Go contract variables. Pass `-check` to verify the
-committed output is current without writing.
+Reads `specs/collector_fact_contract.v1.yaml` and emits
+`go/internal/collector/conformance/contract/data.go`. Pass `-from-registry` to
+generate that YAML from `specs/fact-kind-registry.v1.yaml`. Pass `-check` to
+verify the committed output is current without writing.
 
 ## Usage
 ```bash
@@ -33,5 +33,6 @@ contract types (`CollectorContract`, `FactKindShape`) — those are defined in t
 - Parent `contract` package — contract types are consumed by generated code.
 
 ## Related docs
-- `specs/collector_fact_contract.v1.yaml` — source-of-truth spec.
+- `specs/fact-kind-registry.v1.yaml` — source of truth for fact kinds.
+- `specs/collector_fact_contract.v1.yaml` — generated collector contract.
 - `go/internal/collector/conformance/contract/README.md` — parent package docs.

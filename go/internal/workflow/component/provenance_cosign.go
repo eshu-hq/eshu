@@ -132,6 +132,20 @@ func (v CosignProvenanceVerifier) timeout() time.Duration {
 }
 
 func cosignManifestAnnotations(manifest Manifest) []string {
+	if strings.TrimSpace(manifest.Spec.ComponentType) == ComponentTypeRulePack {
+		return []string{
+			"eshu.component.id=" + manifest.Metadata.ID,
+			"eshu.component.publisher=" + manifest.Metadata.Publisher,
+			"eshu.component.version=" + manifest.Metadata.Version,
+			"eshu.component.compatible-core=" + manifest.Spec.CompatibleCore,
+			"eshu.component.type=" + ComponentTypeRulePack,
+			"eshu.component.consumed-facts=" + sortedConsumedFacts(manifest.Spec.ConsumedFacts),
+			"eshu.component.emitted-graph=" + emittedGraphAnnotation(manifest.Spec.EmittedGraph),
+			"eshu.component.conformance-schema=" + manifest.Spec.Conformance.SchemaVersion,
+			"eshu.component.conformance-proof=" + manifest.Spec.Conformance.ProofURI,
+			"eshu.component.metrics-prefix=" + manifest.Spec.Telemetry.MetricsPrefix,
+		}
+	}
 	return []string{
 		"eshu.component.id=" + manifest.Metadata.ID,
 		"eshu.component.publisher=" + manifest.Metadata.Publisher,
@@ -147,6 +161,18 @@ func cosignManifestAnnotations(manifest Manifest) []string {
 		"eshu.component.reducer-phases=" + sortedJoin(manifest.Spec.ConsumerContracts.Reducer.Phases),
 		"eshu.component.metrics-prefix=" + manifest.Spec.Telemetry.MetricsPrefix,
 	}
+}
+
+func sortedConsumedFacts(facts []ConsumedFact) string {
+	values := make([]string, 0, len(facts))
+	for _, fact := range facts {
+		values = append(values, fact.Kind+":"+strings.Join(sortedStrings(fact.SchemaVersions), "|"))
+	}
+	return sortedJoin(values)
+}
+
+func emittedGraphAnnotation(graph EmittedGraph) string {
+	return "nodes=" + sortedJoin(graph.Nodes) + ";edges=" + sortedJoin(graph.Edges) + ";findings=" + sortedJoin(graph.Findings)
 }
 
 func sortedFactKinds(facts []FactFamily) string {

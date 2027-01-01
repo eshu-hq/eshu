@@ -9,9 +9,8 @@ import "github.com/eshu-hq/eshu/go/internal/scope"
 // (#8471). The generations-per-hour bound is enforced per (component,
 // scope) per hour: each scope row independently allows up to the limit, so
 // a component with items in N scopes can grant up to N times the limit per
-// hour. Only the generations-per-hour bound is enforced today; the
-// manifest's facts-per-generation bound has no per-generation emitted-fact
-// counter yet, so it stays declared-but-unenforced (follow-up on #8471).
+// hour. The facts-per-generation bound is enforced at extension-host
+// emission, not at claim grant.
 // A non-positive limit is a configuration error, never "unlimited": an
 // unlimited component is expressed by a lookup that reports no quota.
 type ClaimQuota struct {

@@ -88,6 +88,7 @@ const (
 	HostFailureReasonInvalidClaim      = "invalid_claim"
 	HostFailureReasonInvalidResult     = "invalid_result"
 	HostFailureReasonIdentityMismatch  = "identity_mismatch"
+	HostFailureReasonFactQuotaExceeded = "fact_quota_exceeded"
 	HostFailureReasonUnknown           = "host_error"
 )
 

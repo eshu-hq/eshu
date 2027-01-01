@@ -33,6 +33,9 @@ func NewSource(config Config) (*Source, error) {
 	if err := config.Manifest.ValidateWithGrants(config.Grants); err != nil {
 		return nil, fmt.Errorf("validate component manifest: %w", err)
 	}
+	if strings.TrimSpace(config.Manifest.Spec.ComponentType) != component.ComponentTypeCollector {
+		return nil, fmt.Errorf("extension host admits only componentType %q", component.ComponentTypeCollector)
+	}
 	instanceID := strings.TrimSpace(config.CollectorInstanceID)
 	if instanceID == "" {
 		return nil, errors.New("collector instance id is required")
@@ -238,6 +241,9 @@ func (s *Source) nextClaimed(
 			class: FailureClassLaunchFailure,
 			cause: err,
 		}
+	}
+	if err := s.enforceResultFactQuota(ctx, item, result); err != nil {
+		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, err
 	}
 	if err := s.validateResult(ctx, request, result); err != nil {
 		return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, err

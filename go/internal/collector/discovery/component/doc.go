@@ -7,5 +7,7 @@
 // entries for deterministic schema, digest, lifecycle, revocation, fact-kind
 // ownership, source-confidence, consumer-contract, signature, and conformance
 // proof errors, but it never installs packages, pulls artifacts, or overrides
-// local component trust policy.
+// local component trust policy. Collector and rule-pack entries are admitted;
+// reducer entries fail closed as reserved. A valid report is discovery
+// metadata only.
 package component
