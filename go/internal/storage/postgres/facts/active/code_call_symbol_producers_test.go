@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 // codeCallSymbolFactRow builds one fake fact_records row in the column order
@@ -93,7 +93,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsAnchorsPackageKeysOnProducerScop
 	goKey := "scip-java maven org.acme/lib org.acme/Client#request()."
 	packageKey := "package:@acme/logging#Logger"
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{goKey, packageKey},
 	)
@@ -150,7 +150,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsKeepsDuplicateNameProducers(t *t
 		},
 	}
 
-	_, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	_, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"package:@acme/shared#Thing", "package:@acme/widgets#Button"},
 	)
@@ -183,7 +183,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsSkipsUnusableManifests(t *testin
 		},
 	}
 
-	_, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	_, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"package:@acme/logging#Logger"},
 	)
@@ -208,7 +208,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsIssuesNoScanWithoutProducer(t *t
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{
 			"package:@acme/missing#Logger",
@@ -252,7 +252,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsScansDirtyScopes(t *testing.T) {
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"package:@acme/shared#Thing"},
 	)
@@ -280,7 +280,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsKeepsNonPackageKeysUnanchored(t 
 	bareGoKey := "scip-go gomod github.com/acme/lib"
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}, {}}}
 
-	if _, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{javaKey, otherKey, bareGoKey}); err != nil {
+	if _, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(context.Background(), []string{javaKey, otherKey, bareGoKey}); err != nil {
 		t.Fatalf("LoadActiveCodeCallSymbolDefinitionFacts() error = %v, want nil", err)
 	}
 	if got, want := len(db.queries), 2; got != want {
@@ -316,7 +316,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsPagesAnchoredScan(t *testing.T) 
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"package:@acme/logging#Logger"},
 	)
@@ -360,7 +360,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsDeduplicatesAcrossScans(t *testi
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"scip-java maven org.acme/lib org.acme/Client#request().", "package:@acme/logging#Logger"},
 	)
@@ -386,7 +386,7 @@ func TestLoadActiveCodeCallSymbolDefinitionFactsTrimsPackageKeyName(t *testing.T
 		},
 	}
 
-	loaded, err := postgres.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
+	loaded, err := factstore.NewFactStore(db).LoadActiveCodeCallSymbolDefinitionFacts(
 		context.Background(),
 		[]string{"package: @acme/logging #Logger"},
 	)

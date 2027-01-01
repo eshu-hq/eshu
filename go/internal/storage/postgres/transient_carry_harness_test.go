@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
@@ -261,11 +263,11 @@ func (p *awsCarryProof) markerSource(generationID string) string {
 
 // reduceFindings runs the production cloud_security_finding handler over the
 // committed generation, loading facts from Postgres through the real
-// FactStore, and returns the active finding UIDs passed to each retract.
+// factstore.FactStore, and returns the active finding UIDs passed to each retract.
 func (p *awsCarryProof) reduceFindings(generationID string, existing []string) map[string][]string {
 	p.t.Helper()
 	writer := &retractRecordingWriter{existing: existing}
-	handler := finding.Handler{FactLoader: NewFactStore(SQLDB{DB: p.database}), GraphWriter: writer}
+	handler := finding.Handler{FactLoader: factstore.NewFactStore(SQLDB{DB: p.database}), GraphWriter: writer}
 	if _, err := handler.Handle(context.Background(), reducercontract.Intent{
 		IntentID: "intent-" + generationID, Domain: reducercontract.DomainCloudSecurityFindingMaterialization,
 		ScopeID: awsCarryScopeID, GenerationID: generationID,

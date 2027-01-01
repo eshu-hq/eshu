@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 // deltaUnionBenchTargetRow is the union target read's row for the benchmark:
@@ -53,7 +53,7 @@ func BenchmarkFactStoreLoadProjectionFactsUnion(b *testing.B) {
 			responses = append(responses, queueFakeRows{rows: baseRows[start:end]})
 		}
 		db := &fakeExecQueryer{queryResponses: responses}
-		if _, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), work); err != nil {
+		if _, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), work); err != nil {
 			b.Fatalf("LoadProjectionFacts() = %v", err)
 		}
 	}
@@ -88,7 +88,7 @@ func BenchmarkFactStoreLoadProjectionFactsFastPath(b *testing.B) {
 			{rows: [][]any{{"gen-base-1"}, {"gen-active-1"}}}, // prior-chain facts existence probe
 		}
 		db := &fakeExecQueryer{queryResponses: responses}
-		loaded, err := postgres.NewFactStore(db).LoadProjectionFacts(context.Background(), work)
+		loaded, err := factstore.NewFactStore(db).LoadProjectionFacts(context.Background(), work)
 		if err != nil {
 			b.Fatalf("LoadProjectionFacts(fast path) = %v", err)
 		}

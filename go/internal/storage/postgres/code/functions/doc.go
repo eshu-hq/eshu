@@ -16,7 +16,7 @@
 //     fixpoint findings project onto canonical Function nodes by uid.
 //   - [SourceFactLoader] and [SummaryFactLoader] load raw code_function_source
 //     and code_function_summary envelopes through the narrow [FactKindLister]
-//     seam (satisfied in production by root storage/postgres.FactStore),
+//     seam (satisfied in production by facts/store.FactStore),
 //     leaving typed decode and quarantine classification in the reducer.
 //
 // This package is a storage leaf: it imports only storage/postgres/db, facts,

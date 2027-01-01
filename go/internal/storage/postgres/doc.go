@@ -6,8 +6,9 @@
 // projection and admission decisions, webhook refresh triggers, incident
 // freshness triggers, AWS scan status, hosted tenant/workspace grant state, and
 // workflow coordination tables. SSM host reads serve last complete captures
-// (facts/ssmhost), and ingestion lifecycle commits, guards, backfills, and
-// bounded reopen orchestration live in storage/postgres/ingestion and its
+// (facts/ssmhost), fact persistence lives in facts/store, CI/CD run-history
+// reads live in facts/cicd, and ingestion lifecycle commits, guards, backfills,
+// and bounded reopen orchestration live in storage/postgres/ingestion and its
 // child leaves (reopen, advisory, activation).
 //
 // Schema bootstrap runs under a session advisory lock; the bounded wait for
@@ -103,7 +104,7 @@
 // repo-dependency acceptance-unit fencing live in freshness
 // (freshness.RepositoryFreshnessStore, freshness.PageSelectionStore,
 // freshness.RepoScopeResolver, freshness.RepoDependencyAcceptanceUnitGate).
-// FactStore.LoadProjectionFacts takes the O(changed) fast path only when a
+// facts/store.FactStore owns fact persistence and loads. FactStore.LoadProjectionFacts takes the O(changed) fast path only when a
 // pending delta's immediate chain predecessor matches active_generation_id and
 // no Helm/Flux cross-file rules apply; otherwise it folds the full chain.
 // IngestionStore.DeltaChainDepth delegates to deltachain.ActiveChainDepth. The same retention transaction prunes the

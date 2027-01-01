@@ -17,7 +17,7 @@ delta bases.
 - Consumed by `go/internal/storage/postgres/deltaunion` (`base.go`, `union.go`),
   `go/internal/storage/postgres` (`facts/overlay/overlay.go`, `changed_since.go`,
   `changed_since_sql.go`, `eshu_search_document.go`, `successor_guard.go`,
-  `generation_projected_commit.go`, `facts.go`), and
+  `generation_projected_commit.go`, `facts/store/store.go`), and
   `go/internal/storage/postgres/supply/chain/index` (`asset.go`).
 
 ## Contract

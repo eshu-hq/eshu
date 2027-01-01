@@ -56,6 +56,8 @@ QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ESHU_IDENTITY_EPOCH_LIVE", "'1'"),
     ),
     "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
+    "ack_family_facts_store": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_facts_store_scheduled?sslmode=disable"),),
+    "readiness_facts_store": readiness_envs("eshu_readiness_facts_store_scheduled"),
 }
 
 

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -104,8 +105,8 @@ func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 		t.Fatalf("advance winners watermark: %v", err)
 	}
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
-	handler := advisorygroup.Handler{Winners: store, Writer: advisorywriter.NewAdvisoryGroupWriter(exec, 0)}
+	winners := supplyimpact.NewWinnersReader(postgres.SQLDB{DB: db})
+	handler := advisorygroup.Handler{Winners: winners, Writer: advisorywriter.NewAdvisoryGroupWriter(exec, 0)}
 	drained := 0
 	for range 5 {
 		intent, ok, err := queue.Claim(ctx)

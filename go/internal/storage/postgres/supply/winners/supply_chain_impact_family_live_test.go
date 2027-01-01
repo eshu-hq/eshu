@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -116,7 +118,7 @@ func (f *impactFamily) seed() {
 	}
 
 	projectorQueue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: f.db}, "family-projector", time.Minute)
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: f.db})
+	factStore := factstore.NewFactStore(postgres.SQLDB{DB: f.db})
 	reducerQueue := f.queue("family-seeder", time.Minute)
 	for {
 		work, claimed, err := projectorQueue.Claim(f.ctx)
@@ -173,7 +175,7 @@ type tokenWrap func(supplychaincore.SupplyChainImpactFencingTokenIssuer) supplyc
 
 // newWorker builds a worker. wrap decorates its fencing token issuer (nil uses it directly).
 func (f *impactFamily) newWorker(owner string, lease time.Duration, wrap tokenWrap) *familyWorker {
-	var evidence factload.FactLoader = postgres.NewFactStore(postgres.SQLDB{DB: f.db})
+	var evidence factload.FactLoader = factstore.NewFactStore(postgres.SQLDB{DB: f.db})
 	var issuer supplychaincore.SupplyChainImpactFencingTokenIssuer = supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: f.db}}
 	if wrap != nil {
 		issuer = wrap(issuer)

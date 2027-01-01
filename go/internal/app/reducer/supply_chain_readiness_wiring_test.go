@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
@@ -34,7 +36,6 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -1289,7 +1290,7 @@ var (
 func TestBuildReducerSupplyChainSecurityHandlersWiresTheImpactProducerReadiness(t *testing.T) {
 	t.Parallel()
 
-	handlers := handlers.BuildSupplyChainSecurityHandlers(nil, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	handlers := handlers.BuildSupplyChainSecurityHandlers(nil, factstore.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if handlers.SecurityAlertImpactProducerReadiness == nil {
 		t.Fatal("SecurityAlertImpactProducerReadiness is nil: the reconciliation impact fence would ship inert")
 	}
@@ -1354,7 +1355,7 @@ func TestSupplyChainImpactFanOutIsWiredBesideTheWriterWithTheQueueLeaseOwner(t *
 	t.Parallel()
 
 	database := beginnerDB{}
-	scHandlers := handlers.BuildSupplyChainSecurityHandlers(database, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	scHandlers := handlers.BuildSupplyChainSecurityHandlers(database, factstore.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if scHandlers.SupplyChainImpactWriter == nil {
 		t.Fatal("SupplyChainImpactWriter is nil with a beginner database")
 	}
@@ -1370,7 +1371,7 @@ func TestSupplyChainImpactFanOutIsWiredBesideTheWriterWithTheQueueLeaseOwner(t *
 	}
 	// Without a beginner the writer is nil and so is the fan-out: the domain is
 	// not registered at all.
-	bare := handlers.BuildSupplyChainSecurityHandlers(nil, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	bare := handlers.BuildSupplyChainSecurityHandlers(nil, factstore.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if bare.SupplyChainImpactWriter != nil || bare.SupplyChainImpactFanOut != nil {
 		t.Fatal("a database without a beginner must leave both the writer and the fan-out nil")
 	}

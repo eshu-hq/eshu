@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -138,8 +140,8 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 	pyFactID := seedPythonFileFact(t, f.ctx, f.primaryDB,
 		"lsn11938:scope:a", "lsn11938:gen:a1", "repo-lsn-a", "requests")
 
-	fencedStore := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
-	primaryStore := postgres.NewFactStore(primarySQLDB)
+	fencedStore := factstore.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
+	primaryStore := factstore.NewFactStore(primarySQLDB)
 	fencedFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938", LSNReader: f.access}
 	primaryFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938"}
 
@@ -356,7 +358,7 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 		faultFold := supplychaincore.NewFileReachabilityFold(nil)
 		faultFilter := filter
 		faultFilter.FileFold = faultFold
-		faultEnvs, faultStats, err := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(inject40001).ListActiveSupplyChainImpactFactsWithStats(f.ctx, faultFilter)
+		faultEnvs, faultStats, err := factstore.NewFactStore(primarySQLDB).WithLSNFencedReader(inject40001).ListActiveSupplyChainImpactFactsWithStats(f.ctx, faultFilter)
 		if err != nil {
 			t.Fatalf("ListActiveSupplyChainImpactFactsWithStats with injected 40001: %v", err)
 		}
@@ -379,7 +381,7 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 func TestLSNFencedConcurrentWritersAndStandbyReadersRaceLive(t *testing.T) {
 	f := openLSNStandbyLiveFixture(t, 250*time.Millisecond)
 	primarySQLDB := postgres.SQLDB{DB: f.primaryDB}
-	fencedStore := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
+	fencedStore := factstore.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
 	fencedFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-race", LSNReader: f.access}
 
 	type committedWork struct {

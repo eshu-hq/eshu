@@ -354,7 +354,7 @@ WHERE work_item_id = $1
 // ProducerOlderGenerationIDsSQL enumerates generations older than the owed
 // one ($1 scope, $2 owed generation), riding
 // scope_generations_scope_latest_lookup_idx; the (ingested_at, generation_id)
-// tuple keeps same-timestamp predecessors (mirrors facts_cicd_run_history.go)
+// tuple keeps same-timestamp predecessors (mirrors facts/cicd/run_history.go)
 // so probes stay (scope_id, generation_id)-anchored.
 const ProducerOlderGenerationIDsSQL = `
 SELECT older.generation_id

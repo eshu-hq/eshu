@@ -9,7 +9,7 @@
 //
 // [EvidenceLoader.LoadSecretsIAMTrustChainEvidence] reads the triggering scope
 // generation's secrets/IAM seed facts through its [SeedFactLister] seam
-// (satisfied in production by root storage/postgres.FactStore) and expands
+// (satisfied in production by facts/store.FactStore) and expands
 // across active generations in up to four frontier-only passes through
 // explicit, redaction-safe join anchors (Kubernetes service-account keys, AWS
 // IAM role/principal ARNs, web-identity subject fingerprints, Vault policy/KV

@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -84,7 +86,7 @@ func TestBuildDefaultHandlersWiresValueFlowCodeCallAndLedgerStores(t *testing.T)
 	t.Parallel()
 
 	db := &fakeReducerTransactionalDB{}
-	factStore := postgres.NewFactStore(db)
+	factStore := factstore.NewFactStore(db)
 	ledger := valueflow.NewProjectedSourceEdgeStore(db)
 	handlers := buildDefaultHandlers(defaultHandlersInput{
 		database:                 db,
@@ -660,7 +662,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 	}
 
 	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
-		FactLoader:                      postgres.NewFactStore(nil),
+		FactLoader:                      factstore.NewFactStore(nil),
 		SecurityGroupReachabilityWriter: writers.SecurityGroupReachability,
 		VPCLateralReachabilityWriter:    writers.VPCLateralReachability,
 		S3LogsToEdgeWriter:              writers.S3LogsToEdge,

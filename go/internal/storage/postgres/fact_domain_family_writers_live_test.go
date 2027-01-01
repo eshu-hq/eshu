@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 
 	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
@@ -52,7 +54,7 @@ func TestFactDomainFamilyWritersPersistExactFamilyLive(t *testing.T) {
 			Payload:    map[string]any{"proof": "stage2b-pr2a"},
 		})
 	}
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	if err := store.UpsertFacts(ctx, envelopes); err != nil {
 		t.Fatalf("writer 1 UpsertFacts: %v", err)
 	}

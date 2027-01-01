@@ -25,6 +25,11 @@ import (
 
 type sharedIntentResult = fake.Result
 
+type proofResult struct{}
+
+func (proofResult) LastInsertId() (int64, error) { return 0, nil }
+func (proofResult) RowsAffected() (int64, error) { return 1, nil }
+
 // claimMaintenanceProofDSN returns the administrative DSN the projector
 // claim proofs create their disposable databases through, or skips.
 //

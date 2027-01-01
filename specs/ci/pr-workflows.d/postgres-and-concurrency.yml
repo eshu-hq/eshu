@@ -252,9 +252,9 @@ workflows:
   - go/internal/storage/postgres/*fixture*test.go
   - go/internal/storage/postgres/ack_supersession_assertions_test.go
   - go/internal/storage/postgres/activation/*.go
-  - go/internal/storage/postgres/active_fact_reads.go
-  - go/internal/storage/postgres/active_generation_index_bench_live_test.go
-  - go/internal/storage/postgres/active_work_qa_shape_proof_test.go
+  - go/internal/storage/postgres/facts/store/active_reads.go
+  - go/internal/storage/postgres/facts/store/active_generation_index_bench_live_test.go
+  - go/internal/storage/postgres/facts/store/active_work_qa_shape_proof_test.go
   - go/internal/storage/postgres/adapters_locked_write_batch.go
   - go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go
   - go/internal/storage/postgres/anchor_trgm_fastupdate_live_test.go
@@ -297,9 +297,9 @@ workflows:
   - go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go
   - go/internal/storage/postgres/container_image_identity_cutover_row_guard_live_test.go
   - go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go
-  - go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go
+  - go/internal/storage/postgres/facts/store/container_image_identity_legacy_cleanup_live_test.go
   - go/internal/storage/postgres/container_image_identity_support_facts_index_anchored_live_test.go
-  - go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go
+  - go/internal/storage/postgres/facts/store/container_image_identity_support_snapshot_cutover_postgres_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_live_test.go
   - go/internal/storage/postgres/content_file_secret_lines_policy_writers_live_test.go
@@ -324,18 +324,19 @@ workflows:
   - go/internal/storage/postgres/deltaunion/overcap_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_contention_live_test.go
   - go/internal/storage/postgres/domain_readiness_gates_live_test.go
-  - go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go
+  - go/internal/storage/postgres/facts/store/drain_backstop_ci_domain_family_live_test.go
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
-  - go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
+  - go/internal/storage/postgres/facts/store/fact_records_core_reader_pruning_live_test.go
   - go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
-  - go/internal/storage/postgres/fact_records_hygiene_11937_part1b_live_test.go
-  - go/internal/storage/postgres/fact_records_keyset_index_live_test.go
+  - go/internal/storage/postgres/facts/store/fact_records_hygiene_11937_part1b_live_test.go
+  - go/internal/storage/postgres/facts/store/fact_records_keyset_index_live_test.go
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_helpers_test.go
   - go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go
   - go/internal/storage/postgres/facts/active/*.go
   - go/internal/storage/postgres/facts/active/security_alert_reconciliation.go
   - go/internal/storage/postgres/facts/carry/*.go
+  - go/internal/storage/postgres/facts/cicd/*.go
   - go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go
   - go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go
   - go/internal/storage/postgres/facts/keys/security_alert_reconciliation.go
@@ -344,6 +345,7 @@ workflows:
   - go/internal/storage/postgres/facts/reader/active_live_test.go
   - go/internal/storage/postgres/facts/reader/bootstrap_live_test.go
   - go/internal/storage/postgres/facts/reader/plan_live_test.go
+  - go/internal/storage/postgres/facts/store/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
@@ -395,8 +397,8 @@ workflows:
   - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/generation_warning_readback_live_test.go
   - go/internal/storage/postgres/identity/*.go
-  - go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go
-  - go/internal/storage/postgres/identity_epoch_snapshot_live_test.go
+  - go/internal/storage/postgres/facts/store/identity_epoch_scope_gen_index_live_test.go
+  - go/internal/storage/postgres/facts/store/identity_epoch_snapshot_live_test.go
   - go/internal/storage/postgres/impact_supports_reader_pr_live_test.go
   - go/internal/storage/postgres/infra/inventory/derive_bench_live_test.go
   - go/internal/storage/postgres/infra/inventory/derive_live_test.go
@@ -580,7 +582,7 @@ workflows:
   - go/internal/storage/postgres/shared_projection_lease_count_fence_live_test.go
   - go/internal/storage/postgres/shared_projection_lease_heartbeat_proof_test.go
   - go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
-  - go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
+  - go/internal/storage/postgres/facts/ssmhost/envelopes_live_test.go
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/status/store/*.go
   - go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go

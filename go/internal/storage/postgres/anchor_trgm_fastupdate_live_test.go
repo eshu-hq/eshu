@@ -28,7 +28,7 @@ import (
 const (
 	anchorTrgmIdxName            = "fact_records_anchor_payload_trgm_idx"
 	anchorTrgmPageinspectLockKey = int64(7260012010)
-	anchorWriteBatchSize         = 500 // matches postgres.factBatchSize
+	anchorWriteBatchSize         = 500 // matches postgres.pgshared.FactBatchSize
 	anchorWriteBatchCount        = 3
 )
 

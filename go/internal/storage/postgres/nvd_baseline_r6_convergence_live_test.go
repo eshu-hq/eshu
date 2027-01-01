@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -231,7 +233,7 @@ func TestNVDBaselineTwoPassesConvergeToOneRowSetLive(t *testing.T) {
 	fanOutSeedScope(t, ctx, db, r6BaselineScope, generationShort)
 	fanOutSeedItem(t, ctx, db, r6BaselineScope, generationShort)
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FactLoader:         store,
 		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},

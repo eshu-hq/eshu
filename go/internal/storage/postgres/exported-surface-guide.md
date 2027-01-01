@@ -51,7 +51,7 @@ the concrete adapters stay here.
 
 **Fact store**
 
-- `FactStore` / `NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
+- `facts/store.FactStore` / `facts/store.NewFactStore` — `UpsertFacts`, `LoadFacts`, `ListFacts`,
   `ListFactsByKind`, `ListFactsByKindAndPayloadValue`, `ListFactsByKindForScopeGenerations` (`factload.ScopeGenerationFactKindLoader`),
   `LoadActiveCodeCallSymbolDefinitionFacts`,
   `ScopeMayHoldWorkloadCandidates`, `ListScopeWorkloadCandidateFacts`,

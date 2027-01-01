@@ -184,7 +184,7 @@ func TestFactStoreListFactsByKindForScopeGenerationsGuardsEmptyInputs(t *testing
 }
 
 // TestFactStoreListFactsByKindForScopeGenerationsUnknownKindKeepsAllFamilies
-// pins the facts_filtered.go unknown-kind contract: an unregistered kind
+// pins the facts/store/filtered.go unknown-kind contract: an unregistered kind
 // binds every partition through the full closed-enum literal instead of
 // erroring or narrowing to a wrong leaf.
 func TestFactStoreListFactsByKindForScopeGenerationsUnknownKindKeepsAllFamilies(t *testing.T) {

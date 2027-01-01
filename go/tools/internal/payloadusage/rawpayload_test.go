@@ -384,3 +384,22 @@ func TestDefaultRawPayloadExemptionsPointAtServiceEvidenceSubpackage(t *testing.
 		}
 	}
 }
+
+func TestDefaultRawPayloadExemptionsPointAtFactsStoreSubpackage(t *testing.T) {
+	t.Parallel()
+
+	vacatedStem := "active_code_call_symbol_legs"
+	wantPath := "go/internal/storage/postgres/facts/store/active_code_call_symbol_legs.go"
+	found := 0
+	for _, exemption := range defaultRawPayloadExemptions() {
+		if strings.HasPrefix(exemption.Path, "go/internal/storage/postgres/"+vacatedStem) {
+			t.Errorf("exemption %+v still names vacated root file", exemption)
+		}
+		if exemption.Path == wantPath {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Errorf("facts/store active_code_call_symbol_legs.go exemptions = %d, want 2", found)
+	}
+}

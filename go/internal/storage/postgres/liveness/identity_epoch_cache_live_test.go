@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -66,7 +68,7 @@ func TestIdentityEpochProbeOnFIPSPostgresLive(t *testing.T) {
 		}
 	}
 
-	epoch, err := postgres.NewFactStore(postgres.SQLDB{DB: sqlDB}).ProbeIdentityEpoch(ctx)
+	epoch, err := factstore.NewFactStore(postgres.SQLDB{DB: sqlDB}).ProbeIdentityEpoch(ctx)
 	if err != nil {
 		t.Fatalf("probe identity epoch on FIPS PostgreSQL: %v", err)
 	}
@@ -96,7 +98,7 @@ func TestIdentityEpochProbeIsValidSQLLive(t *testing.T) {
 	})
 
 	db := postgres.SQLDB{DB: sqlDB}
-	factStore := postgres.NewFactStore(db)
+	factStore := factstore.NewFactStore(db)
 
 	// Probe must return rows without error.
 	epoch, err := factStore.ProbeIdentityEpoch(context.Background())
@@ -158,7 +160,7 @@ func TestIdentityEpochProbeDetectsSupersessionLive(t *testing.T) {
 	})
 
 	db := postgres.SQLDB{DB: sqlDB}
-	factStore := postgres.NewFactStore(db)
+	factStore := factstore.NewFactStore(db)
 
 	epoch1, err := factStore.ProbeIdentityEpoch(ctx)
 	if err != nil {
@@ -238,7 +240,7 @@ func TestIdentityEpochProbeIgnoresIdentityEmptySupersessionLive(t *testing.T) {
 	})
 
 	db := postgres.SQLDB{DB: sqlDB}
-	factStore := postgres.NewFactStore(db)
+	factStore := factstore.NewFactStore(db)
 
 	before, err := factStore.ProbeIdentityEpoch(ctx)
 	if err != nil {

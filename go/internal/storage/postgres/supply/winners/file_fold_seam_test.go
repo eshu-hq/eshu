@@ -6,8 +6,9 @@ package winners_test
 import (
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // The supply-chain impact handler decides scope-file delegation and the paged
@@ -18,8 +19,8 @@ import (
 // named *FileReachabilityFold). These assertions pin the store to the seams
 // core.scopeFactKindsForLoad requires at compile time.
 var (
-	_ screach.PythonReachabilityFileFolder    = postgres.FactStore{}
-	_ screach.ActiveJVMReachabilityFactLoader = postgres.FactStore{}
+	_ screach.PythonReachabilityFileFolder    = factstore.FactStore{}
+	_ screach.ActiveJVMReachabilityFactLoader = factstore.FactStore{}
 )
 
 // TestFactStoreSatisfiesScopeFileDelegationSeams keeps the compile-time
@@ -27,11 +28,11 @@ var (
 // guard exists.
 func TestFactStoreSatisfiesScopeFileDelegationSeams(t *testing.T) {
 	t.Parallel()
-	var store any = postgres.FactStore{}
+	var store any = factstore.FactStore{}
 	if _, ok := store.(screach.PythonReachabilityFileFolder); !ok {
-		t.Fatal("postgres.FactStore does not satisfy reach.PythonReachabilityFileFolder; scope-file delegation would silently stay off")
+		t.Fatal("factstore.FactStore does not satisfy reach.PythonReachabilityFileFolder; scope-file delegation would silently stay off")
 	}
 	if _, ok := store.(screach.ActiveJVMReachabilityFactLoader); !ok {
-		t.Fatal("postgres.FactStore does not satisfy reach.ActiveJVMReachabilityFactLoader; scope-file delegation would silently stay off")
+		t.Fatal("factstore.FactStore does not satisfy reach.ActiveJVMReachabilityFactLoader; scope-file delegation would silently stay off")
 	}
 }

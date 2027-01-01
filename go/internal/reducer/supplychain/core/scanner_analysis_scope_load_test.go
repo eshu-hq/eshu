@@ -54,7 +54,7 @@ type scanScopedSupplyChainImpactFactLoader struct {
 	// reader instead of requiring them to arrive through
 	// ListActiveSupplyChainImpactFacts (the pre-#5705 path every other fixture
 	// in this package still uses). The production
-	// postgres.FactStore.ListOSPackageAdvisoryFactEnvelopes method does the
+	// factstore.FactStore.ListOSPackageAdvisoryFactEnvelopes method does the
 	// target->envelope reconstruction itself (see that method's doc comment
 	// for why: internal/reducer cannot import internal/workflow), so this fake
 	// returns envelopes directly rather than raw target rows.
@@ -64,7 +64,7 @@ type scanScopedSupplyChainImpactFactLoader struct {
 
 // ListOSPackageAdvisoryFactEnvelopes records the ecosystems it was called
 // with and returns the fixture's osPackageAdvisoryFactEnvelopes, mirroring
-// the production postgres.FactStore.ListOSPackageAdvisoryFactEnvelopes
+// the production factstore.FactStore.ListOSPackageAdvisoryFactEnvelopes
 // reader the handler's factload.FactLoader is type-asserted against.
 func (l *scanScopedSupplyChainImpactFactLoader) ListOSPackageAdvisoryFactEnvelopes(
 	_ context.Context,

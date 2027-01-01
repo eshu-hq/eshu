@@ -16,7 +16,7 @@ function-graph-ID stores together with the raw `code_function_source` and
 - `source_loader.go` (`SourceFactLoader`, `NewSourceFactLoader`,
   `FactKindLister`) and `summary_loader.go` (`SummaryFactLoader`,
   `NewSummaryFactLoader`) load raw fact envelopes through `FactKindLister`
-  (wired to `postgres.FactStore` in `internal/app/reducer/handlers/wiring.go`)
+  (wired to `facts/store.FactStore` in `internal/app/reducer/handlers/wiring.go`)
   so the reducer owns typed decode and quarantine decisions.
 
 ## Dependencies

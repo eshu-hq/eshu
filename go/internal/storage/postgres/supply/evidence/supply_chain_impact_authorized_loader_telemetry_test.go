@@ -9,13 +9,14 @@ import (
 	"log/slog"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
@@ -57,13 +58,13 @@ func TestAuthorizedLoaderStaticExpansionCarriesTelemetry(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, postgres.AuthorizedImpactFactStoreSeams(), instruments, logger)
-	var seen *postgres.FactStore
+	loader := supplyimpact.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(disengagedPolicyDB{}, factstore.AuthorizedImpactFactStoreSeams(), instruments, logger)
+	var seen *factstore.FactStore
 	if _, err := loader.ListAuthorizedSupplyChainImpactEvidence(
 		context.Background(),
 		reducercontract.Intent{ScopeID: "scope", GenerationID: "gen", Domain: reducercontract.DomainSupplyChainImpact},
 		func(_ context.Context, factLoader factload.FactLoader, _ []facts.Envelope) (supplychaincore.AuthorizedStaticSupplyChainImpactLoad, error) {
-			seen, _ = factLoader.(*postgres.FactStore)
+			seen, _ = factLoader.(*factstore.FactStore)
 			return supplychaincore.AuthorizedStaticSupplyChainImpactLoad{Complete: true}, nil
 		},
 	); err != nil {

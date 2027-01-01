@@ -6,6 +6,8 @@ package reducer
 import (
 	"log/slog"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
@@ -37,7 +39,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgcloudownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
@@ -64,7 +65,7 @@ type defaultHandlersInput struct {
 	secretsIAMGraphWriter            access.SecretsIAMGraphWriter
 	presence                         appgraph.EndpointPresenceWirings
 	relationshipStore                *pgrel.RelationshipStore
-	factStore                        *postgres.FactStore
+	factStore                        *factstore.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *recovery.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup

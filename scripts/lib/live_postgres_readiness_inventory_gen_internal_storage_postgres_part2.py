@@ -7,19 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go": (
-            "TestFactOwnerGuardExplainLive",
-            "TestFactOwnerGuardCostMixesLive",
-        ),
-        "go/internal/storage/postgres/fact_id_owner_race_live_test.go": (
-            "TestFactIDOwnerRaceTwoScopesLive",
-            "TestFactIDOwnerRaceFreeForAllLive",
-        ),
-        "go/internal/storage/postgres/fact_id_scope_guard_live_test.go": (
-            "TestUpsertFactBatchRefusesForeignScopeOrGenerationLive",
-            "TestUpsertFactBatchSameScopeGenerationResaveStaysIdempotentLive",
-            "TestUpsertStreamingFactsStopsAtTheFirstConflictingBatchLive",
-        ),
         "go/internal/storage/postgres/fact_key_foreign_key_reverse_live_test.go": (
             "TestFactKeyForeignKeyReverseProcedureLive",
             "TestFactKeyForeignKeyDropFailsLoudlyWhenKeyTableStaysBusyLive",
@@ -50,24 +37,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/hardcoded_finding_parity_live_test.go": (
             "TestSecretDetectorEngineParity",
-        ),
-        "go/internal/storage/postgres/identity_epoch_active_set_live_test.go": (
-            "TestIdentityEpochIgnoresSupersededGenerationRowsLive",
-            "TestIdentityPageQueryServesOnlyActiveGenerationsLive",
-        ),
-        "go/internal/storage/postgres/identity_epoch_empty_set_live_test.go": (
-            "TestProbeIdentityEpochEmptySetLive",
-        ),
-        "go/internal/storage/postgres/identity_epoch_probe_reformulation_live_test.go": (
-            "TestIdentityEpochProbeReformulationMatchesOracleLive",
-        ),
-        "go/internal/storage/postgres/identity_page_plan_live_test.go": (
-            "TestIdentityPageQueryPlanRidesOrderedIndexLive",
-            "TestKubernetesCorrelationOCISourceReadLive",
-            "TestIdentityStreamDifferentialAgainstLegacyLive",
-            "TestIdentityStreamNullFamilyAndSiblingPruningLive",
-            "TestIdentityStreamScaled500kLive",
-            "TestDecodeIdentityPagePlanFlagsBitmapIndexScanOnNonScopeGenIndex",
         ),
         "go/internal/storage/postgres/ingestion_reopen_correlation_invalidate_live_test.go": (
             "TestInvalidateDeployableUnitReopenFingerprintsForReposLive",

@@ -18,7 +18,7 @@
 // Discovery runs three legs per sweep: the active leg pages
 // ListCrossplaneRedriveTargetScopesQuery over each claim scope's active
 // generation, the optional DeltaBase collaborator
-// (CrossplaneRedriveDeltaBaseTargetLister, implemented by postgres.FactStore
+// (CrossplaneRedriveDeltaBaseTargetLister, implemented by factstore.FactStore
 // with a base text derived from that query) pages claims that live only in
 // the base full generation of a delta-active scope (#10094), and the
 // composition leg pages ListCrossplaneCompositionRedriveTargetScopesQuery over

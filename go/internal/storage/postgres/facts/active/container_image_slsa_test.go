@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 // TestFactStoreListActiveContainerImageSLSAFactsUsesActiveGenerations is the
@@ -46,7 +46,7 @@ func TestFactStoreListActiveContainerImageSLSAFactsUsesActiveGenerations(t *test
 			},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveContainerImageSLSAFacts(context.Background())
 	if err != nil {
@@ -86,7 +86,7 @@ func TestFactStoreListActiveContainerImageSLSAFactsExcludesTombstones(t *testing
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListActiveContainerImageSLSAFacts(context.Background()); err != nil {
 		t.Fatalf("ListActiveContainerImageSLSAFacts() error = %v, want nil", err)

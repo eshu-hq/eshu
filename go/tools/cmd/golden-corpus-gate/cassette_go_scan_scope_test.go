@@ -17,7 +17,7 @@ import (
 // way the scanner worker writes them. A supply-chain pass reads Go module
 // evidence, call reachability and the go_reachability warning only through the
 // cross-scope Go stage, which reads scopes named go-reachability://repository:<id>
-// (storage/postgres/active_go_reachability.go). A cassette that records them in
+// (storage/postgres/facts/store/active_go_reachability.go). A cassette that records them in
 // the vulnerability-intelligence scope drives a shape production never has, so
 // the golden check for CVE-2026-9401 read module_only while the join was fine
 // (#10030).

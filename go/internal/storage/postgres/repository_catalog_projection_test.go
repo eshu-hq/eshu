@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -27,7 +29,7 @@ func TestListActiveRepositoryFactsQueryProjectsHeavyKeysOut(t *testing.T) {
 	t.Parallel()
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
-	if _, err := NewFactStore(db).ListActiveRepositoryFacts(context.Background()); err != nil {
+	if _, err := factstore.NewFactStore(db).ListActiveRepositoryFacts(context.Background()); err != nil {
 		t.Fatalf("ListActiveRepositoryFacts() error = %v", err)
 	}
 	query := db.queries[0].query
@@ -88,7 +90,7 @@ func TestListActiveRepositoryFactsRecordsCatalogLoadHistograms(t *testing.T) {
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: pageRows()}, {rows: pageRows()}}}
-	store := NewFactStore(db).WithInstruments(instruments)
+	store := factstore.NewFactStore(db).WithInstruments(instruments)
 
 	ctx := telemetry.ContextWithRepositoryCatalogDomain(context.Background(), string(reducercontract.DomainSupplyChainImpact))
 	if _, err := store.ListActiveRepositoryFacts(ctx); err != nil {

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -145,7 +147,7 @@ func TestCrossplaneRedriveSuccessfulMaterializationWritesLedgerThenSkipsLive(t *
 	// reducer would after the intent is claimed) and successfully commits an
 	// edge -- the handler itself records the ledger entry after the edge
 	// write succeeds.
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	factStore := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	ledger := crossplanestore.NewCrossplaneRedriveTargetLedgerStore(postgres.SQLDB{DB: db})
 	handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
 		FactLoader:          factStore,
@@ -226,7 +228,7 @@ func TestCrossplaneRedriveUnconfirmedEdgeNotLedgeredAndReenqueuedLive(t *testing
 	// existence check confirms NOTHING -- simulating the MERGE having
 	// silently no-oped because the XRD node was not actually present in the
 	// graph at write time.
-	factStore := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	factStore := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	ledger := crossplanestore.NewCrossplaneRedriveTargetLedgerStore(postgres.SQLDB{DB: db})
 	handler := crossplane.CrossplaneSatisfiedByMaterializationHandler{
 		FactLoader:          factStore,

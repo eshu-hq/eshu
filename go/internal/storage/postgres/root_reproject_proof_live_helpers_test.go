@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -79,21 +78,4 @@ func openReprojectProof(t *testing.T) *reprojectProof {
 		facts:  200,
 		schema: schemaName,
 	}
-}
-
-func ownerRefusalFile(scopeID, generationID, factID string, at time.Time, tag string) facts.Envelope {
-	return facts.Envelope{
-		FactID: factID, ScopeID: scopeID, GenerationID: generationID, FactKind: "file",
-		StableFactKey: "file:proof/11203:" + factID, ObservedAt: at,
-		Payload: map[string]any{"relative_path": factID + ".go", "owner": tag},
-	}
-}
-
-func (p *reprojectProof) queryString(query string, args ...any) string {
-	p.t.Helper()
-	var out string
-	if err := p.db.QueryRowContext(context.Background(), query, args...).Scan(&out); err != nil {
-		p.t.Fatalf("query %q: %v", query, err)
-	}
-	return out
 }

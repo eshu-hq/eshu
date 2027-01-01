@@ -7,79 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/active_code_call_symbols_ahead_manifest_live_test.go": (
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderAheadManifestKeepsProducer",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderSupersedeThenDeltaHole",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderDirtyNonProducerStaysGated",
-        ),
-        "go/internal/storage/postgres/active_code_call_symbols_delta_live_test.go": (
-            "TestLoadActiveCodeCallSymbolDefinitionFactsDeltaActiveScopeLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsDeltaStatementsLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsNoDeltaStatementsLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsDeltaAnchoredBaseBindingLive",
-            "TestDeriveDeltaOverlayBaseQueryForCodeCallReaders",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsManifestChangingDeltaLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsManifestStableAnchoredLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsAnchoredNoDeltaStatementsLive",
-            "TestLoadActiveCodeCallSymbolDefinitionFactsUnionExcludesVendoredNonProducerLive",
-        ),
-        "go/internal/storage/postgres/active_code_call_symbols_variant_b_live_test.go": (
-            "TestLoadActiveCodeCallSymbolDefinitionFactsDroppedPublisherVariantBLive",
-        ),
-        "go/internal/storage/postgres/active_jvm_reachability_delta_live_test.go": (
-            "TestListActiveJVMReachabilityFactsDeltaActiveScopeLive",
-            "TestListActiveJVMReachabilityFactsDeltaStatementsLive",
-            "TestListActiveJVMReachabilityFactsNoDeltaStatementsLive",
-        ),
-        "go/internal/storage/postgres/active_package_manifest_dependency_case_live_test.go": (
-            "TestListActivePackageManifestDependencyFactsLoadsMixedCaseNamesLive",
-            "TestListActivePackageManifestDependencyFactsLoadsMixedCaseNamesThroughSBTQueryLive",
-        ),
-        "go/internal/storage/postgres/active_package_manifest_dependency_delta_cases_live_test.go": (
-            "TestListActivePackageManifestDependencyFactsDeltaOverridesBasePinLive",
-            "TestListActivePackageManifestDependencyFactsDeltaDeletesManifestPathLive",
-            "TestListActivePackageManifestDependencyFactsDeltaTombstonesPinLive",
-            "TestListActivePackageManifestDependencyFactsChainedDeltasLive",
-            "TestListActivePackageManifestDependencyFactsDeltaBaseUnavailableLive",
-            "TestListActivePackageManifestDependencyFactsDeltaWithoutUnionLive",
-            "TestListActivePackageManifestDependencyFactsDeltaMavenFamilyLive",
-            "TestListActivePackageManifestDependencyFactsFullActiveScopeUnchangedLive",
-            "TestAuthorizedImpactLoaderCountsManifestDeltaUnionLive",
-            "TestAuthorizedImpactLoaderCountsManifestDeltaUnionEngagedLive",
-        ),
-        "go/internal/storage/postgres/active_package_manifest_dependency_delta_live_test.go": (
-            "TestListActivePackageManifestDependencyFactsDeltaActiveScopeLive",
-        ),
-        "go/internal/storage/postgres/active_prefilter_differential_live_test.go": (
-            "TestQueueObserverDerivedOraclePrefixGuard",
-            "TestQueueObserverActivePrefilterDifferentialParityLive",
-            "TestQueueObserverActivePrefilterSkewedExplainLive",
-        ),
-        "go/internal/storage/postgres/active_repository_manifest_dependency_live_test.go": (
-            "TestListActiveRepositoryManifestDependencyFactsTwoManifestsLive",
-            "TestListActiveRepositoryManifestDependencyFactsScopeFilterLive",
-            "TestListActiveRepositoryManifestDependencyFactsEmptyRepoLive",
-            "TestListActiveRepositoryManifestDependencyFactsDeltaParityLive",
-            "TestListActivePackageManifestDependencyFactsByScopesParityAndDeltaLive",
-        ),
-        "go/internal/storage/postgres/active_supply_chain_impact_domain_family_live_test.go": (
-            "TestPayloadPageSQLDomainFamilyMeasurementLive",
-            "TestImpactReadersPartitionPruningLive",
-        ),
-        "go/internal/storage/postgres/active_symbol_loader_composer_live_test.go": (
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderAnchorsComposerKeys",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderKeepsNpmAndComposerNamesApart",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsScanForUnpublishedComposerPackage",
-        ),
-        "go/internal/storage/postgres/active_symbol_loader_member_keys_live_test.go": (
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesStaticMemberKeys",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPInstanceKeys",
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderResolvesPHPFunctionKeys",
-        ),
-        "go/internal/storage/postgres/active_symbol_loader_package_fixture_live_test.go": (
-            "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsFixturePackageManifests",
-            "TestFixtureDirPatternAgreesBetweenPostgresAndGo",
-        ),
         "go/internal/storage/postgres/alert_fanout_cursor_live_test.go": (
             "TestSecurityAlertFanoutCursorLive",
         ),
@@ -110,21 +37,8 @@ TABLE = {
             "TestWorkflowClaimClassColumnsRoundTrip",
             "TestWorkflowClaimClassColumnsBackfill",
         ),
-        "go/internal/storage/postgres/content_files_generation_tag_live_test.go": (
-            "TestReducerContentionGateContentGenerationTagAheadWriteReadsDirty",
-            "TestReducerContentionGateContentGenerationTagActivatedTagReadsClean",
-            "TestReducerContentionGateContentGenerationTagManifestLessScopeWithSignalReadsDirty",
-            "TestReducerContentionGateContentGenerationTagDangledAndNullTagReadDirty",
-            "TestReducerContentionGateContentWriterStampsGenerationTag",
-            "TestReducerContentionGateContentWriterBlankGenerationStoresNull",
-            "TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes",
-            "TestReducerContentionGateContentGenerationTagGoModDirtLegs",
-        ),
         "go/internal/storage/postgres/content_files_language_covering_index_replay_live_test.go": (
             "TestContentFilesLanguageCoveringIndexReplayConvergesLive",
-        ),
-        "go/internal/storage/postgres/content_store_policy_upgrade_live_test.go": (
-            "TestContentStorePolicyHealsStoredRowsOnTheNextGeneration",
         ),
         "go/internal/storage/postgres/coordinator_claim_plane_live_test.go": (
             "TestCoordinatorSnapshotFromClaimPlaneLive",
@@ -153,14 +67,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/deferred_partition_load_cost_live_test.go": (
             "TestDeferredPartitionLoadCostLive",
-        ),
-        "go/internal/storage/postgres/delta_chain_v2_live_test.go": (
-            "TestDeltaChainV2CommitSHACycleAndDepthBoundsLive",
-            "TestDeltaChainV2RetentionClockSkewProtectionLive",
-            "TestDeltaChainV2AllSevenReadersParityLive",
-            "TestDeltaFastPathProjectorEquivalenceLive",
-            "TestDeltaChainV2ReviewFindingsLive",
-            "TestDeltaChainV2ConcurrentMultiWorkerContentionLive",
         ),
     },
 }

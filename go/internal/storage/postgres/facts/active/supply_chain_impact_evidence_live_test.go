@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
@@ -304,7 +306,7 @@ func supplyChainImpactHeaviestReplays(replays []supplyChainImpactReplay, n int) 
 func TestSupplyChainImpactPackageBoundRebindsLive(t *testing.T) {
 	ctx, database := openSupplyChainImpactEvidenceProofDB(t)
 	seedSupplyChainImpactMatrix(t, ctx, database)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	all := supplyChainImpactMatrixAllFilter()
 
 	seedOnly := supplychaincore.SupplyChainImpactFactFilter{

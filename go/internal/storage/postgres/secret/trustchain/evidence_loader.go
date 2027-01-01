@@ -20,7 +20,7 @@ import (
 )
 
 // SeedFactLister loads one scope generation's source facts filtered by fact
-// kind. Root storage/postgres.FactStore satisfies it directly.
+// kind. facts/store.FactStore satisfies it directly.
 type SeedFactLister interface {
 	ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error)
 }
@@ -73,7 +73,7 @@ func unionSortedFactKinds(a []string, b []string) []string {
 // The first page and the cursor pages are separate statements on purpose:
 // folding them with `$n::timestamptz IS NULL OR (observed_at, fact_id) >`
 // demotes the row comparison to a filter under the generic plan the services
-// get through database/sql (#6154, see facts_filtered.go).
+// get through database/sql (#6154, see facts/store/filtered.go).
 //
 // The statement drives from fact_records through the partial index
 // fact_records_secrets_iam_trust_chain_idx: the literal kind IN list plus

@@ -14,35 +14,32 @@
       "job": "contention-gate-storage-b",
       "step": "Run supply-chain and holder fan-out proofs",
       "alternatives": [
-        {"pattern": "TestReducerContentionGate", "seconds": 277.8}
+        {"pattern": "TestReducerContentionGate|TestUncoveredProjectionWritersLive", "seconds": 279.1}
       ]
     },
     {
       "job": "contention-gate-storage-c",
       "step": "Run storage contention shard 3 proofs",
       "alternatives": [
-        {"pattern": "TestAdvisoryOnlySuppressionHTTPStoreReducerQueryLive", "seconds": 0.4},
-        {"pattern": "TestAdvisorySuppressionIsolatedSchemaDerivesFromBootstrapLive", "seconds": 1},
+        {"pattern": "TestActiveWorkSummaryCalibratedBoundary", "seconds": 4.9},
         {"pattern": "TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", "seconds": 9.0},
         {"pattern": "TestCrossScopeCompletionOptionBSemanticHashLive", "seconds": 3.0},
-        {"pattern": "TestCrossScopeCompletionOptionCTargetedFanoutLive", "seconds": 3.0},
-        {"pattern": "TestCrossScopeCompletionTargetingExplain2000ConsumersLive", "seconds": 3.0},
-        {"pattern": "TestDeferredBackfillDistinctScopesPublishOneRowEach", "seconds": 4.8},
-        {"pattern": "TestDeferredBackfillFanIn", "seconds": 0.3},
+        {"pattern": "TestCrossScopeCompletionRollingUpgradeFailOpen11920Live", "seconds": 3.0},
+        {"pattern": "TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live", "seconds": 3.0},
+        {"pattern": "TestDeferredBackfillCrashBetweenBatchesAndFanInConverges", "seconds": 0.2},
+        {"pattern": "TestDeferredBackfillPublishesOncePerPartitionAcrossBatches", "seconds": 0.2},
         {"pattern": "TestDeferredBackfillSharedScopeGenerationPublishesOneRowPerPartition", "seconds": 5.1},
-        {"pattern": "TestDeferredBackfillWithholdsPublicationWhenSiblingBatch", "seconds": 6.8},
-        {"pattern": "TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive", "seconds": 3.0},
-        {"pattern": "TestPostFenceRevivalGuardChainDerivedFromShippedSQL", "seconds": 0},
-        {"pattern": "TestProjectorStrandedRetryRecoveryLeaveLiveLease", "seconds": 0.0},
-        {"pattern": "TestReducerConflictBlockageLeaseMixMatchesPreChangeJoin", "seconds": 4.4},
-        {"pattern": "TestReducerFairnessIsolatedSchemaDerivesFromBootstrap", "seconds": 5.0},
-        {"pattern": "TestReplayAfterFullRecordsLatestWriteStartLive", "seconds": 0.3},
-        {"pattern": "TestServiceChangedSinceBindsGrantToLineageScopeLive", "seconds": 4.7},
+        {"pattern": "TestFactRecords11937IndexDropsAndIdempotentReplayLive", "seconds": 2.0},
+        {"pattern": "TestFencedSupersededRevivalDropsAtMarkerLive", "seconds": 5.1},
+        {"pattern": "TestProjectorHeartbeatWriteMarkerInterleave", "seconds": 3.1},
+        {"pattern": "TestProjectorStrandedRetryRecovery", "seconds": 0.4},
+        {"pattern": "TestReducerFairnessIsolatedSchemaDefinitionDriftLive", "seconds": 1.1},
+        {"pattern": "TestReplayedFailedGenerationWritesAndActivatesLive", "seconds": 0.8},
+        {"pattern": "TestServiceChangedSinceResolvePicksAttributedNewestActiveLive", "seconds": 4.7},
         {"pattern": "TestServiceMaterializationActiveIndexReplayConvergesLive", "seconds": 13.7},
+        {"pattern": "TestServiceMaterializationWriterKeepsScopedLineagesLive", "seconds": 4.8},
         {"pattern": "TestSharedPartitionDupKeySchemasShareTrigramLive", "seconds": 10.9},
-        {"pattern": "TestSupplyChainImpactWinnersScannedVolume[A-Za-z0-9]*Live", "seconds": 78.4},
-        {"pattern": "TestUncoveredProjectionWritersLive", "seconds": 1.3},
-        {"pattern": "TestUpsertFactBatchCrossBatchFencingTokenGuard", "seconds": 0.2}
+        {"pattern": "TestSupplyChainImpactWinnersScannedVolume[A-Za-z0-9]*Live", "seconds": 78.4}
       ]
     },
     {
@@ -50,27 +47,27 @@
       "step": "Run storage contention shard 4 proofs",
       "alternatives": [
         {"pattern": "TestActiveWorkSummaryBlockageHashesLeasesOnce", "seconds": 30.5},
-        {"pattern": "TestActiveWorkSummaryCalibratedBoundary", "seconds": 4.9},
-        {"pattern": "TestCrossScopeCompletionRollingUpgradeFailOpen11920Live", "seconds": 3.0},
-        {"pattern": "TestCrossScopeCompletionUnboundedSkipsNonRelevant11966Live", "seconds": 3.0},
-        {"pattern": "TestDeferredBackfillCrashBetweenBatchesAndFanInConverges", "seconds": 0.2},
-        {"pattern": "TestDeferredBackfillPublishesOncePerPartitionAcrossBatches", "seconds": 0.2},
-        {"pattern": "TestFactRecords11937IndexDropsAndIdempotentReplayLive", "seconds": 2.0},
+        {"pattern": "TestAdvisoryOnlySuppressionHTTPStoreReducerQueryLive", "seconds": 0.4},
+        {"pattern": "TestAdvisorySuppressionIsolatedSchemaDerivesFromBootstrapLive", "seconds": 1},
+        {"pattern": "TestCrossScopeCompletionOptionCTargetedFanoutLive", "seconds": 3.0},
+        {"pattern": "TestCrossScopeCompletionTargetingExplain2000ConsumersLive", "seconds": 3.0},
+        {"pattern": "TestDeferredBackfillDistinctScopesPublishOneRowEach", "seconds": 4.8},
+        {"pattern": "TestDeferredBackfillFanIn", "seconds": 0.3},
+        {"pattern": "TestDeferredBackfillWithholdsPublicationWhenSiblingBatch", "seconds": 6.8},
         {"pattern": "TestFanInActiveGenerationMatchesCorpusLoader", "seconds": 0.1},
-        {"pattern": "TestFencedSupersededRevivalDropsAtMarkerLive", "seconds": 5.1},
         {"pattern": "TestGenerationRetentionRowCountCacheParityAndLatencyLive", "seconds": 4.0},
+        {"pattern": "TestGenerationRetentionRowCountCachePruneAndTriggerContentionLive", "seconds": 3.0},
         {"pattern": "TestGenerationRetentionRowCountCacheVolatileMutatorsParityLive", "seconds": 6.0},
+        {"pattern": "TestPostFenceRevivalGuardChainDerivedFromShippedSQL", "seconds": 0},
         {"pattern": "TestProjectorHeartbeatNeverDeadlocksWithBaselineRefusal", "seconds": 1.7},
-        {"pattern": "TestProjectorHeartbeatWriteMarkerInterleave", "seconds": 3.1},
-        {"pattern": "TestProjectorStrandedRetryRecovery", "seconds": 0.4},
-        {"pattern": "TestReducerFairnessIsolatedSchemaDefinitionDriftLive", "seconds": 1.1},
-        {"pattern": "TestReplayedFailedGenerationWritesAndActivatesLive", "seconds": 0.8},
+        {"pattern": "TestProjectorStrandedRetryRecoveryLeaveLiveLease", "seconds": 0.0},
+        {"pattern": "TestReducerConflictBlockageLeaseMixMatchesPreChangeJoin", "seconds": 4.4},
+        {"pattern": "TestReducerFairnessIsolatedSchemaDerivesFromBootstrap", "seconds": 5.0},
+        {"pattern": "TestReplayAfterFullRecordsLatestWriteStartLive", "seconds": 0.3},
         {"pattern": "TestServiceCatalogCorpusFence[A-Za-z]*Live", "seconds": 9.3},
-        {"pattern": "TestServiceChangedSinceResolvePicksAttributedNewestActiveLive", "seconds": 4.7},
-        {"pattern": "TestServiceMaterializationWriterKeepsScopedLineagesLive", "seconds": 4.8},
+        {"pattern": "TestServiceChangedSinceBindsGrantToLineageScopeLive", "seconds": 4.7},
         {"pattern": "TestSharedIntentAcceptanceWriter[A-Za-z]*Live", "seconds": 12.2},
-        {"pattern": "TestSharedProjectionAcceptance[A-Za-z]*Live", "seconds": 52.8},
-        {"pattern": "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex", "seconds": 8.5}
+        {"pattern": "TestSharedProjectionAcceptance[A-Za-z]*Live", "seconds": 52.8}
       ]
     }
   ]

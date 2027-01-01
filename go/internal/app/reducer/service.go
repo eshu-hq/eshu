@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
@@ -36,7 +38,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -101,7 +102,7 @@ func loadReducerServiceBootstrapConfig(
 
 type reducerProjectionStores struct {
 	relationshipStore                *pgrel.RelationshipStore
-	factStore                        *postgres.FactStore
+	factStore                        *factstore.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *recovery.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup

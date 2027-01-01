@@ -58,9 +58,11 @@ GROUP_TIMEOUTS = {
     # #12614: the scaled trust-chain proof (1M decoy rows) adds ~91 s under
     # -race locally; keep 10m timeout on its trustchain package group.
     "disposable_storage": "10m",
+    "disposable_ssmhost": "10m",
     "trustchain": "10m",
     "serviceevidence": "10m",
     "ack_family": "10m",
+    "ack_family_facts_store": "10m",
 }
 GROUP_TIMEOUTS.update(BULK_GROUP_TIMEOUTS)
 GROUP_TIMEOUTS.update(QUEUE_GROUP_TIMEOUTS)
@@ -180,9 +182,11 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 "readiness_b": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN"),
                 "readiness_c": ("ESHU_POSTGRES_DSN", "ESHU_DEFERRED_PARTITION_PROOF_DSN", "ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN"),
             }
-            for _new, _donor in (("ack_family_reducer", "ack_family"), ("claim_projector", "claim"), ("claim_reducer", "claim"),
+            for _new, _donor in (("ack_family_reducer", "ack_family"), ("ack_family_facts_store", "ack_family"),
+                                 ("claim_projector", "claim"), ("claim_reducer", "claim"),
                                  ("fanout_reducer", "fanout"), ("fanout_ingestion", "fanout"),
                                  ("readiness_a_queue", "readiness_a"), ("readiness_b_queue", "readiness_b"),
+                                 ("readiness_facts_store", "readiness_a"),
                                  ("readiness_a_ingestion", "readiness_a"), ("readiness_b_ingestion", "readiness_b"),
                                  ("readiness_a_ownedpackage", "readiness_a"), ("readiness_a_relationship", "readiness_a")):
                 extras[_new] = extras[_donor]

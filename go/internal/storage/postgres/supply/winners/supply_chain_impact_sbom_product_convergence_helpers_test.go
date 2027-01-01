@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -71,7 +73,7 @@ func newSBOMConvHandler(db *sql.DB, owner string, now time.Time) (reducerqueue.R
 		Now:        func() time.Time { return now },
 	}
 	handler := supplychaincore.SupplyChainImpactHandler{
-		FactLoader:             postgres.NewFactStore(postgres.SQLDB{DB: db}),
+		FactLoader:             factstore.NewFactStore(postgres.SQLDB{DB: db}),
 		FencingTokenIssuer:     supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer:                 supplychaincore.PostgresSupplyChainImpactWriter{DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, Now: func() time.Time { return now }},
 		FanOut:                 fanOut,
@@ -120,7 +122,7 @@ INSERT INTO fact_work_items (
 
 func seedSBOMImageFacts(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID, cpe, version, purl, digest, repo string, at time.Time) {
 	t.Helper()
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	docID := "doc:" + scopeID
 	env := func(suffix, kind string, payload map[string]any) facts.Envelope {
 		id := genID + ":" + suffix
@@ -146,7 +148,7 @@ func seedSBOMImageFacts(t *testing.T, ctx context.Context, db *sql.DB, scopeID, 
 
 func seedNVDFacts(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID, cveID string, prodPayload map[string]any, at time.Time) {
 	t.Helper()
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	envs := []facts.Envelope{{
 		FactID: genID + ":cve", ScopeID: scopeID, GenerationID: genID, FactKind: chain.VulnerabilityCVEFactKind,
 		StableFactKey: scopeID + ":cve:" + cveID, SchemaVersion: chain.VulnerabilityIntelligenceSchemaVersionV1,

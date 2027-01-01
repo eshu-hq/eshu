@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
 // TestFactStoreListActiveContainerImageCIFactsUsesActiveGenerations is the
@@ -48,7 +48,7 @@ func TestFactStoreListActiveContainerImageCIFactsUsesActiveGenerations(t *testin
 			},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveContainerImageCIFacts(context.Background(), "repository:team-api")
 	if err != nil {
@@ -92,7 +92,7 @@ func TestFactStoreListActiveContainerImageCIFactsExcludesTombstones(t *testing.T
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListActiveContainerImageCIFacts(context.Background(), "repository:r_owner"); err != nil {
 		t.Fatalf("ListActiveContainerImageCIFacts() error = %v, want nil", err)
@@ -119,7 +119,7 @@ func TestFactStoreListActiveContainerImageCIFactsNarrowsArtifactType(t *testing.
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	if _, err := store.ListActiveContainerImageCIFacts(context.Background(), "repository:r_owner"); err != nil {
 		t.Fatalf("ListActiveContainerImageCIFacts() error = %v, want nil", err)
@@ -146,7 +146,7 @@ func TestFactStoreListActiveContainerImageCIFactsRequiresOwnerRepository(t *test
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{}},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveContainerImageCIFacts(context.Background(), "")
 	if err != nil {
@@ -217,7 +217,7 @@ func TestFactStoreListActiveContainerImageCIFactsPaginates(t *testing.T) {
 			{rows: secondPage},
 		},
 	}
-	store := postgres.NewFactStore(db)
+	store := factstore.NewFactStore(db)
 
 	loaded, err := store.ListActiveContainerImageCIFacts(context.Background(), "repository:r_owner")
 	if err != nil {

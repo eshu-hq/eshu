@@ -134,7 +134,7 @@ Measured scale (all **exists**):
   `go/internal/storage/postgres/ingestion/store.go:239-241`.
 - Single load gateway `FactStore.LoadFacts(ctx, ScopeGenerationWork) []facts.Envelope`
   — `go/internal/projector/service.go:44-46`, implemented over `fact_records`
-  at `go/internal/storage/postgres/facts.go:98-103` (query at `facts.go:39-61`,
+  at `go/internal/storage/postgres/facts/store/store.go:98-103` (query at `store.go:41-63`,
   ordered by `observed_at`).
 - Facts can be **replayed into the reducer without re-running collectors**:
   `go/internal/recovery/replay.go:54-63` defines `StageProjector`,
@@ -294,7 +294,7 @@ are **derived, not hand-listed**:
 
 - **Input:** a recorded cassette (versioned v1, fail-closed —
   `format.go:19`,`:179-180`) or a `fact_records` replay slice via
-  `LoadFacts` (`facts.go:98-103`) for live-only sources such as the git
+  `LoadFacts` (`store.go:98-103`) for live-only sources such as the git
   collector (collector-git/main.go).
 - **Canonical form:** produced by the existing canonicalizer
   (`canonical.go:105-125`, idempotent per `:180-181`). Ifá writes **no new
@@ -801,7 +801,7 @@ These are hard constraints. Ifá reuses; it does not reimplement.
 2. **Do not write a new cassette codec.** Use the v1 fail-closed codec
    (`format.go:19`,`:179-180`). Do not add a v2 without a migration and gate.
 3. **Do not fork the fact seam.** Assert on `facts.Envelope`
-   (`models.go:28-42`) and `FactStore.LoadFacts` (`facts.go:98-103`); do not
+   (`models.go:28-42`) and `FactStore.LoadFacts` (`store.go:98-103`); do not
    reach into collector internals (1846-file fan-in).
 4. **Do not hand-maintain want-lists.** Derive expectations from the fact-kind
    registry (`fact-kind-registry.v1.yaml`) and B-12 snapshot with existing

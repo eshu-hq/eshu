@@ -7,8 +7,9 @@ import (
 	"context"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestNVDBaselineAndWindowRowsPerStableKey (R-B5b of eshu-hq/eshu#10735) pins
@@ -59,7 +60,7 @@ func TestNVDBaselineAndWindowRowsPerStableKey(t *testing.T) {
 		},
 	}
 
-	loaded, truncated, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+	loaded, truncated, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{
 			CVEIDs: []string{cveID},
 			ProductCriteria: []string{

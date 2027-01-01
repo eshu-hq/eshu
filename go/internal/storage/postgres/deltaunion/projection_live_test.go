@@ -29,6 +29,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -232,7 +234,7 @@ func (h *deltaProjHarness) project() {
 	service := projector.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   queue,
-		FactStore:    postgres.NewFactStore(database).WithLogger(h.factLog),
+		FactStore:    factstore.NewFactStore(database).WithLogger(h.factLog),
 		Runner: runtime.Runtime{
 			CanonicalWriter: h.canonical,
 			ContentWriter:   contentstore.NewContentWriter(database),
@@ -388,7 +390,7 @@ func TestDeltaGenerationProjectsOverUnionBaseLive(t *testing.T) {
 
 	// Full-union reader (ListFacts) still overlays delta B on full A so rebuild
 	// and replay callers observe the complete union tree {keep.go, other.go, x.go}.
-	unionFacts, err := postgres.NewFactStore(postgres.SQLDB{DB: h.proof.db}).ListFacts(context.Background(), h.proof.scope.ScopeID, deltaProjGenB)
+	unionFacts, err := factstore.NewFactStore(postgres.SQLDB{DB: h.proof.db}).ListFacts(context.Background(), h.proof.scope.ScopeID, deltaProjGenB)
 	if err != nil {
 		t.Fatalf("ListFacts(delta B union): %v", err)
 	}

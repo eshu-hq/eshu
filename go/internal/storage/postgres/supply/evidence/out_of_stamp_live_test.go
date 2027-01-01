@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
@@ -103,7 +105,7 @@ func TestHasOutOfStampActiveRowsLive(t *testing.T) {
 	seedScopedFindingRow(t, ctx, db, "stamp-scope", "gen-2", "row-empty-cve", "", "DSA-9000-1", "pkg-e", "pkg:npm/e@1", "e", "npm", false)
 	seedScopedFindingRow(t, ctx, db, "stamp-scope", "gen-1", "row-old", "CVE-2026-9009", "DSA-9009-1", "pkg-o", "pkg:npm/o@1", "o", "npm", false)
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	gen := fanOutGen("stamp-scope", "gen-2")
 
 	if has, err := store.HasOutOfStampActiveSupplyChainImpactRows(ctx, "stamp-scope", gen, []string{"CVE-2026-9001"}); err != nil || !has {
@@ -164,7 +166,7 @@ func TestScopedFallbackConvergesLive(t *testing.T) {
 	// CVE-2026-9001.
 	seedScopedFindingRow(t, ctx, db, "fb-scope", "gen-2", "stale-row", "CVE-2026-9002", "DSA-9002-1", "pkg-b", "pkg:npm/b@1", "b", "npm", false)
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
 		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 		Now: func() time.Time { return replaceSetLiveNow },

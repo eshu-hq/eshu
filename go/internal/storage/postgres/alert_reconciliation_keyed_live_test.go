@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -178,7 +180,7 @@ VALUES ($1, 'scope-1', 'gen-1', $2, $3, NOW(), $4, $5::jsonb)`,
 		rows, err := db.QueryContext(ctx, query,
 			array.StringArray(filter.RepositoryIDs), array.StringArray(filter.PackageIDs),
 			array.StringArray(filter.CVEIDs), array.StringArray(filter.GHSAIDs),
-			"", listFactsByKindPageSize)
+			"", pgshared.ListFactsByKindPageSize)
 		if err != nil {
 			t.Fatalf("query: %v", err)
 		}

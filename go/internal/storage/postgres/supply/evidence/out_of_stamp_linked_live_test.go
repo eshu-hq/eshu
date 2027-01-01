@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -17,7 +19,7 @@ import (
 // at runtime (#10972 D2): without it the handler never forces the rekey reap.
 var _ interface {
 	HasLinkedOutOfStampActiveSupplyChainImpactRows(ctx context.Context, scopeID, generationID string, ids []string) (bool, error)
-} = postgres.FactStore{}
+} = factstore.FactStore{}
 
 // seedLinkedFindingRow writes one active finding row with an advisory id and
 // an advisory group member set, then settles the supports table the probe
@@ -49,7 +51,7 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, '1.0.0', 'synthetic', $1, no
 // CVE id the stamp already names.
 func TestSupplyChainImpactSupportsLinkedOutOfStampProbeArmsLive(t *testing.T) {
 	ctx, db := fanOutLiveDB(t)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	cases := []struct {
 		name, scope string
 		seed        func(scope string)

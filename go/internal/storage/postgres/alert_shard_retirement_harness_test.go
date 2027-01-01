@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -187,7 +189,7 @@ func shardLiveProject(t *testing.T, ctx context.Context, database *sql.DB) {
 	queue := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: database}, "projector-live", time.Minute)
 	service := projector.Service{
 		WorkSource:         queue,
-		FactStore:          postgres.NewFactStore(postgres.SQLDB{DB: database}),
+		FactStore:          factstore.NewFactStore(postgres.SQLDB{DB: database}),
 		Runner:             runtime.Runtime{IntentWriter: reducerqueue.NewReducerQueue(postgres.SQLDB{DB: database}, "reducer-live", time.Minute)},
 		WorkSink:           queue,
 		DeltaBaselineFence: queue,

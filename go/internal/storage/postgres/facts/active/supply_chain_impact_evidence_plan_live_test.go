@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -321,7 +323,7 @@ func TestSupplyChainImpactUpstreamListReadsOnlySignalsLive(t *testing.T) {
 		ids = append(ids, fmt.Sprintf("CVE-1999-%05d", n))
 	}
 	slices.Sort(ids)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	load := func(list []string) (map[string]int, []string) {
 		loaded, _, err := store.ListActiveSupplyChainImpactFacts(ctx, supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: list})
 		if err != nil {

@@ -38,23 +38,6 @@
       "TestContainerImageIdentityFailureStatusAuthorizationLive"
     ]
   },
-  "go/internal/storage/postgres/container_image_identity_legacy_cleanup_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive",
-      "TestListScopeContainerImageContentEntityFactsParityAndPlanLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestCICDSupportPaginationKeepsLegacySnapshotAcrossV3CutoverPostgresLive",
-      "TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive",
-      "TestSBOMSupportLoadKeepsEmptyGenerationSnapshotPostgresLive"
-    ]
-  },
   "go/internal/storage/postgres/cross_scope_completion_ack_atomic_postgres_live_test.go": {
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

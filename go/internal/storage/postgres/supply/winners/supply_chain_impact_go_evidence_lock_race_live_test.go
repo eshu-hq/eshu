@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -438,7 +440,7 @@ func TestGoEvidenceRecheckCoversExactlyTheLoadedPairsLive(t *testing.T) {
 		t.Fatalf("clear the dormant pointer: %v", err)
 	}
 	repositories := []string{goEvidenceTestRepoID("11327:pr:0"), goEvidenceTestRepoID("11327:pr:1"), dormantRepository}
-	_, generations, err := postgres.NewFactStore(postgres.SQLDB{DB: c.db}).ListActiveGoReachabilityEvidence(c.ctx,
+	_, generations, err := factstore.NewFactStore(postgres.SQLDB{DB: c.db}).ListActiveGoReachabilityEvidence(c.ctx,
 		supplychaincore.GoReachabilityFactFilter{RepositoryIDs: repositories})
 	if err != nil {
 		t.Fatalf("ListActiveGoReachabilityEvidence() error = %v", err)

@@ -129,6 +129,27 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Run disposable ssmhost proofs
+      working-directory: go
+      env:
+        ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_TEST_SUPPLY_CHAIN_RUNTIME_INDEX_POSTGRES_DISPOSABLE: "1"
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_ssmhost)"
+        go test -json -race -count=1 -timeout=10m ./internal/storage/postgres/facts/ssmhost -run "${selector}" | tee "${RUNNER_TEMP}/disposable_ssmhost.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_ssmhost.jsonl" --group disposable_ssmhost
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Run disposable deltaunion proofs
       working-directory: go
       env:
@@ -416,5 +437,6 @@ runs:
           ${{ runner.temp }}/fanout_ingestion.jsonl
           ${{ runner.temp }}/fanout_clouddrift.jsonl
           ${{ runner.temp }}/disposable_deltaunion.jsonl
+          ${{ runner.temp }}/disposable_ssmhost.jsonl
         if-no-files-found: error
         retention-days: 14

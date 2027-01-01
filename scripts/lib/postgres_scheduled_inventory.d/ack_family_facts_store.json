@@ -1,0 +1,19 @@
+{
+  "go/internal/storage/postgres/facts/store/container_image_identity_legacy_cleanup_live_test.go": {
+    "group": "ack_family_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestContainerImageIdentityLegacyCleanupProbeHonorsMarkerPresentRowsLive",
+      "TestListScopeContainerImageContentEntityFactsParityAndPlanLive"
+    ]
+  },
+  "go/internal/storage/postgres/facts/store/container_image_identity_support_snapshot_cutover_postgres_live_test.go": {
+    "group": "ack_family_facts_store",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store",
+    "tests": [
+      "TestCICDSupportPaginationKeepsLegacySnapshotAcrossV3CutoverPostgresLive",
+      "TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive",
+      "TestSBOMSupportLoadKeepsEmptyGenerationSnapshotPostgresLive"
+    ]
+  }
+}

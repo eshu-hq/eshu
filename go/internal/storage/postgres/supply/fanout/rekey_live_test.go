@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
@@ -58,7 +60,7 @@ func newRekeyProof(t *testing.T) *rekeyProof {
 	return &rekeyProof{
 		t: t, ctx: ctx, db: db, queue: fanOutLiveQueue(db), fanOut: fanOut,
 		handler: supplychaincore.SupplyChainImpactHandler{
-			FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
+			FactLoader:         factstore.NewFactStore(postgres.SQLDB{DB: db}),
 			FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 			Writer:             supplychaincore.PostgresSupplyChainImpactWriter{DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, Now: func() time.Time { return now }},
 			FanOut:             fanOut,
@@ -80,7 +82,7 @@ func (c *rekeyProof) envelope(scope, generation, id, kind string, payload map[st
 
 func (c *rekeyProof) upsert(envelopes ...facts.Envelope) {
 	c.t.Helper()
-	if err := postgres.NewFactStore(postgres.SQLDB{DB: c.db}).UpsertFacts(c.ctx, envelopes); err != nil {
+	if err := factstore.NewFactStore(postgres.SQLDB{DB: c.db}).UpsertFacts(c.ctx, envelopes); err != nil {
 		c.t.Fatalf("upsert facts: %v", err)
 	}
 }

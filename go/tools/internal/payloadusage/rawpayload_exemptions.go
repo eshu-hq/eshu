@@ -109,8 +109,8 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		// #10204: union-leg narrowing reads file relative_path +
 		// parsed_file_data definitions; no SDK seam covers definition
 		// package_id. Filter-only reads; unparseable payloads keep rows.
-		{Path: "go/internal/storage/postgres/active_code_call_symbol_legs.go", Accessor: rawPayloadIndexAccessor, Key: "relative_path"},
-		{Path: "go/internal/storage/postgres/active_code_call_symbol_legs.go", Accessor: rawPayloadIndexAccessor, Key: "parsed_file_data"},
+		{Path: "go/internal/storage/postgres/facts/store/active_code_call_symbol_legs.go", Accessor: rawPayloadIndexAccessor, Key: "relative_path"},
+		{Path: "go/internal/storage/postgres/facts/store/active_code_call_symbol_legs.go", Accessor: rawPayloadIndexAccessor, Key: "parsed_file_data"},
 		// #10875: the relationship lookup-key writer derives its v1 family /
 		// marker columns from the fact's own envelope at save time (#10861
 		// D2). Each read mirrors one arm of the legacy text-search predicate

@@ -283,7 +283,7 @@ func (h KubernetesCorrelationMaterializationHandler) loadEdgeFacts(
 // buildKubernetesCorrelationIndex and BuildSourceImageDigestJoinIndex read —
 // plus the OCI epoch of that set, on one consistent snapshot and without the
 // shared 7-arm identity epoch cache (#12231).
-// postgres.FactStore.ListActiveKubernetesCorrelationOCISourceFacts implements
+// facts/store.FactStore.ListActiveKubernetesCorrelationOCISourceFacts implements
 // it.
 type kubernetesCorrelationOCISourceFactLoader interface {
 	ListActiveKubernetesCorrelationOCISourceFacts(

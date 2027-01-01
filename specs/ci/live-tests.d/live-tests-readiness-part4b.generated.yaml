@@ -44,26 +44,6 @@ tests:
     class: postgres_ci
     reason: "#8833 engine-parity proof that migration 235's eshu_secret_line_findings (Postgres ARE) and go/internal/security/cipher/detect.Finding (Go RE2) report the same (line_number, finding_kind) for every line of the gap-table, six-kind marker, extras, and multi-line corpus, with the known Go-superset Unicode lines asserted explicitly; isolated bootstrapped schema per test"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/identity_epoch_active_set_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7805 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that deleting superseded-generation identity facts leaves the epoch unchanged while an active-generation insert or delete moves it, and that the streaming identity load (#13184) serves only non-tombstone identity facts of a scope's active generation"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/identity_epoch_empty_set_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8607 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that the epoch probe returns the empty-set epoch instead of a scan failure when the image-identity set is globally empty"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/identity_epoch_probe_reformulation_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8875 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that the grouped epoch-probe reformulation returns the same whole epoch triple (count, max observed_at, active fingerprint) as an independent Go oracle over shaped fixtures: empty set, multi-row groups, tombstones, superseded generations, non-identity kinds, delimiter-hostile scope:generation pairs, and identity-empty activation"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/identity_page_plan_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/infra/inventory/fence_role_attestor_live_test.go
     tag: ~
     class: postgres_ci

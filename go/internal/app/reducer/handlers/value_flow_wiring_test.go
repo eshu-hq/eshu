@@ -7,10 +7,11 @@ import (
 	"context"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/drifted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/functions"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
@@ -58,7 +59,7 @@ func TestBuildCodeEvidenceAndDriftHandlersWireCodeSubpackages(t *testing.T) {
 	t.Parallel()
 
 	database := &fake.ExecQueryer{}
-	factStore := *postgres.NewFactStore(database)
+	factStore := *factstore.NewFactStore(database)
 	driftHandlers := BuildDriftHandlers(database, nil, nil, nil, func(string) string { return "" })
 	if _, ok := driftHandlers.DriftedCandidateLoader.(drifted.PostgresCodeDriftedEvidenceLoader); !ok {
 		t.Fatalf("DriftedCandidateLoader = %T, want drifted.PostgresCodeDriftedEvidenceLoader", driftHandlers.DriftedCandidateLoader)

@@ -19,7 +19,7 @@ import (
 
 // newSupplyChainImpactScopeLiveTestDB creates an isolated schema on the
 // ESHU_POSTGRES_TEST_DSN instance and the three tables
-// FactStore.ListActiveSupplyChainImpactFacts reads, registering cleanup that
+// factstore.FactStore.ListActiveSupplyChainImpactFacts reads, registering cleanup that
 // drops the schema. It skips the test when no DSN is configured. Shared by
 // every #5466 live suppression-scope-prefilter proof (originally defined
 // alongside those tests in facts_active_supply_chain_impact_scope_live_test.go,

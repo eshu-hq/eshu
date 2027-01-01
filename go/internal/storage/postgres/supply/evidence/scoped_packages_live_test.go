@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -52,7 +54,7 @@ func TestListScopedFindingPackagesLive(t *testing.T) {
 	seedScopedFindingRow(t, ctx, db, "seed-scope", "gen-2", "row-tomb", "CVE-2026-9001", "DSA-9001-1", "pkg-t", "pkg:npm/t@1", "t", "npm", true)
 	seedScopedFindingRow(t, ctx, db, "seed-scope", "gen-1", "row-old", "CVE-2026-9001", "DSA-9001-1", "pkg-old", "pkg:npm/old@1", "old", "npm", false)
 
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	got, err := store.ListScopedSupplyChainImpactFindingPackages(ctx, "seed-scope", fanOutGen("seed-scope", "gen-2"), []string{"CVE-2026-9001"})
 	if err != nil {
 		t.Fatalf("ListScopedSupplyChainImpactFindingPackages() error = %v", err)

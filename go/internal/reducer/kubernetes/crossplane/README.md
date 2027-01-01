@@ -19,7 +19,7 @@ pass, and a later redrive sweep (`internal/storage/postgres`) re-enqueues the
 same intent once the XRD activates.
 
 The handler reads through `ListActiveCrossplaneSatisfiedByFacts` when the
-loader offers it (`postgres.FactStore` does): the intent scope's active
+loader offers it (`facts/store.FactStore` does): the intent scope's active
 claims and every scope's active XRDs on one read-only snapshot, each
 delta-active scope overlaid on its base full generation. The handler retracts every edge of the scope before it writes, so a
 delta-only load deleted the edge of an unchanged claim beside a changed one,

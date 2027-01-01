@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -58,7 +60,7 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 	seedRetirementLiveScope(t, ctx, db, retirementLiveRepoScope, retirementLiveRepoGen, "git", now)
 	seedRetirementLiveWorkItem(t, ctx, db, now)
 	storeDB := postgres.SQLDB{DB: db}
-	factStore := postgres.NewFactStore(storeDB)
+	factStore := factstore.NewFactStore(storeDB)
 	if err := factStore.UpsertFacts(ctx, []facts.Envelope{
 		retirementLiveFact(
 			"repository-5854-live",

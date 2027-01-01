@@ -48,7 +48,7 @@ func scanFactEnvelopeRows(rows db.Rows, capacity int, errPrefix string) ([]facts
 // as two ordinality-tagged text arrays; each pair probes fact_records through
 // the scope-generation index on the one partition leaf the closed-enum
 // domain_family literal leaves standing (narrowDomainFamilyPredicate, the
-// facts_filtered.go contract: known kinds narrow to their single family,
+// facts/store/filtered.go contract: known kinds narrow to their single family,
 // unknown kinds keep all eight). Ordering by pair ordinality, then the
 // ListFactsByKind stable (observed_at, fact_id) order, keeps each pair's
 // rows contiguous in pair order so the caller can walk groups exactly as it

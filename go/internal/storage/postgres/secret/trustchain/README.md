@@ -8,7 +8,7 @@ domain.
 
 - `evidence_loader.go` (`EvidenceLoader`, `NewEvidenceLoader`,
   `SeedFactLister`) loads the triggering scope generation via `SeedFactLister`
-  (wired to `postgres.FactStore` in `internal/app/reducer/handlers/wiring.go`)
+  (wired to `facts/store.FactStore` in `internal/app/reducer/handlers/wiring.go`)
   and expands across active generations up to 4 frontier-only passes over the
   partial index `fact_records_secrets_iam_trust_chain_idx` (defined in
   `schema_fact_records_indexes.go` / `001_baseline.sql`).

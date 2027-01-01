@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -18,10 +17,7 @@ type (
 	supplyChainImpactTx = winners.SupplyChainImpactTx
 )
 
-var (
-	supplyChainImpactCanonicalKeyArgs = pgshared.SupplyChainImpactCanonicalKeyArgs
-	winnersKeyedTop1Statements        = winners.WinnersKeyedTop1Statements
-)
+var winnersKeyedTop1Statements = winners.WinnersKeyedTop1Statements
 
 func newSupplyChainImpactTxForTest(tx db.Transaction, instruments *telemetry.Instruments) *supplyChainImpactTx {
 	return winners.NewSupplyChainImpactTx(fanout.ViewSupplyChainImpactTx(tx, instruments, nil, nil, 0, 0))

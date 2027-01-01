@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
@@ -86,7 +88,7 @@ func TestListActivePackageManifestDependencyFactsReachesSBTAndGradleRows(t *test
 	t.Parallel()
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}, {}}}
-	if _, err := NewFactStore(db).ListActivePackageManifestDependencyFacts(
+	if _, err := factstore.NewFactStore(db).ListActivePackageManifestDependencyFacts(
 		context.Background(), []string{"maven"}, []string{"org.typelevel:cats-core_2.13"},
 	); err != nil {
 		t.Fatalf("ListActivePackageManifestDependencyFacts() error = %v", err)
@@ -114,7 +116,7 @@ func TestListActivePackageManifestDependencyFactsReachesSBTAndGradleRows(t *test
 func TestListActivePackageManifestDependencyFactsMapsGoModuleToParserManager(t *testing.T) {
 	t.Parallel()
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}, {}}}
-	if _, err := NewFactStore(db).ListActivePackageManifestDependencyFacts(
+	if _, err := factstore.NewFactStore(db).ListActivePackageManifestDependencyFacts(
 		context.Background(), []string{"gomod"}, []string{"github.com/acme/lib-common"},
 	); err != nil {
 		t.Fatalf("ListActivePackageManifestDependencyFacts(gomod): %v", err)
@@ -132,7 +134,7 @@ func TestListActivePackageManifestDependencyFactsKeepsNonMavenQueryUnchanged(t *
 	t.Parallel()
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}, {}}}
-	if _, err := NewFactStore(db).ListActivePackageManifestDependencyFacts(
+	if _, err := factstore.NewFactStore(db).ListActivePackageManifestDependencyFacts(
 		context.Background(), []string{"npm"}, []string{"left-pad"},
 	); err != nil {
 		t.Fatalf("ListActivePackageManifestDependencyFacts() error = %v", err)

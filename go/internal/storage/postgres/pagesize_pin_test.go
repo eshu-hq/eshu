@@ -10,13 +10,13 @@ import (
 )
 
 // TestListFactsByKindPageSizeMatchesFactBatchSize pins the pgshared page
-// size (Wave 1A-0, #13538) to factBatchSize, the invariant the constant's
+// size (Wave 1A-0, #13538) to pgshared.FactBatchSize, the invariant the constant's
 // original definition encoded by construction before the hoist.
 func TestListFactsByKindPageSizeMatchesFactBatchSize(t *testing.T) {
-	if listFactsByKindPageSize != factBatchSize {
-		t.Fatalf("listFactsByKindPageSize = %d, want factBatchSize %d", listFactsByKindPageSize, factBatchSize)
+	if pgshared.ListFactsByKindPageSize != pgshared.FactBatchSize {
+		t.Fatalf("pgshared.ListFactsByKindPageSize = %d, want pgshared.FactBatchSize %d", pgshared.ListFactsByKindPageSize, pgshared.FactBatchSize)
 	}
-	if pgshared.ListFactsByKindPageSize != factBatchSize {
-		t.Fatalf("pgshared.ListFactsByKindPageSize = %d, want factBatchSize %d", pgshared.ListFactsByKindPageSize, factBatchSize)
+	if pgshared.ListFactsByKindPageSize != pgshared.FactBatchSize {
+		t.Fatalf("pgshared.ListFactsByKindPageSize = %d, want pgshared.FactBatchSize %d", pgshared.ListFactsByKindPageSize, pgshared.FactBatchSize)
 	}
 }

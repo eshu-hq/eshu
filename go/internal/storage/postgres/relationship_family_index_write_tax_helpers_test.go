@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -322,8 +324,8 @@ func runRelationshipFamilyWriteTaxWorker(
 	defer activeWriters.Add(-1)
 
 	accepted := 0
-	for offset := 0; offset < len(factsToWrite); offset += factBatchSize {
-		end := min(offset+factBatchSize, len(factsToWrite))
+	for offset := 0; offset < len(factsToWrite); offset += pgshared.FactBatchSize {
+		end := min(offset+pgshared.FactBatchSize, len(factsToWrite))
 		batchAccepted, batchErr := upsertFactBatchReturningAccepted(ctx, SQLTx{Tx: tx}, factsToWrite[offset:end])
 		if batchErr != nil {
 			_ = tx.Rollback()

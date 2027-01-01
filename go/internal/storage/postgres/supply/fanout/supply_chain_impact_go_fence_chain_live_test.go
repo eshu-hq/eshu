@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -306,7 +308,7 @@ func TestGoFenceAliasCopyReadsNotCalledLive(t *testing.T) {
 // unscanned repository ids load nothing.
 func TestGoFenceReaderLoadsActiveGoEvidenceLive(t *testing.T) {
 	c := newConvergence(t, false)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: c.db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: c.db})
 
 	const (
 		repoA = "repository:r_b10095b1"

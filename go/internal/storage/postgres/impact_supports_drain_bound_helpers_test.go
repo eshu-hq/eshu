@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
@@ -14,8 +16,8 @@ import (
 // ids base+0000..base+0499, so a drain of several such pages models a hot key
 // without a live database.
 func boundTestActivePage(base int) [][]any {
-	rows := make([][]any, 0, listFactsByKindPageSize)
-	for i := 0; i < listFactsByKindPageSize; i++ {
+	rows := make([][]any, 0, pgshared.ListFactsByKindPageSize)
+	for i := 0; i < pgshared.ListFactsByKindPageSize; i++ {
 		rows = append(rows, supportsPageRowForTest(
 			fmt.Sprintf("fact-%04d", base+i), true,
 			`{"repository_id":"hotspot","package_id":"pkg:hot","cve_id":"CVE-HOT","impact_status":"affected_exact"}`))

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -260,7 +262,7 @@ func seedDeltaUnionLiveScope(t *testing.T, ctx context.Context, db *sql.DB) {
 func TestFactStoreListFactsDeltaUnionLive(t *testing.T) {
 	ctx, db := openDeltaUnionLiveDB(t)
 	seedDeltaUnionLiveScope(t, ctx, db)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 
 	loaded, err := store.ListFacts(ctx, "scope-live-1", "gen-live-delta")
 	if err != nil {
@@ -293,7 +295,7 @@ func TestFactStoreListFactsDeltaUnionLive(t *testing.T) {
 func TestFactStoreListFactsDeltaBaseMissingLive(t *testing.T) {
 	ctx, db := openDeltaUnionLiveDB(t)
 	seedDeltaUnionLiveScope(t, ctx, db)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 
 	loaded, err := store.ListFacts(ctx, "scope-live-1", "gen-live-orphan")
 	if loaded != nil {
@@ -397,7 +399,7 @@ func TestFactStoreListFactsPrunedBaseRefusesLive(t *testing.T) {
 		generation.RetentionHashID("generation", "gen-live-old")); err != nil {
 		t.Fatalf("seed prune event: %v", err)
 	}
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 
 	loaded, err := store.ListFacts(ctx, "scope-live-1", "gen-live-delta2")
 	if loaded != nil {

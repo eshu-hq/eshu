@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -132,7 +134,7 @@ VALUES ($1, $2, $3, 'aws_resource', $4, '1.0.0',
 
 	probe := &recordingRetractProbe{}
 	handler := cloud.AWSResourceMaterializationHandler{
-		FactLoader:      postgres.NewFactStore(sqldb),
+		FactLoader:      factstore.NewFactStore(sqldb),
 		NodeWriter:      probe,
 		NodeRetracter:   probe,
 		PriorGeneration: pgingestion.NewPriorGenerationID(sqldb),

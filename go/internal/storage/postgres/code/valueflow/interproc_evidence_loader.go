@@ -12,7 +12,7 @@ import (
 )
 
 // FactKindLister loads one scope generation's raw fact envelopes filtered by
-// fact kind. Root storage/postgres.FactStore satisfies it directly.
+// fact kind. facts/store.FactStore satisfies it directly.
 type FactKindLister interface {
 	ListFactsByKind(ctx context.Context, scopeID, generationID string, factKinds []string) ([]facts.Envelope, error)
 }

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	iamcan "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -22,7 +24,7 @@ import (
 
 // R2-F3 cost harness (#6785): per-evaluation wall time of a CAN_PERFORM
 // intent that waits on missing cross-scope targets, against real Postgres,
-// the real FactStore, and the real iamcantargets store. The graph writer is a
+// the real factstore.FactStore, and the real iamcantargets store. The graph writer is a
 // no-op, so graph time is excluded on both sides. configureWaitHandler
 // (readiness_wait_cost_after_perf_test.go at HEAD, a no-op copy at the
 // pre-ledger commit) is the only difference between the two runs.
@@ -145,7 +147,7 @@ func TestReadinessWaitCostPerf(t *testing.T) {
 	exec(`ANALYZE fact_records`)
 	exec(`ANALYZE ingestion_scopes`)
 
-	factStore := NewFactStore(SQLDB{DB: sqlDB})
+	factStore := factstore.NewFactStore(SQLDB{DB: sqlDB})
 	writer := &costNoopWriter{}
 	clock := now
 	handler := iamcan.IAMCanPerformMaterializationHandler{

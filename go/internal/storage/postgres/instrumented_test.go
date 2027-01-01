@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/metric"
@@ -473,13 +474,13 @@ func TestInstrumentedDB_UnwrapExecQueryer(t *testing.T) {
 	if got := wrapped.UnwrapExecQueryer(); got != inner {
 		t.Fatalf("wrapped.UnwrapExecQueryer() = %v, want inner", got)
 	}
-	if databaseSupportsReadOnlyRepeatableRead(nilDB) {
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(nilDB) {
 		t.Fatal("nil InstrumentedDB reported repeatable-read support")
 	}
-	if databaseSupportsReadOnlyRepeatableRead(wrapped) {
+	if pgshared.DatabaseSupportsReadOnlyRepeatableRead(wrapped) {
 		t.Fatal("InstrumentedDB wrapping plain ExecQueryer reported repeatable-read support")
 	}
-	if !databaseSupportsReadOnlyRepeatableRead(&InstrumentedDB{Inner: SQLDB{}}) {
+	if !pgshared.DatabaseSupportsReadOnlyRepeatableRead(&InstrumentedDB{Inner: SQLDB{}}) {
 		t.Fatal("InstrumentedDB wrapping SQLDB did not report repeatable-read support")
 	}
 }

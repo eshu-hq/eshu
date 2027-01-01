@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/observer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/recovery"
@@ -329,10 +331,10 @@ func newReducerFactStore(
 	identityCache *liveness.IdentityEpochCache,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) *postgres.FactStore {
-	store := postgres.NewFactStore(database)
+) *factstore.FactStore {
+	store := factstore.NewFactStore(database)
 	if identityCache != nil {
-		store = postgres.NewFactStoreWithIdentityCache(database, identityCache)
+		store = factstore.NewFactStoreWithIdentityCache(database, identityCache)
 	}
 	return store.WithInstruments(instruments).WithLogger(logger)
 }

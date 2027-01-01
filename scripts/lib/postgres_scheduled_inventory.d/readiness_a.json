@@ -1,11 +1,4 @@
 {
-  "go/internal/storage/postgres/active_generation_index_bench_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex"
-    ]
-  },
   "go/internal/storage/postgres/aws_cloud_runtime_drift_regional_scopes_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -44,13 +37,6 @@
       "TestContainerImageIdentitySupportFactsIndexAnchoredPlanAndBuffersLive"
     ]
   },
-  "go/internal/storage/postgres/drain_backstop_ci_domain_family_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestWave2HotQueriesDomainFamilyPruningLive"
-    ]
-  },
   "go/internal/storage/postgres/fact_domain_family_sql_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -65,26 +51,12 @@
       "TestFactDomainFamilyWritersPersistExactFamilyLive"
     ]
   },
-  "go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestFactRecordsCoreReaderPruningAndRetentionProbeLive"
-    ]
-  },
   "go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestFactRecordsDomainFamilyDualUniqDropLive",
       "TestFactRecordsDomainFamilyValidateConstraintLive"
-    ]
-  },
-  "go/internal/storage/postgres/fact_records_keyset_index_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestFactRecordsKeysetIndexLifecycleAndSeekLive"
     ]
   },
   "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
@@ -99,23 +71,6 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestGenerationTransitionsMatchesLegacyAndUsesTopNHeapsortLive"
-    ]
-  },
-  "go/internal/storage/postgres/identity_epoch_scope_gen_index_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestIdentityEpochAndPageDomainFamilyPruningLive",
-      "TestIdentityEpochScopeGenIndexPlanAndEquivalenceLive",
-      "TestKubernetesTopologyReopenEpochSemanticsAndPlanLive"
-    ]
-  },
-  "go/internal/storage/postgres/identity_epoch_snapshot_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive",
-      "TestIdentityPageQueryPlanUnderRepeatableReadLive"
     ]
   },
   "go/internal/storage/postgres/relationship_reference_keys_cutover_live_test.go": {

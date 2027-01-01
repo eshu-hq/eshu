@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
@@ -122,7 +124,7 @@ func TestDrainProjectorBaseMissingSupersedesAndRequestsReindexLive(t *testing.T)
 		t.Helper()
 		queue := projectorqueue.NewProjectorQueue(db, "proof-8779-bootstrap", time.Minute)
 		start := time.Now()
-		err := drainProjector(ctx, queue, postgres.NewFactStore(db), &fakeProjectionRunner{}, queue,
+		err := drainProjector(ctx, queue, factstore.NewFactStore(db), &fakeProjectionRunner{}, queue,
 			queue, queue, queue, 0, 1, nil, nil, nil)
 		t.Logf("bootstrap projector drained in %s (error: %v)", time.Since(start), err)
 	}

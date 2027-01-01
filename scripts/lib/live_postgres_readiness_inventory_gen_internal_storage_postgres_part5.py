@@ -36,17 +36,6 @@ TABLE = {
         "go/internal/storage/postgres/retire_reads_live_test.go": (
             "TestRetireUnclaimedLiveReadsUnaffected",
         ),
-        "go/internal/storage/postgres/satisfied_by_read_delta_live_test.go": (
-            "TestListActiveCrossplaneXRDFactsDeltaActiveScopeLive",
-            "TestCrossplaneSatisfiedByDeltaKeepsUnchangedEdgesLive",
-        ),
-        "go/internal/storage/postgres/satisfied_by_read_index_live_test.go": (
-            "TestCrossplaneXRDReadsUseThePartialIndexLive",
-            "TestCrossplaneCompositionReadsRideTheKeysetIndexLive",
-        ),
-        "go/internal/storage/postgres/satisfied_by_redrive_base_leg_live_test.go": (
-            "TestCrossplaneRedriveDiscoveryReshapeDifferentialLive",
-        ),
         "go/internal/storage/postgres/security_alert_impact_producer_store_live_test.go": (
             "TestReducerContentionGateSecurityAlertImpactProducerStateScopesToTheGeneration",
             "TestReducerContentionGateSecurityAlertImpactProducerStatePlanUsesScopeGenerationIndex",
@@ -89,20 +78,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/trigger_bootstrap_parity_live_test.go": (
             "TestWebhookTriggerStoreRunsOnBootstrapSchemaLive",
-        ),
-        "go/internal/storage/postgres/unchanged_skip_bench_live_test.go": (
-            "TestUnchangedSkipGuardBeforeAfter",
-        ),
-        "go/internal/storage/postgres/unchanged_skip_fencing_live_test.go": (
-            "TestUpsertFactBatchUnchangedGuardFencingMatrix",
-            "TestUpsertFactBatchUnchangedGuardTombstones",
-            "TestUpsertStreamingFactsAdmitsAllSkippedReplay",
-            "TestUpsertFactBatchUnchangedGuardConcurrentReplay",
-            "TestUpsertFactsUnchangedReplayAddsNoUpdates",
-        ),
-        "go/internal/storage/postgres/unchanged_skip_proof_live_test.go": (
-            "TestUpsertFactBatchSkipsUnchangedRow",
-            "TestUpsertFactBatchUnchangedGuardChangeMatrix",
         ),
         "go/internal/storage/postgres/workflow_terminal_failure_ack_live_test.go": (
             "TestCollectorTerminalFailureAcknowledgementSemanticsLive",

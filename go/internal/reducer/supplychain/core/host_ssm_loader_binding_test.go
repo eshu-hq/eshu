@@ -5,11 +5,11 @@ package core_test
 
 import (
 	core "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
 )
 
-// Compile-time checks pinning postgres.FactStore to the narrow cross-scope SSM ports.
+// Compile-time checks pinning factstore.FactStore to the narrow cross-scope SSM ports.
 var (
-	_ core.SSMHostFactLoaderForTest            = postgres.FactStore{}
-	_ core.SSMHostApplicationFactLoaderForTest = postgres.FactStore{}
+	_ core.SSMHostFactLoaderForTest            = factstore.FactStore{}
+	_ core.SSMHostApplicationFactLoaderForTest = factstore.FactStore{}
 )

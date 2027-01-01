@@ -9,8 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
@@ -33,7 +34,7 @@ func TestUpstreamListIsChunkedOnTheKeyProbe(t *testing.T) {
 	routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
 	routed.branchRows[factimpact.BranchVulnerabilityUpstreamCVEID] = [][2]string{{"kev-1", "vulnerability.known_exploited"}}
 	routed.facts["kev-1"] = "vulnerability.known_exploited"
-	loaded, stats, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
+	loaded, stats, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: ids})
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFactsWithStats: %v", err)
@@ -85,7 +86,7 @@ func upstreamChunkSizes(t *testing.T, longestList int) map[int]int {
 	sizes := map[int]int{}
 	for length := 1; length <= longestList; length++ {
 		routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-		if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+		if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 			supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: upstreamCVEIDs(length)}); err != nil {
 			t.Fatalf("ListActiveSupplyChainImpactFacts(%d ids): %v", length, err)
 		}
@@ -122,7 +123,7 @@ func TestUpstreamListAloneRunsSignalStatementsOnly(t *testing.T) {
 
 	ids := upstreamCVEIDs(300)
 	routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: ids}); err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts: %v", err)
 	}
@@ -148,7 +149,7 @@ func TestUpstreamListIsCleaned(t *testing.T) {
 	t.Parallel()
 
 	routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{UpstreamCVEIDs: []string{"", "  "}}); err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts: %v", err)
 	}

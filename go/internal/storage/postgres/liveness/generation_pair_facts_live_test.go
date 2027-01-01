@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/jackc/pgx/v5/stdlib"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
@@ -59,7 +61,7 @@ func TestFactStoreScopeGenerationPairFactsLive(t *testing.T) {
 	ctx, database := openPairProofDB(t)
 
 	seedScopeGenerationPairCorpus(t, ctx, database)
-	store := postgres.NewFactStore(postgres.SQLDB{DB: database})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: database})
 	verifyPairFactsSerialEquality(t, ctx, store)
 	verifyPairFactsPlans(t, ctx, database)
 	verifyPairFactsTimingAndRoundTrips(t, ctx, database)
@@ -185,7 +187,7 @@ FROM generate_series(0, $3::integer - 1) AS n`,
 	}
 }
 
-func serialPairFacts(t *testing.T, ctx context.Context, store *postgres.FactStore, pairs []factload.ScopeGenerationPair) []facts.Envelope {
+func serialPairFacts(t *testing.T, ctx context.Context, store *factstore.FactStore, pairs []factload.ScopeGenerationPair) []facts.Envelope {
 	t.Helper()
 	var out []facts.Envelope
 	for _, pair := range pairs {
@@ -213,7 +215,7 @@ func envelopeDigest(t *testing.T, envelopes []facts.Envelope) []string {
 	return digests
 }
 
-func assertPairEquality(t *testing.T, ctx context.Context, store *postgres.FactStore, label string, pairs []factload.ScopeGenerationPair) {
+func assertPairEquality(t *testing.T, ctx context.Context, store *factstore.FactStore, label string, pairs []factload.ScopeGenerationPair) {
 	t.Helper()
 	want := serialPairFacts(t, ctx, store, pairs)
 	got, err := store.ListFactsByKindForScopeGenerations(ctx, pairs, facts.ScannerWorkerAnalysisFactKind)
@@ -233,7 +235,7 @@ func assertPairEquality(t *testing.T, ctx context.Context, store *postgres.FactS
 	t.Logf("%s: batched == serial over %d pairs, %d rows", label, len(pairs), len(wantDigests))
 }
 
-func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *postgres.FactStore) {
+func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *factstore.FactStore) {
 	t.Helper()
 
 	got, err := store.ListFactsByKindForScopeGenerations(ctx, nil, facts.ScannerWorkerAnalysisFactKind)
@@ -266,7 +268,7 @@ func verifyPairFactsSerialEquality(t *testing.T, ctx context.Context, store *pos
 		{ScopeID: "image://derived/pair:13036:derived", GenerationID: "gen:13036:derived"},
 	}
 	if err := store.WithSupplyChainImpactSnapshot(ctx, func(loader factload.FactLoader[facts.Envelope]) error {
-		protected, ok := loader.(*postgres.FactStore)
+		protected, ok := loader.(*factstore.FactStore)
 		if !ok {
 			return fmt.Errorf("unexpected snapshot loader type %T", loader)
 		}
@@ -457,7 +459,7 @@ func (c *pairCountingDB) ExecContext(ctx context.Context, query string, args ...
 func verifyPairFactsTimingAndRoundTrips(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	counter := &pairCountingDB{inner: postgres.SQLDB{DB: database}}
-	store := postgres.NewFactStore(counter)
+	store := factstore.NewFactStore(counter)
 
 	for _, n := range []int{50, 200} {
 		pairs := make([]factload.ScopeGenerationPair, 0, n)

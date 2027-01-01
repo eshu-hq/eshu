@@ -27,7 +27,7 @@ SQL queries (`internal/storage/postgres`), or claim/lease/reap loops.
 ## Exported surface
 
 - `OwnedPackageTargetReader`: narrow core Postgres reader port satisfied by
-  `postgres.FactStore`.
+  `ownedpackage.Store`.
 - `DerivationConfiguration`: decoded `derive_from_owned_packages` settings.
 - `Planner`: implements `derivedplanner.FamilyPlanner` for
   `scope.CollectorPackageRegistry`.

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -45,7 +47,7 @@ func TestWorkloadCandidateProbeRefusedDialClassifiesAsConnection(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
+	store := factstore.NewFactStore(postgres.SQLDB{DB: db})
 	_, probeErr := store.ScopeMayHoldWorkloadCandidates(ctx, "scope-1", "gen-1")
 	if probeErr == nil {
 		t.Fatal("probe error = nil, want a refused-dial failure")

@@ -455,6 +455,32 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh readiness facts store database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_facts_store_scheduled'
+    - name: Run readiness facts store proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_facts_store_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_facts_store_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_facts_store_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_facts_store)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/facts/store -run "${selector}" | tee "${RUNNER_TEMP}/readiness_facts_store.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_facts_store.jsonl" --group readiness_facts_store
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload readiness proof streams
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -478,5 +504,6 @@ runs:
           ${{ runner.temp }}/readiness_b_clouddrift.jsonl
           ${{ runner.temp }}/readiness_b_freshness.jsonl
           ${{ runner.temp }}/readiness_b_liveness.jsonl
+          ${{ runner.temp }}/readiness_facts_store.jsonl
         if-no-files-found: error
         retention-days: 14

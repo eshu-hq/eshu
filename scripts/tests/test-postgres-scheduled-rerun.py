@@ -27,10 +27,11 @@ LEG_FILES = {
     "freshness-b": ("freshness_links_b.jsonl",),
     "ack": ("ack_family.jsonl",),
     "ack-reducer": ("ack_family_reducer.jsonl",),
+    "ack-facts-store": ("ack_family_facts_store.jsonl",),
     "bulk": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES
                   if group not in {"freshness_links_scale", "freshness_links_a",
                                    "freshness_links_b", "ack_family",
-                                   "ack_family_reducer",
+                                   "ack_family_reducer", "ack_family_facts_store",
                                    *MODULE.STORAGE_GROUPS,
                                    *MODULE.READINESS_GROUPS}),
     "storage": tuple(f"{group}.jsonl" for group in MODULE.PACKAGES

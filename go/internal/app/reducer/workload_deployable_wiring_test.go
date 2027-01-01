@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -41,7 +43,6 @@ import (
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
@@ -734,7 +735,7 @@ func TestCloudInventoryAdmissionWiringEnablesTerraformOriginAndStateLookup(t *te
 	}
 
 	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
-		FactLoader:                                 postgres.NewFactStore(nil),
+		FactLoader:                                 factstore.NewFactStore(nil),
 		AppliedAsEdgeWriter:                        writers.AppliedAsEdge,
 		TerraformStateCloudARNLookup:               stateLookup,
 		TerraformStateNodeExistence:                tfstatecloud.GraphStateNodeExistenceLookup{Graph: stubCypherReader{}},

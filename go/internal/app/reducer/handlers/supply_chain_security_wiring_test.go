@@ -8,9 +8,10 @@ import (
 	"database/sql"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	supplyimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/impact"
@@ -44,7 +45,7 @@ func (wiringTestFence) ReadAtOrAfterLSN(context.Context, string, func(context.Co
 func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 	t.Parallel()
 
-	built := BuildSupplyChainSecurityHandlers(wiringTestDB{}, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	built := BuildSupplyChainSecurityHandlers(wiringTestDB{}, factstore.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	loader, ok := built.SupplyChainImpactAuthorizedEvidenceLoader.(*supplyevidence.AuthorizedSupplyChainImpactEvidenceLoader)
 	if !ok || loader == nil {
 		t.Fatalf("loader = %T, want *supplyevidence.AuthorizedSupplyChainImpactEvidenceLoader", built.SupplyChainImpactAuthorizedEvidenceLoader)
@@ -53,13 +54,13 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 		t.Fatal("RequireSupplyChainImpactAuthorizedEvidenceLoader = false, want the loader registered")
 	}
 
-	fencedStore := postgres.FactStore{}.WithLSNFencedReader(wiringTestFence{})
+	fencedStore := factstore.FactStore{}.WithLSNFencedReader(wiringTestFence{})
 	fenced := BuildSupplyChainSecurityHandlers(wiringTestDB{}, *fencedStore, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if fenced.SupplyChainImpactAuthorizedEvidenceLoader == nil {
 		t.Fatal("fenced loader is nil, want the rewired loader")
 	}
 
-	bare := BuildSupplyChainSecurityHandlers(nil, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	bare := BuildSupplyChainSecurityHandlers(nil, factstore.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if bare.SupplyChainImpactAuthorizedEvidenceLoader != nil {
 		t.Fatalf("loader = %T with a nil database, want nil", bare.SupplyChainImpactAuthorizedEvidenceLoader)
 	}
@@ -82,14 +83,14 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 	}
 	probeDB := wiringTestDB{}
 	wiredStore := loader.FactStoreFactory(probeDB, nil, nil, nil)
-	if _, ok := wiredStore.(*postgres.FactStore); !ok {
-		t.Fatalf("FactStoreFactory returned %T, want *postgres.FactStore", wiredStore)
+	if _, ok := wiredStore.(*factstore.FactStore); !ok {
+		t.Fatalf("FactStoreFactory returned %T, want *factstore.FactStore", wiredStore)
 	}
 	if got := loader.SnapshotDatabase(wiredStore); got != probeDB {
 		t.Fatalf("SnapshotDatabase(wiredStore) = %v, want %v", got, probeDB)
 	}
 
-	codeBuilt := BuildCodeEvidenceHandlers(wiringTestDB{}, postgres.FactStore{}, appgraph.CanonicalWriters{}, nil, nil)
+	codeBuilt := BuildCodeEvidenceHandlers(wiringTestDB{}, factstore.FactStore{}, appgraph.CanonicalWriters{}, nil, nil)
 	if _, ok := codeBuilt.AdvisoryGroupWinnersReader.(supplyimpact.WinnersReader); !ok {
 		t.Fatalf("AdvisoryGroupWinnersReader = %T, want supplyimpact.WinnersReader", codeBuilt.AdvisoryGroupWinnersReader)
 	}

@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -62,7 +63,7 @@ func TestCVEListIsChunkedOnTheKeyProbe(t *testing.T) {
 				t.Parallel()
 
 				routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-				if _, stats, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
+				if _, stats, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFactsWithStats(context.Background(),
 					supplychaincore.SupplyChainImpactFactFilter{CVEIDs: list}); err != nil {
 					t.Fatalf("ListActiveSupplyChainImpactFactsWithStats: %v", err)
 				} else {
@@ -108,7 +109,7 @@ func TestCVEChunksUnionEveryStatement(t *testing.T) {
 		branchRowsPerEntry: map[string]string{cveChunkBranch: "vulnerability.cve"},
 		facts:              facts,
 	}
-	loaded, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+	loaded, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: ids})
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts: %v", err)
@@ -134,7 +135,7 @@ func TestCVEChunksKeepOneSnapshotAndDedupe(t *testing.T) {
 		branchRows: map[string][][2]string{cveChunkBranch: {{"cve-fact", "vulnerability.cve"}}},
 		facts:      map[string]string{"cve-fact": "vulnerability.cve"},
 	}
-	loaded, _, err := postgres.NewFactStore(cveChunkBeginCounter{routed, &begins}).ListActiveSupplyChainImpactFacts(context.Background(),
+	loaded, _, err := factstore.NewFactStore(cveChunkBeginCounter{routed, &begins}).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: cveChunkIDs(1000)})
 	if err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts: %v", err)
@@ -161,7 +162,7 @@ func TestCVEChunkFailureFailsTheWholeLoad(t *testing.T) {
 
 	failure := errors.New("statement timeout")
 	routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-	loaded, _, err := postgres.NewFactStore(cveChunkFailAfter{routed, 2, failure}).ListActiveSupplyChainImpactFacts(context.Background(),
+	loaded, _, err := factstore.NewFactStore(cveChunkFailAfter{routed, 2, failure}).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: cveChunkIDs(1000)})
 	if !errors.Is(err, failure) {
 		t.Fatalf("error = %v, want the statement failure", err)
@@ -179,7 +180,7 @@ func TestCVEChunkingLeavesOtherCVEStatementsWhole(t *testing.T) {
 
 	ids := cveChunkIDs(500)
 	routed := &supplyChainImpactRoutingDB{branchRows: map[string][][2]string{}, facts: map[string]string{}}
-	if _, _, err := postgres.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
+	if _, _, err := factstore.NewFactStore(routed).ListActiveSupplyChainImpactFacts(context.Background(),
 		supplychaincore.SupplyChainImpactFactFilter{CVEIDs: ids}); err != nil {
 		t.Fatalf("ListActiveSupplyChainImpactFacts: %v", err)
 	}

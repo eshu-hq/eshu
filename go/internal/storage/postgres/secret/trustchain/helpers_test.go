@@ -8,12 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 func newTestEvidenceLoader(database *fake.ExecQueryer) EvidenceLoader {
-	return NewEvidenceLoader(database, postgres.NewFactStore(database))
+	return NewEvidenceLoader(database, factstore.NewFactStore(database))
 }
 
 func containsSQLForTest(s, substr string) bool {
