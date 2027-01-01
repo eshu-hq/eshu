@@ -50,7 +50,7 @@ For inline unit-test `rules.RulePack` values without `Declarative`, `Evaluate`
 runs the legacy `admission.Evaluate` + `admitWinners` path.
 
 Results are then sorted by `(CorrelationKey ascending, admitted before
-rejected, ID ascending)` with `slices.SortFunc`.
+non-admitted, ID ascending)` with `slices.SortFunc`.
 
 ## Exported surface
 

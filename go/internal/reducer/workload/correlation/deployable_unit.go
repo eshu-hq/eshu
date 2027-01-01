@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -405,7 +407,9 @@ func evaluateDeployableUnitCandidates(
 }
 
 // resolveCrossPackDeployableUnitTies enforces abstain_ambiguous when two
-// admitted candidates from different rule packs share one CorrelationKey.
+// admitted candidates from different rule packs share one CorrelationKey, and
+// keeps Result.Intents and CompetingWith aligned with the rewritten state so
+// downgraded candidates never retain admitted or derive intents.
 func resolveCrossPackDeployableUnitTies(results []engine.Result) {
 	admittedByKey := make(map[string][]int)
 	for i := range results {
@@ -414,7 +418,14 @@ func resolveCrossPackDeployableUnitTies(results []engine.Result) {
 			admittedByKey[key] = append(admittedByKey[key], i)
 		}
 	}
-	for _, indices := range admittedByKey {
+	keys := make([]string, 0, len(admittedByKey))
+	for key := range admittedByKey {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+
+	for _, key := range keys {
+		indices := admittedByKey[key]
 		if len(indices) < 2 {
 			continue
 		}
@@ -428,6 +439,14 @@ func resolveCrossPackDeployableUnitTies(results []engine.Result) {
 				top = append(top, idx)
 			}
 		}
+		topDecisionIDs := make([]string, 0, len(top))
+		for _, idx := range top {
+			if id := decisionIDOfResult(results[idx]); id != "" {
+				topDecisionIDs = append(topDecisionIDs, id)
+			}
+		}
+		slices.Sort(topDecisionIDs)
+
 		if len(top) == 1 {
 			winner := top[0]
 			for _, idx := range indices {
@@ -436,6 +455,8 @@ func resolveCrossPackDeployableUnitTies(results []engine.Result) {
 				}
 				results[idx].Candidate.State = correlationmodel.CandidateStateSuperseded
 				results[idx].Candidate.RejectionReasons = append(results[idx].Candidate.RejectionReasons, correlationmodel.RejectionReasonLostTieBreak)
+				results[idx].CompetingWith = slices.Clone(topDecisionIDs)
+				rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateSuperseded, evaluator.ReasonOutranked, topDecisionIDs)
 			}
 			continue
 		}
@@ -443,11 +464,70 @@ func resolveCrossPackDeployableUnitTies(results []engine.Result) {
 			if results[idx].Candidate.Confidence < topConf {
 				results[idx].Candidate.State = correlationmodel.CandidateStateSuperseded
 				results[idx].Candidate.RejectionReasons = append(results[idx].Candidate.RejectionReasons, correlationmodel.RejectionReasonLostTieBreak)
+				results[idx].CompetingWith = slices.Clone(topDecisionIDs)
+				rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateSuperseded, evaluator.ReasonOutranked, topDecisionIDs)
 				continue
 			}
+			peers := otherDecisionIDs(topDecisionIDs, decisionIDOfResult(results[idx]))
 			results[idx].Candidate.State = correlationmodel.CandidateStateAmbiguous
+			results[idx].CompetingWith = peers
+			rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateAmbiguous, evaluator.ReasonTiedConfidence, peers)
 		}
 	}
+}
+
+func decisionIDOfResult(res engine.Result) string {
+	for _, in := range res.Intents {
+		if in.Kind == evaluator.IntentAdmissionDecision {
+			if in.DecisionID != "" {
+				return in.DecisionID
+			}
+			if in.ID != "" {
+				return in.ID
+			}
+		}
+	}
+	return res.Candidate.ID
+}
+
+func otherDecisionIDs(sortedIDs []string, self string) []string {
+	out := make([]string, 0, len(sortedIDs))
+	for _, id := range sortedIDs {
+		if id == self {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+func rewriteCrossPackDecisionIntent(
+	res *engine.Result,
+	state correlationmodel.CandidateState,
+	reason string,
+	competing []string,
+) {
+	filtered := make([]evaluator.Intent, 0, len(res.Intents))
+	for _, in := range res.Intents {
+		if in.Kind != evaluator.IntentAdmissionDecision {
+			continue
+		}
+		in.State = state
+		in.Label = string(state)
+		props := maps.Clone(in.Properties)
+		if props == nil {
+			props = map[string]string{}
+		}
+		props["reason"] = reason
+		if len(competing) > 0 {
+			props["competing_with"] = strings.Join(competing, ",")
+		} else {
+			delete(props, "competing_with")
+		}
+		in.Properties = props
+		filtered = append(filtered, in)
+	}
+	res.Intents = filtered
 }
 
 func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack {
