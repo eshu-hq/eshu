@@ -62,10 +62,12 @@ on:
           - contention
 permissions:
   contents: read
-# Workflow-level concurrency intentionally serializes scheduled crons on main
-# (cancel-in-progress is false on non-PR events).
+# Workflow-level concurrency isolates each scheduled cron by its schedule
+# expression so a delayed cron never cancels a sibling nightly lane, while
+# serializing same-event runs on main (cancel-in-progress is false on non-PR
+# events).
 concurrency:
-  group: live-postgres-${{ github.event_name }}-${{ github.ref }}
+  group: live-postgres-${{ github.event_name }}-${{ github.event_name == 'schedule' && github.event.schedule || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
 # bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept

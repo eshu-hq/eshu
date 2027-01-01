@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 FRAGMENTS = ROOT / "specs" / "ci" / "pr-workflows.d"
 PLAN_FILTER = ROOT / "scripts" / "ci" / "pr-plan-v2.jq"
-POSTGRES_GROUP = "live-postgres-${{ github.event_name }}-${{ github.ref }}"
+POSTGRES_GROUP = "live-postgres-${{ github.event_name }}-${{ github.event_name == 'schedule' && github.event.schedule || github.ref }}"
 PR_CANCEL = "${{ github.event_name == 'pull_request' }}"
 FULL_MODE_IF = "${{ github.event_name == 'pull_request' && needs.pr-plan.outputs.mode == 'full' }}"
 FULL_MODE_RUN = 'test "${{ needs.pr-plan.outputs.mode }}" = full'
