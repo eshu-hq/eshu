@@ -19,7 +19,10 @@
 // 006_security_alert_reconciliations_current_backfill.sql,
 // 007_harden_security_definer_search_path.sql,
 // 008_fact_records_active_fact_kind_idx_parent.sql, concurrent leaf builds
-// 009-016, and 017_fact_records_active_fact_kind_idx_attach.sql).
+// 009-016, 017_fact_records_active_fact_kind_idx_attach.sql,
+// 018_fact_records_active_fact_kind_idx_drop_v1.sql,
+// 019_fact_records_active_fact_kind_idx_v2_parent.sql, concurrent v2 leaf
+// builds 020-027, and 028_fact_records_active_fact_kind_idx_v2_attach.sql).
 // Regenerate with scripts/generate-postgres-v1-baseline.sh; never hand-edit
 // a shipped baseline. It also exports single-source
 // index-expression helpers (CloudResourceOwnerSearchTextSQL,

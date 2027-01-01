@@ -59,23 +59,46 @@ definitions plus one committed deferred-variant body:
   table can no longer shadow the tables the SECURITY DEFINER triggers write.
   Fails closed if `current_schema()` is NULL or a function is absent in
   `public`; warns and skips absent functions in isolated test schemas.
-- `008_fact_records_active_fact_kind_idx_parent.sql` -- metadata-only
+- `008_fact_records_active_fact_kind_idx_parent.sql` -- metadata-only v1
   `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
   fact_records (domain_family, fact_kind, scope_id, generation_id,
-  observed_at, fact_id) WHERE is_tombstone = FALSE`. Leading with the
-  partition key `domain_family` keeps legacy partial expression indexes
-  immune to stale-statistics hijacking while matching `facts/reader`'s
-  baked-in single-family literal. The parent stays invalid until 017 attaches
-  every leaf.
+  observed_at, fact_id) WHERE is_tombstone = FALSE` (superseded by
+  `018`–`028`). The parent stays invalid until 017 attaches every leaf.
 - `009`..`016` -- one bare `CREATE INDEX CONCURRENTLY IF NOT EXISTS` per
-  `domain_family` leaf (`fact_records_<family>_active_fact_kind_idx`). Each
-  file is a sole concurrent-index statement so bootstrap disables
-  `lock_timeout` and the build does not block that leaf's writers.
+  `domain_family` leaf (`fact_records_<family>_active_fact_kind_idx`, v1).
 - `017_fact_records_active_fact_kind_idx_attach.sql` -- guarded
-  `ALTER INDEX ... ATTACH PARTITION` for all eight leaves, with
+  `ALTER INDEX ... ATTACH PARTITION` for all eight v1 leaves.
+- `018_fact_records_active_fact_kind_idx_drop_v1.sql` -- `current_schema()`-
+  qualified guarded drop of the v1 `fact_records_active_fact_kind_idx` parent
+  (cascading to attached v1 leaves) plus a guarded sweep of any detached v1
+  leaf indexes left by an interrupted `009`–`016` bootstrap, dropping only
+  objects whose `pg_get_indexdef` still leads with `(domain_family,`. Leading
+  with the constant partition key `domain_family` gave every leaf
+  `correlation = 1.0`, causing PostgreSQL 18 `btcostestimate` to price random
+  `Index Scan` plans below narrower partial `Bitmap Index Scan` anchors (16x
+  buffer regression on `vulnerability_suppression`). Because shipped
+  migrations `008`–`017` stay immutable, a fresh bootstrap against
+  pre-populated tables builds the v1 tree in `008`–`017`, drops it in `018`,
+  and rebuilds v2 in `019`–`028` by design.
+- `019_fact_records_active_fact_kind_idx_v2_parent.sql` -- metadata-only v2
+  `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
+  fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)
+  WHERE is_tombstone = FALSE AND domain_family IN (...)`. Leading on
+  `fact_kind` restores accurate correlation estimates and lets the 8-family
+  fallback keep keyset order, while the closed 8-family `domain_family IN`
+  partial predicate keeps legacy queries without a `domain_family` filter
+  from picking this index under stale statistics.
+- `020`..`027` -- one bare `CREATE INDEX CONCURRENTLY IF NOT EXISTS` per
+  `domain_family` leaf (`fact_records_<family>_active_fact_kind_idx`, v2).
+  Each file is a sole concurrent-index statement so bootstrap disables
+  `lock_timeout` and the build does not block that leaf's writers. Note:
+  between `018` and `028` no active-fact-kind index exists while leaves build.
+- `028_fact_records_active_fact_kind_idx_v2_attach.sql` -- guarded
+  `ALTER INDEX ... ATTACH PARTITION` for all eight v2 leaves, with
   `to_regclass(format('%I.%I', current_schema(), '<index_name>'))` catalog
-  lookups and fail-closed `RAISE EXCEPTION` if the parent or any leaf index
-  is missing. Serves `facts/reader`'s generic cross-scope reads.
+  lookups, fail-closed `RAISE EXCEPTION` if the parent or any leaf index is
+  missing, and a final `indisvalid` check on the partitioned parent. Serves
+  `facts/reader`'s generic cross-scope reads.
   The 25 bespoke per-domain partial indexes on `fact_records` are scheduled
   for retirement once this generic index covers those reads.
 

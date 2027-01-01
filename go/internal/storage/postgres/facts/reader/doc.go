@@ -4,12 +4,15 @@
 // Package reader is the generic fact read port for declarative rule packs.
 //
 // FactReader serves two reads from one partitioned partial index,
-// fact_records_active_fact_kind_idx (domain_family, fact_kind, scope_id,
-// generation_id, observed_at, fact_id) WHERE is_tombstone = FALSE (migrations
-// 008-017). Leading with the partition key domain_family matches the baked-in
-// partition-pruning literal and prevents legacy queries without a domain_family
-// predicate from picking this index over narrower partial expression indexes
-// when statistics are stale:
+// fact_records_active_fact_kind_idx (fact_kind, scope_id, generation_id,
+// observed_at, fact_id) WHERE is_tombstone = FALSE AND domain_family IN (...)
+// (rebuilt in migrations 018-028, #13789). Leading on fact_kind keeps
+// PostgreSQL 18 btcostestimate from treating every partition leaf as
+// correlation=1.0 and preserves MergeAppend keyset order on the 8-family
+// fallback, while keeping domain_family IN (all 8 families) in the partial
+// predicate prevents legacy queries without a domain_family filter from
+// picking this index over narrower partial expression indexes under stale
+// statistics:
 //
 //   - ListFactsByKind reads one scope generation, the same-scope shape.
 //   - ListActiveFactsByKinds reads the active generation of every scope,

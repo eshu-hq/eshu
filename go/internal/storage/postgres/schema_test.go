@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
@@ -35,6 +36,27 @@ func TestBootstrapDefinitionsAreOrderedAndComplete(t *testing.T) {
 		if strings.TrimSpace(def.SQL) == "" {
 			t.Fatalf("definition %q has empty SQL", def.Name)
 		}
+	}
+}
+
+// TestFactRecordActiveFactKindIndexSQLMatchesAllDomainFamiliesPredicate pins
+// factRecordActiveFactKindIndexSQL against pgshared.AllDomainFamiliesPredicateLiteral
+// so adding a domain family cannot silently drift the Go schema mirror from the
+// closed-enum partial predicate in migrations 019-027.
+func TestFactRecordActiveFactKindIndexSQLMatchesAllDomainFamiliesPredicate(t *testing.T) {
+	t.Parallel()
+
+	if !containsSQLForTest(factRecordActiveFactKindIndexSQL, "ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)") {
+		t.Fatal("factRecordActiveFactKindIndexSQL must lead on (fact_kind, scope_id, generation_id, observed_at, fact_id)")
+	}
+	want := "WHEREis_tombstone=FALSEANDdomain_familyIN(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
+	compact := strings.Join(strings.Fields(factRecordActiveFactKindIndexSQL), "")
+	if !strings.Contains(compact, want) {
+		t.Fatalf("factRecordActiveFactKindIndexSQL partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s)", pgshared.AllDomainFamiliesPredicateLiteral)
+	}
+	mutated := strings.Join(strings.Fields(strings.Replace(factRecordActiveFactKindIndexSQL, "'operations', ", "", 1)), "")
+	if strings.Contains(mutated, want) {
+		t.Fatal("seeded-RED: dropping a family from factRecordActiveFactKindIndexSQL must fail the predicate parity check")
 	}
 }
 
