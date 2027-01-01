@@ -121,16 +121,19 @@ curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu-local/main/scripts/ins
   | ESHU_LOCAL_VERSION=v0.1.0 sh
 export PATH="$HOME/.local/bin:$PATH"
 
+cd /path/to/your/repo
 eshu-local index                      # Index any local git worktree into SQLite
-eshu-local dead-code                  # Query exact dead code from the CLI
+eshu-local dead-code                  # List dead-code candidates with a truth label
 eshu-local mcp                        # Serve the graph to coding agents over stdio MCP
 ```
 
 `eshu-local` runs in-process over embedded SQLite on macOS and Linux
-(`x86_64`/`arm64`). Nothing else has to start: no containers, no Postgres, no
-Neo4j, and no extra clones. `eshu-local hooks snippet --client claude` prints
-ready-to-paste MCP client config for Claude; swap `--client` for `codex` or
-`antigravity` when that is the agent you use.
+(`x86_64`/`arm64`). Results are `derived` by default; on Go code,
+`eshu-local dead-code --go-typecheck` can certify them `exact`. Nothing else
+has to start: no containers, no Postgres, no Neo4j, and no extra clones.
+`eshu-local hooks snippet --client claude` prints ready-to-paste MCP client
+config for Claude; swap `--client` for `codex` or `antigravity` when that is
+the agent you use.
 
 ### Option 2: Org-Scale Demo & Production Stack (Postgres + Neo4j via Docker Compose / Helm)
 
