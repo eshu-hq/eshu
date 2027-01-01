@@ -2,7 +2,7 @@
 
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/eshu-hq/eshu?style=flat-square" alt="License"></a>
-  <a href="https://github.com/eshu-hq/eshu/actions/workflows/test.yml"><img src="https://github.com/eshu-hq/eshu/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/eshu-hq/eshu/actions/workflows/ci.yml"><img src="https://github.com/eshu-hq/eshu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="docs/public/reference/code-coverage.md"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Feshu-hq%2Feshu%2Fmain%2Fdocs%2Fpublic%2Freference%2Fcode-coverage-shield.json" alt="Go code coverage"></a>
   <a href="docs/public/index.md"><img src="https://img.shields.io/badge/docs-MkDocs-blue?style=flat-square" alt="Docs"></a>
   <a href="docs/public/mcp/index.md"><img src="https://img.shields.io/badge/MCP-compatible-green?style=flat-square" alt="MCP compatible"></a>
@@ -110,13 +110,51 @@ accurately. See [Truth labels](docs/public/reference/truth-label-protocol.md).
 
 ## Quickstart
 
+### Option 1: 60-Second Local Mode (zero Docker, zero repo clones)
+
+Install the SHA256-verified [`eshu-local`](https://github.com/eshu-hq/eshu-local)
+binary and query any local git worktree. This path needs no Docker, no second
+repository clone, and no Go toolchain:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu-local/main/scripts/install.sh \
+  | ESHU_LOCAL_VERSION=v0.1.0 sh
+export PATH="$HOME/.local/bin:$PATH"
+
+cd /path/to/your/repo
+eshu-local index
+eshu-local dead-code
+eshu-local mcp
+```
+
+`eshu-local index` builds the local SQLite code graph for the current git
+worktree, `eshu-local dead-code` lists dead-code candidates with a truth label,
+and `eshu-local mcp` serves the graph to coding agents over stdio MCP.
+
+`eshu-local` runs in-process over embedded SQLite on macOS and Linux
+(`x86_64`/`arm64`). Results are `derived` by default; on Go code with Go
+installed, `eshu-local dead-code --go-typecheck` can certify them `exact`.
+Nothing else has to start: no containers, no Postgres, no Neo4j, and no extra
+clones. `eshu-local hooks snippet --client claude` prints ready-to-paste MCP
+client config for Claude; swap `--client` for `codex` or `antigravity` when
+that is the agent you use.
+
+### Option 2: Org-Scale Demo & Production Stack (Postgres + Neo4j via Docker Compose / Helm)
+
+Stay on Option 1 while you are indexing one laptop worktree and asking code
+questions over local SQLite. Scale up to the org-wide multi-repo context graph
+when you need cross-repo dependencies, cloud/IaC/incident/advisory collectors, or
+a shared team Console, HTTP API, and hosted MCP. That stack stores facts in
+Postgres and the graph in Neo4j, and it runs with Docker Compose or Helm from
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
+
 > [!WARNING]
 > Local Compose stacks ship placeholder passwords and a known encryption key
 > for evaluation only (`compose/docker-compose.yaml` binds ports to
 > `127.0.0.1`). For shared deployments, use Helm from
 > [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
-### 1. Zero-credential demo (`eshu demo up`)
+#### Zero-credential demo (`eshu demo up`)
 
 Install the SHA256-verified standalone
 [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`v0.2.3+`, Linux and
@@ -138,20 +176,24 @@ cd eshu-deploy && eshu demo up
 first truth-labeled answer. Tear it down cleanly with `eshu demo down`. See
 [Demo mode](docs/public/getting-started/first-five-questions.md#start-the-demo-stack).
 
-### 2. Run on your own repositories (Docker Compose + Neo4j)
+#### Run on your own repositories (Docker Compose + Neo4j)
 
 The default stack (`compose/docker-compose.yaml` in `eshu-deploy`) runs Neo4j,
-Postgres, and pre-built images (`ghcr.io/eshu-hq/eshu:0.1.0`,
+Postgres, and pre-built images (`ghcr.io/eshu-hq/eshu:0.1.1`,
 `ghcr.io/eshu-hq/eshu-api:0.7.0`, `ghcr.io/eshu-hq/eshu-mcp:0.3.2`):
 
 ```bash
 git clone https://github.com/eshu-hq/eshu-deploy.git && cd eshu-deploy
-export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"  # absolute path; repos need .git
+export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"
 export ESHU_API_KEY="$(openssl rand -hex 24)"
 
 docker compose -f compose/docker-compose.yaml up -d
-eshu first-run                                         # confirm readiness + first bounded query
+eshu first-run
 ```
+
+Set `ESHU_FILESYSTEM_HOST_ROOT` to an absolute path containing `.git`
+repositories; `eshu first-run` confirms readiness and runs the first bounded
+query.
 
 HTTP API listens on `:8080` and MCP on `:8081`. See
 [First successful run](docs/public/getting-started/first-successful-run.md),
@@ -161,7 +203,7 @@ and [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kube
 To build backend containers or host binaries from a local `eshu` checkout, see
 [DEVELOPING.md](DEVELOPING.md#building-core-binaries-locally).
 
-### 3. Connect your AI assistant (MCP)
+#### Connect your AI assistant (hosted Streamable HTTP MCP)
 
 `ghcr.io/eshu-hq/eshu-mcp:0.3.2` serves Streamable HTTP at
 `http://localhost:8081/mcp` (230 read-only tools, 226 under
@@ -199,11 +241,11 @@ Cursor, VS Code, and Codex snippets, and
 [MCP client authentication](docs/public/operate/mcp-client-auth.md) for scoped
 tokens on shared machines.
 
-**Which binary?** Most users only need standalone
+**Which binary?** Start with [`eshu-local`](https://github.com/eshu-hq/eshu-local)
+for the zero-Docker laptop path. Use standalone
 [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`scripts/install.sh`,
-`v0.2.3+`). Zero-Docker local SQLite MCP lives in
-[`eshu-local`](https://github.com/eshu-hq/eshu-local), and the 7 pure-Go core
-service/operator binaries (`eshu-admin`, `eshu-ingester`, `eshu-reducer`,
+`v0.2.3+`) for the demo stack, `first-run`, and hosted MCP setup. The 7 pure-Go
+core service/operator binaries (`eshu-admin`, `eshu-ingester`, `eshu-reducer`,
 `eshu-bootstrap-index`, `eshu-bootstrap-data-plane`,
 `eshu-collector-component-extension`, `eshu-derived-planner`) live in this
 repository. To write a collector, use
@@ -236,7 +278,7 @@ and [DEVELOPING.md](DEVELOPING.md).
 
 ## Maturity At A Glance
 
-Core `v0.1.0` is Eshu's first `0.1.x` release (`0.x` pre-release line; pin
+Core `v0.1.1` is the current published `0.1.x` release (`0.x` pre-release line; pin
 versions and check release notes before upgrading).
 
 | Area | Status |
