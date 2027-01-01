@@ -382,11 +382,12 @@ func canonicalWarningScope(raw string) (string, bool) {
 // computePartialPruneKinds returns the sorted list of observed static
 // Kubernetes kinds that are proven safe to prune on a partial cluster
 // snapshot. It fails closed (returns nil) if there are no rows, no active
-// warnings explaining why the snapshot is partial, any warning naming another
-// cluster, any blocking warning with a blank/unknown scope, or any blocking
-// warning on "namespaces".
+// blocking warning explaining why the snapshot is partial (including when only
+// benign warnings such as invalid_owner_reference or selector_ambiguous are
+// present), any warning naming another cluster, any blocking warning with a
+// blank/unknown scope, or any blocking warning on "namespaces".
 func computePartialPruneKinds(clusterID string, warnings []collectionWarning, rows []pgkubernetes.Object) []string {
-	if clusterID == "" || len(rows) == 0 || len(warnings) == 0 {
+	if clusterID == "" || len(rows) == 0 {
 		return nil
 	}
 	warnedScopes := make(map[string]struct{}, len(warnings))
@@ -402,6 +403,9 @@ func computePartialPruneKinds(clusterID string, warnings []collectionWarning, ro
 			return nil
 		}
 		warnedScopes[scope] = struct{}{}
+	}
+	if len(warnedScopes) == 0 {
+		return nil
 	}
 	observedKinds := make(map[string]struct{}, len(rows))
 	for _, row := range rows {

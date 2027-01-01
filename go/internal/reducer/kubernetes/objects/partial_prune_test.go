@@ -154,6 +154,11 @@ func TestProjectPartialSnapshotFailsClosedOnUnsafeOrMissingWarnings(t *testing.T
 	}{
 		{"no warnings", []facts.Envelope{pod}},
 		{"only tombstoned warning", []facts.Envelope{pod, tombstoneWarn}},
+		{"only benign warnings", []facts.Envelope{
+			pod,
+			warningEnv(t, "w-benign-own", "c1", "invalid_owner_reference", "functionrevision"),
+			warningEnv(t, "w-benign-sel", "c1", "selector_ambiguous", "ingresses"),
+		}},
 		{"namespaces bare warning", []facts.Envelope{pod, safeWarn, warningEnv(t, "w-ns", "c1", "forbidden_resource", "namespaces")}},
 		{"namespaces gvr warning", []facts.Envelope{pod, safeWarn, warningEnv(t, "w-ns", "c1", "forbidden_resource", "core/v1/namespaces")}},
 		{"blank resource_scope", []facts.Envelope{pod, safeWarn, warningEnv(t, "w-blank", "c1", "forbidden_resource", "")}},

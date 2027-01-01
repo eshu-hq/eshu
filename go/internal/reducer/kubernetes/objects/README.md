@@ -42,7 +42,7 @@ or worker lane is needed. `cmd/reducer` wires
 | --- | --- |
 | Cluster | Intent `cluster_id` wins. When blank, the single cluster the objects and tombstones name is used. An object or tombstone naming another cluster is quarantined on `cluster_id` and blocks the prune. |
 | Secret source | `observation_source` must be `inferred_ref` or `live_metadata` (exact). Anything else is quarantined by the decode seam. |
-| Completeness | Full-cluster prune runs only when the intent is `reconcile_complete`, no warning has a blocking reason, and nothing was quarantined (`PruneStatus="applied"`). On partial snapshots with zero quarantined facts, at least one active same-cluster warning explaining partialness, and every blocking warning matching a known non-`namespaces` scope (bare collector token or canonical `<group>/<version>/<resource>` token), observed static kinds whose required collector scopes had zero blocking warnings prune per-kind (`PruneKinds`, `PruneStatus="partial_applied"`). Dynamic Crossplane kinds, warned kinds, `Secret` when any workload/ingress/externalsecrets/secretproviderclasses scope is warned, empty kinds, foreign-cluster warnings, unknown scopes, and zero-warning partials fail closed. Benign reasons: `invalid_owner_reference`, `selector_ambiguous`. Unknown reasons block. |
+| Completeness | Full-cluster prune runs only when the intent is `reconcile_complete`, no warning has a blocking reason, and nothing was quarantined (`PruneStatus="applied"`). On partial snapshots with zero quarantined facts, at least one active same-cluster blocking warning explaining partialness, and every blocking warning matching a known non-`namespaces` scope (bare collector token or canonical `<group>/<version>/<resource>` token), observed static kinds whose required collector scopes had zero blocking warnings prune per-kind (`PruneKinds`, `PruneStatus="partial_applied"`). Dynamic Crossplane kinds, warned kinds, `Secret` when any workload/ingress/externalsecrets/secretproviderclasses scope is warned, empty kinds, foreign-cluster warnings, unknown scopes, benign-only warnings, and zero-warning partials fail closed. Benign reasons: `invalid_owner_reference`, `selector_ambiguous`. Unknown reasons block. |
 | Tombstones | An `IsTombstone` fact becomes a deletion under the store fencing rule, partial or complete. A tombstone-only generation resolves its cluster from the tombstone `cluster_id`. A missing `object_id` is quarantined on `object_id`, a zero `ObservedAt` on `observed_at`. |
 | Prune bounds | Watermark = earliest `ObservedAt` among loaded facts; fencing token = highest `FencingToken`, with `HasFencingToken` set whenever any fact loaded (token 0 included). An empty generation leaves the store to resolve the fence. |
 | Joins | `environment` comes from the namespace label binding the namespace domain decided. `node_instance_type` comes from the Node with the pod's `node_name`, same generation. |
@@ -73,7 +73,7 @@ row.
   `stale_skipped`, `deleted`, `pruned`, `quarantined`.
 - Log `kubernetes live objects projection completed` with cluster, counts,
   `complete`, `superseded`, `prune_status` (`applied`, `partial_applied`,
-  `not_complete`, `no_watermark`, `not_active`, `superseded`),
+  `not_complete`, `no_watermark`, `not_active`, `superseded`, `no_cluster`),
   `prune_kinds_count`, `prune_fence_source`, and duration.
 - Quarantined facts also go through `decode.RecordQuarantinedFacts`
   (`eshu_dp_reducer_input_invalid_facts_total`) in the handler.
