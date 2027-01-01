@@ -5,6 +5,7 @@ package facts
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/contract"
@@ -162,6 +163,21 @@ func TestCICDRunUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
 	for _, want := range []string{CICDJobFactKind, CICDPipelineDefinitionFactKind} {
 		if !seen[want] {
 			t.Errorf("CICDRunFamilyDeclaration missing %q", want)
+		}
+	}
+}
+
+func TestPendingSDKBumpReasonsCitePinnedFactschemaV040(t *testing.T) {
+	t.Parallel()
+
+	for _, decl := range []contract.Family{CICDRunFamilyDeclaration, ServiceCatalogFamilyDeclaration} {
+		for _, kind := range decl.Kinds {
+			if kind.PayloadSchemaDisposition != contract.PayloadSchemaPendingSDKBump {
+				continue
+			}
+			if !strings.Contains(kind.PayloadSchemaReason, "factschema@v0.4.0") {
+				t.Errorf("%s PayloadSchemaReason = %q, want citation of factschema@v0.4.0", kind.Kind, kind.PayloadSchemaReason)
+			}
 		}
 	}
 }

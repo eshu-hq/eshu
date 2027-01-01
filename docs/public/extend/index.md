@@ -78,12 +78,14 @@ tags).
 
 ### Legacy Core Module Path (`eshu/sdk/go/*`)
 
-Existing examples under `examples/collector-extensions/` still reference legacy
-`github.com/eshu-hq/eshu/sdk/go/{collector,factschema}@{v0.1.0,v0.2.0}` while
-migrating (`v0.2.0` adds redaction helper exports, opaque-URI credential
-refusal, and `payloadSchemaRef`). Go treats legacy and GA paths as distinct
-named types — keep existing pins until migrating imports, and never start new
-collectors on legacy paths.
+All checked-in templates and worked examples under `templates/collector/` and
+`examples/collector-extensions/` now pin the published
+`github.com/eshu-hq/eshu-sdk/*` modules (`collector/v0.6.1`,
+`factschema/v0.4.0`, `runtimecontract/v0.6.1`). External collectors still
+referencing legacy `github.com/eshu-hq/eshu/sdk/go/{collector,factschema}`
+should migrate imports to `github.com/eshu-hq/eshu-sdk/*`: Go treats legacy
+and GA paths as distinct named types, and new collectors must never start on
+legacy paths.
 
 ### Support, Deprecation, Security, And N/N-1 Policy
 

@@ -6,7 +6,7 @@ read_surface: GET /api/v0/ci-cd/run-correlations
 payload_schema: ""
 payload_schema_registered: false
 payload_schema_disposition: pending_sdk_bump
-payload_schema_reason: Intentionally untyped in pinned github.com/eshu-hq/eshu-sdk/factschema@v0.3.0 (cicdrun/v1/doc.go); pending SDK schema addition and module bump.
+payload_schema_reason: Intentionally untyped in pinned github.com/eshu-hq/eshu-sdk/factschema@v0.4.0 (cicdrun/v1/doc.go); pending SDK schema addition and module bump.
 producers:
     - collector-cicd-run
 disposition: read_only
