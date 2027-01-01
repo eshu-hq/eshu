@@ -39,7 +39,7 @@ env:
   ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
   ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
   ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
-  ESHU_COLLECTOR_GIT_IMAGE: ghcr.io/eshu-hq/eshu-collector-git:v0.3.3@sha256:895c9f7eb42cebcde3d5e85f2616fc00edf57dabf0cc6a9687a2409847f1885a
+  ESHU_COLLECTOR_GIT_IMAGE: ghcr.io/eshu-hq/eshu-collector-git:v0.3.7@sha256:3f7a861b4812af57a65efba784f42e615be8eb74c2e9aa2b8c4641be9c07114e
 
 jobs:
   corpus-verify:
