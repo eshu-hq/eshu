@@ -125,7 +125,9 @@ repository under
   stays reserved behind ADR-007 Decision Gate 3. Index membership is
   discovery-only and never a runtime trust grant: operators keep explicit
   local trust policy, producer grants, and revocation lists, and core
-  re-verifies every package at install, enable, and claim. The registry will
+  re-verifies every package at install, on readback, and before claim
+  (`component enable` records activation and checks grants without re-running
+  trust policy, so a revoked package never claims work). The registry will
   keep revocations as append-only tombstones and rotate index and publisher
   signing keys under a grace-window policy. Neither addition creates a
   repository yet or moves an existing collector; each move needs its own

@@ -147,9 +147,11 @@ Operators keep explicit control:
   strict mode) a Sigstore certificate identity and OIDC issuer.
 - Core-owned fact kinds still need an operator-issued producer grant from
   `eshu-admin component grant`.
-- Local and hosted runtimes re-verify every package before install, enable,
-  and claim. A revoked entry, a digest mismatch, or an incompatible core range
-  fails closed even if the index still lists the package.
+- Local and hosted runtimes re-verify every package at install, on readback,
+  and before claim (`component enable` records activation and checks producer
+  grants without re-running the trust policy). A revoked entry, a digest
+  mismatch, or an incompatible core range fails closed at install and before
+  claim even if the index still lists the package.
 
 A change that lets index state substitute for any of these checks is a trust
 change. It needs its own design, an ADR-004 amendment, and arbiter review.
