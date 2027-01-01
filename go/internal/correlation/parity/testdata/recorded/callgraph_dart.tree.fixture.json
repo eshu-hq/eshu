@@ -4,7 +4,7 @@
   "source_sha256": "2a2839471c69494d5c9f4af3828da6c422df9728f8c650f2e81a288aa3e8b34b",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "c80bb505c16986777fbb0c91b8dc6f6a2044fa0ebdd31abc8f0ddb65d5631ff4",
+  "payload_sha256": "76feb02d2d2514301f81f006151388ebf2c430d50f5eba0446664239171fe240",
   "imports_map": {
     "Caller": [
       "{{REPO_ROOT}}/main.dart"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.dart",
         "source_uri": "{{REPO_ROOT}}/main.dart",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.dart",
           "graph_kind": "file",

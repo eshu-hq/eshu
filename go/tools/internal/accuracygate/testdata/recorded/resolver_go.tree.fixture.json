@@ -4,7 +4,7 @@
   "source_sha256": "d8640ba8b8b8c2f8869402b4bb1ba42266d5512abbbd2419b2304f5f6fb49f03",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "255a9e011b5d1a46f4c21483e3b7d421cbfcb079827317ecf3201c95755904df",
+  "payload_sha256": "d671b1f2cf003a48b49a50e91dbbf0dbaa4bfe097b313d4584af729141309873",
   "imports_map": {
     "Caller": [
       "{{REPO_ROOT}}/calls.go"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:calls.go",
         "source_uri": "{{REPO_ROOT}}/calls.go",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:calls.go",
           "graph_kind": "file",

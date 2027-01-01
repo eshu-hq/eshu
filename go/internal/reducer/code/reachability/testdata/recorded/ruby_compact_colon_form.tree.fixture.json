@@ -4,7 +4,7 @@
   "source_sha256": "f279929aa25bd3658fbb18c17c2e05cd2523af9275c26b1e1dcb5bdbb138c53a",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "4cee41570126191d43b133eff6e7b5113e8f2325d099b15e90d42ca7f4e5682b",
+  "payload_sha256": "2f10bce21f1c7829f1b853a6e73c73355c63793f4ac33ab01dd364d8dc681a77",
   "scope": {
     "scope_id": "parserfixture:local",
     "source_system": "git",
@@ -19,6 +19,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/admin/base.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/admin/base.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/admin/base.rb",
           "graph_kind": "file",
@@ -79,6 +80,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/admin/orders_controller.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/admin/orders_controller.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/admin/orders_controller.rb",
           "graph_kind": "file",
@@ -149,6 +151,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/base.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/base.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/base.rb",
           "graph_kind": "file",

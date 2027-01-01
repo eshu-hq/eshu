@@ -4,7 +4,7 @@
   "source_sha256": "ed0a15a5d7951f9d36ee0462b12d7e79d47ff78e1315a36d0c01e7c5682413a5",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "22d45ef6f2d02723103a9845cf99a55aa3f2fbdfd50500aea22a6c0578df4ec9",
+  "payload_sha256": "38be9f1d95173cac19d096491a3f625a0393466237c7f8da8d3bde27777c3342",
   "imports_map": {
     "callee": [
       "{{REPO_ROOT}}/calls.py"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:calls.py",
         "source_uri": "{{REPO_ROOT}}/calls.py",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:calls.py",
           "graph_kind": "file",

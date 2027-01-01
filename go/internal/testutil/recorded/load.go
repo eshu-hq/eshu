@@ -4,10 +4,12 @@
 package recorded
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
@@ -71,13 +73,10 @@ type TreeFact struct {
 	StableFactKey string `json:"stable_fact_key"`
 	SourceURI     string `json:"source_uri"`
 	// SourceConfidence is the satellite-emitted fact envelope confidence
-	// (for example "observed" from eshu-collector-git v0.3.3). It stays
-	// optional at load time (omitempty) until #13540 re-records the
-	// remaining 32 legacy tree fixtures (after #13507 lifts), so fixtures
-	// omitting it keep their legacy payload digest byte-stable; whenever
-	// present it is bound into payload_sha256 via TreeScope, so tampering
-	// fails closed.
-	SourceConfidence string         `json:"source_confidence,omitempty"`
+	// (for example "observed" from eshu-collector-git v0.3.3). Every
+	// recorded tree fact must carry a non-empty value, enforced fail-closed
+	// on load and bound into payload_sha256 via TreeScope.
+	SourceConfidence string         `json:"source_confidence"`
 	Payload          map[string]any `json:"payload"`
 }
 
@@ -105,7 +104,7 @@ func loadFile(fixturePath string, source []byte) (FileFixture, error) {
 		return FileFixture{}, fmt.Errorf("read recorded fixture %q: %w", fixturePath, err)
 	}
 	var fixture FileFixture
-	if err := json.Unmarshal(raw, &fixture); err != nil {
+	if err := decodeStrictJSON(raw, &fixture); err != nil {
 		return FileFixture{}, fmt.Errorf("unmarshal recorded fixture %q: %w", fixturePath, err)
 	}
 	if strings.TrimSpace(fixture.SourceSHA256) == "" {
@@ -397,17 +396,41 @@ func normalizeSlice(items []any) any {
 	return out
 }
 
+func decodeStrictJSON(raw []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("decode JSON: %w", err)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("unexpected trailing JSON data after top-level value")
+		}
+		return fmt.Errorf("unexpected trailing JSON data: %w", err)
+	}
+	return nil
+}
+
 func readTreeFixture(fixturePath string) (TreeFixture, error) {
 	raw, err := os.ReadFile(fixturePath) // #nosec G304 -- test helper reading checked-in fixture path
 	if err != nil {
 		return TreeFixture{}, fmt.Errorf("read recorded tree fixture %q: %w", fixturePath, err)
 	}
 	var fixture TreeFixture
-	if err := json.Unmarshal(raw, &fixture); err != nil {
+	if err := decodeStrictJSON(raw, &fixture); err != nil {
 		return TreeFixture{}, fmt.Errorf("unmarshal recorded tree fixture %q: %w", fixturePath, err)
 	}
 	if strings.TrimSpace(fixture.SourceSHA256) == "" {
 		return TreeFixture{}, fmt.Errorf("recorded tree fixture %q missing source_sha256", fixturePath)
+	}
+	for i, fact := range fixture.Scope.Facts {
+		if strings.TrimSpace(fact.SourceConfidence) == "" {
+			return TreeFixture{}, fmt.Errorf(
+				"recorded tree fixture %q fact[%d] missing source_confidence (re-record with eshu-collector-git-satellite record -tree)",
+				fixturePath, i,
+			)
+		}
 	}
 	if err := verifyProducerBinding(
 		fixturePath,

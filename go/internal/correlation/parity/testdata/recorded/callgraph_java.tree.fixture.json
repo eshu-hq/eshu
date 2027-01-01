@@ -4,7 +4,7 @@
   "source_sha256": "97c6e7cc80a3e552d073483bbe5faf5d8eea1d321052ac0fe0f1c886ddc17568",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "c6354e07c392320ff19982292dc8f1d1311e1887a8a38a49cb59f778293de643",
+  "payload_sha256": "02a72add8783232c02be0981ba175ac5ca44b925e1f1a9de77c2a308b060dbe6",
   "imports_map": {
     "Sample": [
       "{{REPO_ROOT}}/Sample.java"
@@ -30,6 +30,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:Sample.java",
         "source_uri": "{{REPO_ROOT}}/Sample.java",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:Sample.java",
           "graph_kind": "file",

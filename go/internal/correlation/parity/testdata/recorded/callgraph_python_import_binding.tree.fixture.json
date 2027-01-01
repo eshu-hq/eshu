@@ -4,7 +4,7 @@
   "source_sha256": "88be64ba392fa5aa3a6cc5159a4273bf4fc3b7c606e667a08ace593fd637f34f",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "8d7652605d9812b67471ae75672291367e403d8e07fed825cd106b8f0566e5f5",
+  "payload_sha256": "5de26a5515b2e602031f827f78d1a57262f910f60d0f6a1a289dc3418a75de8d",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/app.py"
@@ -30,6 +30,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app.py",
         "source_uri": "{{REPO_ROOT}}/app.py",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app.py",
           "graph_kind": "file",
@@ -98,6 +99,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib_a.py",
         "source_uri": "{{REPO_ROOT}}/lib_a.py",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib_a.py",
           "graph_kind": "file",
@@ -149,6 +151,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib_b.py",
         "source_uri": "{{REPO_ROOT}}/lib_b.py",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib_b.py",
           "graph_kind": "file",

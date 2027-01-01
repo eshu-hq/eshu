@@ -4,7 +4,7 @@
   "source_sha256": "f3b684cbcb29747a6c11c9194fcda2432017544fed281f23571c37438fd95655",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "ae220d0945206f6a248ecd3e8008de0d8288c96fdd5eda90fb6647c207e4d2e0",
+  "payload_sha256": "2baedd70bf7941280902f6b090604a4c4f6473358a6e738fcb7b51650b2ba5b7",
   "imports_map": {
     "Helper": [
       "{{REPO_ROOT}}/lib/src/helper.dart",
@@ -28,6 +28,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/service.dart",
         "source_uri": "{{REPO_ROOT}}/lib/service.dart",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/service.dart",
           "graph_kind": "file",
@@ -92,6 +93,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/src/helper.dart",
         "source_uri": "{{REPO_ROOT}}/lib/src/helper.dart",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/src/helper.dart",
           "graph_kind": "file",
@@ -132,6 +134,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:lib/src/other_helper.dart",
         "source_uri": "{{REPO_ROOT}}/lib/src/other_helper.dart",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/src/other_helper.dart",
           "graph_kind": "file",

@@ -4,7 +4,7 @@
   "source_sha256": "9c1f21381160f7930c0faf8b28a4b165a6801022572814bdd378228d28d7fab2",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "69243c65c896968308241d45a8351c549c40702d9cfdfb82cceb26d90fee2833",
+  "payload_sha256": "6a7b0dc12dc33bcb8798060cf6a02058aceeecbfe8d03bf9c419ff5fa233a5d2",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.py"
@@ -27,6 +27,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:main.py",
         "source_uri": "{{REPO_ROOT}}/main.py",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:main.py",
           "graph_kind": "file",

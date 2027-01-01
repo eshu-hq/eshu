@@ -4,7 +4,7 @@
   "source_sha256": "a86b05afc755b5eef1cedbd77c540ea5dbe075dc0e58bb7b5e26be0d65f21425",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "30cc2a20b5ca4397254133bf30d58bd5c52a72709a97ae427dd8c17866f68bef",
+  "payload_sha256": "e6d04f76d359ab2c3f62f7a0b227edadf90b566fda7f5928c1755f6018327ea1",
   "scope": {
     "scope_id": "parserfixture:local",
     "source_system": "git",
@@ -19,6 +19,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/admin/base.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/admin/base.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/admin/base.rb",
           "graph_kind": "file",
@@ -79,6 +80,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/orders_controller.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/orders_controller.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/orders_controller.rb",
           "graph_kind": "file",
@@ -149,6 +151,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/controllers/widgets_controller.rb",
         "source_uri": "{{REPO_ROOT}}/app/controllers/widgets_controller.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/controllers/widgets_controller.rb",
           "graph_kind": "file",
@@ -219,6 +222,7 @@
         "fact_kind": "file",
         "stable_fact_key": "file:repository:r_fixture00:app/models/base_controller.rb",
         "source_uri": "{{REPO_ROOT}}/app/models/base_controller.rb",
+        "source_confidence": "observed",
         "payload": {
           "graph_id": "repository:r_fixture00:app/models/base_controller.rb",
           "graph_kind": "file",

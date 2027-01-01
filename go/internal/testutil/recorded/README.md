@@ -17,19 +17,21 @@ file may import this package.
 
 ## Exported surface
 
-- `FileFixture` — wire shape written by `eshu-collector-git-satellite record -file`.
+- `FileFixture` — wire shape written by `eshu-collector-git-satellite record -file`,
+  decoded strictly (`DisallowUnknownFields` + no trailing JSON data) while
+  allowing arbitrary keys inside `Payload`.
 - `TreeFixture`, `TreeScope`, `TreeFact` — wire shape written by
   `eshu-collector-git-satellite record -tree`, with optional `ImportsMap`
   recorded from `collect -sdk-stdio` for cross-file import-binding suites.
-  Tree equivalence against live satellite output covers both each fact
-  `Payload` and the full fact envelope emitted by `eshu-collector-git`
-  v0.3.3 (`collector_kind`, `fact_kind`, `stable_fact_key`, `source_uri`,
-  `source_confidence`); it does not claim raw byte equality.
-  `TreeFact.SourceConfidence` (`source_confidence`) stays optional at load
-  time (`omitempty`) until the remaining 32 legacy tree fixtures (including
-  the 3 under `go/tools`) are re-recorded, so fixtures omitting it keep their
-  legacy `payload_sha256` byte-stable; whenever present it is tamper-bound
-  via `payload_sha256`.
+  Decoded strictly (`DisallowUnknownFields` + no trailing JSON data) on both
+  checked-in loads and live satellite equivalence checks, while allowing
+  arbitrary keys inside each fact `Payload`. Tree equivalence against live
+  satellite output covers both each fact `Payload` and the full fact envelope
+  emitted by `eshu-collector-git` v0.3.3 (`collector_kind`, `fact_kind`,
+  `stable_fact_key`, `source_uri`, `source_confidence`); it does not claim raw
+  byte equality. Every recorded `TreeFact` must carry a non-empty
+  `SourceConfidence` (`source_confidence`, without `omitempty`), enforced
+  fail-closed at load time and tamper-bound via `payload_sha256`.
 - `LoadFile(t, fixturePath, source)` — loads a recorded single-file fixture,
   verifies `sha256(source) == SourceSHA256`, and returns the decoded `FileFixture`.
 - `LoadFileFromSource(t, fixturePath, sourcePath)` — reads `sourcePath` from
