@@ -7,10 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
@@ -188,5 +190,107 @@ func TestPositiveFencingTokenWithoutFlagBoundsPrune(t *testing.T) {
 	}
 	if result.PruneFenceSource != PruneFenceSourceWrite {
 		t.Fatalf("result = %+v, want fence source %q", result, PruneFenceSourceWrite)
+	}
+}
+
+func TestPartialWriteWithPruneKindsPrunesOnlyNamedKinds(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{affected: map[string]int64{pruneMarker: 3}}
+	write := baseWrite()
+	write.Complete = false
+	write.FencingToken = 6
+	write.PruneKinds = []string{"Pod", " Deployment ", "Pod", "", "  "}
+	result, err := NewStore(fake).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("ReplaceClusterGeneration: %v", err)
+	}
+	query, args := lastPrune(t, fake)
+	if !strings.Contains(query, generationAwarePrune) || !strings.Contains(query, "kind = ANY($7::text[])") {
+		t.Fatalf("partial prune SQL = %q, want generation-aware predicate + kind = ANY($7::text[])", query)
+	}
+	if len(args) != 7 {
+		t.Fatalf("partial prune args len = %d, want 7", len(args))
+	}
+	gotKinds, ok := args[6].(array.StringArray)
+	if !ok || !slices.Equal([]string(gotKinds), []string{"Deployment", "Pod"}) {
+		t.Fatalf("partial prune kinds arg = %#v, want [Deployment Pod]", args[6])
+	}
+	if result.Pruned != 3 || result.PruneStatus != PruneStatusPartialApplied || result.PruneFenceSource != PruneFenceSourceWrite {
+		t.Fatalf("result = %+v, want pruned=3 status=%q source=%q", result, PruneStatusPartialApplied, PruneFenceSourceWrite)
+	}
+}
+
+func TestPartialWriteWithBlankOnlyPruneKindsSkipsPrune(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{}
+	write := baseWrite()
+	write.Complete = false
+	write.PruneKinds = []string{"", "   "}
+	result, err := NewStore(fake).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("ReplaceClusterGeneration: %v", err)
+	}
+	if strings.Contains(strings.Join(fake.execs, "\n"), "DELETE") {
+		t.Fatalf("blank-only PruneKinds ran DELETE: %v", fake.execs)
+	}
+	if result.PruneStatus != PruneStatusNotComplete || result.PruneFenceSource != "" {
+		t.Fatalf("result = %+v, want not_complete and empty fence source", result)
+	}
+}
+
+func TestCompleteWriteIgnoresPruneKinds(t *testing.T) {
+	t.Parallel()
+	fake := &fakeTxDB{affected: map[string]int64{pruneMarker: 2}}
+	write := baseWrite()
+	write.Complete = true
+	write.PruneKinds = []string{"Pod"}
+	result, err := NewStore(fake).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("ReplaceClusterGeneration: %v", err)
+	}
+	query, _ := lastPrune(t, fake)
+	if strings.Contains(query, "kind = ANY") {
+		t.Fatalf("complete write restricted prune by kind: %q", query)
+	}
+	if result.PruneStatus != PruneStatusApplied {
+		t.Fatalf("result = %+v, want status=%q", result, PruneStatusApplied)
+	}
+}
+
+func TestPartialPruneWatermarkOnlyRequiresActiveGeneration(t *testing.T) {
+	t.Parallel()
+	watermark := time.Date(2026, 12, 8, 13, 0, 0, 0, time.UTC)
+
+	// Without active generation recorded, watermark-only partial prune skips.
+	fakeInactive := &fakeTxDB{watermark: []time.Time{watermark}}
+	write := baseWrite()
+	write.Objects, write.Complete, write.HasFencingToken = nil, false, false
+	write.FencingToken = 0
+	write.PruneWatermark = time.Time{}
+	write.PruneKinds = []string{"Pod"}
+	res, err := NewStore(fakeInactive).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("inactive ReplaceClusterGeneration: %v", err)
+	}
+	if res.PruneStatus != PruneStatusNotActive || strings.Contains(strings.Join(fakeInactive.execs, "\n"), "DELETE") {
+		t.Fatalf("inactive partial watermark prune = %+v execs=%v, want not_active with no DELETE", res, fakeInactive.execs)
+	}
+
+	// With active generation matching, watermark-only partial prune runs with kind = ANY($5::text[]).
+	fakeActive := &fakeTxDB{
+		affected:  map[string]int64{pruneMarker: 2},
+		watermark: []time.Time{watermark},
+		active:    []sql.NullString{{String: "gen-2", Valid: true}},
+	}
+	res, err = NewStore(fakeActive).ReplaceClusterGeneration(context.Background(), write)
+	if err != nil {
+		t.Fatalf("active ReplaceClusterGeneration: %v", err)
+	}
+	query, args := lastPrune(t, fakeActive)
+	if !strings.Contains(query, "kind = ANY($5::text[])") || len(args) != 5 {
+		t.Fatalf("active partial watermark prune SQL=%q args=%v, want kind=ANY($5) with 5 args", query, args)
+	}
+	if res.Pruned != 2 || res.PruneStatus != PruneStatusPartialApplied || res.PruneFenceSource != PruneFenceSourceWatermarkOnly {
+		t.Fatalf("active partial watermark prune = %+v, want pruned=2 partial_applied watermark_only", res)
 	}
 }

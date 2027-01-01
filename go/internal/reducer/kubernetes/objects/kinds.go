@@ -4,9 +4,11 @@
 package objects
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
 // objectFactKinds are the kubernetes_live kinds that each describe one live
@@ -199,4 +201,233 @@ func blockingWarning(reason string) bool {
 	default:
 		return true
 	}
+}
+
+type collectionWarning struct {
+	clusterID     string
+	reason        string
+	resourceScope string
+}
+
+// partialPrunableKindScopes maps each closed, static Kubernetes Kind stored in
+// kubernetes_live_objects_current to the collector resource scopes whose
+// completeness is required before absent rows of that Kind may be pruned on a
+// partial snapshot. Dynamic Crossplane kinds are intentionally excluded so
+// they never prune on partial snapshots.
+var partialPrunableKindScopes = map[string][]string{
+	"Application":             {"applications"},
+	"ApplicationSet":          {"applicationsets"},
+	"AppProject":              {"appprojects"},
+	"ConfigMap":               {"configmaps"},
+	"Configuration":           {"configurations"},
+	"CronJob":                 {"cronjobs"},
+	"DaemonSet":               {"daemonsets"},
+	"Deployment":              {"deployments"},
+	"EC2NodeClass":            {"ec2nodeclasses"},
+	"ExternalSecret":          {"externalsecrets"},
+	"GRPCRoute":               {"grpcroutes"},
+	"GrafanaDashboard":        {"grafanadashboards"},
+	"GrafanaFolder":           {"grafanafolders"},
+	"HTTPRoute":               {"httproutes"},
+	"HelmRelease":             {"helmreleases"},
+	"HorizontalPodAutoscaler": {"horizontalpodautoscalers"},
+	"Ingress":                 {"ingresses"},
+	"Job":                     {"jobs"},
+	"Kustomization":           {"kustomizations"},
+	"Namespace":               {"namespaces"},
+	"NetworkPolicy":           {"networkpolicies"},
+	"Node":                    {"nodes"},
+	"NodePool":                {"nodepools"},
+	"PersistentVolume":        {"persistentvolumes"},
+	"PersistentVolumeClaim":   {"persistentvolumeclaims"},
+	"Pod":                     {"pods"},
+	"PodDisruptionBudget":     {"poddisruptionbudgets"},
+	"ProviderConfig":          {"providerconfigs"},
+	"ReplicaSet":              {"replicasets"},
+	"Secret": {
+		"pods", "deployments", "replicasets", "statefulsets",
+		"daemonsets", "jobs", "cronjobs", "ingresses", "externalsecrets",
+	},
+	"SecretProviderClass": {"secretproviderclasses"},
+	"Service":             {"services"},
+	"StatefulSet":         {"statefulsets"},
+}
+
+// knownBareWarningScopes is the closed set of bare resource_scope tokens
+// emitted by eshu-collector-kubernetes-live. Any blocking warning whose scope
+// is outside this set (and not a recognized canonical GVR) fails closed and
+// blocks all partial-snapshot pruning.
+var knownBareWarningScopes = map[string]struct{}{
+	"applications":                 {},
+	"applicationsets":              {},
+	"appprojects":                  {},
+	"clusterrolebindings":          {},
+	"clusterroles":                 {},
+	"clustersecretstores":          {},
+	"compositeresourcedefinitions": {},
+	"configmaps":                   {},
+	"configurations":               {},
+	"cronjobs":                     {},
+	"crossplane_claims":            {},
+	"crossplane_composites":        {},
+	"crossplane_managed_resources": {},
+	"daemonsets":                   {},
+	"deployments":                  {},
+	"ec2nodeclasses":               {},
+	"externalsecrets":              {},
+	"gateways":                     {},
+	"grafanadashboards":            {},
+	"grafanafolders":               {},
+	"grpcroutes":                   {},
+	"helmreleases":                 {},
+	"horizontalpodautoscalers":     {},
+	"httproutes":                   {},
+	"ingresses":                    {},
+	"jobs":                         {},
+	"kustomizations":               {},
+	"namespaces":                   {},
+	"networkpolicies":              {},
+	"nodepools":                    {},
+	"nodes":                        {},
+	"persistentvolumeclaims":       {},
+	"persistentvolumes":            {},
+	"poddisruptionbudgets":         {},
+	"pods":                         {},
+	"providerconfigs":              {},
+	"replicasets":                  {},
+	"rolebindings":                 {},
+	"roles":                        {},
+	"secretproviderclasses":        {},
+	"secretstores":                 {},
+	"serviceaccounts":              {},
+	"services":                     {},
+	"statefulsets":                 {},
+}
+
+// knownWarningGroupResources maps canonical "<group>/<resource>" pairs (from
+// SDK "<group>/<version>/<resource>" warning tokens) to their canonical bare
+// collector resource_scope.
+var knownWarningGroupResources = map[string]string{
+	"apiextensions.crossplane.io/compositeresourcedefinitions": "compositeresourcedefinitions",
+	"apps/daemonsets":                                  "daemonsets",
+	"apps/deployments":                                 "deployments",
+	"apps/replicasets":                                 "replicasets",
+	"apps/statefulsets":                                "statefulsets",
+	"argoproj.io/applications":                         "applications",
+	"argoproj.io/applicationsets":                      "applicationsets",
+	"argoproj.io/appprojects":                          "appprojects",
+	"autoscaling/horizontalpodautoscalers":             "horizontalpodautoscalers",
+	"batch/cronjobs":                                   "cronjobs",
+	"batch/jobs":                                       "jobs",
+	"core/configmaps":                                  "configmaps",
+	"core/namespaces":                                  "namespaces",
+	"core/nodes":                                       "nodes",
+	"core/persistentvolumeclaims":                      "persistentvolumeclaims",
+	"core/persistentvolumes":                           "persistentvolumes",
+	"core/pods":                                        "pods",
+	"core/serviceaccounts":                             "serviceaccounts",
+	"core/services":                                    "services",
+	"external-secrets.io/clustersecretstores":          "clustersecretstores",
+	"external-secrets.io/externalsecrets":              "externalsecrets",
+	"external-secrets.io/secretstores":                 "secretstores",
+	"gateway.networking.k8s.io/gateways":               "gateways",
+	"gateway.networking.k8s.io/grpcroutes":             "grpcroutes",
+	"gateway.networking.k8s.io/httproutes":             "httproutes",
+	"grafana.integreatly.org/grafanadashboards":        "grafanadashboards",
+	"grafana.integreatly.org/grafanafolders":           "grafanafolders",
+	"helm.toolkit.fluxcd.io/helmreleases":              "helmreleases",
+	"karpenter.k8s.aws/ec2nodeclasses":                 "ec2nodeclasses",
+	"karpenter.sh/nodepools":                           "nodepools",
+	"kustomize.toolkit.fluxcd.io/kustomizations":       "kustomizations",
+	"networking.k8s.io/ingresses":                      "ingresses",
+	"networking.k8s.io/networkpolicies":                "networkpolicies",
+	"pkg.crossplane.io/configurations":                 "configurations",
+	"pkg.crossplane.io/providerconfigs":                "providerconfigs",
+	"policy/poddisruptionbudgets":                      "poddisruptionbudgets",
+	"rbac.authorization.k8s.io/clusterrolebindings":    "clusterrolebindings",
+	"rbac.authorization.k8s.io/clusterroles":           "clusterroles",
+	"rbac.authorization.k8s.io/rolebindings":           "rolebindings",
+	"rbac.authorization.k8s.io/roles":                  "roles",
+	"secrets-store.csi.x-k8s.io/secretproviderclasses": "secretproviderclasses",
+}
+
+func canonicalWarningScope(raw string) (string, bool) {
+	scope := strings.TrimSpace(raw)
+	if scope == "" {
+		return "", false
+	}
+	if !strings.Contains(scope, "/") {
+		_, ok := knownBareWarningScopes[scope]
+		return scope, ok
+	}
+	parts := strings.Split(scope, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return "", false
+	}
+	if canonical, ok := knownWarningGroupResources[parts[0]+"/"+parts[2]]; ok {
+		return canonical, true
+	}
+	if parts[2] == "providerconfigs" {
+		if prefix, ok := strings.CutSuffix(parts[0], ".crossplane.io"); ok && prefix != "" {
+			return "providerconfigs", true
+		}
+		if prefix, ok := strings.CutSuffix(parts[0], ".upbound.io"); ok && prefix != "" {
+			return "providerconfigs", true
+		}
+	}
+	return "", false
+}
+
+// computePartialPruneKinds returns the sorted list of observed static
+// Kubernetes kinds that are proven safe to prune on a partial cluster
+// snapshot. It fails closed (returns nil) if there are no rows, no active
+// warnings explaining why the snapshot is partial, any warning naming another
+// cluster, any blocking warning with a blank/unknown scope, or any blocking
+// warning on "namespaces".
+func computePartialPruneKinds(clusterID string, warnings []collectionWarning, rows []pgkubernetes.Object) []string {
+	if clusterID == "" || len(rows) == 0 || len(warnings) == 0 {
+		return nil
+	}
+	warnedScopes := make(map[string]struct{}, len(warnings))
+	for _, w := range warnings {
+		if w.clusterID != clusterID {
+			return nil
+		}
+		if !blockingWarning(w.reason) {
+			continue
+		}
+		scope, ok := canonicalWarningScope(w.resourceScope)
+		if !ok || scope == "namespaces" {
+			return nil
+		}
+		warnedScopes[scope] = struct{}{}
+	}
+	observedKinds := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if row.Kind != "" {
+			observedKinds[row.Kind] = struct{}{}
+		}
+	}
+	var pruneKinds []string
+	for kind := range observedKinds {
+		requiredScopes, ok := partialPrunableKindScopes[kind]
+		if !ok {
+			continue
+		}
+		blocked := false
+		for _, scope := range requiredScopes {
+			if _, warned := warnedScopes[scope]; warned {
+				blocked = true
+				break
+			}
+		}
+		if !blocked {
+			pruneKinds = append(pruneKinds, kind)
+		}
+	}
+	if len(pruneKinds) == 0 {
+		return nil
+	}
+	sort.Strings(pruneKinds)
+	return pruneKinds
 }

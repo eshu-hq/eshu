@@ -110,7 +110,15 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 		result.Deleted = deleted
 	}
 	if write.Complete {
-		pruned, status, source, err := execPrune(txCtx, tx, write, objects, activeID == write.GenerationID)
+		pruned, status, source, err := execPrune(txCtx, tx, write, objects, nil, activeID == write.GenerationID)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.Pruned = pruned
+		result.PruneStatus = status
+		result.PruneFenceSource = source
+	} else if pruneKinds := normalizePruneKinds(write.PruneKinds); len(pruneKinds) > 0 {
+		pruned, status, source, err := execPrune(txCtx, tx, write, objects, pruneKinds, activeID == write.GenerationID)
 		if err != nil {
 			return WriteResult{}, err
 		}
@@ -259,12 +267,13 @@ func execDeletions(ctx context.Context, exec db.Executor, clusterID string, gene
 	return deleted, nil
 }
 
-// execPrune removes the scope's rows the complete generation did not
-// observe. It returns the rows pruned, the prune status, and the source of
-// the fencing bound (see PruneFenceSource*). active reports that the
+// execPrune removes the scope's rows the generation did not observe. When
+// pruneKinds is non-empty, pruning is restricted to those Kubernetes kinds and
+// reports PruneStatusPartialApplied; otherwise it prunes all absent rows for
+// the scope/cluster and reports PruneStatusApplied. active reports that the
 // generation is the scope's recorded active generation; the watermark-only
 // prune, which has no token bound, runs only then.
-func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object, active bool) (int64, string, string, error) {
+func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object, pruneKinds []string, active bool) (int64, string, string, error) {
 	watermark := write.PruneWatermark
 	if watermark.IsZero() {
 		found, ok, err := generationWatermark(ctx, tx, write.ScopeID, write.GenerationID)
@@ -296,9 +305,24 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 			source = PruneFenceSourceWatermarkOnly
 		}
 	}
-	query, args := pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC()}
-	if source == PruneFenceSourceWatermarkOnly {
-		query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
+	var (
+		query  string
+		args   []any
+		status string
+	)
+	if len(pruneKinds) > 0 {
+		kindArray := array.StringArray(pruneKinds)
+		status = PruneStatusPartialApplied
+		query, args = pruneAbsentObjectsByKindsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC(), kindArray}
+		if source == PruneFenceSourceWatermarkOnly {
+			query, args = pruneAbsentObjectsByKindsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC(), kindArray}
+		}
+	} else {
+		status = PruneStatusApplied
+		query, args = pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC()}
+		if source == PruneFenceSourceWatermarkOnly {
+			query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
+		}
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -308,7 +332,31 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 	if err != nil {
 		return 0, "", "", fmt.Errorf("read kubernetes_live_objects_current prune row count: %w", err)
 	}
-	return pruned, PruneStatusApplied, source, nil
+	return pruned, status, source, nil
+}
+
+func normalizePruneKinds(kinds []string) []string {
+	if len(kinds) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(kinds))
+	out := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
 }
 
 // generationCommitFence reads the generation's highest commit fence token.

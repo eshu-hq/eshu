@@ -163,3 +163,25 @@ WHERE scope_id = $1
   AND cluster_id = $2
   AND NOT (object_id = ANY($3::text[]))
   AND observed_at < $4`
+
+// pruneAbsentObjectsByKindsSQL is the per-kind variant of pruneAbsentObjectsSQL
+// for partial generations whose unwarned kinds are safe to prune. Rows outside
+// $7::text[] are untouched. Uses kubernetes_live_objects_current_scope_idx.
+var pruneAbsentObjectsByKindsSQL = `
+DELETE FROM kubernetes_live_objects_current
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND NOT (object_id = ANY($3::text[]))
+  AND kind = ANY($7::text[])
+  AND ` + fenced.WinsSQL("generation_id", "fencing_token", "observed_at",
+	"$4", "$5", "$6", false)
+
+// pruneAbsentObjectsByKindsByWatermarkSQL is the watermark-only per-kind prune
+// when a generation has no fencing token and no commit fence.
+const pruneAbsentObjectsByKindsByWatermarkSQL = `
+DELETE FROM kubernetes_live_objects_current
+WHERE scope_id = $1
+  AND cluster_id = $2
+  AND NOT (object_id = ANY($3::text[]))
+  AND kind = ANY($5::text[])
+  AND observed_at < $4`

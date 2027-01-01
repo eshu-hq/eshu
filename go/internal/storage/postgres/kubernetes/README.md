@@ -33,9 +33,9 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
   the graph evidence each row was derived from.
 - `Object`, `Deletion`, `GenerationWrite`, `WriteResult` — typed write model
   and per-write outcome counts.
-- `PruneStatusApplied`, `PruneStatusNotComplete`, `PruneStatusNoWatermark`,
-  `PruneStatusNotActive`, `PruneStatusSuperseded` — values of
-  `WriteResult.PruneStatus`.
+- `PruneStatusApplied`, `PruneStatusPartialApplied`, `PruneStatusNotComplete`,
+  `PruneStatusNoWatermark`, `PruneStatusNotActive`, `PruneStatusSuperseded` —
+  values of `WriteResult.PruneStatus`.
 - `PruneFenceSourceWrite`, `PruneFenceSourceCommitFence`,
   `PruneFenceSourceWatermarkOnly` — values of `WriteResult.PruneFenceSource`,
   the origin of an applied prune's fencing bound.
@@ -79,9 +79,12 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
    An identical replay (equal fence within one generation) still converges.
 4. Tombstone deletes under the same fencing rule, applied for partial and
    complete generations.
-5. Only when `Complete` is true: delete this scope's rows for the cluster
-   that the generation did not observe and that the prune fence
-   (`GenerationID`, token, watermark) strictly outranks under the same
+5. When `Complete` is true, delete this scope's rows for the cluster that the
+   generation did not observe (`PruneStatusApplied`). When `Complete` is false
+   and `PruneKinds` is non-empty, restrict that same fenced delete to
+   `kind = ANY($7::text[])` (`PruneStatusPartialApplied`), leaving rows of all
+   other kinds untouched. In both cases a row is pruned only when the prune
+   fence (`GenerationID`, token, watermark) strictly outranks it under the same
    generation-aware ordering upserts use.
    A zero watermark falls back to `scope_generations.observed_at`; without
    that row the prune is skipped (`no_watermark`). The token is
@@ -95,8 +98,9 @@ It also holds `CrossScopeStore`, the read-only cross-scope lookup the
 
 ## Invariants
 
-- A partial generation (forbidden or partial-list warning, or any quarantined
-  fact, decided by the caller) never prunes.
+- A partial generation with empty `PruneKinds` (decided fail-closed by the
+  caller) never prunes; a partial generation with non-empty `PruneKinds` never
+  deletes rows whose `kind` is outside `PruneKinds`.
 - A stale retry never regresses a newer row, and an identical replay
   converges to the same rows.
 - A late retry of an older complete generation cannot delete rows that a
