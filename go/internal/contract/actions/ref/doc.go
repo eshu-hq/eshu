@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package ref is the single, dependency-free implementation of
-// GitHub Actions `uses:` reference splitting, edge-target slug detection, and
-// full-commit-SHA pin classification.
+// GitHub Actions `uses:` reference splitting, full-commit-SHA pin
+// classification, and the canonical workflow-path gate.
 //
 // Parse splits a raw reference value (an action's or reusable workflow's
 // `uses:` string, or a local reusable-workflow path) into its repository
@@ -14,13 +14,6 @@
 // classified beyond "not pinned": both are just ref strings in the workflow
 // file, and a tag is mutable regardless, so asserting which one a ref is
 // would be fabrication issue #5372 explicitly avoids.
-//
-// ReusableWorkflowRepo, ActionRepo, and LocalReusableWorkflowPath (issue
-// #5526) are the shape-specific edge-target slug detectors built on top of
-// that same split: which owner/repo (or in-repo path) a `uses:` value
-// resolves to, for the three distinct reference shapes GitHub Actions
-// supports -- a remote reusable workflow, a marketplace/third-party action,
-// and a local reusable workflow, respectively.
 //
 // IsWorkflowPath (issue #5568) is the single exact-path gate for a workflow
 // file's canonical repository-relative path --
@@ -38,11 +31,8 @@
 // go/internal/storage/cypher), the query/read-model path
 // (moved to eshu-api), and the content-shaping path
 // (go/internal/content/shape) depend on it without any risk of an import
-// cycle. It replaces independently maintained copies of the same @-index,
-// edge-target slug-detection, and workflow-path-gate logic:
-// relationships.parseGitHubRefParts, the query package's local `uses:` split
-// helpers (issue #5372), each package's own owner/repo@ref slug detectors for
-// reusable workflows, actions, and local reusable workflows (issue #5526),
-// and the content/shape and query packages' independent workflow-path gates
-// (issue #5568).
+// cycle. It replaces independently maintained copies of the same @-index
+// and workflow-path-gate logic: relationships.parseGitHubRefParts, the query
+// package's local `uses:` split helpers (issue #5372), and the content/shape
+// and query packages' independent workflow-path gates (issue #5568).
 package ref

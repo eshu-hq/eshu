@@ -30,9 +30,6 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	if err := RefreshRelationshipReferenceCandidateKeys(ctx, nil, nil); err != nil {
 		t.Fatalf("nil error = %v", err)
 	}
-	if rows := RelationshipReferenceCandidateKeyRows(nil); rows != nil {
-		t.Fatalf("nil rows = %v", rows)
-	}
 	if rows, err := RelationshipReferenceCandidateKeyRowsStrict(nil); err != nil || rows != nil {
 		t.Fatalf("nil strict rows = %v, %v", rows, err)
 	}
@@ -75,7 +72,10 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	other := facts.Envelope{FactID: "other", FactKind: "repository", Payload: map[string]any{}}
 	gcp := facts.Envelope{FactID: "gcp", ScopeID: "repository:acme/web", FactKind: cloud.GCPCloudRelationshipFactKind, Payload: map[string]any{"content_body": "body", "path": "x"}}
 
-	rows := RelationshipReferenceCandidateKeyRows([]facts.Envelope{rich, tomb, other, gcp})
+	rows, err := RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{rich, tomb, other, gcp})
+	if err != nil {
+		t.Fatalf("derived rows error = %v", err)
+	}
 	if len(rows) != 2 {
 		t.Fatalf("derived rows = %d, want 2", len(rows))
 	}
@@ -84,11 +84,16 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 		!rows[0].UMArgoCDApplicationsets || !rows[0].UMFluxGitRepositories || rows[0].SourceRepoID != "repo-a" {
 		t.Fatalf("unexpected rich row flags: %+v", rows[0])
 	}
+	if RelationshipReferenceCandidateKeysVersion != 3 {
+		t.Fatalf("RelationshipReferenceCandidateKeysVersion = %d, want 3; salt_gitfs_nonempty is additive and must not bump the v3 token/cutover contract", RelationshipReferenceCandidateKeysVersion)
+	}
 	if RelationshipReferencePayloadText(map[string]any{"n": 7}, "n") != "7" ||
 		RelationshipReferencePayloadText(map[string]any{"n": nil}, "missing") != "" ||
 		RelationshipReferencePathText(map[string]any{"relative_path": nil}) != "" ||
 		RelationshipReferenceContentText(map[string]any{}) != "" ||
 		RelationshipReferenceFluxGitNonEmpty(map[string]any{"parsed_file_data": map[string]any{"flux_git_repositories": []map[string]any{{"a": 1}}}}) != true ||
+		RelationshipReferenceSaltGitfsNonEmpty(map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{{"git_source": "https://github.com/acme/formulas.git"}}}}) != true ||
+		RelationshipReferenceSaltGitfsNonEmpty(map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{}}}) ||
 		isNonEmptyObjectSlice(nil) || isNonEmptyObjectSlice([]any{}) || isNonEmptyObjectSlice([]int{1}) {
 		t.Fatal("unexpected helper edge-case behavior")
 	}
@@ -96,11 +101,8 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 		t.Fatalf("AcceptedFactIDs = %v, want [a]", ids)
 	}
 
-	// Marshal failure skips in non-strict, propagates in strict & Refresh.
+	// Marshal failure propagates in strict derivation and Refresh.
 	bad := facts.Envelope{FactID: "bad", FactKind: "file", Payload: map[string]any{"fn": func() {}}}
-	if len(RelationshipReferenceCandidateKeyRows([]facts.Envelope{bad})) != 0 {
-		t.Fatal("non-strict rows should skip marshal error")
-	}
 	if _, err := RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{bad}); err == nil {
 		t.Fatal("strict rows should return marshal error")
 	}
@@ -212,5 +214,148 @@ func TestScanRelationshipReferenceMarkersIgnoresQuotedMarkerText(t *testing.T) {
 	if !positive.UMArtifactArgoCD || !positive.UMArgoCDApplications || !positive.UMArgoCDApplicationsets ||
 		!positive.UMFluxGitRepositories || !positive.UMKindApplication {
 		t.Fatalf("structural markers lost: %+v", positive)
+	}
+}
+
+func TestRelationshipReferenceSaltGitfsNonEmptyShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{name: "missing parsed_file_data", payload: map[string]any{}, want: false},
+		{name: "parsed_file_data not a map", payload: map[string]any{"parsed_file_data": "nope"}, want: false},
+		{name: "missing salt_gitfs_remotes", payload: map[string]any{"parsed_file_data": map[string]any{}}, want: false},
+		{name: "nil salt_gitfs_remotes", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": nil}}, want: false},
+		{name: "empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{}}}, want: false},
+		{name: "non-empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{map[string]any{"git_source": "https://example.com/a.git"}}}}, want: true},
+		{name: "empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{}}}, want: false},
+		{name: "non-empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{{"git_source": "https://example.com/a.git"}}}}, want: true},
+		{name: "non-slice default", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": "https://example.com/a.git"}}, want: false},
+		{name: "empty typed string slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []string{}}}, want: false},
+		{name: "non-empty typed string slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []string{"https://example.com/a.git"}}}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RelationshipReferenceSaltGitfsNonEmpty(tc.payload); got != tc.want {
+				t.Fatalf("RelationshipReferenceSaltGitfsNonEmpty() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeriveRootLevelArgoCDFileFactSetsApplicationMarker(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactID:       "file:helm_argocd_platform:application.yaml",
+		ScopeID:      "git-repository-scope:helm_argocd_platform",
+		GenerationID: "gen-1",
+		FactKind:     "file",
+		Payload: map[string]any{
+			"repo_id":       "helm_argocd_platform",
+			"relative_path": "application.yaml",
+			"parsed_file_data": map[string]any{
+				"argocd_applications": []any{
+					map[string]any{
+						"name":        "fixture-service",
+						"source_repo": "https://github.com/acme/deployable-source.git",
+					},
+				},
+				"argocd_applicationsets": []any{},
+			},
+		},
+	}
+	row, ok, err := DeriveRelationshipReferenceCandidateKeyRow(envelope)
+	if err != nil {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("DeriveRelationshipReferenceCandidateKeyRow() ok = false, want sidecar row for file fact")
+	}
+	if row.PathNorm != "application.yaml" {
+		t.Fatalf("PathNorm = %q, want application.yaml", row.PathNorm)
+	}
+	if row.ArtifactTypeNorm != "" {
+		t.Fatalf("ArtifactTypeNorm = %q, want empty for collector file facts", row.ArtifactTypeNorm)
+	}
+	if row.ContentArgoCDKind {
+		t.Fatal("ContentArgoCDKind = true, want false when file fact has no content/content_body")
+	}
+	if !row.UMArgoCDApplications {
+		t.Fatal("UMArgoCDApplications = false, want true for non-empty parsed_file_data.argocd_applications")
+	}
+	if row.UMArgoCDApplicationsets {
+		t.Fatal("UMArgoCDApplicationsets = true, want false for empty applicationsets bucket")
+	}
+	if row.UMKindApplication {
+		t.Fatal("UMKindApplication = true, want false when file fact payload has no 'kind: application' text")
+	}
+	if !strings.Contains(row.ReferenceKey, "deployable-source") {
+		t.Fatalf("ReferenceKey = %q, want catalog token for deployable-source", row.ReferenceKey)
+	}
+
+	appSet := envelope
+	appSet.FactID = "file:gitops:applicationset.yaml"
+	appSet.Payload = map[string]any{
+		"repo_id":       "gitops",
+		"relative_path": "applicationset.yaml",
+		"parsed_file_data": map[string]any{
+			"argocd_applications": []any{},
+			"argocd_applicationsets": []any{
+				map[string]any{
+					"name":                   "fixture-envs",
+					"generator_source_repos": "https://github.com/acme/deployable-config.git",
+				},
+			},
+		},
+	}
+	appSetRow, ok, err := DeriveRelationshipReferenceCandidateKeyRow(appSet)
+	if err != nil {
+		t.Fatalf("applicationset DeriveRelationshipReferenceCandidateKeyRow() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("applicationset DeriveRelationshipReferenceCandidateKeyRow() ok = false")
+	}
+	if appSetRow.UMArgoCDApplications {
+		t.Fatal("applicationset UMArgoCDApplications = true, want false")
+	}
+	if !appSetRow.UMArgoCDApplicationsets {
+		t.Fatal("applicationset UMArgoCDApplicationsets = false, want true")
+	}
+}
+
+func TestInsertRelationshipReferenceCandidateKeyBatchUsesSequentialPlaceholders(t *testing.T) {
+	t.Parallel()
+
+	dbExec := &fakeKeyExecQueryer{}
+	rows := []RelationshipReferenceCandidateKeyRow{
+		{FactID: "fact-a", ScopeID: "scope-a", GenerationID: "gen-a", SourceRepoID: "repo-a", ReferenceKey: "key-a", KeysVersion: 3, FactKind: "file"},
+		{FactID: "fact-b", ScopeID: "scope-b", GenerationID: "gen-b", SourceRepoID: "repo-b", ReferenceKey: "key-b", KeysVersion: 3, FactKind: "content"},
+	}
+	if err := insertRelationshipReferenceCandidateKeyBatch(context.Background(), dbExec, rows); err != nil {
+		t.Fatalf("insert batch error = %v", err)
+	}
+	if len(dbExec.calls) != 1 {
+		t.Fatalf("exec calls = %d, want 1", len(dbExec.calls))
+	}
+	query := dbExec.calls[0].query
+	if !strings.Contains(query, "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)") {
+		t.Fatalf("first row placeholders missing from query: %s", query)
+	}
+	if !strings.Contains(query, "($20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)") {
+		t.Fatalf("second row placeholders missing from query: %s", query)
+	}
+	if got, want := len(dbExec.calls[0].args), 38; got != want {
+		t.Fatalf("insert args = %d, want %d", got, want)
+	}
+	if got, want := dbExec.calls[0].args[0], "fact-a"; got != want {
+		t.Fatalf("first fact_id = %v, want %q", got, want)
+	}
+	if got, want := dbExec.calls[0].args[19], "fact-b"; got != want {
+		t.Fatalf("second fact_id = %v, want %q", got, want)
 	}
 }

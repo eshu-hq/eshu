@@ -3,9 +3,10 @@
   "language": "yaml",
   "source_file": "gitrepository.yaml",
   "source_sha256": "4dc2defe9eb3b76b18af0998f2c2e25b828ba8f2d902c4be37f51fe81c7eeeb4",
-  "satellite_version": "0.3.3",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "ad61a3971f3b8bbe6f917dc4e4d242b581994a5a752d8eeb2ae044d2cd9d8e2f",
+  "payload_sha256": "c912942cecd4d06720181ad0e32c76177ed5b0a93b9db840cc3a5acf4c9bbb84",
   "payload": {
     "argocd_applications": [],
     "argocd_applicationsets": [],
@@ -21,7 +22,9 @@
     "cloudformation_resources": [],
     "crossplane_claims": [],
     "crossplane_compositions": [],
+    "crossplane_packages": [],
     "crossplane_xrds": [],
+    "docker_compose_services": [],
     "flux_buckets": [],
     "flux_git_repositories": [
       {
@@ -40,6 +43,7 @@
     "flux_oci_repositories": [],
     "function_calls": [],
     "functions": [],
+    "github_actions_references": [],
     "gitlab_jobs": [],
     "gitlab_pipelines": [],
     "helm_charts": [],
@@ -67,6 +71,7 @@
     "observability_declared_trace_routes": [],
     "path": "{{REPO_ROOT}}/gitrepository.yaml",
     "repo_path": "{{REPO_ROOT}}",
+    "salt_gitfs_remotes": [],
     "variables": []
   }
 }

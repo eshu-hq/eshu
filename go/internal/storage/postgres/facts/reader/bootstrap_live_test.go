@@ -141,15 +141,16 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 		incomplete := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader028fail", func(ctx context.Context, db *sql.DB) error {
 			return applyLiveSchemaThrough(ctx, db, "026_fact_records_reducer_derived_active_fact_kind_idx_v2.sql")
 		})
+		const migration028Attach = "go/internal/storage/postgres/migrations/028_fact_records_active_fact_kind_idx_v2_attach.sql"
 		var attachSQL string
 		for _, def := range migrations.BootstrapDefinitions() {
-			if def.Path == migrations.CurrentPath {
+			if def.Path == migration028Attach {
 				attachSQL = def.SQL
 				break
 			}
 		}
 		if attachSQL == "" {
-			t.Fatalf("missing migration %s", migrations.CurrentPath)
+			t.Fatalf("missing migration %s", migration028Attach)
 		}
 		if _, err := incomplete.ExecContext(ctx, attachSQL); err == nil {
 			t.Fatal("executing migration 028 with missing leaf 027 succeeded, want fail-closed RAISE EXCEPTION")

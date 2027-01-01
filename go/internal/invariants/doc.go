@@ -14,5 +14,6 @@
 // context safety, compat_* and stdlib-shadowing shrink-only allowlists,
 // orphaned //go:build tags, and telemetry metric docs parity), and the
 // shrink-only querycontract.WriteGraphReadError allowlist plus snapshot-export
-// seam pins.
+// seam pins, and the parser-boundary bans on github.com/hashicorp/hcl/v2 in
+// eshu/go and YAML parsers under go/internal/relationships/.
 package invariants

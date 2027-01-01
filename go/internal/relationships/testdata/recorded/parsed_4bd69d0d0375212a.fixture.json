@@ -1,0 +1,150 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "pagerduty.tf",
+  "source_sha256": "4bd69d0d0375212a9fd6a382b84e791df0bf20d9e0ec7a4fcbf3105be4609786",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "aae996ff1b2070c1c24c0cc7e65413c67a04a06213b5dca21268a552246950f8",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 560,
+      "Digest": "2d7d4f8d609d1d576e273354831e8510f5c50880dd74aef07bcd8cf20b735dbe",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/pagerduty.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "name": "checkout-service"
+        },
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "pagerduty_service.checkout",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout",
+        "resource_service": "pagerduty_service",
+        "resource_type": "pagerduty_service"
+      },
+      {
+        "attributes": {
+          "name": "checkout-escalation"
+        },
+        "lang": "hcl",
+        "line_number": 5,
+        "name": "pagerduty_escalation_policy.checkout",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout",
+        "resource_service": "pagerduty_escalation_policy",
+        "resource_type": "pagerduty_escalation_policy"
+      },
+      {
+        "attributes": {
+          "name": "checkout-team"
+        },
+        "lang": "hcl",
+        "line_number": 9,
+        "name": "pagerduty_team.checkout",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout",
+        "resource_service": "pagerduty_team",
+        "resource_type": "pagerduty_team"
+      },
+      {
+        "attributes": {
+          "name": "checkout-events"
+        },
+        "lang": "hcl",
+        "line_number": 13,
+        "name": "pagerduty_service_integration.checkout",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout",
+        "resource_service": "pagerduty_service_integration",
+        "resource_type": "pagerduty_service_integration",
+        "unknown_attributes": [
+          "service"
+        ]
+      },
+      {
+        "attributes": {
+          "name": "checkout-orchestration"
+        },
+        "lang": "hcl",
+        "line_number": 18,
+        "name": "pagerduty_event_orchestration.checkout",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout",
+        "resource_service": "pagerduty_event_orchestration",
+        "resource_type": "pagerduty_event_orchestration"
+      },
+      {
+        "attributes": {
+          "active": "true",
+          "type": "webhook_subscription"
+        },
+        "lang": "hcl",
+        "line_number": 22,
+        "name": "pagerduty_webhook_subscription.checkout-webhook",
+        "path": "{{REPO_ROOT}}/pagerduty.tf",
+        "provider": "pagerduty",
+        "resource_category": "monitoring",
+        "resource_name": "checkout-webhook",
+        "resource_service": "pagerduty_webhook_subscription",
+        "resource_type": "pagerduty_webhook_subscription"
+      }
+    ],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

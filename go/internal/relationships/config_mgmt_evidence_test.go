@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -70,7 +69,7 @@ func TestDiscoverAnsibleRoleReferenceEvidence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			if len(evidence) != 1 {
 				t.Fatalf("len = %d, want 1", len(evidence))
 			}
@@ -174,7 +173,7 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			if len(evidence) != 1 {
 				t.Fatalf("len = %d, want 1", len(evidence))
 			}
@@ -209,14 +208,6 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
 	t.Parallel()
 
-	doc := map[string]any{
-		"apiVersion": "kustomize.config.k8s.io/v1beta1",
-		"resources":  []any{"base"},
-	}
-	if !isNonAnsibleYAMLDocument(doc) {
-		t.Fatal("isNonAnsibleYAMLDocument() = false, want true for kustomize.config.k8s.io/* without kind")
-	}
-
 	envelopes := []facts.Envelope{
 		{
 			ScopeID: "repo-ops",
@@ -229,7 +220,7 @@ func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
-	for _, ev := range DiscoverEvidence(envelopes, catalog) {
+	for _, ev := range discoverEvidence(t, envelopes, catalog) {
 		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference {
 			t.Fatalf("Kustomize overlay without kind leaked Ansible evidence: %+v", ev)
 		}
@@ -326,11 +317,12 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 						"parsed_file_data": map[string]any{
 							"lang":         "yaml",
 							"iac_relevant": true,
-							"variables": []any{
-								map[string]any{"name": "hosts", "value": "platform"},
-							},
-							"iac_runtime_evidence": map[string]any{
-								"State": "parsed_empty",
+							"ansible_role_references": []any{
+								map[string]any{
+									"reference_key": "roles",
+									"role_name":     "base",
+									"source_ref":    "https://github.com/acme/ansible-shared-roles.git",
+								},
 							},
 						},
 					},
@@ -364,7 +356,14 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
+			if tc.name == "content-only fact" {
+				evidence = DiscoverEvidence(tc.envelopes, catalog)
+				if len(evidence) != 0 {
+					t.Fatalf("content-only Ansible discovery = %+v, want none", evidence)
+				}
+				return
+			}
 
 			var roleEvidence *EvidenceFact
 			for i := range evidence {
@@ -406,15 +405,15 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 func TestDiscoverChefEvidencePerDeclaration(t *testing.T) {
 	t.Parallel()
 
-	content := "source 'https://supermarket.chef.io'\n\n" +
-		"cookbook 'nginx', '~> 12.0'\n\n" +
-		"cookbook 'acme-base',\n  git: 'https://github.com/acme/deployable-source',\n  branch: 'main'\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	})
-	evidence := discoverChefEvidence("chef-cookbooks", "Berksfile", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverChefEvidence("chef-cookbooks", "Berksfile", map[string]any{
+		"chef_cookbooks": []any{
+			map[string]any{"name": "nginx", "source_kind": "supermarket"},
+			map[string]any{"name": "acme-base", "source_kind": "git", "git_source": "https://github.com/acme/deployable-source"},
+		},
+	}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 1 {
 		t.Fatalf("expected exactly 1 evidence fact (supermarket-only cookbook must not resolve), got %d: %+v", len(evidence), evidence)
@@ -438,16 +437,15 @@ func TestDiscoverChefEvidencePerDeclaration(t *testing.T) {
 func TestDiscoverChefEvidenceIgnoresCommentedGitSource(t *testing.T) {
 	t.Parallel()
 
-	content := "cookbook 'nginx', '~> 12.0'\n" +
-		"  # example: pin to an internal fork\n" +
-		"  # git: 'https://github.com/acme/deployable-source'\n\n" +
-		"cookbook 'acme-tools', '2.1.0' # supermarket cookbook, no git source\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	})
-	evidence := discoverChefEvidence("chef-cookbooks", "Berksfile", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverChefEvidence("chef-cookbooks", "Berksfile", map[string]any{
+		"chef_cookbooks": []any{
+			map[string]any{"name": "nginx", "source_kind": "supermarket"},
+			map[string]any{"name": "acme-tools", "source_kind": "supermarket"},
+		},
+	}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 0 {
 		t.Fatalf("commented/disabled git source must not produce evidence, got %d: %+v", len(evidence), evidence)
@@ -487,7 +485,7 @@ func TestChefCookbooksB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var chefEvidence *EvidenceFact
 	for i := range evidence {
@@ -527,15 +525,15 @@ func TestChefCookbooksB7FixtureResolves(t *testing.T) {
 func TestDiscoverPuppetEvidencePerDeclaration(t *testing.T) {
 	t.Parallel()
 
-	content := "forge 'https://forge.puppet.com'\n\n" +
-		"mod 'puppetlabs-stdlib', '9.4.0'\n\n" +
-		"mod 'acme-base',\n  :git => 'https://github.com/acme/deployable-source',\n  :ref => 'v1.0.0'\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	})
-	evidence := discoverPuppetEvidence("puppet-platform-modules", "Puppetfile", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverPuppetEvidence("puppet-platform-modules", "Puppetfile", map[string]any{
+		"puppet_modules": []any{
+			map[string]any{"name": "puppetlabs-stdlib", "source_kind": "forge"},
+			map[string]any{"name": "acme-base", "source_kind": "git", "git_source": "https://github.com/acme/deployable-source"},
+		},
+	}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 1 {
 		t.Fatalf("expected exactly 1 evidence fact (forge-only module must not resolve), got %d: %+v", len(evidence), evidence)
@@ -559,16 +557,15 @@ func TestDiscoverPuppetEvidencePerDeclaration(t *testing.T) {
 func TestDiscoverPuppetEvidenceIgnoresCommentedGitSource(t *testing.T) {
 	t.Parallel()
 
-	content := "mod 'puppetlabs-stdlib', '9.4.0'\n" +
-		"  # example: pin to an internal fork\n" +
-		"  # :git => 'https://github.com/acme/deployable-source'\n\n" +
-		"mod 'acme-tools', '2.1.0' # forge module, no git source\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	})
-	evidence := discoverPuppetEvidence("puppet-platform-modules", "Puppetfile", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverPuppetEvidence("puppet-platform-modules", "Puppetfile", map[string]any{
+		"puppet_modules": []any{
+			map[string]any{"name": "puppetlabs-stdlib", "source_kind": "forge"},
+			map[string]any{"name": "acme-tools", "source_kind": "forge"},
+		},
+	}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 0 {
 		t.Fatalf("commented/disabled git source must not produce evidence, got %d: %+v", len(evidence), evidence)
@@ -609,7 +606,7 @@ func TestPuppetPlatformModulesB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var puppetEvidence *EvidenceFact
 	for i := range evidence {
@@ -648,21 +645,17 @@ func TestPuppetPlatformModulesB7FixtureResolves(t *testing.T) {
 func TestDiscoverSaltEvidenceMultipleRemotes(t *testing.T) {
 	t.Parallel()
 
-	content := "fileserver_backend:\n  - gitfs\n\n" +
-		"gitfs_provider: pygit2\n\n" +
-		"gitfs_remotes:\n" +
-		"  - https://github.com/acme/deployable-source\n" +
-		"  - https://github.com/acme/network-formulas:\n" +
-		"      - root: salt\n" +
-		"      - base: main\n" +
-		"  - https://github.com/acme/unlisted-formula\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 		{RepoID: "network-formulas", Aliases: []string{"network-formulas"}},
 	})
-	evidence := discoverSaltEvidence("salt-formulas", "master.yaml", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverSaltEvidence("salt-formulas", "master.yaml", map[string]any{
+		"salt_gitfs_remotes": []any{
+			map[string]any{"git_source": "https://github.com/acme/deployable-source"},
+			map[string]any{"git_source": "https://github.com/acme/network-formulas"},
+			map[string]any{"git_source": "https://github.com/acme/unlisted-formula"},
+		},
+	}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 2 {
 		t.Fatalf("expected exactly 2 evidence facts (unlisted remote must not resolve), got %d: %+v", len(evidence), evidence)
@@ -691,15 +684,10 @@ func TestDiscoverSaltEvidenceMultipleRemotes(t *testing.T) {
 func TestDiscoverSaltEvidenceIgnoresNonGitfsConfig(t *testing.T) {
 	t.Parallel()
 
-	content := "file_roots:\n  base:\n    - /srv/salt\n\n" +
-		"# gitfs is not enabled; deployable-source appears only in a comment\n" +
-		"pillar_roots:\n  base:\n    - /srv/pillar\n"
-
 	matcher := newCatalogMatcher([]CatalogEntry{
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	})
-	evidence := discoverSaltEvidence("salt-formulas", "minion.yaml", content,
-		matcher, map[evidenceKey]struct{}{})
+	evidence := discoverSaltEvidence("salt-formulas", "minion.yaml", map[string]any{}, matcher, map[evidenceKey]struct{}{})
 
 	if len(evidence) != 0 {
 		t.Fatalf("a config with no gitfs_remotes must not produce evidence, got %d: %+v", len(evidence), evidence)
@@ -711,29 +699,30 @@ func TestDiscoverSaltEvidenceIgnoresNonGitfsConfig(t *testing.T) {
 // GitHub Actions / other YAML file that merely mentions the string in a comment,
 // a value, or a nested field is not misrouted to the Salt emitter (review #4030).
 func TestIsSaltGitfsArtifact(t *testing.T) {
-	t.Parallel()
+	evidence := discoverEvidence(t, []facts.Envelope{{
+		ScopeID: "salt-formulas",
+		Payload: map[string]any{
+			"relative_path": "master.yaml",
+			"parsed_file_data": map[string]any{
+				"salt_gitfs_remotes": []any{
+					map[string]any{"git_source": "https://github.com/acme/deployable-source"},
+				},
+			},
+		},
+	}}, []CatalogEntry{{RepoID: "deployable-source", Aliases: []string{"deployable-source"}}})
+	if len(evidence) != 1 {
+		t.Fatalf("structured salt_gitfs_remotes evidence = %#v, want 1", evidence)
+	}
 
-	positives := []string{
-		"gitfs_remotes:\n  - https://github.com/acme/x\n",
-		"file_roots:\n  base:\n    - /srv/salt\ngitfs_remotes:\n  - https://github.com/acme/x\n",
-	}
-	for _, content := range positives {
-		if !isSaltGitfsArtifact(content) {
-			t.Fatalf("expected top-level gitfs_remotes to be detected as a Salt artifact: %q", content)
-		}
-	}
-
-	negatives := map[string]string{
-		"no gitfs_remotes":   "file_roots:\n  base:\n    - /srv/salt\n",
-		"comment mention":    "services:\n  web:\n    image: nginx\n# gitfs_remotes is unrelated here\n",
-		"nested key":         "env:\n  gitfs_remotes: not-a-salt-top-level-key\n",
-		"value mention":      "steps:\n  - run: echo gitfs_remotes\n",
-		"indented gitfs key": "  gitfs_remotes:\n    - https://github.com/acme/x\n",
-	}
-	for name, content := range negatives {
-		if isSaltGitfsArtifact(content) {
-			t.Fatalf("%s: non-top-level gitfs_remotes mention must NOT be detected as a Salt artifact: %q", name, content)
-		}
+	contentOnly := DiscoverEvidence([]facts.Envelope{{
+		ScopeID: "salt-formulas",
+		Payload: map[string]any{
+			"relative_path": "master.yaml",
+			"content":       "gitfs_remotes:\n  - https://github.com/acme/deployable-source\n",
+		},
+	}}, []CatalogEntry{{RepoID: "deployable-source", Aliases: []string{"deployable-source"}}})
+	if len(contentOnly) != 0 {
+		t.Fatalf("content-only Salt evidence = %#v, want none", contentOnly)
 	}
 }
 
@@ -771,7 +760,7 @@ func TestSaltFormulasB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var saltEvidence *EvidenceFact
 	for i := range evidence {
@@ -857,7 +846,7 @@ func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
 		{RepoID: "repo-payments-ansible", Aliases: []string{"payments-ansible"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var hclAMI, hclPlaybook, jsonAMI, jsonPlaybook bool
 	for _, ev := range evidence {
@@ -881,8 +870,6 @@ func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
 }
 
 func TestDiscoverPackerWithoutParsedMetadataEmitsNoEvidence(t *testing.T) {
-	t.Parallel()
-
 	envelopes := []facts.Envelope{
 		{
 			ScopeID: "repo-payments-ami",
@@ -927,19 +914,19 @@ build {
 func TestIsPackerArtifactPredicates(t *testing.T) {
 	t.Parallel()
 
-	if !isPackerArtifact("", "packer/app.pkr.hcl", nil, "", nil) {
+	if !isPackerArtifact("", "packer/app.pkr.hcl", nil) {
 		t.Fatal("expected .pkr.hcl path to be detected as Packer artifact")
 	}
-	if !isPackerArtifact("", "packer/app.pkr.json", nil, "", nil) {
+	if !isPackerArtifact("", "packer/app.pkr.json", nil) {
 		t.Fatal("expected .pkr.json path to be detected as Packer artifact")
 	}
-	if !isPackerArtifact("", "packer/template.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
-		t.Fatal("expected JSON document with known Packer builder to be detected as Packer artifact")
+	if isPackerArtifact("", "packer/template.json", nil) {
+		t.Fatal("content-only JSON without packer_metadata must not be detected as Packer")
 	}
-	if isPackerArtifact("", "package.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
+	if isPackerArtifact("", "package.json", nil) {
 		t.Fatal("expected excluded package.json not to be detected as Packer artifact")
 	}
-	if isPackerArtifact("", "config/app.json", nil, `{"name":"web"}`, nil) {
+	if isPackerArtifact("", "config/app.json", nil) {
 		t.Fatal("expected non-Packer JSON not to be detected as Packer artifact")
 	}
 }
@@ -1040,7 +1027,7 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			var gotJava, gotTomcat bool
 			for _, ev := range evidence {
 				if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-java-role" {
@@ -1054,17 +1041,6 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 				t.Fatalf("missing role evidence java=%v tomcat=%v; got=%+v", gotJava, gotTomcat, evidence)
 			}
 		})
-	}
-}
-
-func TestPackerHCLIsNotTerraformArtifact(t *testing.T) {
-	t.Parallel()
-
-	if isTerraformArtifact("", "packer/app.pkr.hcl") {
-		t.Fatal("isTerraformArtifact(packer/app.pkr.hcl) = true, want false")
-	}
-	if isTerraformArtifact("", "packer/prod.pkrvars.hcl") {
-		t.Fatal("isTerraformArtifact(packer/prod.pkrvars.hcl) = true, want false")
 	}
 }
 
@@ -1138,7 +1114,7 @@ func TestAnsiblePathDoesNotHijackPackerTerraformHelmAndHandlesBOMVault(t *testin
 		{RepoID: "repo-shared-chart", Aliases: []string{"shared-chart-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	var gotPackerAMI, gotPackerPB, gotTF, gotHelm bool
 	for _, ev := range evidence {
 		switch {
@@ -1178,11 +1154,8 @@ func TestDiscoverPackerEvidenceLogsMalformedTemplates(t *testing.T) {
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0 for malformed templates", len(evidence))
 	}
-	if got, want := stats.PackerParseErrors.JSON, 1; got != want {
-		t.Fatalf("stats.PackerParseErrors.JSON = %d, want %d", got, want)
+	if got := stats.PackerParseErrors.JSON; got != 0 {
+		t.Fatalf("stats.PackerParseErrors.JSON = %d, want 0 after raw JSON parse retirement", got)
 	}
-	logged := logBuf.String()
-	if !strings.Contains(logged, "packer/legacy-broken.json") {
-		t.Fatalf("expected structured WARN log mentioning %q, got %q", "packer/legacy-broken.json", logged)
-	}
+	_ = logBuf
 }

@@ -231,15 +231,19 @@ const DeferredScopedLatestGenerationCTE = `WITH latest_generations AS (
 //
 // Relationship-family partial index and reference narrowing (#5122). The source
 // CTE applies DeferredRelationshipFamilyCandidatePredicateSQL directly to the
-// base fact_records relation, exactly matching migration 059's partial-index
+// base fact_records relation, exactly matching the shipped v2 partial-index
 // predicate. PostgreSQL can therefore fetch the small extractor-family surface
-// before detoasting generic content payloads. candidate_reference_keys then
-// joins reference rows to those fact_ids before comparing catalog keys, avoiding
-// the prior catalog-size × whole-partition reference-key cross-product. Both
-// transformations are output-preserving: the same exact family predicate
-// already guarded every payload-matching arm, and the reference CTE changes
-// join order without changing its fact_id, scope, generation, or self-exclusion
-// predicates.
+// before detoasting generic content payloads. Structured Salt file facts whose
+// parser captured salt_gitfs_remotes, or whose sidecar row has
+// um_argocd_applications / um_argocd_applicationsets, are admitted by a
+// separate UNION ALL arm driven by those sidecar bits, so the index-matching
+// predicate stays unchanged. The UNION ALL arm uses
+// `(predicate) IS NOT TRUE` rather than `NOT predicate`: file facts with no
+// artifact_type, content, or Flux array make the family predicate NULL, and
+// `NOT NULL` would drop those structured Salt and ArgoCD rows.
+// candidate_reference_keys then joins reference rows to those fact_ids before
+// comparing catalog keys, avoiding the prior catalog-size × whole-partition
+// reference-key cross-product.
 const ListDeferredScopedRelationshipFactRecordsQuery = DeferredScopedLatestGenerationCTE + `,
 source_facts AS MATERIALIZED (
     SELECT
@@ -259,7 +263,8 @@ source_facts AS MATERIALIZED (
         fact.observed_at,
         fact.is_tombstone,
         fact.payload,
-        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id
+        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id,
+        FALSE AS admitted_by_sidecar
     FROM fact_records AS fact
     WHERE fact.scope_id = $3
       AND fact.generation_id = $4
@@ -275,6 +280,50 @@ source_facts AS MATERIALIZED (
       )
       AND fact.fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
       AND ` + DeferredRelationshipFamilyCandidatePredicateSQL + `
+    UNION ALL
+    SELECT
+        fact.fact_id,
+        fact.scope_id,
+        fact.generation_id,
+        fact.fact_kind,
+        fact.stable_fact_key,
+        fact.schema_version,
+        fact.collector_kind,
+        fact.fencing_token,
+        fact.source_confidence,
+        fact.source_system,
+        fact.source_fact_key,
+        COALESCE(fact.source_uri, '') AS source_uri,
+        COALESCE(fact.source_record_id, '') AS source_record_id,
+        fact.observed_at,
+        fact.is_tombstone,
+        fact.payload,
+        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id,
+        TRUE AS admitted_by_sidecar
+    FROM fact_records AS fact
+    JOIN relationship_reference_candidate_keys AS sidecar_keys
+      ON sidecar_keys.fact_id = fact.fact_id
+     AND sidecar_keys.scope_id = $3
+     AND sidecar_keys.generation_id = $4
+    WHERE fact.scope_id = $3
+      AND fact.generation_id = $4
+      AND NOT EXISTS (
+        SELECT 1 FROM repository_retirements AS retirement
+        WHERE retirement.readmitted_at IS NULL
+          AND (
+            retirement.scope_id = $3
+            OR retirement.repo_id = (
+              SELECT scope.partition_key FROM ingestion_scopes AS scope WHERE scope.scope_id = $3
+            )
+          )
+      )
+      AND fact.fact_kind = 'file'
+      AND (
+        sidecar_keys.salt_gitfs_nonempty
+        OR sidecar_keys.um_argocd_applications
+        OR sidecar_keys.um_argocd_applicationsets
+      )
+      AND (` + DeferredRelationshipFamilyCandidatePredicateSQL + `) IS NOT TRUE
 ),
 relationship_family_payload_facts AS MATERIALIZED (
     SELECT
@@ -307,6 +356,7 @@ keyed_reference_keys AS MATERIALIZED (
         ref.content_argocd_kind,
         ref.content_salt_gitfs,
         ref.flux_git_nonempty,
+        ref.salt_gitfs_nonempty,
         ref.um_kind_application,
         ref.um_artifact_argocd,
         ref.um_argocd_applications,

@@ -328,7 +328,7 @@ func TestStreamingEvidenceVolume_RepresentativeRepo(t *testing.T) {
 
 	// NEW CODE: the actual streaming call, same batch shape ingestion.go
 	// passes to DiscoverEvidenceWithStats.
-	evidence, _ := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, _ := discoverEvidenceWithStats(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("NEW code discovered 0 evidence facts on a fixture designed to match the catalog; fixture or catalog is broken")
 	}
@@ -354,7 +354,7 @@ func BenchmarkStreamingEvidenceDiscovery_RepresentativeRepo(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		evidence, _ := DiscoverEvidenceWithStats(envelopes, catalog)
+		evidence, _ := discoverEvidenceWithStats(b, envelopes, catalog)
 		if len(evidence) == 0 {
 			b.Fatal("NEW code discovered 0 evidence facts; benchmark fixture regressed")
 		}

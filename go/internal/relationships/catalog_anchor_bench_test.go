@@ -27,9 +27,10 @@ func buildFleetCorpus(fleetSize int) (full []facts.Envelope, catalog []CatalogEn
 		full = append(full, facts.Envelope{
 			ScopeID: repoID,
 			Payload: map[string]any{
-				"artifact_type": "terraform",
-				"relative_path": "main.tf",
-				"content":       fmt.Sprintf(`app_repo = "%s"`, alias),
+				"artifact_type":    "terraform",
+				"relative_path":    "main.tf",
+				"content":          fmt.Sprintf(`app_repo = "%s"`, alias),
+				"parsed_file_data": fleetTerraformAppRepoParsedFileData(alias),
 			},
 		})
 		catalog = append(catalog, CatalogEntry{RepoID: repoID, Aliases: []string{alias}})
@@ -39,14 +40,54 @@ func buildFleetCorpus(fleetSize int) (full []facts.Envelope, catalog []CatalogEn
 	full = append(full, facts.Envelope{
 		ScopeID: "repo:onboarding-source",
 		Payload: map[string]any{
-			"artifact_type": "terraform",
-			"relative_path": "main.tf",
-			"content":       `app_repo = "newly-onboarded-service"`,
+			"artifact_type":    "terraform",
+			"relative_path":    "main.tf",
+			"content":          `app_repo = "newly-onboarded-service"`,
+			"parsed_file_data": fleetTerraformAppRepoParsedFileData("newly-onboarded-service"),
 		},
 	})
 	newRepoCatalog = []CatalogEntry{{RepoID: "repo:newly-onboarded", Aliases: []string{"newly-onboarded-service"}}}
 	catalog = append(catalog, newRepoCatalog...)
 	return full, catalog, newRepoCatalog
+}
+
+// fleetTerraformAppRepoParsedFileData is the minimal eshu-parser v0.5.0
+// terraform_repo_references bucket subset for `app_repo = "<alias>"` (omitting
+// optional path/byte span fields). The 1k/5k fleet benches synthesize thousands
+// of distinct aliases, so they cannot load disk-backed recorded fixtures keyed
+// by path+content.
+func fleetTerraformAppRepoParsedFileData(alias string) map[string]any {
+	return map[string]any{
+		"artifact_type": "terraform_hcl",
+		"lang":          "hcl",
+		"terraform_repo_references": []any{
+			map[string]any{
+				"lang":        "hcl",
+				"line_number": 1,
+				"name":        alias,
+				"ref_kind":    "app_repo",
+				"value":       alias,
+			},
+		},
+	}
+}
+
+// fleetDockerComposeImageParsedFileData is the minimal eshu-parser v0.5.0
+// docker_compose_services bucket subset for a single web service image
+// (omitting optional path metadata).
+func fleetDockerComposeImageParsedFileData(image string) map[string]any {
+	return map[string]any{
+		"artifact_type": "docker_compose",
+		"lang":          "yaml",
+		"docker_compose_services": []any{
+			map[string]any{
+				"image":       image,
+				"lang":        "yaml",
+				"line_number": 2,
+				"name":        "web",
+			},
+		},
+	}
 }
 
 // payloadMatchesAnchorsBench mirrors the SQL predicate for the benchmark.
@@ -120,10 +161,11 @@ func buildDeferredFleetCorpus(fleetSize, orphanPerRepo int) (full []facts.Envelo
 		full = append(full, facts.Envelope{
 			ScopeID: repoID,
 			Payload: map[string]any{
-				"repo_id":       repoID,
-				"artifact_type": "terraform",
-				"relative_path": "main.tf",
-				"content":       fmt.Sprintf(`app_repo = "%s"`, targetAlias),
+				"repo_id":          repoID,
+				"artifact_type":    "terraform",
+				"relative_path":    "main.tf",
+				"content":          fmt.Sprintf(`app_repo = "%s"`, targetAlias),
+				"parsed_file_data": fleetTerraformAppRepoParsedFileData(targetAlias),
 			},
 		})
 
@@ -132,13 +174,15 @@ func buildDeferredFleetCorpus(fleetSize, orphanPerRepo int) (full []facts.Envelo
 		// (own repo_id stripped, nothing cross-repo remains), so the deferred load
 		// genuinely bounds them out instead of self-matching the whole corpus.
 		for j := 0; j < orphanPerRepo; j++ {
+			image := fmt.Sprintf("third-party-vendor-image-%d-%d", i, j)
 			full = append(full, facts.Envelope{
 				ScopeID: repoID,
 				Payload: map[string]any{
-					"repo_id":       repoID,
-					"artifact_type": "docker_compose",
-					"relative_path": "docker-compose.yaml",
-					"content":       fmt.Sprintf("services:\n  web:\n    image: third-party-vendor-image-%d-%d\n", i, j),
+					"repo_id":          repoID,
+					"artifact_type":    "docker_compose",
+					"relative_path":    "docker-compose.yaml",
+					"content":          fmt.Sprintf("services:\n  web:\n    image: %s\n", image),
+					"parsed_file_data": fleetDockerComposeImageParsedFileData(image),
 				},
 			})
 		}

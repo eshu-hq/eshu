@@ -1,0 +1,89 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "queue.tofu.json",
+  "source_sha256": "e0888ade5ccc854ffa2055d865028645443865009d9dec2cd28e8dedbade9b07",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "0bdd703c7dbeea622b497ad5faec554e1ce97deb692ed13cfcf4ec5160c79d91",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "iac_runtime_evidence": {
+      "ByteSize": 207,
+      "Digest": "2cf75d51ceb51465c9dc1e1bb6478d960c1069696c63fc04ebc76cb4d0c17376",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/queue.tofu.json",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [
+      {
+        "lang": "hcl",
+        "line_number": 4,
+        "name": "aws_sqs_queue.payments-api",
+        "path": "{{REPO_ROOT}}/queue.tofu.json",
+        "provider": "aws",
+        "resource_category": "messaging",
+        "resource_name": "payments-api",
+        "resource_service": "sqs",
+        "resource_type": "aws_sqs_queue",
+        "unknown_attributes": [
+          "name"
+        ]
+      },
+      {
+        "lang": "hcl",
+        "line_number": 7,
+        "name": "aws_sqs_queue.main",
+        "path": "{{REPO_ROOT}}/queue.tofu.json",
+        "provider": "aws",
+        "resource_category": "messaging",
+        "resource_name": "main",
+        "resource_service": "sqs",
+        "resource_type": "aws_sqs_queue",
+        "unknown_attributes": [
+          "name"
+        ]
+      }
+    ],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

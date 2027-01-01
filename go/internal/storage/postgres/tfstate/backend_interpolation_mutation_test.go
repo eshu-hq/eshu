@@ -41,7 +41,7 @@ func TestContextNeedsBackendVarInputs(t *testing.T) {
 	literal["region_is_literal"] = true
 
 	withTfvars := regionDynamicContext()
-	withTfvars.Tfvars = []map[string]any{{"path": "prod.tfvars", "content": "aws_region = \"us-east-1\"\n"}}
+	withTfvars.Tfvars = []map[string]any{{"path": "prod.tfvars", "content": `{"aws_region":"us-east-1"}`}}
 	withTG := regionDynamicContext()
 	withTG.TerragruntInputs = []map[string]any{{"name": "aws_region", "value": "us-east-1"}}
 
@@ -128,13 +128,15 @@ func TestAppendBackendVarInputToContextTfvars(t *testing.T) {
 		content string
 		want    int
 	}{
-		{"tfvars with content", "envs/prod.tfvars", "aws_region = \"us-east-1\"\n", 1},
-		{"tfvars empty content", "envs/prod.tfvars", "", 0},
+		{"tfvars with structured scalars", "envs/prod.tfvars", `{"aws_region":"us-east-1"}`, 1},
+		{"tfvars empty object is not structured scalars", "envs/prod.tfvars", `{}`, 0},
+		{"tfvars invalid json object", "envs/prod.tfvars", `{`, 0},
+		{"tfvars empty structured scalars", "envs/prod.tfvars", "", 0},
 		{"tfvars whitespace content", "envs/prod.tfvars", "  \n\t ", 0},
 		{"tfvars json with content", "envs/prod.tfvars.json", `{"aws_region":"us-east-1"}`, 1},
 		{"tfvars json empty content", "envs/prod.tfvars.json", "", 0},
-		{"non tfvars path", "backend.tf", "aws_region = \"us-east-1\"\n", 0},
-		{"tfvars uppercase suffix", "envs/PROD.TFVARS", "aws_region = \"us-east-1\"\n", 1},
+		{"non tfvars path", "backend.tf", `{"aws_region":"us-east-1"}`, 0},
+		{"tfvars uppercase suffix", "envs/PROD.TFVARS", `{"aws_region":"us-east-1"}`, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,7 +219,7 @@ func TestListTerraformBackendsByLocatorsFetchesTfvarsForRegionOnly(t *testing.T)
 		}}},
 		{rows: [][]any{{
 			"repository:repo-infra", "gen-abc", "repo-infra",
-			"envs/prod.tfvars", "aws_region = \"us-east-1\"\n", []byte(`[]`),
+			"envs/prod.tfvars", `{"aws_region":"us-east-1"}`, []byte(`[]`),
 		}}},
 	}}
 	query := PostgresTerraformBackendQuery{DB: db}

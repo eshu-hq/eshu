@@ -5,6 +5,7 @@ package ingestion
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -80,7 +81,13 @@ spec:
         repoURL: "{{ .service.repoURL }}"
 `
 	seedFact("appset-control", "git:scope-control", "gen-control", "file",
-		fmt.Sprintf(`{"repo_id":"repo-control","artifact_type":"argocd","relative_path":"appset.yaml","content":%q}`, appSetYAML), base)
+		mustJSONFactPayload(t, map[string]any{
+			"repo_id":          "repo-control",
+			"artifact_type":    "argocd",
+			"relative_path":    "appset.yaml",
+			"content":          appSetYAML,
+			"parsed_file_data": argoCDGitFileGeneratorAppSetParsedFileData(),
+		}), base)
 
 	// repo-config (v1): the external config repo the ApplicationSet's git file
 	// generator targets. Its matching file (services/demo/service.yaml) supplies
@@ -103,7 +110,13 @@ spec:
 	seedFact("repo-fact-config", "git:scope-config", "gen-config-1", "repository",
 		`{"repo_id":"repo-config","name":"repo-config"}`, base)
 	seedFact("content-config-1", "git:scope-config", "gen-config-1", "content",
-		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v1.git\n"}`, base)
+		mustJSONFactPayload(t, map[string]any{
+			"repo_id":          "repo-config",
+			"artifact_type":    "yaml",
+			"relative_path":    "services/demo/service.yaml",
+			"content":          "service:\n  repoURL: https://github.com/example/repo-target-v1.git\n",
+			"parsed_file_data": yamlServiceRepoURLParsedFileData("https://github.com/example/repo-target-v1.git"),
+		}), base)
 
 	// repo-target-v1 and repo-target-v2: the two candidate deploy targets.
 	for _, id := range []string{"target-v1", "target-v2"} {
@@ -167,7 +180,13 @@ spec:
 	seedFact("repo-fact-config-2", "git:scope-config", "gen-config-2", "repository",
 		`{"repo_id":"repo-config","name":"repo-config"}`, base.Add(time.Hour))
 	seedFact("content-config-2", "git:scope-config", "gen-config-2", "content",
-		`{"repo_id":"repo-config","artifact_type":"yaml","relative_path":"services/demo/service.yaml","content":"service:\n  repoURL: https://github.com/example/repo-target-v2.git\n"}`, base.Add(time.Hour))
+		mustJSONFactPayload(t, map[string]any{
+			"repo_id":          "repo-config",
+			"artifact_type":    "yaml",
+			"relative_path":    "services/demo/service.yaml",
+			"content":          "service:\n  repoURL: https://github.com/example/repo-target-v2.git\n",
+			"parsed_file_data": yamlServiceRepoURLParsedFileData("https://github.com/example/repo-target-v2.git"),
+		}), base.Add(time.Hour))
 
 	// Pass 2: repo-control's partition is unchanged, but it must STILL reload
 	// because it is ArgoCD-bearing, and must pick up repo-config's NEW content
@@ -251,5 +270,61 @@ func TestDeferredBackfillPartitionMemoBootstrapUnchangedFullLoad(t *testing.T) {
 	}
 	if countMemoRows(t, ctx, db) == 0 {
 		t.Fatal("bootstrap pass committed no memo rows; expected the write side to memoize non-ArgoCD partitions")
+	}
+}
+
+// mustJSONFactPayload marshals a fact payload for the live memo proofs.
+func mustJSONFactPayload(t *testing.T, payload map[string]any) string {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal fact payload: %v", err)
+	}
+	return string(raw)
+}
+
+// argoCDGitFileGeneratorAppSetParsedFileData is the eshu-parser v0.5.0
+// argocd_applicationsets bucket for the git file-generator ApplicationSet
+// seeded by TestDeferredBackfillPartitionMemoArgoCDCarveOutAlwaysReloads.
+func argoCDGitFileGeneratorAppSetParsedFileData() map[string]any {
+	return map[string]any{
+		"argocd_applications": []any{},
+		"argocd_applicationsets": []any{
+			map[string]any{
+				"name":                   "demo",
+				"generator_git_files":    []any{"services/*/service.yaml"},
+				"generator_source_paths": "services/*/service.yaml",
+				"generator_source_repos": "https://github.com/example/repo-config.git",
+				"generator_source_roots": "services/",
+				"generators":             "git",
+				"lang":                   "yaml",
+				"line_number":            1,
+				"source_paths":           "services/*/service.yaml",
+				"source_repos":           "https://github.com/example/repo-config.git",
+				"source_roots":           "services/",
+				"template_source_paths":  "",
+				"template_source_repos":  "{{ .service.repoURL }}",
+				"template_source_roots":  "",
+				"template_sources": []any{
+					map[string]any{"repo_url": "{{ .service.repoURL }}"},
+				},
+			},
+		},
+		"artifact_type":    "go_template_yaml",
+		"lang":             "yaml",
+		"template_dialect": "go_template",
+	}
+}
+
+// yamlServiceRepoURLParsedFileData is the eshu-parser v0.5.0 config_params
+// bucket for `service:\n  repoURL: <url>\n`.
+func yamlServiceRepoURLParsedFileData(repoURL string) map[string]any {
+	return map[string]any{
+		"argocd_applications":    []any{},
+		"argocd_applicationsets": []any{},
+		"config_params": map[string]any{
+			"service.repoURL": repoURL,
+		},
+		"lang": "yaml",
 	}
 }

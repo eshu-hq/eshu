@@ -1,0 +1,80 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "envs/prod/terragrunt.hcl",
+  "source_sha256": "92c99e56fd1a0017c6c2d4a6dee2df4134a41f7220e85124f0d5131f849cfe10",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "75172968fe79d9e3c615ae53f5896aabb0cde52af30c98a2472f816f2813d6bd",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 65,
+      "Digest": "b900e7bbf3e0b2766c2250b3117ff652b8b5d95bdb1939e7d60bccfceca59778",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+        "source": "../../../payments-service/modules/app"
+      }
+    ],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [
+      {
+        "includes": "",
+        "inputs": "",
+        "lang": "hcl",
+        "line_number": 1,
+        "locals": "",
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+        "terraform_source": "../../../payments-service/modules/app"
+      }
+    ],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

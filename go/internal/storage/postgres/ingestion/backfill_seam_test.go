@@ -288,7 +288,7 @@ func TestIngestionStoreBackfillAllRelationshipEvidencePersistsBySourceGeneration
 					"",
 					now,
 					false,
-					[]byte(`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\""}`),
+					[]byte(`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\"","parsed_file_data":{"terraform_repo_references":[{"name":"app-repo","ref_kind":"app_repo","value":"app-repo"}]}}`),
 				},
 			},
 		},

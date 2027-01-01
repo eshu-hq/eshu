@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 )
 
@@ -68,6 +69,172 @@ func TestDeferredScopedKeyedQueryBindsRawAnchors(t *testing.T) {
 	}
 	if got := strings.Count(ListDeferredScopedRelationshipFactRecordsQuery, DeferredRelationshipFamilySidecarPredicateSQL); got != 2 {
 		t.Errorf("sidecar predicate appears %d times, want 2 (anchor and marker arms)", got)
+	}
+}
+
+// TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredSaltJSONB
+// pins the v2 partial-index lockstep: adding the structured Salt JSONB arm
+// to DeferredRelationshipFamilyCandidatePredicateSQL made PostgreSQL abandon
+// fact_records_relationship_family_scope_generation_idx_v2_*. Structured Salt
+// file facts are admitted through the sidecar UNION ALL arm instead.
+func TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredSaltJSONB(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, "salt_gitfs_remotes") {
+		t.Fatal("candidate predicate must stay byte-identical to the shipped v2 partial-index predicate; structured Salt belongs on the sidecar UNION ALL arm")
+	}
+	if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL) {
+		t.Fatal("candidate predicate still embeds the structured Salt JSONB marker")
+	}
+}
+
+// TestDeferredScopedQueryAdmitsStructuredSaltViaSidecarUnion proves the
+// deferred load still sees YAML file facts whose parser captured a non-empty
+// salt_gitfs_remotes array after the candidate predicate dropped the JSONB
+// arm. The sidecar flag is partition-fenced, UNION ALL-deduplicated against
+// the index-matching source arm, and kept in the payload-facts filter so
+// keyed and legacy matching arms can still see those rows.
+func TestDeferredScopedQueryAdmitsStructuredSaltViaSidecarUnion(t *testing.T) {
+	t.Parallel()
+
+	query := ListDeferredScopedRelationshipFactRecordsQuery
+	for _, want := range []string{
+		"UNION ALL",
+		"sidecar_keys.salt_gitfs_nonempty",
+		"sidecar_keys.scope_id = $3",
+		"sidecar_keys.generation_id = $4",
+		"sidecar_keys.fact_id = fact.fact_id",
+		"AND (" + DeferredRelationshipFamilyCandidatePredicateSQL + ") IS NOT TRUE",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("shipped deferred query lacks structured Salt sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "fact.admitted_by_sidecar") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+	if strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "relationship_reference_candidate_keys") {
+		t.Fatal("payload-facts filter re-probes relationship_reference_candidate_keys; source_facts already admitted those rows")
+	}
+	if !strings.Contains(query, "FALSE AS admitted_by_sidecar") || !strings.Contains(query, "TRUE AS admitted_by_sidecar") {
+		t.Fatal("source_facts UNION ALL arms must project admitted_by_sidecar")
+	}
+	if !strings.Contains(DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
+		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+}
+
+// TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredArgoCDJSONB
+// pins the v2 partial-index lockstep: structured ArgoCD file facts belong on
+// the sidecar UNION ALL arm, never inside the candidate predicate that must
+// stay byte-identical to fact_records_relationship_family_scope_generation_idx_v2_*.
+func TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredArgoCDJSONB(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, "argocd_applications") {
+		t.Fatal("candidate predicate must stay byte-identical to the shipped v2 partial-index predicate; structured ArgoCD belongs on the sidecar UNION ALL arm")
+	}
+}
+
+// TestDeferredScopedQueryAdmitsStructuredArgoCDViaSidecarUnion proves the
+// deferred load still sees root-level Application and ApplicationSet file
+// facts whose parser captured a non-empty argocd_applications or
+// argocd_applicationsets array. Those file facts carry no artifact_type and
+// no content/content_body, and a root-level path matches neither
+// argocd/.* nor applicationsets?/.*, so the v2 family predicate is not true.
+// The sidecar um_* bits are already stored; keyed marker matching and the
+// partition-fenced UNION ALL must both admit them.
+func TestDeferredScopedQueryAdmitsStructuredArgoCDViaSidecarUnion(t *testing.T) {
+	t.Parallel()
+
+	query := ListDeferredScopedRelationshipFactRecordsQuery
+	for _, want := range []string{
+		"UNION ALL",
+		"sidecar_keys.salt_gitfs_nonempty",
+		"sidecar_keys.um_argocd_applications",
+		"sidecar_keys.um_argocd_applicationsets",
+		"sidecar_keys.scope_id = $3",
+		"sidecar_keys.generation_id = $4",
+		"sidecar_keys.fact_id = fact.fact_id",
+		"AND (" + DeferredRelationshipFamilyCandidatePredicateSQL + ") IS NOT TRUE",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("shipped deferred query lacks structured ArgoCD sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "fact.admitted_by_sidecar") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured ArgoCD facts")
+	}
+	for _, want := range []string{
+		"ref.um_argocd_applications",
+		"ref.um_argocd_applicationsets",
+	} {
+		if !strings.Contains(DeferredRelationshipFamilySidecarPredicateSQL, want) {
+			t.Errorf("sidecar predicate missing %q; keyed marker/anchor arms cannot select root-level ArgoCD file facts", want)
+		}
+	}
+}
+
+// TestDiscoverEvidenceRootLevelArgoCDFileFactEmitsApplicationSource proves
+// the collector-shaped file fact for a root-level Application (no
+// content_body, no artifact_type, non-empty parsed_file_data.argocd_applications)
+// emits ARGOCD_APPLICATION_SOURCE once DiscoverEvidence sees it. The deferred
+// load dropping that fact is what made rc-argocd-deploys-from count=0.
+func TestDiscoverEvidenceRootLevelArgoCDFileFactEmitsApplicationSource(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactKind: "file",
+		ScopeID:  "git-repository-scope:helm_argocd_platform",
+		Payload: map[string]any{
+			"repo_id":       "helm_argocd_platform",
+			"relative_path": "application.yaml",
+			"parsed_file_data": map[string]any{
+				"argocd_applications": []any{
+					map[string]any{
+						"name":            "fixture-service",
+						"source_repo":     "https://github.com/acme/deployable-source.git",
+						"source_repos":    "https://github.com/acme/deployable-source.git",
+						"source_path":     "chart",
+						"source_revision": "v1.4.0",
+						"dest_server":     "https://kubernetes.default.svc",
+						"dest_namespace":  "fixture-service",
+					},
+				},
+				"argocd_applicationsets": []any{},
+			},
+		},
+	}
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "helm_argocd_platform", Aliases: []string{"helm_argocd_platform"}},
+		{RepoID: "deployable-source", Aliases: []string{"deployable-source", "acme/deployable-source"}},
+	}
+	evidence := relationships.DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	found := false
+	for _, item := range evidence {
+		if item.EvidenceKind == relationships.EvidenceKindArgoCDAppSource &&
+			item.RelationshipType == relationships.RelDeploysFrom &&
+			item.SourceRepoID == "helm_argocd_platform" &&
+			item.TargetRepoID == "deployable-source" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("DiscoverEvidence(%#v) = %#v, want ARGOCD_APPLICATION_SOURCE DEPLOYS_FROM helm_argocd_platform -> deployable-source", envelope.Payload, evidence)
+	}
+
+	contentOnly := facts.Envelope{
+		FactKind: "content",
+		ScopeID:  "git-repository-scope:helm_argocd_platform",
+		Payload: map[string]any{
+			"repo_id":      "helm_argocd_platform",
+			"content_path": "application.yaml",
+			"content_body": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nspec:\n  source:\n    repoURL: https://github.com/acme/deployable-source.git\n",
+		},
+	}
+	if got := relationships.DiscoverEvidence([]facts.Envelope{contentOnly}, catalog); len(got) != 0 {
+		t.Fatalf("content-only Application evidence = %#v, want none under structured-only discovery", got)
 	}
 }
 

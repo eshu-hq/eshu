@@ -10,7 +10,6 @@ import (
 	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
-// Crossplane package reference resolution outcomes aliasing Layer 0.
 const (
 	CrossplanePackageResolutionOutcomeLinked     = relcontract.CrossplanePackageResolutionOutcomeLinked
 	CrossplanePackageResolutionOutcomeUnresolved = relcontract.CrossplanePackageResolutionOutcomeUnresolved
@@ -23,91 +22,40 @@ const (
 	crossplanePackageMatchModeRepositoryName = "repository_name"
 )
 
-// CrossplanePackageResolutionStats aliases the Layer 0 stats record.
 type CrossplanePackageResolutionStats = relcontract.CrossplanePackageResolutionStats
 
-// crossplanePackageKinds are the package object kinds whose spec.package (in
-// pkg.crossplane.io) or whose metadata (in meta.pkg.crossplane.io) names an
-// OCI package. Other pkg.crossplane.io kinds, such as
-// DeploymentRuntimeConfig, never name a package source.
-var crossplanePackageKinds = map[string]struct{}{
-	"Configuration": {},
-	"Provider":      {},
-	"Function":      {},
-}
-
-// crossplaneDependencyKindKeys maps a spec.dependsOn key to the package kind
-// it names. Crossplane v1 metadata uses configuration/provider/function; the
-// newer form uses package plus an explicit kind.
-var crossplaneDependencyKindKeys = [...]struct{ key, kind string }{
-	{"configuration", "Configuration"},
-	{"provider", "Provider"},
-	{"function", "Function"},
-}
-
-// isCrossplanePackageCandidate is the cheap gate in front of the YAML parse.
-// Every content fact passes through discovery, so only YAML files that
-// mention a Crossplane package API group are decoded.
-func isCrossplanePackageCandidate(filePath, content string) bool {
-	lower := strings.ToLower(filePath)
-	if !strings.HasSuffix(lower, ".yaml") && !strings.HasSuffix(lower, ".yml") {
-		return false
-	}
-	return strings.Contains(content, "pkg.crossplane.io/")
-}
-
-// discoverCrossplanePackageEvidence links Crossplane package references to
-// the repositories that build those packages (issue #12641):
-//   - a pkg.crossplane.io Configuration/Provider/Function spec.package becomes
-//     CROSSPLANE_PACKAGE_INSTALL (DEPLOYS_FROM), and
-//   - a meta.pkg.crossplane.io package's spec.dependsOn entry becomes
-//     CROSSPLANE_PACKAGE_DEPENDENCY (DEPENDS_ON).
-//
-// It reads raw YAML documents, like discoverArgoCDEvidence, rather than a
-// parser bucket: a typed parsed_file_data bucket would need an eshu-sdk
-// factschema release, and the content fact already carries the manifest.
-//
-// Resolution is exact and fails closed; it never uses the fuzzy token matcher
-// (see resolveCrossplanePackage). seen dedupes the content and file facts
-// that describe the same path.
+// discoverCrossplanePackageEvidence links Crossplane package references from
+// parsed_file_data.crossplane_packages to the repositories that build those
+// packages. A content-only fact with no structured bucket emits nothing.
 func discoverCrossplanePackageEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
+	sourceRepoID, filePath, commitSHA string,
+	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
-	for _, document := range parseYAMLDocuments(content) {
-		apiVersion, _ := document["apiVersion"].(string)
-		kind, _ := document["kind"].(string)
-		if _, ok := crossplanePackageKinds[kind]; !ok {
-			continue
-		}
-		spec, _ := nestedMap(document, "spec")
-		objectName := crossplaneObjectName(document)
-		switch {
-		case strings.HasPrefix(apiVersion, "pkg.crossplane.io/"):
-			pkg, _ := spec["package"].(string)
+	for _, row := range payloadAnyMapSlice(parsedFileData["crossplane_packages"]) {
+		refKind := strings.TrimSpace(stringValue(row["ref_kind"]))
+		pkg := strings.TrimSpace(firstNonEmptyString(stringValue(row["package"]), stringValue(row["name"])))
+		kind := strings.TrimSpace(firstNonEmptyString(stringValue(row["package_kind"]), stringValue(row["kind"])))
+		objectName := strings.TrimSpace(stringValue(row["object_name"]))
+		switch refKind {
+		case "crossplane_package_install":
 			evidence = appendCrossplanePackageEvidence(evidence, crossplanePackageReference{
 				kind: kind, raw: pkg, objectName: objectName,
 				evidenceKind: EvidenceKindCrossplanePackageInstall, relType: RelDeploysFrom,
 			}, sourceRepoID, filePath, commitSHA, matcher, seen, stats)
-		case strings.HasPrefix(apiVersion, "meta.pkg.crossplane.io/"):
-			dependencies, _ := spec["dependsOn"].([]any)
-			for _, item := range dependencies {
-				dependency, _ := item.(map[string]any)
-				depKind, pkg := crossplaneDependencyReference(dependency)
-				evidence = appendCrossplanePackageEvidence(evidence, crossplanePackageReference{
-					kind: depKind, raw: pkg, objectName: objectName,
-					evidenceKind: EvidenceKindCrossplanePackageDependency, relType: RelDependsOn,
-				}, sourceRepoID, filePath, commitSHA, matcher, seen, stats)
-			}
+		case "crossplane_package_dependency":
+			evidence = appendCrossplanePackageEvidence(evidence, crossplanePackageReference{
+				kind: kind, raw: pkg, objectName: objectName,
+				evidenceKind: EvidenceKindCrossplanePackageDependency, relType: RelDependsOn,
+			}, sourceRepoID, filePath, commitSHA, matcher, seen, stats)
 		}
 	}
 	return evidence
 }
 
-// crossplanePackageReference is one package reference found in a manifest.
 type crossplanePackageReference struct {
 	kind         string
 	raw          string
@@ -157,11 +105,7 @@ func appendCrossplanePackageEvidence(
 		"crossplane_object_name":      reference.objectName,
 		"crossplane_match_mode":       mode,
 		"crossplane_package_identity": identity,
-		// matched_value is the key the cross-repo artifact builder reads, and
-		// the EvidenceArtifact id hashes it. Without it two references in one
-		// file that reach one repository through different identities share
-		// an id and overwrite each other's artifact node.
-		"matched_value": identity,
+		"matched_value":               identity,
 	}, commitSHA)
 	rationale := "a Crossplane package spec.package path exactly names one package-building repository"
 	if reference.evidenceKind == EvidenceKindCrossplanePackageDependency {
@@ -191,37 +135,11 @@ func crossplanePackageOutcome(targets []string, sourceRepoID string) string {
 	}
 }
 
-func crossplaneObjectName(document map[string]any) string {
-	metadata, _ := nestedMap(document, "metadata")
-	name, _ := metadata["name"].(string)
-	return strings.TrimSpace(name)
-}
-
-// crossplaneDependencyReference returns the package kind and reference of one
-// spec.dependsOn entry, or empty strings when the entry names no package.
-func crossplaneDependencyReference(dependency map[string]any) (string, string) {
-	for _, candidate := range crossplaneDependencyKindKeys {
-		if pkg, _ := dependency[candidate.key].(string); strings.TrimSpace(pkg) != "" {
-			return candidate.kind, pkg
-		}
-	}
-	pkg, _ := dependency["package"].(string)
-	kind, _ := dependency["kind"].(string)
-	return strings.TrimSpace(kind), pkg
-}
-
-// crossplanePackageRef is a parsed OCI package reference with its tag and
-// digest removed. path holds the lowercased repository path segments.
 type crossplanePackageRef struct {
 	host string
 	path []string
 }
 
-// parseCrossplanePackageRef parses an OCI reference such as
-// ghcr.io/org/name:v1, org/name@sha256:..., or registry:5000/org/name. The
-// first segment is a registry host only when it contains "." or ":" or is
-// "localhost", the Docker reference rule, so a host-less org/name keeps its
-// owner. ok is false when no repository path remains.
 func parseCrossplanePackageRef(raw string) (crossplanePackageRef, bool) {
 	value := strings.ToLower(strings.TrimSpace(raw))
 	if index := strings.Index(value, "://"); index >= 0 {
@@ -237,6 +155,9 @@ func parseCrossplanePackageRef(raw string) (crossplanePackageRef, bool) {
 		segments = segments[1:]
 	}
 	last := len(segments) - 1
+	if last < 0 {
+		return crossplanePackageRef{}, false
+	}
 	if index := strings.Index(segments[last], ":"); index >= 0 {
 		segments[last] = segments[last][:index]
 	}
@@ -253,22 +174,11 @@ func isOCIRegistryHost(segment string) bool {
 	return segment == "localhost" || strings.ContainsAny(segment, ".:")
 }
 
-// isECRRegistryHost reports an Amazon ECR registry host. ECR repository
-// paths are free-form namespaces chosen per account, not a Git owner, so an
-// ECR reference resolves by repository name rather than by owner slug.
 func isECRRegistryHost(host string) bool {
 	return strings.Contains(host, ".dkr.ecr.") &&
 		(strings.HasSuffix(host, ".amazonaws.com") || strings.HasSuffix(host, ".amazonaws.com.cn"))
 }
 
-// resolveCrossplanePackage returns the sorted distinct catalog RepoIDs a
-// package reference names, the match mode, and the matched identity:
-//   - an owner-qualified path (2+ segments, not ECR) matches only a repository
-//     whose owner/name slug equals the path's last two segments, so an
-//     upstream crossplane-contrib/provider-aws never reaches an
-//     example-org/provider-aws fork;
-//   - a single-segment path, or any ECR path, matches only a repository whose
-//     whole name equals the last segment.
 func resolveCrossplanePackage(ref crossplanePackageRef, matcher *catalogMatcher) ([]string, string, string) {
 	if matcher == nil {
 		return nil, "", ""
@@ -283,17 +193,11 @@ func resolveCrossplanePackage(ref crossplanePackageRef, matcher *catalogMatcher)
 	return index.byName[name], crossplanePackageMatchModeRepositoryName, name
 }
 
-// crossplanePackageIdentityIndex maps lowercased owner/name slugs and
-// repository names to the sorted distinct RepoIDs that carry them.
 type crossplanePackageIdentityIndex struct {
 	bySlug map[string][]string
 	byName map[string][]string
 }
 
-// crossplanePackageIndex builds the identity index once per matcher. A
-// repository's slugs come from its single-slash aliases (repo_slug) and the
-// last two segments of its normalized RemoteURL; its names come from its
-// slash-free aliases and the last segment of each slug.
 func (matcher *catalogMatcher) crossplanePackageIndex() *crossplanePackageIdentityIndex {
 	matcher.packageIndexOnce.Do(func() {
 		bySlug := map[string]map[string]struct{}{}

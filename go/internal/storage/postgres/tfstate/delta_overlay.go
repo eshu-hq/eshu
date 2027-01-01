@@ -362,7 +362,11 @@ SELECT
     fact.is_tombstone AS is_tombstone,
     COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '') AS relative_path,
     COALESCE(fact.payload->>'repo_id', '') AS repo_id,
-    COALESCE(NULLIF(fact.payload->>'content', ''), fact.payload->>'content_body', '') AS content,
+    CASE
+      WHEN fact.fact_kind = 'file'
+      THEN COALESCE((fact.payload->'parsed_file_data'->'tfvars_scalar_values')::text, '')
+      ELSE ''
+    END AS content,
     CASE
       WHEN fact.fact_kind = 'file'
       THEN COALESCE(fact.payload->'parsed_file_data'->'terragrunt_inputs', '[]'::jsonb)

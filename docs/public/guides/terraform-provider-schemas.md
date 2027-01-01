@@ -16,15 +16,12 @@ Ownership is split across:
   write-only attribute flags, and identity-key inference
 - `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` for static
   resource service and category classification
-- `go/internal/relationships/tfconfig` for reading resource blocks and
-  same-file `required_providers` from raw Terraform and OpenTofu files
-  (`.tf`, `.tofu`, `.tf.json`, `.tofu.json`) with the pure-Go `hcl/v2` parser
-- `go/internal/relationships` for schema-driven relationship extraction
+- `go/internal/relationships` for schema-driven relationship extraction from
+  parser-emitted `parsed_file_data.terraform_resources` and
+  `required_providers`
 
 A file fact whose parser output carries `parsed_file_data.terraform_resources`
-is read from that bucket. A raw content fact is parsed with `hcl/v2`. Both feed
-one decision path, so the two facts the collector emits for one file produce
-the same evidence. Comments are ignored, CRLF line endings are handled, and an
+is read from that bucket. Content-only facts emit no schema evidence. An
 interpolated value such as `"${var.env}-api"` is never used as a literal
 identity.
 

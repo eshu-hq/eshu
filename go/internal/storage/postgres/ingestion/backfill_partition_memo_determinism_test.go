@@ -204,7 +204,17 @@ INSERT INTO fact_records
   (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, 'content', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		"content-repo-a-2", "git:scope-a", "gen-a-2", base.Add(time.Hour),
-		`{"repo_id":"repo-a","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"beta-service\""}`); err != nil {
+		mustJSONFactPayload(t, map[string]any{
+			"repo_id":       "repo-a",
+			"artifact_type": "terraform",
+			"relative_path": "main.tf",
+			"content":       `app_repo = "beta-service"`,
+			"parsed_file_data": map[string]any{
+				"terraform_repo_references": []any{
+					map[string]any{"name": "beta-service", "ref_kind": "app_repo", "value": "beta-service"},
+				},
+			},
+		})); err != nil {
 		t.Fatalf("seed content fact under advanced generation: %v", err)
 	}
 

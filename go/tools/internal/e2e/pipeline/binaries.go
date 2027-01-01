@@ -26,12 +26,12 @@ const (
 
 	// DefaultGitCollectorImage pins the immutable container image for the Git
 	// collector satellite on Linux hosts.
-	DefaultGitCollectorImage = "ghcr.io/eshu-hq/eshu-collector-git:v0.3.3@sha256:895c9f7eb42cebcde3d5e85f2616fc00edf57dabf0cc6a9687a2409847f1885a"
+	DefaultGitCollectorImage = "ghcr.io/eshu-hq/eshu-collector-git:v0.3.7@sha256:3f7a861b4812af57a65efba784f42e615be8eb74c2e9aa2b8c4641be9c07114e"
 	// DefaultGitCollectorRepo is the upstream repository for eshu-collector-git.
 	DefaultGitCollectorRepo = "https://github.com/eshu-hq/eshu-collector-git.git"
 	// DefaultGitCollectorRef pins the Git collector satellite commit when
 	// building from source.
-	DefaultGitCollectorRef = "4ba3ab8d4fa850cb4298c5cfcbc3bcb50b62b4cb"
+	DefaultGitCollectorRef = "43c6f76318134354d499dd11cc61f408595781cc"
 
 	// DefaultAPIRepo is the upstream repository for eshu-api.
 	DefaultAPIRepo = "https://github.com/eshu-hq/eshu-api.git"

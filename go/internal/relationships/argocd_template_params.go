@@ -4,12 +4,9 @@
 package relationships
 
 import (
-	"fmt"
 	"path"
 	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
@@ -40,7 +37,7 @@ func argocdEvaluatedTemplateSources(
 		if !argocdGeneratorPathMatches(discovery.path, configFile.path) {
 			continue
 		}
-		params, ok := argocdTemplateParamsFromFile(configFile.path, configFile.content)
+		params, ok := argocdTemplateParamsFromIndexedFile(configFile)
 		if !ok {
 			continue
 		}
@@ -69,7 +66,7 @@ func argocdConfigIdentityDeploySources(
 		if !argocdGeneratorPathMatches(discovery.path, configFile.path) {
 			continue
 		}
-		params, ok := argocdTemplateParamsFromFile(configFile.path, configFile.content)
+		params, ok := argocdTemplateParamsFromIndexedFile(configFile)
 		if !ok {
 			continue
 		}
@@ -158,39 +155,19 @@ func argocdRecursivePathMatchParts(patternParts, candidateParts []string) bool {
 	return argocdRecursivePathMatchParts(patternParts[1:], candidateParts[1:])
 }
 
-func argocdTemplateParamsFromFile(filePath, content string) (map[string]string, bool) {
-	if !isArgoCDGitFileGeneratorPath(filePath) {
+func argocdTemplateParamsFromIndexedFile(configFile indexedEvidenceFile) (map[string]string, bool) {
+	if !isArgoCDGitFileGeneratorPath(configFile.path) {
 		return nil, false
 	}
-	var parsed any
-	if err := yaml.Unmarshal([]byte(content), &parsed); err != nil {
+	if len(configFile.configParams) == 0 {
 		return nil, false
 	}
-	params := make(map[string]string)
-	flattenArgoTemplateParams("", parsed, params)
-	addArgoPathParams(filePath, params)
+	params := make(map[string]string, len(configFile.configParams)+3)
+	for key, value := range configFile.configParams {
+		params[key] = value
+	}
+	addArgoPathParams(configFile.path, params)
 	return params, len(params) > 0
-}
-
-func flattenArgoTemplateParams(prefix string, value any, params map[string]string) {
-	switch typed := value.(type) {
-	case map[string]any:
-		for key, item := range typed {
-			nextPrefix := key
-			if prefix != "" {
-				nextPrefix = prefix + "." + key
-			}
-			flattenArgoTemplateParams(nextPrefix, item, params)
-		}
-	case []any:
-		return
-	default:
-		text := strings.TrimSpace(stringValueFromAny(typed))
-		if prefix == "" || text == "" {
-			return
-		}
-		params[prefix] = text
-	}
 }
 
 func addArgoPathParams(filePath string, params map[string]string) {
@@ -233,17 +210,6 @@ func renderSimpleArgoTemplateString(raw string, params map[string]string) (strin
 		return "", false
 	}
 	return strings.TrimSpace(rendered), true
-}
-
-func stringValueFromAny(value any) string {
-	switch typed := value.(type) {
-	case string:
-		return typed
-	case int, int64, float64, bool:
-		return fmt.Sprint(typed)
-	default:
-		return ""
-	}
 }
 
 // ApplicationSet template-source outcomes aliasing Layer 0 definitions.

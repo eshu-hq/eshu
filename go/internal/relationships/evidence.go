@@ -66,7 +66,7 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 	var evidence []EvidenceFact
 	var stats DiscoveryStats
 	seen := make(map[evidenceKey]struct{})
-	contentIndex, structuredCoverage, cfnExports, decodedByIndex := buildEvidenceIndexes(envelopes)
+	contentIndex, cfnExports, decodedByIndex := buildEvidenceIndexes(envelopes)
 	matcher := newCatalogMatcher(catalog)
 
 	for i := range envelopes {
@@ -78,7 +78,7 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 			decoded = &d
 		}
 		discovered := discoverFromEnvelopeWithIndex(
-			envelopes[i], matcher, seen, contentIndex, structuredCoverage, cfnExports, decoded, &stats,
+			envelopes[i], matcher, seen, contentIndex, cfnExports, decoded, &stats,
 		)
 		evidence = append(evidence, discovered...)
 	}
@@ -92,6 +92,7 @@ func discoverStructuredParsedFileEvidence(
 	sourceRepoID, filePath, content, commitSHA string,
 	helmKustomizeBlocked bool,
 	parsedFileData map[string]any,
+	contentIndex evidenceContentIndex,
 	cfnExports cloudFormationExportIndex,
 	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
@@ -99,7 +100,7 @@ func discoverStructuredParsedFileEvidence(
 	stats *DiscoveryStats,
 ) ([]EvidenceFact, bool) {
 	evidence, terraformResourcesParsed := discoverStructuredTerraformEvidence(
-		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen, stats,
 	)
 	evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
 		sourceRepoID, filePath, parsedFileData, matcher, seen,
@@ -111,7 +112,7 @@ func discoverStructuredParsedFileEvidence(
 	}
 	if decoded != nil && (len(decoded.argoApplications) > 0 || len(decoded.argoAppSets) > 0) {
 		evidence = append(evidence, discoverStructuredArgoCDEvidence(
-			sourceRepoID, filePath, parsedFileData, decoded, matcher, seen, stats,
+			sourceRepoID, filePath, parsedFileData, decoded, matcher, seen, stats, contentIndex,
 		)...)
 	}
 	evidence = append(evidence, discoverStructuredFluxEvidence(
@@ -122,6 +123,24 @@ func discoverStructuredParsedFileEvidence(
 	)...)
 	evidence = append(evidence, discoverStructuredCloudFormationEvidence(
 		sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen, stats,
+	)...)
+	evidence = append(evidence, discoverCrossplanePackageEvidence(
+		sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen, stats,
+	)...)
+	evidence = append(evidence, discoverDockerComposeEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverGitHubActionsEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverPuppetEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverChefEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverSaltEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
 	)...)
 	return evidence, terraformResourcesParsed
 }
@@ -154,7 +173,6 @@ func discoverFromEnvelopeWithIndex(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	contentIndex evidenceContentIndex,
-	structuredCoverage structuredFileCoverage,
 	cfnExports cloudFormationExportIndex,
 	decoded *decodedStructuredBuckets,
 	stats *DiscoveryStats,
@@ -203,114 +221,35 @@ func discoverFromEnvelopeWithIndex(
 
 	// Issue #13418: a file fact whose parser emitted terraform_resources
 	// already carries the resource view, so its raw content is not re-parsed.
-	terraformResourcesParsed := false
 	if len(parsedFileData) > 0 {
-		var structured []EvidenceFact
-		structured, terraformResourcesParsed = discoverStructuredParsedFileEvidence(
+		structured, _ := discoverStructuredParsedFileEvidence(
 			sourceRepoID, filePath, content, commitSHA, helmKustomizeBlocked,
-			parsedFileData, cfnExports, decoded, matcher, seen, stats,
+			parsedFileData, contentIndex, cfnExports, decoded, matcher, seen, stats,
 		)
 		evidence = append(evidence, structured...)
 	}
 
-	// Crossplane package references (issue #12641) run outside the
-	// artifact-type switch below: a crossplane.yaml or an install manifest
-	// can share a file with any other YAML family, and the switch stops at
-	// the first matching case.
-	if isCrossplanePackageCandidate(filePath, content) {
-		evidence = append(evidence, discoverCrossplanePackageEvidence(
-			sourceRepoID, filePath, content, commitSHA, matcher, seen, stats,
-		)...)
-	}
-
 	switch {
-	case isPackerArtifact(artifactType, filePath, parsedFileData, content, stats):
+	case isPackerArtifact(artifactType, filePath, parsedFileData):
 		evidence = append(evidence, discoverPackerEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen,
-		)...)
-	case isTerraformArtifact(artifactType, filePath):
-		evidence = append(evidence, discoverTerraformEvidence(
-			sourceRepoID, filePath, content, commitSHA, terraformResourcesParsed, matcher, seen, stats,
 		)...)
 	case helmKustomizeBlocked && (isHelmArtifact(artifactType, filePath) || isKustomizeArtifact(filePath)):
 		// #12708: no Helm or Kustomize DEPLOYS_FROM under a banned segment,
 		// and no fall-through into another extractor for that file.
-	case isHelmArtifact(artifactType, filePath):
-		if structuredCoverage.coversHelm(sourceRepoID, filePath) {
-			break
-		}
-		if structuredCoverage.coversHelmDependencies(sourceRepoID, filePath) {
-			evidence = append(evidence, discoverHelmChartHomeAndSourcesEvidence(
-				sourceRepoID, filePath, content, commitSHA, matcher, seen,
-			)...)
-			break
-		}
-		evidence = append(evidence, discoverHelmEvidence(
-			sourceRepoID, filePath, content, commitSHA, matcher, seen,
-		)...)
-	// Kustomize reads the parser's kustomize_overlays bucket when a file fact
-	// carries structured data for this (repo, path), and skips the raw YAML
-	// fallback on both the file fact and any sibling content fact (#13751).
 	case isKustomizeArtifact(filePath):
-		if len(parsedFileData) > 0 {
-			if decoded != nil && len(decoded.kustomizeOverlays) > 0 {
-				evidence = append(evidence, discoverStructuredKustomizeEvidence(
-					sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
-				)...)
-			}
-			break
+		if decoded != nil && len(decoded.kustomizeOverlays) > 0 {
+			evidence = append(evidence, discoverStructuredKustomizeEvidence(
+				sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
+			)...)
 		}
-		if structuredCoverage.coversKustomize(sourceRepoID, filePath) {
-			break
-		}
-		evidence = append(evidence, discoverKustomizeEvidence(
-			sourceRepoID, filePath, content, commitSHA, matcher, seen,
-		)...)
-	case isArgoCDArtifact(artifactType, content):
-		if structuredCoverage.coversArgoCD(sourceRepoID, filePath) {
-			break
-		}
-		evidence = append(evidence, discoverArgoCDEvidence(
-			sourceRepoID, filePath, content, matcher, seen, contentIndex, stats,
-		)...)
 	case isJenkinsArtifact(filePath):
 		evidence = append(evidence, discoverJenkinsEvidence(
-			sourceRepoID, filePath, content, commitSHA, parsedFileData, matcher, seen,
-		)...)
-	case isPuppetArtifact(filePath):
-		evidence = append(evidence, discoverPuppetEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
-	case isChefArtifact(filePath):
-		evidence = append(evidence, discoverChefEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
+			sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
 		)...)
 	case isDockerfileArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverDockerfileEvidence(
 			sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
-		)...)
-	case artifactType == "docker_compose":
-		evidence = append(evidence, discoverDockerComposeEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
-	case artifactType == "github_actions_workflow":
-		evidence = append(evidence, discoverGitHubActionsEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
-	case isAnsibleArtifact(artifactType, filePath):
-		if structuredCoverage.coversAnsible(sourceRepoID, filePath) {
-			break
-		}
-		evidence = append(evidence, discoverAnsibleEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
-	case isSaltGitfsArtifact(content):
-		// Content-based fallback: runs only after every artifact-type-specific
-		// case above, so a known YAML artifact (Compose, GitHub Actions, …) is
-		// never preempted by a file that merely contains a top-level
-		// gitfs_remotes key. A genuine Salt config matches no other case.
-		evidence = append(evidence, discoverSaltEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	}
 
@@ -345,156 +284,6 @@ func normalizeRepositoryIdentifier(value string) string {
 	return value
 }
 
-// discoverHelmEvidence extracts DEPLOYS_FROM evidence from Helm Chart.yaml
-// content. commitSHA is forwarded from the fact envelope's commit_sha payload
-// field and stored in Details so Canonical() can project a typed byte-level
-// citation.
-//
-// Neither Chart.yaml nor values files run a raw YAML scalar scan (issues
-// #12640 and #12696): every `key: value` scalar was matched against the
-// catalog, so generic words such as `install`, `report`, or `s3` in a chart
-// description, keyword, or maintainer field became bogus DEPLOYS_FROM edges.
-// Chart.yaml evidence comes only from the fields that name a deployment
-// source (helmChartReferenceStrings). Values evidence comes exclusively from
-// the structured helm_values.image_repositories bucket in
-// discoverStructuredHelmEvidence; when parsed data is absent, no evidence is
-// emitted. Accuracy beats recall.
-func discoverHelmEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, true, matcher, seen)
-}
-
-// discoverHelmChartHomeAndSourcesEvidence extracts only URL-shaped `home` and
-// `sources` from Chart.yaml when a sibling file fact already covered
-// `dependencies` via structured helm_charts (eshu-parser v0.4.0 emits
-// dependencies/dependency_repositories only, not home/sources).
-func discoverHelmChartHomeAndSourcesEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, false, matcher, seen)
-}
-
-func discoverHelmChartEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
-	includeDependencies bool,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	lowerName := strings.ToLower(fileBaseName(filePath))
-	if _, ok := helmChartFilenames[lowerName]; !ok {
-		return nil
-	}
-	evidenceKind := EvidenceKindHelmChart
-	rationale := "Helm chart metadata references the target repository"
-	confidence := DefaultConfidenceRegistry.ConfidenceFor(evidenceKind)
-
-	// The document walk does not track byte positions; we pass only the
-	// commit_sha so Canonical() at least gets a version pin. Line/byte offsets
-	// remain zero (safe degradation) for this code path.
-	extra := mergeCommitSHA(nil, commitSHA)
-
-	var evidence []EvidenceFact
-	for _, document := range parseYAMLDocuments(content) {
-		var candidates []string
-		if includeDependencies {
-			candidates = helmChartReferenceStrings(document)
-		} else {
-			candidates = helmChartHomeAndSourcesStrings(document)
-		}
-		for _, candidate := range candidates {
-			evidence = append(evidence, matchCatalogScoped(
-				sourceRepoID, candidate, filePath,
-				evidenceKind, RelDeploysFrom, confidence, rationale,
-				"helm", matcher, seen, extra,
-			)...)
-		}
-	}
-
-	return evidence
-}
-
-func helmChartHomeAndSourcesStrings(document map[string]any) []string {
-	var result []string
-	for _, source := range gatherStrings(document, "sources") {
-		if isURLShapedRef(source) {
-			result = append(result, source)
-		}
-	}
-	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
-		result = append(result, home)
-	}
-	return uniqueStrings(result)
-}
-
-// helmChartReferenceStrings returns the Chart.yaml values that name a
-// deployment source: URL-shaped `home` and `sources` entries, plus each
-// dependency `name` and `repository`. The chart's own `name` is never a
-// candidate: a shared chart library defining a chart named after a
-// downstream service must not gain an inverted edge to that service (issue
-// #12708). Bare non-URL `home` or `sources` words are also ignored.
-// Free-text fields (description, keywords, maintainers, annotations,
-// appVersion) are deliberately not read. Dependency repositories are
-// normalized the same way the structured path normalizes them, so a
-// `file://../checkout` dependency matches the same value on both paths and
-// dedupes through `seen`.
-func helmChartReferenceStrings(document map[string]any) []string {
-	result := helmChartHomeAndSourcesStrings(document)
-	result = append(result, gatherObjectStrings(document, "dependencies", "name")...)
-	for _, repository := range gatherObjectStrings(document, "dependencies", "repository") {
-		if normalized := normalizeHelmRefValue(repository); normalized != "" {
-			result = append(result, normalized)
-		}
-	}
-	return uniqueStrings(result)
-}
-
-// discoverKustomizeEvidence extracts DEPLOYS_FROM evidence from Kustomize overlays.
-// commitSHA is forwarded from the fact envelope's commit_sha payload field and
-// stored in Details so Canonical() can project a typed version pin.
-//
-// Evidence comes only from the parsed document's resources, components, bases,
-// helmCharts, and images fields (issue #12696). An earlier version also ran a
-// regex over the whole file and offered every `key: value` scalar to the
-// catalog, so inline IAM policy patches (`Action: s3:GetObject`) and
-// annotation values became bogus KUSTOMIZE_RESOURCE_REFERENCE edges.
-func discoverKustomizeEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	var evidence []EvidenceFact
-	for _, document := range parseYAMLDocuments(content) {
-		evidence = append(evidence, discoverKustomizeDocumentEvidence(
-			sourceRepoID, filePath, document, matcher, seen, commitSHA,
-		)...)
-	}
-
-	return evidence
-}
-
-// discoverArgoCDEvidence extracts ArgoCD Application source references.
-func discoverArgoCDEvidence(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-	contentIndex evidenceContentIndex,
-	stats *DiscoveryStats,
-) []EvidenceFact {
-	var evidence []EvidenceFact
-	for _, document := range parseYAMLDocuments(content) {
-		evidence = append(evidence, discoverArgoCDDocumentEvidence(
-			sourceRepoID, filePath, document, matcher, seen, contentIndex, stats,
-		)...)
-	}
-
-	return evidence
-}
-
 // isHelmArtifact checks if a file is a Helm chart file.
 func isHelmArtifact(artifactType, filePath string) bool {
 	if artifactType == "helm" {
@@ -518,15 +307,6 @@ func isKustomizeArtifact(filePath string) bool {
 	lowerName := strings.ToLower(fileBaseName(filePath))
 	_, ok := kustomizationFilenames[lowerName]
 	return ok
-}
-
-// isArgoCDArtifact checks if content appears to be an ArgoCD Application spec.
-func isArgoCDArtifact(artifactType, content string) bool {
-	if artifactType == "argocd" {
-		return true
-	}
-	return strings.Contains(content, "kind: Application") ||
-		strings.Contains(content, "kind: ApplicationSet")
 }
 
 func isDockerfileArtifact(artifactType, filePath string) bool {

@@ -277,6 +277,14 @@
                   "kind": "Deployment",
                   "namespace": "prod"
                 }
+              ],
+              "argocd_applications": [
+                {
+                  "dest_name": "prod-cluster",
+                  "dest_namespace": "prod",
+                  "source_repo": "https://github.com/ifa-org/repo-dependency-family-source.git",
+                  "source_repos": "https://github.com/ifa-org/repo-dependency-family-source.git"
+                }
               ]
             },
             "relative_path": "deploy/application.yaml",
@@ -295,7 +303,16 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "app_repo = \"target-provisions\"\n",
             "content_path": "env/ifa-repo-dependency/app-repo.tf",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terraform_repo_references": [
+                {
+                  "name": "target-provisions",
+                  "ref_kind": "app_repo",
+                  "value": "target-provisions"
+                }
+              ]
+            }
           }
         },
         {
@@ -310,7 +327,15 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "module \"queue\" {\n  source = \"../../modules/target-usesmodule\"\n}\n",
             "content_path": "env/ifa-repo-dependency/module.tf",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terraform_modules": [
+                {
+                  "name": "queue",
+                  "source": "../../modules/target-usesmodule"
+                }
+              ]
+            }
           }
         },
         {
@@ -323,9 +348,17 @@
           "payload": {
             "artifact_type": "terragrunt",
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
-            "content_body": "config_path = \"../target-discoversconfig\"\n",
+            "content_body": "dependency \"target\" {\n  config_path = \"../target-discoversconfig\"\n}\n",
             "content_path": "env/ifa-repo-dependency/terragrunt.hcl",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terragrunt_dependencies": [
+                {
+                  "config_path": "../target-discoversconfig",
+                  "name": "target"
+                }
+              ]
+            }
           }
         },
         {
@@ -340,7 +373,17 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "services:\n  app:\n    depends_on:\n      - target-dependson\n",
             "content_path": "deploy/docker-compose.yml",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "docker_compose_services": [
+                {
+                  "depends_on": [
+                    "target-dependson"
+                  ],
+                  "name": "app"
+                }
+              ]
+            }
           }
         },
         {
@@ -355,7 +398,15 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "services:\n  app:\n    build:\n      context: ../target-deploysfrom\n",
             "content_path": "deploy/docker-compose-build.yml",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "docker_compose_services": [
+                {
+                  "build_context": "../target-deploysfrom",
+                  "name": "app"
+                }
+              ]
+            }
           }
         },
         {
@@ -370,7 +421,34 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "resource \"aws_iam_policy\" \"read_config\" {\n  policy = jsonencode({\n    Statement = [{\n      Effect   = \"Allow\"\n      Action   = [\"ssm:GetParameter\", \"ssm:GetParameters\"]\n      Resource = \"arn:aws:ssm:us-east-1:123456789012:parameter/configd/target-readsconfig/*\"\n    }]\n  })\n}\n",
             "content_path": "env/ifa-repo-dependency/iam.tf",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terraform_iam_ssm_config_reads": [
+                {
+                  "actions": [
+                    "ssm:GetParameter",
+                    "ssm:GetParameters"
+                  ],
+                  "name": "target-readsconfig",
+                  "resource": "arn:aws:ssm:us-east-1:123456789012:parameter/configd/target-readsconfig/*",
+                  "service_name": "target-readsconfig"
+                }
+              ],
+              "terraform_repo_references": [
+                {
+                  "name": "target-readsconfig",
+                  "ref_kind": "config_path",
+                  "value": "target-readsconfig"
+                }
+              ],
+              "terraform_resources": [
+                {
+                  "name": "aws_iam_policy.read_config",
+                  "resource_name": "read_config",
+                  "resource_type": "aws_iam_policy"
+                }
+              ]
+            }
           }
         },
         {
@@ -385,7 +463,16 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "app_repo = \"repo-dependency-family-source\"\n",
             "content_path": "env/ifa-repo-dependency/self.tf",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terraform_repo_references": [
+                {
+                  "name": "repo-dependency-family-source",
+                  "ref_kind": "app_repo",
+                  "value": "repo-dependency-family-source"
+                }
+              ]
+            }
           }
         },
         {
@@ -400,7 +487,16 @@
             "commit_sha": "0123456789abcdef0123456789abcdef01234567",
             "content_body": "app_repo = \"target-provisions-extra\"\n",
             "content_path": "env/ifa-repo-dependency/prefix.tf",
-            "repo_id": "repo-ifa-repo-dependency-source"
+            "repo_id": "repo-ifa-repo-dependency-source",
+            "parsed_file_data": {
+              "terraform_repo_references": [
+                {
+                  "name": "target-provisions-extra",
+                  "ref_kind": "app_repo",
+                  "value": "target-provisions-extra"
+                }
+              ]
+            }
           }
         },
         {

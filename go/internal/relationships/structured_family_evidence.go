@@ -274,6 +274,7 @@ func discoverStructuredArgoCDEvidence(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
+	contentIndex evidenceContentIndex,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
@@ -328,7 +329,7 @@ func discoverStructuredArgoCDEvidence(
 	}
 	for _, appSet := range appSets {
 		evidence = append(evidence, appendStructuredApplicationSetEvidence(
-			sourceRepoID, filePath, appSet, matcher, seen, stats,
+			sourceRepoID, filePath, appSet, matcher, seen, stats, contentIndex,
 		)...)
 	}
 
@@ -345,6 +346,7 @@ func appendStructuredApplicationSetEvidence(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
+	contentIndex evidenceContentIndex,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
@@ -362,6 +364,7 @@ func appendStructuredApplicationSetEvidence(
 		if len(templateRoots) == 0 {
 			templateRoots = csvValues(appSet.SourceRoots)
 		}
+		templateSpecs := structuredApplicationSetTemplateSpecs(appSet)
 
 		for _, repoURL := range discoveryRepos {
 			root := firstCSV(discoveryRoots)
@@ -384,7 +387,12 @@ func appendStructuredApplicationSetEvidence(
 					})
 				}
 
-				for _, templateRepoURL := range templateRepos {
+				resolvedTemplates := resolveStructuredTemplateRepos(
+					templateRepos, templateSpecs,
+					argocdDiscoveryTarget{repoURL: repoURL, path: path},
+					configRepo.RepoID, contentIndex,
+				)
+				for _, templateRepoURL := range resolvedTemplates {
 					templatePath := firstCSV(templatePaths)
 					templateRoot := firstCSV(templateRoots)
 					for _, deployedRepo := range matchingCatalogEntries(templateRepoURL, matcher) {
@@ -399,11 +407,7 @@ func appendStructuredApplicationSetEvidence(
 						if controlConfig {
 							evidence = append(evidence, appendControlConfigEvidence(
 								sourceRepoID, deployedRepo, filePath, path, templateRepoURL,
-								[]argocdDestination{{
-									name:      appSet.DestName,
-									namespace: appSet.DestNamespace,
-									server:    appSet.DestServer,
-								}},
+								[]argocdDestination{structuredApplicationSetDestination(appSet)},
 								seen, stats,
 							)...)
 							applyStructuredRefDetails(evidence, EvidenceKindArgoCDApplicationSetTemplateSource, deployedRepo.RepoID, func(details map[string]any) map[string]any {
@@ -417,11 +421,7 @@ func appendStructuredApplicationSetEvidence(
 						if deployedRepo.RepoID == configRepo.RepoID {
 							evidence = append(evidence, appendSelfReferenceEvidence(
 								sourceRepoID, deployedRepo, filePath, path, templateRepoURL,
-								[]argocdDestination{{
-									name:      appSet.DestName,
-									namespace: appSet.DestNamespace,
-									server:    appSet.DestServer,
-								}},
+								[]argocdDestination{structuredApplicationSetDestination(appSet)},
 								seen, stats,
 							)...)
 							applyStructuredRefDetails(evidence, EvidenceKindArgoCDApplicationSetTemplateSource, configRepo.RepoID, func(details map[string]any) map[string]any {
@@ -447,11 +447,7 @@ func appendStructuredApplicationSetEvidence(
 						})
 						evidence = append(evidence, appendApplicationSetPlatformEvidence(
 							sourceRepoID, deployedRepo.RepoID, filePath,
-							[]argocdDestination{{
-								name:      appSet.DestName,
-								namespace: appSet.DestNamespace,
-								server:    appSet.DestServer,
-							}},
+							[]argocdDestination{structuredApplicationSetDestination(appSet)},
 							seen, stats,
 						)...)
 					}
@@ -461,6 +457,65 @@ func appendStructuredApplicationSetEvidence(
 	}
 
 	return evidence
+}
+
+func structuredApplicationSetDestination(appSet codegraphv1.ArgoCDApplicationSet) argocdDestination {
+	return argocdDestination{
+		name:      cleanStructuredArgoField(appSet.DestName),
+		namespace: cleanStructuredArgoField(appSet.DestNamespace),
+		server:    cleanStructuredArgoField(appSet.DestServer),
+	}
+}
+
+func cleanStructuredArgoField(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "<nil>" {
+		return ""
+	}
+	return trimmed
+}
+
+func structuredApplicationSetTemplateSpecs(appSet codegraphv1.ArgoCDApplicationSet) []argocdTemplateSourceSpec {
+	var specs []argocdTemplateSourceSpec
+	for _, row := range payloadAnyMapSlice(appSet.Attributes["template_sources"]) {
+		repoURL := strings.TrimSpace(firstNonEmptyString(stringValue(row["repo_url"]), stringValue(row["repoURL"])))
+		if repoURL == "" {
+			continue
+		}
+		specs = append(specs, argocdTemplateSourceSpec{
+			repoURL: repoURL,
+			path:    strings.TrimSpace(stringValue(row["path"])),
+			chart:   strings.TrimSpace(stringValue(row["chart"])),
+		})
+	}
+	if len(specs) > 0 {
+		return specs
+	}
+	for _, repoURL := range csvValues(appSet.TemplateSourceRepos) {
+		if isArgoTemplateString(repoURL) {
+			specs = append(specs, argocdTemplateSourceSpec{repoURL: repoURL})
+		}
+	}
+	return specs
+}
+
+func resolveStructuredTemplateRepos(
+	templateRepos []string,
+	specs []argocdTemplateSourceSpec,
+	discovery argocdDiscoveryTarget,
+	configRepoID string,
+	contentIndex evidenceContentIndex,
+) []string {
+	resolved := make([]string, 0, len(templateRepos))
+	for _, repoURL := range templateRepos {
+		if isArgoTemplateString(repoURL) {
+			continue
+		}
+		resolved = append(resolved, repoURL)
+	}
+	resolved = append(resolved, argocdEvaluatedTemplateSources(specs, discovery, configRepoID, contentIndex)...)
+	resolved = append(resolved, argocdConfigIdentityDeploySources(discovery, configRepoID, contentIndex)...)
+	return uniqueStrings(resolved)
 }
 
 type argoApplicationSourceRef struct {

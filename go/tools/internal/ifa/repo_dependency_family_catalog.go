@@ -139,6 +139,14 @@ func repoDependencyFamilyOdu() familyodu.CatalogOdu {
 				"k8s_resources": []any{
 					map[string]any{"kind": "Deployment", "namespace": repoDependencyFamilyEnvironment},
 				},
+				"argocd_applications": []any{
+					map[string]any{
+						"dest_name":      repoDependencyFamilyDestinationName,
+						"dest_namespace": repoDependencyFamilyEnvironment,
+						"source_repo":    repoDependencyFamilyArgoCDRepoURL,
+						"source_repos":   repoDependencyFamilyArgoCDRepoURL,
+					},
+				},
 			},
 		}, "argocd", "apiVersion: argoproj.io/v1alpha1\n"+
 			"kind: Application\n"+
@@ -160,7 +168,7 @@ func repoDependencyFamilyOdu() familyodu.CatalogOdu {
 		),
 		repoDependencyFamilyContentFact(
 			"env/ifa-repo-dependency/terragrunt.hcl", "terragrunt",
-			`config_path = "../`+repoDependencyFamilyTargetDiscoversConfigName+`"`+"\n",
+			"dependency \"target\" {\n  config_path = \"../"+repoDependencyFamilyTargetDiscoversConfigName+"\"\n}\n",
 		),
 		repoDependencyFamilyContentFact(
 			"deploy/docker-compose.yml", "docker_compose",
@@ -267,12 +275,68 @@ func repoDependencyFamilyFileFact(file codegraphv1.File, artifactType, content s
 // repoDependencyContentFact already proves satisfies fact-kind validation.
 func repoDependencyFamilyContentFact(path, artifactType, body string) facts.Envelope {
 	return repoDependencyFamilyFact(familyodu.ContentFactKind, "content:"+repoDependencyFamilySourceRepoID+":"+path, map[string]any{
-		"artifact_type": artifactType,
-		"commit_sha":    repoDependencyFamilyCommitSHA,
-		"content_body":  body,
-		"content_path":  path,
-		"repo_id":       repoDependencyFamilySourceRepoID,
+		"artifact_type":    artifactType,
+		"commit_sha":       repoDependencyFamilyCommitSHA,
+		"content_body":     body,
+		"content_path":     path,
+		"parsed_file_data": repoDependencyFamilyParsedFileData(path),
+		"repo_id":          repoDependencyFamilySourceRepoID,
 	})
+}
+
+// repoDependencyFamilyParsedFileData returns the eshu-parser v0.5.0
+// discovery buckets for each family content path. Structured-only
+// discovery ignores content_body.
+func repoDependencyFamilyParsedFileData(path string) map[string]any {
+	switch path {
+	case "env/ifa-repo-dependency/app-repo.tf":
+		return map[string]any{"terraform_repo_references": []any{
+			map[string]any{"name": repoDependencyFamilyTargetProvisionsName, "ref_kind": "app_repo", "value": repoDependencyFamilyTargetProvisionsName},
+		}}
+	case "env/ifa-repo-dependency/module.tf":
+		return map[string]any{"terraform_modules": []any{
+			map[string]any{"name": "queue", "source": "../../modules/" + repoDependencyFamilyTargetUsesModuleName},
+		}}
+	case "env/ifa-repo-dependency/terragrunt.hcl":
+		return map[string]any{"terragrunt_dependencies": []any{
+			map[string]any{"config_path": "../" + repoDependencyFamilyTargetDiscoversConfigName, "name": "target"},
+		}}
+	case "deploy/docker-compose.yml":
+		return map[string]any{"docker_compose_services": []any{
+			map[string]any{"depends_on": []any{repoDependencyFamilyTargetDependsOnName}, "name": "app"},
+		}}
+	case "deploy/docker-compose-build.yml":
+		return map[string]any{"docker_compose_services": []any{
+			map[string]any{"build_context": "../" + repoDependencyFamilyTargetDeploysFromName, "name": "app"},
+		}}
+	case "env/ifa-repo-dependency/iam.tf":
+		return map[string]any{
+			"terraform_iam_ssm_config_reads": []any{
+				map[string]any{
+					"actions":      []any{"ssm:GetParameter", "ssm:GetParameters"},
+					"name":         repoDependencyFamilyTargetReadsConfigName,
+					"resource":     "arn:aws:ssm:us-east-1:123456789012:parameter/configd/" + repoDependencyFamilyTargetReadsConfigName + "/*",
+					"service_name": repoDependencyFamilyTargetReadsConfigName,
+				},
+			},
+			"terraform_repo_references": []any{
+				map[string]any{"name": repoDependencyFamilyTargetReadsConfigName, "ref_kind": "config_path", "value": repoDependencyFamilyTargetReadsConfigName},
+			},
+			"terraform_resources": []any{
+				map[string]any{"name": "aws_iam_policy.read_config", "resource_name": "read_config", "resource_type": "aws_iam_policy"},
+			},
+		}
+	case "env/ifa-repo-dependency/self.tf":
+		return map[string]any{"terraform_repo_references": []any{
+			map[string]any{"name": repoDependencyFamilySourceName, "ref_kind": "app_repo", "value": repoDependencyFamilySourceName},
+		}}
+	case "env/ifa-repo-dependency/prefix.tf":
+		return map[string]any{"terraform_repo_references": []any{
+			map[string]any{"name": repoDependencyFamilyNearMissAlias, "ref_kind": "app_repo", "value": repoDependencyFamilyNearMissAlias},
+		}}
+	default:
+		panic("ifa: missing parsed_file_data for repo-dependency family path " + path)
+	}
 }
 
 func repoDependencyFamilyFollowupFact(domain, entityKey string) facts.Envelope {

@@ -6,6 +6,7 @@ package ingestion
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -145,13 +146,24 @@ func twoPassRepo(i int) string  { return fmt.Sprintf("repo-%02d", i) }
 // twoPassContentFact is one Terraform content fact in partition i that
 // attributes its evidence to sourceRepo and names svc-<target>-repo.
 func twoPassContentFact(factID string, i int, sourceRepo string, target int) []any {
-	payload := fmt.Sprintf(
-		`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"svc-%02d-repo\""}`,
-		sourceRepo, target,
-	)
+	targetAlias := fmt.Sprintf("svc-%02d-repo", target)
+	payload, err := json.Marshal(map[string]any{
+		"repo_id":       sourceRepo,
+		"artifact_type": "terraform",
+		"relative_path": "main.tf",
+		"content":       fmt.Sprintf("app_repo = %q", targetAlias),
+		"parsed_file_data": map[string]any{
+			"terraform_repo_references": []any{
+				map[string]any{"name": targetAlias, "ref_kind": "app_repo", "value": targetAlias},
+			},
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
 	return []any{
 		factID, twoPassScope(i), twoPassGen(i), "content", "stable-" + factID, "v1", "git",
-		int64(1), "high", "git", "src-" + factID, "", "", time.Unix(0, 0).UTC(), false, []byte(payload),
+		int64(1), "high", "git", "src-" + factID, "", "", time.Unix(0, 0).UTC(), false, payload,
 	}
 }
 

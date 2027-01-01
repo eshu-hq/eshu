@@ -9,61 +9,10 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 )
 
-// terraformPattern describes one regex-based Terraform evidence extractor.
-type terraformPattern struct {
-	EvidenceKind     EvidenceKind
-	RelationshipType RelationshipType
-	Pattern          *regexp.Regexp
-	Confidence       float64
-	Rationale        string
-}
-
-var terraformPatterns = []terraformPattern{
-	{
-		EvidenceKind:     EvidenceKindTerraformAppRepo,
-		RelationshipType: RelProvisionsDependencyFor,
-		Pattern:          regexp.MustCompile(`(?i)\bapp_repo\b\s*=\s*"([^"]+)"`),
-		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformAppRepo),
-		Rationale:        "Terraform app_repo points at the target repository",
-	},
-	{
-		EvidenceKind:     EvidenceKindTerraformAppName,
-		RelationshipType: RelProvisionsDependencyFor,
-		Pattern:          regexp.MustCompile(`(?i)\bapp_name\b\s*=\s*"([^"]+)"`),
-		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformAppName),
-		Rationale:        "Terraform app_name matches the target repository name",
-	},
-	{
-		EvidenceKind:     EvidenceKindTerraformGitHubRepo,
-		RelationshipType: RelProvisionsDependencyFor,
-		Pattern:          regexp.MustCompile(`(?i)github\.com[:/][^/"'\s]+/([A-Za-z0-9._-]+)(?:\.git)?`),
-		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformGitHubRepo),
-		Rationale:        "Terraform GitHub reference points at the target repository",
-	},
-	{
-		EvidenceKind:     EvidenceKindTerraformGitHubActions,
-		RelationshipType: RelProvisionsDependencyFor,
-		Pattern:          regexp.MustCompile(`(?i)repo:[^/:\s]+/([A-Za-z0-9._-]+):`),
-		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformGitHubActions),
-		Rationale:        "Terraform GitHub Actions subject references the target repository",
-	},
-	{
-		EvidenceKind:     EvidenceKindTerraformConfigPath,
-		RelationshipType: RelProvisionsDependencyFor,
-		Pattern:          regexp.MustCompile(`(?i)/(?:configd|api)/([A-Za-z0-9._-]+)/`),
-		Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformConfigPath),
-		Rationale:        "Terraform configuration path references the target repository name",
-	},
-}
-
 var (
-	terraformModuleBlockPattern    = regexp.MustCompile(`(?is)module\s+"([^"]+)"\s*\{(.*?)\}`)
-	terragruntConfigPathPattern    = regexp.MustCompile(`(?i)\bconfig_path\s*=\s*"([^"]+)"`)
-	terraformSourcePattern         = regexp.MustCompile(`(?i)\bsource\b\s*=\s*"([^"]+)"`)
 	terraformRegistrySourcePattern = regexp.MustCompile(`^[a-z0-9._-]+/[a-z0-9._-]+/[a-z0-9._-]+(?://.*)?$`)
 	evidenceQuotedStringPattern    = regexp.MustCompile(`"([^"]+)"`)
 )
@@ -142,87 +91,12 @@ func normalizeTerraformEvidencePathLiteral(value, expression string) string {
 	return ""
 }
 
-// discoverTerraformEvidence applies Terraform regex patterns against file content
-// and captures real byte-level citation (start_line, end_line, byte_offset,
-// byte_length) for each match alongside the commit_sha forwarded from the
-// envelope. Sub-helpers that do not produce regex match indices (module source,
-// schema) degrade safely: they omit line/byte offsets but still forward
-// commit_sha so Canonical() gets at least a version pin. Schema-driven resource
-// evidence parses the content with hcl/v2 unless resourcesParsed reports that
-// the fact's parsed_file_data already carried terraform_resources.
-func discoverTerraformEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
-	resourcesParsed bool,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-	stats *DiscoveryStats,
-) []EvidenceFact {
-	var evidence []EvidenceFact
-
-	evidence = append(evidence, discoverTerraformModuleSourceEvidence(
-		sourceRepoID, filePath, content, commitSHA, matcher, seen,
-	)...)
-	evidence = append(evidence, discoverTerraformRuntimeServiceModuleEvidence(
-		sourceRepoID, filePath, content, matcher, seen,
-	)...)
-	evidence = append(evidence, discoverTerragruntDependencyConfigPathEvidence(
-		sourceRepoID, filePath, content, matcher, seen,
-	)...)
-	iamConfigReads := terraformIAMSSMConfigReadCandidates(content)
-	evidence = append(evidence, discoverTerraformIAMSSMConfigReadEvidence(
-		sourceRepoID, filePath, iamConfigReads, matcher, seen,
-	)...)
-
-	for _, tp := range terraformPatterns {
-		// FindAllStringIndex returns [start, end) byte pairs for the full
-		// match; we pair each index entry with the submatch to get the
-		// capture group value without a second regex pass.
-		allIdx := tp.Pattern.FindAllStringIndex(content, -1)
-		allMatch := tp.Pattern.FindAllStringSubmatch(content, -1)
-		for i, match := range allMatch {
-			if len(match) < 2 {
-				continue
-			}
-			candidate := strings.TrimSpace(match[1])
-			if tp.EvidenceKind == EvidenceKindTerraformConfigPath && isTerraformIAMConfigReadCandidate(candidate, iamConfigReads) {
-				continue
-			}
-			var extra map[string]any
-			if i < len(allIdx) {
-				loc := allIdx[i]
-				extra = byteCitation(content, loc[0], loc[1])
-			}
-			extra = mergeCommitSHA(extra, commitSHA)
-			evidence = append(evidence, matchCatalog(
-				sourceRepoID, candidate, filePath,
-				tp.EvidenceKind, tp.RelationshipType, tp.Confidence, tp.Rationale,
-				"terraform", matcher, seen, extra,
-			)...)
-		}
-	}
-
-	if !resourcesParsed {
-		evidence = append(evidence, discoverRawTerraformSchemaEvidence(
-			sourceRepoID, filePath, content, matcher, seen, stats,
-		)...)
-	}
-
-	return evidence
-}
-
-// discoverStructuredTerraformEvidence reads the parsed_file_data
-// terraform_resources bucket (schema-driven evidence; the bool reports that it
-// was present) and the terraform_modules and terragrunt_dependencies inner
-// keys, the latter two through the
-// typed factschema.DecodeParsedFileDataTerraformModules /
-// DecodeParsedFileDataTerragruntDependencies accessors (issue #5445 slice
-// 1) rather than a raw map lookup. Both accessors skip a malformed row
-// rather than failing the whole bucket, so a decode error here is always
-// nil in practice; the error return is ignored deliberately, matching the
-// pre-typing raw-map read's silent tolerance of an absent/wrong-shape
-// bucket.
+// discoverStructuredTerraformEvidence reads parser-emitted Terraform buckets:
+// terraform_resources, terraform_modules, terragrunt_dependencies,
+// terraform_repo_references, terraform_iam_ssm_config_reads, and
+// terraform_runtime_service_modules.
 func discoverStructuredTerraformEvidence(
-	sourceRepoID, filePath string,
+	sourceRepoID, filePath, commitSHA string,
 	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
@@ -312,146 +186,98 @@ func discoverStructuredTerraformEvidence(
 		)...)
 	}
 
+	iamConfigReads := terraformIAMSSMConfigReadsFromParsed(parsedFileData)
+	evidence = append(evidence, discoverTerraformIAMSSMConfigReadEvidence(
+		sourceRepoID, filePath, iamConfigReads, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverTerraformRuntimeServiceModuleEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverStructuredTerraformRepoReferenceEvidence(
+		sourceRepoID, filePath, commitSHA, parsedFileData, iamConfigReads, matcher, seen,
+	)...)
+
 	return evidence, resourcesParsed
 }
 
-// isTerraformArtifact checks if a file is a Terraform, OpenTofu (.tofu,
-// .tofu.json), or Terragrunt file.
-func isTerraformArtifact(artifactType, filePath string) bool {
-	if artifactType == "terraform" || artifactType == "terraform_hcl" || artifactType == "terragrunt" {
-		return true
-	}
-	lower := strings.ToLower(filePath)
-	if strings.HasSuffix(lower, ".pkr.hcl") || strings.HasSuffix(lower, ".pkrvars.hcl") {
-		return false
-	}
-	return tfconfig.IsConfigPath(lower) ||
-		strings.HasSuffix(lower, ".tfvars") ||
-		strings.HasSuffix(lower, ".tfvars.json") ||
-		strings.HasSuffix(lower, ".hcl")
-}
-
-func discoverTerraformModuleSourceEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
+func discoverStructuredTerraformRepoReferenceEvidence(
+	sourceRepoID, filePath, commitSHA string,
+	parsedFileData map[string]any,
+	iamConfigReads []terraformIAMSSMConfigRead,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	var evidence []EvidenceFact
-
-	for _, candidate := range extractRemoteTerraformModuleSources(filePath, content) {
-		extra := mergeCommitSHA(map[string]any{"source_ref": candidate}, commitSHA)
-		evidence = append(evidence, matchTerraformModuleSource(
-			sourceRepoID,
-			candidate,
-			filePath,
-			EvidenceKindTerraformModuleSource,
-			RelUsesModule,
-			DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerraformModuleSource),
-			"Terraform or Terragrunt module source points at the target module repository",
-			"terraform-module-source",
-			matcher,
-			seen,
-			extra,
+	for _, row := range payloadAnyMapSlice(parsedFileData["terraform_repo_references"]) {
+		refKind := strings.TrimSpace(stringValue(row["ref_kind"]))
+		candidate := strings.TrimSpace(firstNonEmptyString(stringValue(row["value"]), stringValue(row["name"])))
+		if candidate == "" {
+			continue
+		}
+		kind, rel, rationale, ok := terraformRepoReferenceKind(refKind)
+		if !ok {
+			continue
+		}
+		if kind == EvidenceKindTerraformConfigPath && isTerraformIAMConfigReadCandidate(candidate, iamConfigReads) {
+			continue
+		}
+		extra := structuredCitation(row)
+		extra = mergeCommitSHA(extra, commitSHA)
+		evidence = append(evidence, matchCatalog(
+			sourceRepoID, candidate, filePath,
+			kind, rel, DefaultConfidenceRegistry.ConfidenceFor(kind), rationale,
+			"terraform", matcher, seen, extra,
 		)...)
 	}
-
 	return evidence
 }
 
-func discoverTerragruntDependencyConfigPathEvidence(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	if !strings.EqualFold(fileBaseName(filePath), "terragrunt.hcl") {
+func terraformRepoReferenceKind(refKind string) (EvidenceKind, RelationshipType, string, bool) {
+	switch refKind {
+	case "app_repo":
+		return EvidenceKindTerraformAppRepo, RelProvisionsDependencyFor, "Terraform app_repo points at the target repository", true
+	case "app_name":
+		return EvidenceKindTerraformAppName, RelProvisionsDependencyFor, "Terraform app_name matches the target repository name", true
+	case "github_repo":
+		return EvidenceKindTerraformGitHubRepo, RelProvisionsDependencyFor, "Terraform GitHub reference points at the target repository", true
+	case "github_actions_oidc":
+		return EvidenceKindTerraformGitHubActions, RelProvisionsDependencyFor, "Terraform GitHub Actions subject references the target repository", true
+	case "config_path":
+		return EvidenceKindTerraformConfigPath, RelProvisionsDependencyFor, "Terraform configuration path references the target repository name", true
+	default:
+		return "", "", "", false
+	}
+}
+
+func structuredCitation(row map[string]any) map[string]any {
+	extra := map[string]any{}
+	if line := intFromAny(row["line_number"]); line > 0 {
+		extra["start_line"] = line
+		extra["end_line"] = line
+	}
+	if offset := intFromAny(row["byte_offset"]); offset > 0 {
+		extra["byte_offset"] = offset
+	}
+	if length := intFromAny(row["byte_length"]); length > 0 {
+		extra["byte_length"] = length
+	}
+	if len(extra) == 0 {
 		return nil
 	}
-
-	var evidence []EvidenceFact
-	for _, configPath := range extractTerragruntConfigPaths(content) {
-		if !looksLikeRemoteModuleSource(configPath) {
-			continue
-		}
-		evidence = append(evidence, matchTerraformModuleSource(
-			sourceRepoID,
-			configPath,
-			filePath,
-			EvidenceKindTerragruntDependencyConfigPath,
-			RelDiscoversConfigIn,
-			DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindTerragruntDependencyConfigPath),
-			"Terragrunt dependency config_path points at the target repository",
-			"terragrunt-dependency-config-path",
-			matcher,
-			seen,
-			map[string]any{"config_path": configPath},
-		)...)
-	}
-
-	return evidence
+	return extra
 }
 
-func extractRemoteTerraformModuleSources(filePath, content string) []string {
-	var matches []string
-	seen := make(map[string]struct{})
-	add := func(source string) {
-		source = strings.TrimSpace(source)
-		if source == "" || !looksLikeRemoteModuleSource(source) {
-			return
-		}
-		if _, ok := seen[source]; ok {
-			return
-		}
-		seen[source] = struct{}{}
-		matches = append(matches, source)
+func intFromAny(raw any) int {
+	switch typed := raw.(type) {
+	case int:
+		return typed
+	case int64:
+		return int(typed)
+	case float64:
+		return int(typed)
+	default:
+		return 0
 	}
-
-	if strings.EqualFold(fileBaseName(filePath), "terragrunt.hcl") {
-		for _, source := range extractSourceAssignments(content) {
-			add(source)
-		}
-		return matches
-	}
-
-	for _, block := range terraformModuleBlockPattern.FindAllStringSubmatch(content, -1) {
-		if len(block) < 3 {
-			continue
-		}
-		for _, source := range extractSourceAssignments(block[2]) {
-			add(source)
-		}
-	}
-
-	return matches
-}
-
-func extractSourceAssignments(body string) []string {
-	raw := terraformSourcePattern.FindAllStringSubmatch(body, -1)
-	values := make([]string, 0, len(raw))
-	for _, match := range raw {
-		if len(match) < 2 {
-			continue
-		}
-		value := strings.TrimSpace(match[1])
-		if value != "" {
-			values = append(values, value)
-		}
-	}
-	return values
-}
-
-func extractTerragruntConfigPaths(body string) []string {
-	raw := terragruntConfigPathPattern.FindAllStringSubmatch(body, -1)
-	values := make([]string, 0, len(raw))
-	for _, match := range raw {
-		if len(match) < 2 {
-			continue
-		}
-		value := strings.TrimSpace(match[1])
-		if value != "" {
-			values = append(values, value)
-		}
-	}
-	return values
 }
 
 func looksLikeRemoteModuleSource(source string) bool {

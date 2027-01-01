@@ -157,9 +157,9 @@ artifacts:
 
 - the bundles and their resolver live in the
   `github.com/eshu-hq/eshu-sdk/terraformschema` module that `go/go.mod` pins
-- `go/internal/relationships/tfconfig/` reads Terraform and OpenTofu resource
-  blocks with the pure-Go `hcl/v2` parser
-- runtime relationship extraction uses both through
+- `go/internal/relationships/` reads parser-emitted
+  `parsed_file_data.terraform_resources` and related structured buckets
+- runtime relationship extraction uses the schema resolver through
   `go/internal/relationships/`
 
 If provider schemas move or change format, update both the runtime code and the

@@ -30,7 +30,7 @@ func TestDiscoverTerraformLocalModuleSourceEvidence(t *testing.T) {
 		{RepoID: "repo-payment-api", Aliases: []string{"payment-api"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1", len(evidence))
 	}
@@ -97,7 +97,7 @@ func TestDiscoverTerraformRegistryMonorepoModuleSourceEvidence(t *testing.T) {
 				},
 			}
 
-			evidence := DiscoverEvidence(envelopes, catalog)
+			evidence := discoverEvidence(t, envelopes, catalog)
 			if len(evidence) != 1 {
 				t.Fatalf("len(evidence) = %d, want 1", len(evidence))
 			}
@@ -169,7 +169,7 @@ func TestDiscoverTerraformAndTerragruntHelperBuiltPathEvidence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence([]facts.Envelope{
+			evidence := discoverEvidence(t, []facts.Envelope{
 				{
 					ScopeID: "repo-stack",
 					Payload: map[string]any{
@@ -371,7 +371,7 @@ func TestDiscoverTerraformLocalRelativePathPrecision(t *testing.T) {
 			}
 			for _, mode := range modes {
 				var evidence []EvidenceFact
-				for _, fact := range DiscoverEvidence([]facts.Envelope{mode.env}, catalog) {
+				for _, fact := range discoverEvidence(t, []facts.Envelope{mode.env}, catalog) {
 					if fact.EvidenceKind == EvidenceKindTerraformModuleSource || fact.RelationshipType == RelUsesModule {
 						evidence = append(evidence, fact)
 					}
@@ -464,7 +464,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 				{label: "structured", env: structuredEnv},
 			} {
 				var evidence []EvidenceFact
-				for _, fact := range DiscoverEvidence([]facts.Envelope{mode.env}, catalog) {
+				for _, fact := range discoverEvidence(t, []facts.Envelope{mode.env}, catalog) {
 					if fact.EvidenceKind == EvidenceKindTerraformModuleSource || fact.RelationshipType == RelUsesModule {
 						evidence = append(evidence, fact)
 					}
@@ -489,7 +489,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 	t.Run("ambiguous third org does not match either repo", func(t *testing.T) {
 		t.Parallel()
 		var evidence []EvidenceFact
-		for _, fact := range DiscoverEvidence([]facts.Envelope{{
+		for _, fact := range discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-consumer",
 			Payload: map[string]any{
 				"artifact_type": "terraform_hcl",
@@ -539,7 +539,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				var evidence []EvidenceFact
-				for _, fact := range DiscoverEvidence([]facts.Envelope{{
+				for _, fact := range discoverEvidence(t, []facts.Envelope{{
 					ScopeID: "repo-tf-modules",
 					Payload: map[string]any{
 						"artifact_type": "terraform_hcl",
@@ -569,7 +569,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 		t.Run("cross-org url rejected", func(t *testing.T) {
 			t.Parallel()
 			var evidence []EvidenceFact
-			for _, fact := range DiscoverEvidence([]facts.Envelope{{
+			for _, fact := range discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-consumer",
 				Payload: map[string]any{
 					"artifact_type": "terraform_hcl",
@@ -589,7 +589,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 		t.Run("matching org url still resolves", func(t *testing.T) {
 			t.Parallel()
 			var evidence []EvidenceFact
-			for _, fact := range DiscoverEvidence([]facts.Envelope{{
+			for _, fact := range discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-consumer",
 				Payload: map[string]any{
 					"artifact_type": "terraform_hcl",
@@ -609,7 +609,7 @@ func TestDiscoverTerraformGitModuleSiblingSubdirsResolveConsistently(t *testing.
 		t.Run("synthetic bare-alias-only entry still resolves", func(t *testing.T) {
 			t.Parallel()
 			var evidence []EvidenceFact
-			for _, fact := range DiscoverEvidence([]facts.Envelope{{
+			for _, fact := range discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-consumer",
 				Payload: map[string]any{
 					"artifact_type": "terraform_hcl",
@@ -669,7 +669,7 @@ func TestDiscoverTerraformDuplicateQualifiedAliasesFailClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var evidence []EvidenceFact
-			for _, fact := range DiscoverEvidence([]facts.Envelope{{
+			for _, fact := range discoverEvidence(t, []facts.Envelope{{
 				ScopeID: tc.sourceRepo,
 				Payload: map[string]any{
 					"artifact_type": "terraform_hcl",
@@ -857,7 +857,7 @@ func TestDiscoverTerraformParentRelativeBareTokenDirNeverMatchesCrossRepo(t *tes
 					"content":       content,
 				},
 			}}
-			evidence := DiscoverEvidence(envelopes, tt.catalog)
+			evidence := discoverEvidence(t, envelopes, tt.catalog)
 			var got []string
 			for _, ev := range evidence {
 				if ev.RelationshipType == RelUsesModule {
@@ -899,7 +899,7 @@ func TestParentRelativeFalseUsesModuleRetractsOnReResolution(t *testing.T) {
 		},
 	}}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	_, resolved := Resolve(evidence, nil, DefaultConfidenceThreshold)
 	for _, rel := range resolved {
 		if rel.RelationshipType == RelUsesModule && rel.TargetRepoID == "repo-s3bucket" {
@@ -1161,7 +1161,7 @@ func TestDiscoverTerraformShortNameAndRelativePathPrecisionHardening(t *testing.
 				}}, modes...)
 			}
 			for _, mode := range modes {
-				evidence := DiscoverEvidence([]facts.Envelope{mode.env}, tt.catalog)
+				evidence := discoverEvidence(t, []facts.Envelope{mode.env}, tt.catalog)
 				var got []string
 				for _, ev := range evidence {
 					if ev.RelationshipType == RelUsesModule {
@@ -1286,7 +1286,7 @@ func TestDiscoverStructuredTerraformAndTerragruntEvidence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence([]facts.Envelope{tt.envelope}, tt.catalog)
+			evidence := discoverEvidence(t, []facts.Envelope{tt.envelope}, tt.catalog)
 			if tt.wantNoEvidence {
 				if len(evidence) != 0 {
 					t.Fatalf("len(evidence) = %d, want 0", len(evidence))
@@ -1339,7 +1339,7 @@ func TestDiscoverStructuredTerragruntHelperConfigEvidence(t *testing.T) {
 		{RepoID: "repo-terraform-modules-aws", Aliases: []string{"terraform-modules-aws"}},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
 	if len(evidence) != 4 {
 		t.Fatalf("len(evidence) = %d, want 4", len(evidence))
 	}
@@ -1402,7 +1402,7 @@ func TestDiscoverStructuredTerragruntParentDirHelperConfigEvidence(t *testing.T)
 		{RepoID: "repo-terraform-modules-aws", Aliases: []string{"terraform-modules-aws"}},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len(evidence) = %d, want 2", len(evidence))
 	}
@@ -1650,7 +1650,7 @@ func TestDiscoverEvidenceEmitsNoStaticRemoteState(t *testing.T) {
 		}},
 	}
 	catalog := []CatalogEntry{{RepoID: "repo-owner", Aliases: []string{"repo-owner"}}, {RepoID: "repo-reader", Aliases: []string{"repo-reader"}}}
-	for _, fact := range DiscoverEvidence(envelopes, catalog) {
+	for _, fact := range discoverEvidence(t, envelopes, catalog) {
 		if fact.EvidenceKind == EvidenceKindTerraformRemoteState {
 			t.Fatalf("static discovery emitted %#v, want no TERRAFORM_REMOTE_STATE evidence", fact)
 		}

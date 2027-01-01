@@ -1,0 +1,93 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "secrets.tf",
+  "source_sha256": "bfa8ab26a14d12007cbdc7a77d7a02f83f6c2c81c347f919fec329af685af100",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "78d5750125f56e91f11b4fd269e3d4af52edfcec3c414c72d9395c51d7143fc2",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 227,
+      "Digest": "d8ba756f4ee48cf70c9cd1d9e665a002a12575bbb7fc5cef8d361f982629fcba",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/secrets.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "display_name": "secret-ui",
+          "name": "leak-write-only",
+          "secret_name": "leak-sensitive"
+        },
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "acme_secret.vault",
+        "path": "{{REPO_ROOT}}/secrets.tf",
+        "provider": "acme",
+        "resource_category": "security",
+        "resource_name": "vault",
+        "resource_service": "secret",
+        "resource_type": "acme_secret"
+      },
+      {
+        "attributes": {
+          "name": "leak-token",
+          "token_name": "leak-token-name"
+        },
+        "lang": "hcl",
+        "line_number": 7,
+        "name": "acme_token.main",
+        "path": "{{REPO_ROOT}}/secrets.tf",
+        "provider": "acme",
+        "resource_category": "infrastructure",
+        "resource_name": "main",
+        "resource_service": "token",
+        "resource_type": "acme_token"
+      }
+    ],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

@@ -132,7 +132,7 @@ func TestDiscoverCrossplanePackageInstallLinksPackageToSourceRepository(t *testi
 				"repo-gitops", "crossplane/packages.yaml",
 				crossplanePackageInstallManifest(tc.kind, "platform-package", tc.pkg),
 			)}
-			evidence, stats := DiscoverEvidenceWithStats(envelopes, crossplanePackageCatalog())
+			evidence, stats := discoverEvidenceWithStats(t, envelopes, crossplanePackageCatalog())
 
 			fact, ok := findEvidenceByKind(evidence, EvidenceKindCrossplanePackageInstall)
 			if !ok {
@@ -191,7 +191,7 @@ spec:
 	envelopes := []facts.Envelope{crossplanePackageContentEnvelope(
 		"repo-configuration-platform", "crossplane.yaml", manifest,
 	)}
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, crossplanePackageCatalog())
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, crossplanePackageCatalog())
 
 	targets := map[string]EvidenceFact{}
 	for _, fact := range evidence {
@@ -280,7 +280,15 @@ func TestDiscoverCrossplanePackageFailsClosed(t *testing.T) {
 			t.Parallel()
 
 			envelopes := []facts.Envelope{crossplanePackageContentEnvelope(tc.sourceID, tc.path, tc.body)}
-			evidence, stats := DiscoverEvidenceWithStats(envelopes, tc.catalog)
+			var evidence []EvidenceFact
+			var stats DiscoveryStats
+			if strings.HasSuffix(tc.path, ".md") {
+				// docs/packages.md is not parser-admitted; discovery must ignore it
+				// without a recorded parsed_file_data fixture.
+				evidence, stats = DiscoverEvidenceWithStats(envelopes, tc.catalog)
+			} else {
+				evidence, stats = discoverEvidenceWithStats(t, envelopes, tc.catalog)
+			}
 			for _, fact := range evidence {
 				if fact.EvidenceKind == EvidenceKindCrossplanePackageInstall ||
 					fact.EvidenceKind == EvidenceKindCrossplanePackageDependency {
@@ -315,7 +323,7 @@ func TestDiscoverCrossplanePackageDedupesAcrossFactsForOnePath(t *testing.T) {
 		fileFact,
 		crossplanePackageContentEnvelope("repo-gitops", "packages.yaml", body),
 	}
-	evidence, _ := DiscoverEvidenceWithStats(envelopes, crossplanePackageCatalog())
+	evidence, _ := discoverEvidenceWithStats(t, envelopes, crossplanePackageCatalog())
 
 	count := 0
 	for _, fact := range evidence {
@@ -448,7 +456,7 @@ func TestCrossplanePlatformPackagesB7FixtureResolves(t *testing.T) {
 		},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	wantStats := CrossplanePackageResolutionStats{Linked: 2, Unresolved: 2}
 	if stats.CrossplanePackageResolution != wantStats {
 		t.Fatalf("CrossplanePackageResolution stats = %+v, want %+v", stats.CrossplanePackageResolution, wantStats)

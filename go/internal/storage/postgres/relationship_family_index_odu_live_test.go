@@ -173,6 +173,7 @@ func deferredRelationshipFamilyProofArgs(
 		regexParam,
 		ownRepoID,
 		backfill.DeferredRepoIDReferenceKeys(params.RepoIDValues, params.RepoIDReferenceKey),
+		params.NonRepoIDRawAnchors,
 	}
 }
 

@@ -4,6 +4,7 @@
 package relationships
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -41,6 +42,7 @@ func mixedAppSetEnvelopes(content string, templateSourceRepos string) []facts.En
 							"generator_source_repos": "https://github.com/acme/gitops-config.git",
 							"generator_source_paths": "apps/*/config.yaml",
 							"template_source_repos":  templateSourceRepos,
+							"template_sources":       mixedAppSetTemplateSources(content, templateSourceRepos),
 						},
 					},
 				},
@@ -61,9 +63,25 @@ func mixedAppSetEnvelopes(content string, templateSourceRepos string) []facts.En
 			Payload: map[string]any{
 				"relative_path": "apps/app/config.yaml",
 				"content":       "git:\n  repoURL: https://github.com/acme/app-repo.git\n",
+				"parsed_file_data": map[string]any{
+					"config_params": map[string]any{"git.repoURL": "https://github.com/acme/app-repo.git"},
+				},
 			},
 		},
 	}
+}
+
+func mixedAppSetTemplateSources(content, templateSourceRepos string) []any {
+	var sources []any
+	if templateSourceRepos != "" {
+		sources = append(sources, map[string]any{"repo_url": templateSourceRepos})
+	} else if strings.Contains(content, "https://github.com/acme/charts-repo.git") {
+		sources = append(sources, map[string]any{"repo_url": "https://github.com/acme/charts-repo.git"})
+	}
+	if strings.Contains(content, "{{") {
+		sources = append(sources, map[string]any{"repo_url": "{{ .git.repoURL }}"})
+	}
+	return sources
 }
 
 var mixedAppSetCatalog = []CatalogEntry{
@@ -79,7 +97,7 @@ var mixedAppSetCatalog = []CatalogEntry{
 func TestMixedLiteralAndTemplatedApplicationSetKeepsTemplatedEdge(t *testing.T) {
 	t.Parallel()
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(mixedAppSetContent, "https://github.com/acme/charts-repo.git"),
 		mixedAppSetCatalog,
 	)
@@ -116,7 +134,7 @@ func TestPureLiteralApplicationSetStillSuppressesRawFallback(t *testing.T) {
 	t.Parallel()
 
 	content := "kind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/acme/gitops-config.git\n  template:\n    spec:\n      source:\n        repoURL: https://github.com/acme/charts-repo.git\n        # decoy https://github.com/acme/app-repo.git\n"
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(content, "https://github.com/acme/charts-repo.git"),
 		mixedAppSetCatalog,
 	)
@@ -127,10 +145,9 @@ func TestPureLiteralApplicationSetStillSuppressesRawFallback(t *testing.T) {
 	}
 }
 
-// TestUndecodableStructuredBucketDoesNotSuppressRawFallback proves malformed
-// non-object slice rows or single-object buckets never mark a file covered and
-// drop the sibling content fact's raw YAML evidence.
-func TestUndecodableStructuredBucketDoesNotSuppressRawFallback(t *testing.T) {
+// TestUndecodableStructuredBucketEmitsNoEvidence proves malformed
+// ApplicationSet buckets fail closed: core no longer reparses sibling raw YAML.
+func TestUndecodableStructuredBucketEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
 	rawContent := `apiVersion: argoproj.io/v1alpha1
@@ -188,17 +205,17 @@ spec:
 				},
 			}
 			evidence := DiscoverEvidence(envelopes, mixedAppSetCatalog)
-			if !hasDeploySourceEdge(evidence, "repo-charts") {
-				t.Fatalf("raw charts-repo edge suppressed by undecodable bucket (%s): %+v", tc.name, evidence)
+			if hasDeploySourceEdge(evidence, "repo-charts") {
+				t.Fatalf("undecodable bucket (%s) emitted charts-repo evidence: %+v", tc.name, evidence)
 			}
 		})
 	}
 }
 
-// TestGeneratorWithoutTemplateSourceAndNoBracesKeepsRawFallback pins the
-// generator-with-empty-template_source_repos guard even when raw content has
-// no Go template braces.
-func TestGeneratorWithoutTemplateSourceAndNoBracesKeepsRawFallback(t *testing.T) {
+// TestGeneratorWithoutTemplateSourceAndNoBracesReadsStructuredTemplateSources
+// pins that a literal ApplicationSet still emits the charts-repo edge from
+// parsed_file_data.template_sources when template_source_repos is empty.
+func TestGeneratorWithoutTemplateSourceAndNoBracesReadsStructuredTemplateSources(t *testing.T) {
 	t.Parallel()
 
 	contentNoBraces := `apiVersion: argoproj.io/v1alpha1
@@ -215,11 +232,11 @@ spec:
         - repoURL: https://github.com/acme/charts-repo.git
           chart: shared
 `
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(contentNoBraces, ""),
 		mixedAppSetCatalog,
 	)
 	if !hasDeploySourceEdge(evidence, "repo-charts") {
-		t.Fatalf("charts-repo edge lost when template_source_repos is empty and content has no braces: %+v", evidence)
+		t.Fatalf("charts-repo edge lost when template_source_repos is empty: %+v", evidence)
 	}
 }

@@ -145,3 +145,13 @@ func TestReadFirstSQLFenceAndEmbeddedReadGrants(t *testing.T) {
 		t.Fatalf("unexpected extracted SQL fence: %q", got)
 	}
 }
+
+func TestDefaultGitCollectorImageIsDigestPinned(t *testing.T) {
+	if !strings.HasPrefix(DefaultGitCollectorImage, "ghcr.io/eshu-hq/eshu-collector-git:v0.3.7@sha256:") {
+		t.Fatalf("DefaultGitCollectorImage = %q, want v0.3.7 digest-pinned image", DefaultGitCollectorImage)
+	}
+	digest := strings.TrimPrefix(DefaultGitCollectorImage, "ghcr.io/eshu-hq/eshu-collector-git:v0.3.7@sha256:")
+	if len(digest) != 64 {
+		t.Fatalf("DefaultGitCollectorImage digest length = %d, want 64 hex chars", len(digest))
+	}
+}

@@ -3,9 +3,10 @@
   "language": "hcl",
   "source_file": "terragrunt.hcl",
   "source_sha256": "b0c9ec250dff18f0fbd2d002e55cf34b94c37f52f5150204d258d137ca5116b1",
-  "satellite_version": "0.3.3",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "21aea59e95dc5ea9d6aaca8b7459c35a0c0419c24005cb946499164d468af306",
+  "payload_sha256": "618bc788380b03a53f56fdfaf7e749e75fd7367b10a45ec5ff6c9f9c4dbf0f75",
   "payload": {
     "artifact_type": "terraform_hcl",
     "classes": [],
@@ -36,6 +37,7 @@
     "terraform_checks": [],
     "terraform_data_sources": [],
     "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
     "terraform_imports": [],
     "terraform_locals": [],
     "terraform_lock_providers": [],
@@ -52,7 +54,9 @@
     "terraform_outputs": [],
     "terraform_providers": [],
     "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
     "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
     "terraform_variables": [],
     "terragrunt_configs": [
       {

@@ -170,14 +170,30 @@ func contentFact(sourceAlias, path, targetAlias string) facts.Envelope {
 		generationIDFor(sourceAlias),
 		"content:"+repoID+":"+path,
 		map[string]any{
-			"artifact_type": "terraform_hcl",
-			"commit_sha":    "0123456789abcdef0123456789abcdef01234567",
-			"content_body":  fmt.Sprintf("app_repo = %q\n", targetAlias),
-			"content_path":  path,
-			"repo_id":       repoID,
+			"artifact_type":    "terraform_hcl",
+			"commit_sha":       "0123456789abcdef0123456789abcdef01234567",
+			"content_body":     fmt.Sprintf("app_repo = %q\n", targetAlias),
+			"content_path":     path,
+			"parsed_file_data": terraformAppRepoParsedFileData(targetAlias),
+			"repo_id":          repoID,
 		},
 		"synthetic/"+sourceAlias+"/"+path,
 	)
+}
+
+// terraformAppRepoParsedFileData is the eshu-parser v0.5.0 (d8dc9f4c)
+// terraform_repo_references bucket for `app_repo = "<alias>"`. Discovery is
+// structured-only and ignores content_body.
+func terraformAppRepoParsedFileData(alias string) map[string]any {
+	return map[string]any{
+		"terraform_repo_references": []any{
+			map[string]any{
+				"name":     alias,
+				"ref_kind": "app_repo",
+				"value":    alias,
+			},
+		},
+	}
 }
 
 func repositoryFact(alias string) facts.Envelope {

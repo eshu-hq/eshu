@@ -4,8 +4,6 @@
 package relationships
 
 import (
-	"encoding/json"
-	"log/slog"
 	"path/filepath"
 	"strings"
 
@@ -16,7 +14,7 @@ import (
 // PackerParseErrorStats aliases the Layer 0 Packer parse-error stats.
 type PackerParseErrorStats = relcontract.PackerParseErrorStats
 
-func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any, content string, stats *DiscoveryStats) bool {
+func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any) bool {
 	if artifactType == "packer" {
 		return true
 	}
@@ -28,20 +26,6 @@ func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]a
 	lower := strings.ToLower(filepath.ToSlash(filePath))
 	if packer.IsHCLPath(lower) || strings.HasSuffix(lower, ".pkr.json") {
 		return true
-	}
-	if strings.HasSuffix(lower, ".json") && strings.Contains(content, `"builders"`) {
-		var doc map[string]any
-		if err := json.Unmarshal([]byte(content), &doc); err != nil {
-			if stats != nil {
-				stats.PackerParseErrors.JSON++
-			}
-			slog.Warn("failed to parse packer json template during relationship discovery",
-				slog.String("relative_path", filePath),
-				slog.Any("error", err),
-			)
-			return false
-		}
-		return packer.IsJSONDocument(filePath, doc)
 	}
 	return false
 }

@@ -23,7 +23,7 @@ import (
 func TestRelationshipReferenceCandidateKeyRowsTokenizeAcceptedPayload(t *testing.T) {
 	t.Parallel()
 
-	rows := relationshipReferenceCandidateKeyRows([]facts.Envelope{{
+	rows, err := factkeys.RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{{
 		FactID:       "fact-1",
 		ScopeID:      "git-repository-scope:github.com/acme/app",
 		GenerationID: "gen-1",
@@ -36,8 +36,11 @@ func TestRelationshipReferenceCandidateKeyRowsTokenizeAcceptedPayload(t *testing
 			"content":       "uses: github.com/acme/app-config/.github/workflows/deploy.yaml@main",
 		},
 	}})
+	if err != nil {
+		t.Fatalf("RelationshipReferenceCandidateKeyRowsStrict() error = %v, want nil", err)
+	}
 	if len(rows) != 1 {
-		t.Fatalf("relationshipReferenceCandidateKeyRows() returned %d rows, want 1", len(rows))
+		t.Fatalf("RelationshipReferenceCandidateKeyRowsStrict() returned %d rows, want 1", len(rows))
 	}
 	row := rows[0]
 	if row.FactID != "fact-1" || row.ScopeID != "git-repository-scope:github.com/acme/app" || row.GenerationID != "gen-1" {
@@ -57,7 +60,7 @@ func TestRelationshipReferenceCandidateKeyRowsTokenizeAcceptedPayload(t *testing
 func TestRelationshipReferenceCandidateKeyRowsSkipTombstonesAndUnsupportedKinds(t *testing.T) {
 	t.Parallel()
 
-	rows := relationshipReferenceCandidateKeyRows([]facts.Envelope{
+	rows, err := factkeys.RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{
 		{
 			FactID:       "tombstone",
 			ScopeID:      "scope",
@@ -74,8 +77,11 @@ func TestRelationshipReferenceCandidateKeyRowsSkipTombstonesAndUnsupportedKinds(
 			Payload:      map[string]any{"repo_id": "repo-a", "name": "repo-b"},
 		},
 	})
+	if err != nil {
+		t.Fatalf("RelationshipReferenceCandidateKeyRowsStrict() error = %v, want nil", err)
+	}
 	if len(rows) != 0 {
-		t.Fatalf("relationshipReferenceCandidateKeyRows() = %#v, want no rows", rows)
+		t.Fatalf("RelationshipReferenceCandidateKeyRowsStrict() = %#v, want no rows", rows)
 	}
 }
 

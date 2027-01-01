@@ -117,8 +117,7 @@ internal/content/config_artifact_read_mode.go:43:6: unreachable func: ParseReadM
 internal/content/config_artifact_read_mode.go:68:6: unreachable func: LoadConfigArtifactReadMode
 internal/content/dockerfile_install.go:11:6: unreachable func: DockerfileInstallNamesFromParsed
 internal/content/writer.go:172:24: unreachable func: MemoryWriter.Write
-internal/contract/actions/ref/parse.go:191:6: unreachable func: IsArtifactPath
-internal/contract/actions/ref/parse.go:224:6: unreachable func: IsWorkflowPath
+internal/contract/actions/ref/parse.go:112:6: unreachable func: IsWorkflowPath
 internal/contract/clock/clock.go:35:18: unreachable func: NowFunc.Now
 internal/contract/clock/clock.go:59:6: unreachable func: NewSimulated
 internal/contract/clock/clock.go:64:21: unreachable func: Simulated.Now
@@ -1355,7 +1354,6 @@ internal/storage/postgres/facts/impact/indexes.go:76:6: unreachable func: scanIn
 internal/storage/postgres/facts/impact/indexes.go:85:6: unreachable func: unqualified
 internal/storage/postgres/facts/impact/indexes.go:90:6: unreachable func: NewIndexes
 internal/storage/postgres/facts/impact/kinds.go:96:6: unreachable func: KindsInRetiredOrder
-internal/storage/postgres/facts/keys/relationship_reference.go:58:6: unreachable func: RelationshipReferenceCandidateKeyRows
 internal/storage/postgres/facts/ssmhost/index.go:150:27: unreachable func: InventoryIndex.Get
 internal/storage/postgres/facts/ssmhost/index.go:38:24: unreachable func: HostInventory.HasPairedPlatform
 internal/storage/postgres/facts/ssmhost/index.go:55:24: unreachable func: HostInventory.CoherentApplications

@@ -3,20 +3,24 @@
 
 package relationships
 
-import (
-	"strings"
-
-	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
-)
+import "strings"
 
 func discoverGitHubActionsEvidence(
-	sourceRepoID, filePath, content string,
+	sourceRepoID, filePath string,
+	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	var evidence []EvidenceFact
-	for _, document := range parseYAMLDocuments(content) {
-		for _, workflowPath := range githubActionsLocalReusableWorkflowPaths(document) {
+	for _, row := range payloadAnyMapSlice(parsedFileData["github_actions_references"]) {
+		refKind := strings.TrimSpace(stringValue(row["ref_kind"]))
+		rawRef := strings.TrimSpace(firstNonEmptyString(stringValue(row["raw_ref"]), stringValue(row["name"])))
+		switch refKind {
+		case "local_reusable_workflow":
+			workflowPath := strings.TrimSpace(firstNonEmptyString(stringValue(row["workflow_path"]), rawRef))
+			if workflowPath == "" {
+				continue
+			}
 			_, normalizedPath, version := parseGitHubRefParts(workflowPath)
 			key := evidenceKey{
 				EvidenceKind: EvidenceKindGitHubActionsLocalReusableWorkflow,
@@ -48,256 +52,71 @@ func discoverGitHubActionsEvidence(
 					"first_party_ref_normalized": normalizedPath,
 				},
 			})
-		}
-		for _, candidate := range githubActionsReusableWorkflowRefs(document) {
-			repo, workflowPath, version := parseGitHubRefParts(candidate)
+		case "reusable_workflow":
+			if rawRef == "" {
+				continue
+			}
+			repo, workflowPath, version := parseGitHubRefParts(rawRef)
 			evidence = append(evidence, matchCatalog(
-				sourceRepoID, candidate, filePath,
+				sourceRepoID, rawRef, filePath,
 				EvidenceKindGitHubActionsReusableWorkflow, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindGitHubActionsReusableWorkflow),
 				"GitHub Actions reusable workflow references deployment logic in the target repository",
 				"github_actions", matcher, seen, map[string]any{
-					"workflow_ref":               candidate,
+					"workflow_ref":               rawRef,
 					"workflow_repo":              repo,
 					"workflow_path":              workflowPath,
 					"workflow_ref_name":          version,
 					"first_party_ref_kind":       "github_actions_reusable_workflow",
 					"first_party_ref_path":       workflowPath,
 					"first_party_ref_version":    version,
-					"first_party_ref_normalized": strings.TrimPrefix(candidate, "./"),
+					"first_party_ref_normalized": strings.TrimPrefix(rawRef, "./"),
 				},
 			)...)
-		}
-		for _, candidate := range githubActionsCheckoutRepositoryRefs(document) {
+		case "checkout_repository":
+			if rawRef == "" {
+				continue
+			}
 			evidence = append(evidence, matchCatalog(
-				sourceRepoID, candidate, filePath,
+				sourceRepoID, rawRef, filePath,
 				EvidenceKindGitHubActionsCheckoutRepository, RelDiscoversConfigIn, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindGitHubActionsCheckoutRepository),
 				"GitHub Actions explicitly checks out config or automation from the target repository",
 				"github_actions", matcher, seen, map[string]any{
-					"checkout_repository": candidate,
+					"checkout_repository": rawRef,
 				},
 			)...)
-		}
-		for _, candidate := range githubActionsWorkflowInputRepositoryRefs(document) {
+		case "workflow_input_repository":
+			if rawRef == "" {
+				continue
+			}
 			evidence = append(evidence, matchCatalog(
-				sourceRepoID, candidate, filePath,
+				sourceRepoID, rawRef, filePath,
 				EvidenceKindGitHubActionsWorkflowInputRepository, RelDiscoversConfigIn, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindGitHubActionsWorkflowInputRepository),
 				"GitHub Actions passes an explicit automation or config repository through workflow inputs",
 				"github_actions", matcher, seen, map[string]any{
-					"workflow_input_repository": candidate,
+					"workflow_input_repository": rawRef,
 				},
 			)...)
-		}
-		for _, candidate := range githubActionsActionRepositoryRefs(document) {
-			repo, actionPath, version := parseGitHubRefParts(candidate)
+		case "action":
+			if rawRef == "" {
+				continue
+			}
+			repo, actionPath, version := parseGitHubRefParts(rawRef)
 			evidence = append(evidence, matchCatalog(
-				sourceRepoID, candidate, filePath,
+				sourceRepoID, rawRef, filePath,
 				EvidenceKindGitHubActionsActionRepository, RelDependsOn, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindGitHubActionsActionRepository),
 				"GitHub Actions step uses the target repository as an action dependency",
 				"github_actions", matcher, seen, map[string]any{
-					"action_repository":          candidate,
+					"action_repository":          rawRef,
 					"action_repo":                repo,
 					"action_path":                actionPath,
 					"action_ref_name":            version,
 					"first_party_ref_kind":       "github_actions_action",
 					"first_party_ref_path":       actionPath,
 					"first_party_ref_version":    version,
-					"first_party_ref_normalized": strings.TrimPrefix(candidate, "./"),
+					"first_party_ref_normalized": strings.TrimPrefix(rawRef, "./"),
 				},
 			)...)
 		}
 	}
 	return evidence
-}
-
-func githubActionsReusableWorkflowRefs(document map[string]any) []string {
-	jobsValue, ok := document["jobs"]
-	if !ok {
-		return nil
-	}
-
-	jobs, ok := jobsValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	refs := make([]string, 0, len(jobs))
-	for _, rawJob := range jobs {
-		job, ok := rawJob.(map[string]any)
-		if !ok {
-			continue
-		}
-		if uses := strings.TrimSpace(stringValue(job["uses"])); uses != "" && reusableWorkflowRepoRef(uses) != "" {
-			refs = append(refs, uses)
-		}
-	}
-
-	return uniqueStrings(refs)
-}
-
-func githubActionsLocalReusableWorkflowPaths(document map[string]any) []string {
-	jobsValue, ok := document["jobs"]
-	if !ok {
-		return nil
-	}
-
-	jobs, ok := jobsValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	paths := make([]string, 0, len(jobs))
-	for _, rawJob := range jobs {
-		job, ok := rawJob.(map[string]any)
-		if !ok {
-			continue
-		}
-		if workflowPath := githubActionsLocalReusableWorkflowPath(stringValue(job["uses"])); workflowPath != "" {
-			paths = append(paths, workflowPath)
-		}
-	}
-
-	return uniqueStrings(paths)
-}
-
-func githubActionsCheckoutRepositoryRefs(document map[string]any) []string {
-	jobsValue, ok := document["jobs"]
-	if !ok {
-		return nil
-	}
-
-	jobs, ok := jobsValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	refs := make([]string, 0)
-	for _, rawJob := range jobs {
-		job, ok := rawJob.(map[string]any)
-		if !ok {
-			continue
-		}
-		for _, rawStep := range sliceValue(job["steps"]) {
-			step, ok := rawStep.(map[string]any)
-			if !ok {
-				continue
-			}
-			if !strings.HasPrefix(strings.TrimSpace(stringValue(step["uses"])), "actions/checkout@") {
-				continue
-			}
-			withMap, _ := nestedMap(step, "with")
-			if withMap == nil {
-				continue
-			}
-			if repoRef := strings.TrimSpace(stringValue(withMap["repository"])); repoRef != "" {
-				refs = append(refs, repoRef)
-			}
-		}
-	}
-
-	return uniqueStrings(refs)
-}
-
-func githubActionsWorkflowInputRepositoryRefs(document map[string]any) []string {
-	jobsValue, ok := document["jobs"]
-	if !ok {
-		return nil
-	}
-
-	jobs, ok := jobsValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	refs := make([]string, 0, len(jobs))
-	for _, rawJob := range jobs {
-		job, ok := rawJob.(map[string]any)
-		if !ok {
-			continue
-		}
-		withMap, _ := nestedMap(job, "with")
-		if withMap == nil {
-			continue
-		}
-		refs = append(refs, githubActionsWorkflowInputRepositoryValues(withMap)...)
-	}
-
-	return uniqueStrings(refs)
-}
-
-func githubActionsWorkflowInputRepositoryValues(withMap map[string]any) []string {
-	refs := make([]string, 0, 2)
-	for _, key := range []string{
-		"workflow_input_repository",
-		"workflow_input_repositories",
-		"automation-repo",
-		"automation_repo",
-	} {
-		if repoRef := strings.TrimSpace(stringValue(withMap[key])); repoRef != "" {
-			refs = append(refs, repoRef)
-			continue
-		}
-		for _, item := range sliceValue(withMap[key]) {
-			if repoRef := strings.TrimSpace(stringValue(item)); repoRef != "" {
-				refs = append(refs, repoRef)
-			}
-		}
-	}
-	return refs
-}
-
-func githubActionsActionRepositoryRefs(document map[string]any) []string {
-	jobsValue, ok := document["jobs"]
-	if !ok {
-		return nil
-	}
-
-	jobs, ok := jobsValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	refs := make([]string, 0)
-	for _, rawJob := range jobs {
-		job, ok := rawJob.(map[string]any)
-		if !ok {
-			continue
-		}
-		for _, rawStep := range sliceValue(job["steps"]) {
-			step, ok := rawStep.(map[string]any)
-			if !ok {
-				continue
-			}
-			if repoRef := githubActionsActionRepoRef(stringValue(step["uses"])); repoRef != "" {
-				refs = append(refs, repoRef)
-			}
-		}
-	}
-
-	return uniqueStrings(refs)
-}
-
-// reusableWorkflowRepoRef delegates to ghactionsref.ReusableWorkflowRepo --
-// the single remote-reusable-workflow slug detector issue #5526 consolidates.
-// Behavior-preserving: byte-identical to the implementation this function
-// used to contain.
-func reusableWorkflowRepoRef(value string) string {
-	return ghactionsref.ReusableWorkflowRepo(value)
-}
-
-// githubActionsActionRepoRef delegates to ghactionsref.ActionRepo -- the
-// single third-party-action slug detector issue #5526 consolidates.
-// Behavior-preserving, including ActionRepo's preserved ref-retention quirk
-// for a plain two-segment "owner/repo@ref" value (see ActionRepo's doc
-// comment): byte-identical to the implementation this function used to
-// contain.
-func githubActionsActionRepoRef(value string) string {
-	return ghactionsref.ActionRepo(value)
-}
-
-// githubActionsLocalReusableWorkflowPath delegates to
-// ghactionsref.LocalReusableWorkflowPath -- the single local-reusable-workflow
-// path detector issue #5526 consolidates. Behavior-preserving: byte-identical
-// to the implementation this function used to contain.
-func githubActionsLocalReusableWorkflowPath(value string) string {
-	return ghactionsref.LocalReusableWorkflowPath(value)
 }

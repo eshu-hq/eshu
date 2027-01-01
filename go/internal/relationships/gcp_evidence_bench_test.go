@@ -99,7 +99,7 @@ func benchmarkDiscoverGCPCloudRelationshipEvidence(b *testing.B, padKeys int) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
-		evidence := DiscoverEvidence(envelopes, catalog)
+		evidence := discoverEvidence(b, envelopes, catalog)
 		if len(evidence) == 0 {
 			b.Fatalf("expected evidence, got none")
 		}

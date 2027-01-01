@@ -37,7 +37,7 @@ flowchart LR
   see the alignment contract below.
 - `EvaluateBackendConfig` and `EvaluateBackendStateKeys` - resolve parsed
   backend blocks to exact candidates (evaluating variable defaults, locals,
-  scoped `*.tfvars`/`*.tfvars.json` files, and Terragrunt inputs), reporting
+  scoped `*.tfvars`/`*.tfvars.json` `tfvars_scalar_values`, and Terragrunt inputs), reporting
   `BackendExpressionWarning` values for expressions that cannot resolve, plus
   `ExtractScopeContext`, `CanonicalEnvironment`, and `ParseS3BucketFromLocator`
   for normalized account, environment, and bucket context extraction.

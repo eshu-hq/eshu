@@ -66,12 +66,18 @@ func TestEvaluateBackendStateKeysTfvarsAndTerragruntInputs(t *testing.T) {
 			}},
 			Tfvars: []map[string]any{
 				{
-					"path":    "envs/qa.tfvars",
-					"content": "aws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\n",
+					"path": "envs/qa.tfvars",
+					"tfvars_scalar_values": map[string]any{
+						"aws_profile": "acme-qa",
+						"account_id":  "111122223333",
+					},
 				},
 				{
-					"path":    "envs/prod.tfvars.json",
-					"content": `{"aws_profile":"acme-prod","account_id":"999988887777"}`,
+					"path": "envs/prod.tfvars.json",
+					"tfvars_scalar_values": map[string]any{
+						"aws_profile": "acme-prod",
+						"account_id":  "999988887777",
+					},
 				},
 			},
 		})
@@ -133,8 +139,8 @@ func TestEvaluateBackendStateKeysTfvarsAndTerragruntInputs(t *testing.T) {
 				"path": "/repos/repo-abs/backend.tf", "line_number": 2,
 			}},
 			Tfvars: []map[string]any{{
-				"path":    "envs/qa.tfvars",
-				"content": "aws_profile = \"acme-qa\"\n",
+				"path":                 "envs/qa.tfvars",
+				"tfvars_scalar_values": map[string]any{"aws_profile": "acme-qa"},
 			}},
 		})
 		if len(got) != 1 || !got[0].BucketExact || got[0].Bucket != "acme-qa-terraform-state" || got[0].Environment != "qa" {
@@ -154,12 +160,12 @@ func TestEvaluateBackendStateKeysTfvarsAndTerragruntInputs(t *testing.T) {
 			}},
 			Tfvars: []map[string]any{
 				{
-					"path":    "stacks/net/qa.tfvars",
-					"content": "aws_profile = \"redacted:hmac-sha256:secret\"\n",
+					"path":                 "stacks/net/qa.tfvars",
+					"tfvars_scalar_values": map[string]any{"aws_profile": "redacted:hmac-sha256:secret"},
 				},
 				{
-					"path":    "stacks/other/prod.tfvars",
-					"content": "aws_profile = \"acme-prod\"\n",
+					"path":                 "stacks/other/prod.tfvars",
+					"tfvars_scalar_values": map[string]any{"aws_profile": "acme-prod"},
 				},
 			},
 		})
@@ -184,15 +190,18 @@ func TestEvaluateBackendStateKeysTfvarsAndTerragruntInputs(t *testing.T) {
 			Tfvars: []map[string]any{
 				{
 					"content_path": "envs/qa.tfvars",
-					"content_body": "REDACTED_secret_literal\naws_profile = \"acme-qa\"\ndb_password = REDACTED_password_literal\naccount_id = \"111122223333\"\n",
+					"tfvars_scalar_values": map[string]any{
+						"aws_profile": "acme-qa",
+						"account_id":  "111122223333",
+					},
 				},
 				{
-					"content_path": "envs/bad.tfvars",
-					"content_body": "aws_profile = \"REDACTED_secret_literal\"\n",
+					"content_path":         "envs/bad.tfvars",
+					"tfvars_scalar_values": map[string]any{"aws_profile": "REDACTED_secret_literal"},
 				},
 				{
-					"content_path": "envs/bad2.tfvars",
-					"content_body": "aws_profile = \"acme-REDACTED_api_token\"\n",
+					"content_path":         "envs/bad2.tfvars",
+					"tfvars_scalar_values": map[string]any{"aws_profile": "acme-REDACTED_api_token"},
 				},
 			},
 		})
@@ -257,8 +266,8 @@ func TestExtractScopeContextAndEvaluateBackendStateKeysIgnoreInstanceIDVars(t *t
 			{"name": "collector_instance_id", "default": "worker-qa-222233334444", "path": "variables.tf"},
 		},
 		Tfvars: []map[string]any{{
-			"path":    "defaults.tfvars",
-			"content": "instance_id = \"orders-staging-333344445555\"\n",
+			"path":                 "defaults.tfvars",
+			"tfvars_scalar_values": map[string]any{"instance_id": "orders-staging-333344445555"},
 		}},
 	})
 	if len(got) == 0 {

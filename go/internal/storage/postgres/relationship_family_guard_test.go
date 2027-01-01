@@ -212,6 +212,62 @@ func TestDeferredRelationshipFamilyGuardKeepsFluxGitRepositoryCarveOut(t *testin
 	}
 }
 
+func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(guardedCandidatePredicateSQL, "salt_gitfs_remotes") {
+		t.Fatal("candidate predicate must stay identical to the v2 partial-index predicate; structured Salt is admitted through the sidecar UNION ALL arm")
+	}
+	for _, want := range []string{
+		"UNION ALL",
+		"sidecar_keys.salt_gitfs_nonempty",
+		"sidecar_keys.scope_id = $3",
+		"sidecar_keys.generation_id = $4",
+		"sidecar_keys.um_argocd_applications",
+		"sidecar_keys.um_argocd_applicationsets",
+	} {
+		if !strings.Contains(guardedDeferredScopedQuery, want) {
+			t.Fatalf("deferred scoped relationship query missing structured Salt sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
+		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.um_argocd_applications") {
+		t.Fatal("sidecar predicate missing um_argocd_applications")
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.um_argocd_applicationsets") {
+		t.Fatal("sidecar predicate missing um_argocd_applicationsets")
+	}
+	if strings.Contains(guardedCandidatePredicateSQL, "argocd_applications") {
+		t.Fatal("candidate predicate must stay identical to the v2 partial-index predicate; structured ArgoCD is admitted through the sidecar UNION ALL arm")
+	}
+	if !strings.Contains(guardedPayloadFilterSQL, "fact.admitted_by_sidecar") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+	if strings.Contains(guardedPayloadFilterSQL, "relationship_reference_candidate_keys") {
+		t.Fatal("payload-facts filter re-probes relationship_reference_candidate_keys")
+	}
+}
+
+func TestRelationshipFamilyProofArgsBindKeyedAnchors(t *testing.T) {
+	t.Parallel()
+
+	params := backfill.DeferredScopedFactQueryParams{
+		NonRepoIDLike:       []string{"%alias%"},
+		RepoIDValues:        []string{"github.com/acme/app"},
+		RepoIDReferenceKey:  []string{"github.com/acme/app"},
+		NonRepoIDRawAnchors: []string{"alias"},
+	}
+	args := deferredRelationshipFamilyProofArgs(params, backfill.ScopeGenerationPartition{
+		ScopeID:      "git-repository-scope:github.com/acme/app",
+		GenerationID: "gen-1",
+	})
+	if len(args) != 8 {
+		t.Fatalf("relationship-family proof args = %d, want 8 ($1..$8 including NonRepoIDRawAnchors)", len(args))
+	}
+}
+
 func TestDeferredRelationshipFamilyGuardPathGatesSaltGitfsFallback(t *testing.T) {
 	t.Parallel()
 

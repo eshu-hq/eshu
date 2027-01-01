@@ -1,0 +1,106 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "queues.tf",
+  "source_sha256": "04ded6a5d9e132f3e01fb2da27b8f423dabaa171e8ae9b9848b746e6d778bff4",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "72c458bed8475970521e7a28727921dfdcbea91c1104de3fc5e050349b034c4b",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 256,
+      "Digest": "445c3dcee6ec00339d397e17e886431a18d4a4b61a801b5a218b2fb814ee4be4",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/queues.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "template_dialect": "terraform_template",
+    "terraform_backends": [],
+    "terraform_blocks": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terraform",
+        "path": "{{REPO_ROOT}}/queues.tf",
+        "required_provider_count": 1,
+        "required_provider_sources": "aws=hashicorp/aws",
+        "required_provider_versions": {
+          "aws": "~\u003e 5.0"
+        },
+        "required_providers": "aws"
+      }
+    ],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "name": "jobs-queue"
+        },
+        "lang": "hcl",
+        "line_number": 7,
+        "name": "aws_sqs_queue.jobs",
+        "path": "{{REPO_ROOT}}/queues.tf",
+        "provider": "aws",
+        "provider_major": 5,
+        "provider_source": "hashicorp/aws",
+        "resource_category": "messaging",
+        "resource_name": "jobs",
+        "resource_service": "sqs",
+        "resource_type": "aws_sqs_queue"
+      },
+      {
+        "lang": "hcl",
+        "line_number": 11,
+        "name": "kubernetes_deployment.web-frontend",
+        "path": "{{REPO_ROOT}}/queues.tf",
+        "provider": "kubernetes",
+        "resource_category": "compute",
+        "resource_name": "web-frontend",
+        "resource_service": "deployment",
+        "resource_type": "kubernetes_deployment",
+        "unknown_attributes": [
+          "metadata.name"
+        ]
+      }
+    ],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

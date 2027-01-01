@@ -198,7 +198,12 @@ func workloadDependencyFamilyDependsOnContentFact(sourceRepoID, path, targetName
 		"commit_sha":    workloadDependencyFamilyCommitSHA,
 		"content_body":  "services:\n  app:\n    depends_on:\n      - " + targetName + "\n",
 		"content_path":  path,
-		"repo_id":       sourceRepoID,
+		"parsed_file_data": map[string]any{
+			"docker_compose_services": []any{
+				map[string]any{"depends_on": []any{targetName}, "name": "app"},
+			},
+		},
+		"repo_id": sourceRepoID,
 	})
 }
 

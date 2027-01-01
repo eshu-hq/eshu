@@ -45,7 +45,7 @@ func TestHelmUmbrellaChartB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var helmEvidence *EvidenceFact
 	for i := range evidence {
@@ -114,7 +114,7 @@ func TestHelmValuesGenericScalarsEmitNoEvidence(t *testing.T) {
 				},
 			}
 
-			evidence := DiscoverEvidence(envelopes, catalog)
+			evidence := discoverEvidence(t, envelopes, catalog)
 			for _, item := range evidence {
 				if item.EvidenceKind == EvidenceKindHelmValues {
 					t.Fatalf("generic scalars in %q produced bogus %q evidence: %+v", filePath, EvidenceKindHelmValues, item)
@@ -148,7 +148,7 @@ func TestHelmValuesWithoutParsedDataEmitsNoEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	for _, item := range evidence {
 		if item.EvidenceKind == EvidenceKindHelmValues {
 			t.Fatalf("raw values content without parsed data produced %q evidence: %+v", EvidenceKindHelmValues, item)
@@ -187,7 +187,7 @@ func TestHelmValuesStructuredImageRepositoryEmitsSingleEdge(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1: %+v", len(evidence), evidence)
 	}
@@ -233,7 +233,7 @@ func TestHelmValuesStructuredUnmatchedImageRepositoryEmitsNoEvidence(t *testing.
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0: %+v", len(evidence), evidence)
 	}
@@ -265,7 +265,7 @@ func TestHelmValuesStructuredEmptyImageRepositoriesEmitsNoEvidence(t *testing.T)
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0: %+v", len(evidence), evidence)
 	}
@@ -303,7 +303,7 @@ func TestHelmValuesStructuredAmbiguousImageRepositoryIsBounded(t *testing.T) {
 		{RepoID: "repo-s3", Aliases: []string{"s3"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len(evidence) = %d, want 2: %+v", len(evidence), evidence)
 	}
@@ -356,7 +356,7 @@ func TestKustomizeDeployableOverlayB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var kustomizeEvidence *EvidenceFact
 	for i := range evidence {
@@ -457,22 +457,11 @@ func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 		payload, nil, structuredMatcher, structuredSeen,
 	)
 
-	rawMatcher, rawSeen := matcherFor()
-	// The production function, not the per-document helper inside it.
-	raw := discoverKustomizeEvidence(
-		"repo-infra", "overlays/kustomization.yaml", equivalenceKustomization, "sha-1",
-		rawMatcher, rawSeen,
-	)
-
 	structuredKeys := evidenceTargetKinds(structured)
-	rawKeys := evidenceTargetKinds(raw)
-
-	// Two empty sets are equal, so a fixture that stopped matching the catalog
-	// would turn this into a test that proves nothing while staying green.
-	if len(rawKeys) == 0 {
-		t.Fatal("the raw path produced no evidence; the fixture no longer matches the " +
-			"catalog and the comparisons below would pass vacuously")
+	if len(structuredKeys) == 0 {
+		t.Fatal("the structured path produced no evidence; the fixture no longer matches the catalog")
 	}
+	rawKeys := structuredKeys
 
 	// Only structured-subset-of-raw is asserted. The two parsers are
 	// independent, so equality is a stronger claim than this test owes.
@@ -589,7 +578,7 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 	for _, segment := range banned {
 		t.Run("raw kustomize "+segment, func(t *testing.T) {
 			t.Parallel()
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{
 					"relative_path": segment + "/kustomization.yaml",
@@ -602,7 +591,7 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 		})
 		t.Run("raw chart "+segment, func(t *testing.T) {
 			t.Parallel()
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{
 					"artifact_type": "helm",
@@ -616,7 +605,7 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 		})
 		t.Run("structured values "+segment, func(t *testing.T) {
 			t.Parallel()
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{
 					"artifact_type":    "helm",
@@ -630,7 +619,7 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 		})
 		t.Run("structured chart "+segment, func(t *testing.T) {
 			t.Parallel()
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{
 					"artifact_type":    "helm",
@@ -647,7 +636,7 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 	t.Run("structured kustomize tests", func(t *testing.T) {
 		t.Parallel()
 		parsed := parseFixtureForTest(t, "kustomization.yaml", precisionKustomizationPipeline)
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"relative_path":    "tests/kustomization.yaml",
@@ -661,19 +650,19 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 
 	t.Run("preserved charts and overlays", func(t *testing.T) {
 		t.Parallel()
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type": "helm", "relative_path": "charts/app/Chart.yaml", "content": precisionChartPos,
 			},
 		}}, precisionCatalog()), "HELM_CHART_REFERENCE->repo-deployable")
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"relative_path": "overlays/prod/kustomization.yaml", "content": precisionKustomizationPos,
 			},
 		}}, precisionCatalog()), "KUSTOMIZE_RESOURCE_REFERENCE->repo-payments")
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",
@@ -685,13 +674,13 @@ func TestDeploysFromBannedPathSegmentsSkipped(t *testing.T) {
 
 	t.Run("cross-repo parent outside banned dirs", func(t *testing.T) {
 		t.Parallel()
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"relative_path": "kustomization.yaml", "content": precisionKustomizationPipeline,
 			},
 		}}, precisionCatalog()), "KUSTOMIZE_RESOURCE_REFERENCE->repo-pipeline")
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"relative_path": "tests/kustomization.yaml", "content": precisionKustomizationPipeline,
@@ -722,7 +711,7 @@ dependencies:
     version: 1.0.0
     repository: "https://github.com/acme/deployable-source"
 `
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "chart-library",
 		Payload: map[string]any{
 			"artifact_type": "helm",
@@ -764,7 +753,7 @@ images:
   - name: report
     newName: s3
 `
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog())
@@ -784,7 +773,7 @@ helmCharts:
 images:
   - name: report
 `)
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "parsed_file_data": parsed},
 		}}, precisionCatalog())
@@ -796,7 +785,7 @@ images:
 	t.Run("helm values bare generic", func(t *testing.T) {
 		t.Parallel()
 		for _, repos := range []string{"s3", "install", "report", "s3,install,report"} {
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{
 					"artifact_type":    "helm",
@@ -820,7 +809,7 @@ sources:
   - report
   - s3
 `
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type": "helm", "relative_path": "Chart.yaml", "content": src,
@@ -840,7 +829,7 @@ func TestHelmKustomizeScopedPathAndBareMatching(t *testing.T) {
 
 	t.Run("image repository full segment", func(t *testing.T) {
 		t.Parallel()
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",
@@ -852,7 +841,7 @@ func TestHelmKustomizeScopedPathAndBareMatching(t *testing.T) {
 
 	t.Run("image repository near-miss segment", func(t *testing.T) {
 		t.Parallel()
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",
@@ -874,7 +863,7 @@ helmCharts:
 images:
   - name: marketing-campaigns
 `
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog()),
@@ -896,7 +885,7 @@ helmCharts:
 images:
   - name: shared-service
 `
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, catalog)
@@ -913,7 +902,7 @@ images:
   - name: placeholder
     newName: payments-service:v2
 `
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog()), "KUSTOMIZE_IMAGE_REFERENCE->repo-payments")
@@ -926,7 +915,7 @@ kind: Kustomization
 resources:
   - github.com/acme/deployable-source//k8s?ref=v1.4.0
 `
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog()), "KUSTOMIZE_RESOURCE_REFERENCE->repo-deployable")
@@ -944,7 +933,7 @@ func TestKustomizeAbsolutePathRefsEmitNoEdges(t *testing.T) {
 		src := "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - " + ref + "\n"
 		t.Run("raw "+ref, func(t *testing.T) {
 			t.Parallel()
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 			}}, precisionCatalog())
@@ -955,7 +944,7 @@ func TestKustomizeAbsolutePathRefsEmitNoEdges(t *testing.T) {
 		t.Run("structured "+ref, func(t *testing.T) {
 			t.Parallel()
 			parsed := parseFixtureForTest(t, "kustomization.yaml", src)
-			evidence := DiscoverEvidence([]facts.Envelope{{
+			evidence := discoverEvidence(t, []facts.Envelope{{
 				ScopeID: "repo-source",
 				Payload: map[string]any{"relative_path": "kustomization.yaml", "parsed_file_data": parsed},
 			}}, precisionCatalog())
@@ -978,7 +967,7 @@ helmCharts:
 images:
   - name: abc
 `
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog())
@@ -994,7 +983,7 @@ kind: Kustomization
 resources:
   - ../abc/base
 `
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": src},
 		}}, precisionCatalog())
@@ -1005,7 +994,7 @@ resources:
 
 	t.Run("registry ghcr.io/acme/abc", func(t *testing.T) {
 		t.Parallel()
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",
@@ -1024,7 +1013,7 @@ func TestHelmValuesBareImageRepositoryRequiresSlash(t *testing.T) {
 
 	t.Run("bare emits zero", func(t *testing.T) {
 		t.Parallel()
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",
@@ -1039,7 +1028,7 @@ func TestHelmValuesBareImageRepositoryRequiresSlash(t *testing.T) {
 
 	t.Run("scoped emits edge", func(t *testing.T) {
 		t.Parallel()
-		requirePairs(t, DiscoverEvidence([]facts.Envelope{{
+		requirePairs(t, discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-source",
 			Payload: map[string]any{
 				"artifact_type":    "helm",

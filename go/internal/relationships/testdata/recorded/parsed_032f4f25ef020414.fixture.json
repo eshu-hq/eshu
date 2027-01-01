@@ -1,0 +1,49 @@
+{
+  "schema_version": "1",
+  "language": "groovy",
+  "source_file": "Jenkinsfile",
+  "source_sha256": "032f4f25ef020414b6d13abbc2ffb15d6167f668503389330f18854c090fa208",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "99740dbe0b876b95d89a7f3381b6467195e82ee6be82cc712ad0422a2b59726d",
+  "payload": {
+    "ansible_playbook_hints": [],
+    "classes": [],
+    "entry_points": [],
+    "fingerprint_stats": {
+      "below_floor": 0,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 0,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [],
+    "github_repositories": [],
+    "has_pre_deploy": false,
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "groovy",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/Jenkinsfile",
+    "pipeline_calls": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "shared_libraries": [
+      "pipeline-library"
+    ],
+    "shared_library_references": [
+      {
+        "line_number": 1,
+        "name": "pipeline-library",
+        "raw": "pipeline-library@main",
+        "version_pin": "main"
+      }
+    ],
+    "shell_commands": [],
+    "use_configd": null,
+    "variables": []
+  }
+}

@@ -7,7 +7,9 @@ production repository catalog and discovered relationship evidence.
 
 - Builds the eight-source repository dependency concurrency fixture
   (`ConcurrencyFacts`) and its retained-shape backfill proof expansion
-  (`BackfillProofFacts`).
+  (`BackfillProofFacts`). Content facts carry eshu-parser v0.5.0
+  `parsed_file_data.terraform_repo_references` so structured-only
+  discovery can emit the eight expected evidence facts.
 - Derives the production repository catalog (`RepositoryCatalog`) and
   discovered relationship evidence (`DiscoveredEvidence`) from fact envelopes.
 - Shared between parent-module Postgres relationship-family proofs

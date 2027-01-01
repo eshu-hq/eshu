@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // These tests build parsed_file_data by running the REAL HCL/YAML parsers
@@ -29,15 +28,39 @@ import (
 // discoverHelmEvidence, ...) never fire and the structured extractor under
 // test is isolated, mirroring evidence_structured_hcl_test.go's convention.
 
-func parseFixtureForTest(t *testing.T, _ string, source string) map[string]any {
+func parseFixtureForTest(t *testing.T, label string, source string) map[string]any {
 	t.Helper()
 	sum := sha256.Sum256([]byte(source))
 	key := hex.EncodeToString(sum[:])[:16]
-	return recorded.LoadFile(
-		t,
-		filepath.Join("testdata", "recorded", "parse_"+key+".fixture.json"),
-		[]byte(source),
-	).Payload
+	fixturePath := filepath.Join("testdata", "recorded", "parse_"+key+".fixture.json")
+	payload, err := loadRecordedParserPayload(fixturePath, parseFixtureRelPath(label), source, false)
+	if err != nil {
+		t.Fatalf("recorded parser fixture miss for %s: %v", label, err)
+	}
+	return payload
+}
+
+func parseFixtureRelPath(label string) string {
+	switch label {
+	case "helm_chart":
+		return "Chart.yaml"
+	case "helm_values":
+		return "values.yaml"
+	case "terraform_module":
+		return "main.tf"
+	case "terragrunt_dep_and_source", "terragrunt_config_helper":
+		return "terragrunt.hcl"
+	case "argocd_application":
+		return "application.yaml"
+	case "argocd_applicationset":
+		return "applicationset.yaml"
+	case "flux_gitrepository":
+		return "gitrepository.yaml"
+	case "kustomize_overlay":
+		return "kustomization.yaml"
+	default:
+		return label
+	}
 }
 
 // TestRealParserStructuredTerraformModuleEvidence proves
@@ -64,18 +87,22 @@ func TestRealParserStructuredTerraformModuleEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"myorg/payments-service", "payments-service"}},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
-	if len(evidence) != 1 {
-		t.Fatalf("len(evidence) = %d, want 1: %#v", len(evidence), evidence)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
+	var moduleFact *EvidenceFact
+	for i := range evidence {
+		if evidence[i].EvidenceKind == EvidenceKindTerraformModuleSource {
+			moduleFact = &evidence[i]
+			break
+		}
 	}
-	if evidence[0].EvidenceKind != EvidenceKindTerraformModuleSource {
-		t.Fatalf("EvidenceKind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindTerraformModuleSource)
+	if moduleFact == nil {
+		t.Fatalf("missing TERRAFORM_MODULE_SOURCE in %#v", evidence)
 	}
-	if evidence[0].TargetRepoID != "repo-payments" {
-		t.Fatalf("TargetRepoID = %q, want repo-payments", evidence[0].TargetRepoID)
+	if moduleFact.TargetRepoID != "repo-payments" {
+		t.Fatalf("TargetRepoID = %q, want repo-payments", moduleFact.TargetRepoID)
 	}
-	if evidence[0].Details["module_name"] != "service" {
-		t.Fatalf("Details[module_name] = %#v, want %q", evidence[0].Details["module_name"], "service")
+	if moduleFact.Details["module_name"] != "service" {
+		t.Fatalf("Details[module_name] = %#v, want %q", moduleFact.Details["module_name"], "service")
 	}
 }
 
@@ -107,7 +134,7 @@ dependency "payments" {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
 	var sawModuleSource, sawDependencyConfigPath bool
 	for _, item := range evidence {
 		if item.TargetRepoID != "repo-payments" {
@@ -179,7 +206,7 @@ locals {
 		{RepoID: "repo-terraform-modules-aws", Aliases: []string{"terraform-modules-aws"}},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
 	want := map[string]string{
 		"read_config_path":            "repo-terragrunt-core",
 		"find_in_parent_folders_path": "repo-terragrunt-core",
@@ -238,7 +265,7 @@ dependencies:
 		{RepoID: "repo-checkout-image", Aliases: []string{"checkout-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	var sawChartDependency, sawImageRepository bool
 	for _, item := range evidence {
 		switch item.EvidenceKind {
@@ -321,7 +348,7 @@ spec:
 		Payload: map[string]any{"relative_path": "applicationset.yaml", "parsed_file_data": appSetPayload},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{applicationEnvelope, appSetEnvelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{applicationEnvelope, appSetEnvelope}, catalog)
 	var sawAppSource, sawAppSetDeploySource bool
 	for _, item := range evidence {
 		switch item.EvidenceKind {
@@ -349,9 +376,9 @@ spec:
 	// structuredApplicationSetGeneratorRepos (argocd_generator_config.go) is
 	// a SECOND, independent read of argocd_applicationsets -- prove it
 	// resolves the same generator config repo from the same real payload.
-	refs := ResolveArgoCDGeneratorConfigRepos([]facts.Envelope{appSetEnvelope}, catalog)
+	refs := resolveArgoCDGeneratorConfigRepos(t, []facts.Envelope{appSetEnvelope}, catalog)
 	if len(refs) != 1 || refs[0].ConfigRepoID != "repo-checkout-config" {
-		t.Fatalf("ResolveArgoCDGeneratorConfigRepos() = %#v, want one ref to repo-checkout-config", refs)
+		t.Fatalf("resolveArgoCDGeneratorConfigRepos(t, ) = %#v, want one ref to repo-checkout-config", refs)
 	}
 }
 
@@ -381,7 +408,7 @@ spec:
 		{RepoID: "repo-checkout-config", RemoteURL: "https://github.com/example/checkout-config"},
 	}
 
-	evidence := DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{envelope}, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1: %#v", len(evidence), evidence)
 	}
@@ -453,7 +480,7 @@ images:
 		{RepoID: "repo-named-like-a-local-dir", Aliases: []string{"./base", "base"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	targets := map[string]bool{}
 	for _, item := range evidence {

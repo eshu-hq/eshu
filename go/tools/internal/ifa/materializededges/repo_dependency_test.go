@@ -137,6 +137,16 @@ func TestRepoDependencyFamilyRunsOnPrerequisitesRejectsAmbiguousInstances(t *tes
 			map[string]any{"kind": "Deployment", "namespace": ifa.RepoDependencyFamilyEnvironment},
 			map[string]any{"kind": "Deployment", "namespace": "stage"},
 		}
+		parsed["argocd_applications"] = []any{
+			map[string]any{
+				"dest_name":      ifa.RepoDependencyFamilyDestinationName,
+				"dest_namespace": ifa.RepoDependencyFamilyEnvironment,
+			},
+			map[string]any{
+				"dest_name":      ifa.RepoDependencyFamilyDestinationName,
+				"dest_namespace": "stage",
+			},
+		}
 	}
 	_, _, err := repoDependencyFamilyRunsOnPrerequisites(odu)
 	if err == nil || !strings.Contains(err.Error(), "got 2") || !strings.Contains(err.Error(), "ambiguous") {

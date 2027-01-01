@@ -79,15 +79,6 @@ func ResolveArgoCDGeneratorConfigRepos(
 			}
 		}
 
-		_, _, content := envelopeContentIdentity(envelope)
-		if content == "" {
-			continue
-		}
-		for _, document := range parseYAMLDocuments(content) {
-			for _, target := range argocdApplicationSetDiscoveryTargets(document) {
-				add(target.repoURL)
-			}
-		}
 	}
 
 	if len(refs) == 0 {

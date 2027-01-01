@@ -434,7 +434,7 @@ func TestMultiTaskPartitionSplitDropsPartialFactsAndCountsParkOnce(t *testing.T)
 	var splitCalls, healthyCalls atomic.Int32
 	factRow := func(id, scope, gen, srcRepo string) [][]any {
 		return [][]any{contentFactRow(id, scope, gen, "content",
-			fmt.Sprintf(`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"repo-chunk-0001\""}`, srcRepo))}
+			fmt.Sprintf(`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"repo-chunk-0001\"","parsed_file_data":{"terraform_repo_references":[{"ref_kind":"app_repo","value":"repo-chunk-0001","name":"repo-chunk-0001"}]}}`, srcRepo))}
 	}
 	hooked := &hookedBlockPassDB{
 		blockPassDB: baseDB,

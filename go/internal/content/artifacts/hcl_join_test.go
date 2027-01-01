@@ -10,6 +10,9 @@ import (
 func TestBuildRepositoryConfigArtifactsExtractsSlashJoinedPathModuleTemplateAssets(t *testing.T) {
 	t.Parallel()
 
+	// hclConfigSourceFile admits the same HCL suffixes the parser classifies
+	// as configuration, plus .hcl, so parser-admitted files stay readable here.
+
 	got := BuildConfigPaths("terraform-stack-aws-client-vpn", []File{
 		{
 			RelativePath: "modules/2024.02/custom/ecs-application/pipeline_node/main.tf",

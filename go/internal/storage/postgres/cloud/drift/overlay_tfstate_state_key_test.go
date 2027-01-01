@@ -322,7 +322,7 @@ func TestCrossStackStoreThroughTerraformDriftOverlayResolvesTfvarsReads(t *testi
 	activeVarInputRows := [][]any{
 		{
 			"c-app-a", "repository:repo-app-a", "gen-app-a", "content", "content:repo-app-a:envs/qa.tfvars", false,
-			"envs/qa.tfvars", "repo-app-a", "aws_profile = \"acme-qa\"\n", []byte(`[]`), observed,
+			"envs/qa.tfvars", "repo-app-a", `{"aws_profile":"acme-qa"}`, []byte(`[]`), observed,
 		},
 		{
 			"f-net-b-tg", "repository:repo-net-b", "gen-net-b", "file", "file:repo-net-b:envs/prod/terragrunt.hcl", false,
@@ -336,7 +336,7 @@ func TestCrossStackStoreThroughTerraformDriftOverlayResolvesTfvarsReads(t *testi
 	baseVarInputRows := [][]any{
 		{
 			"c-net-a-base", "repository:repo-net-a", "gen-net-a-base", "content", "content:repo-net-a:envs/qa.tfvars", false,
-			"envs/qa.tfvars", "repo-net-a", "REDACTED_secret_literal\naws_profile = \"acme-qa\"\n", []byte(`[]`), observed.Add(-time.Hour),
+			"envs/qa.tfvars", "repo-net-a", `{"aws_profile":"acme-qa"}`, []byte(`[]`), observed.Add(-time.Hour),
 		},
 	}
 

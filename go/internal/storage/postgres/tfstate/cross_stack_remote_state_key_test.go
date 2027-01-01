@@ -330,7 +330,7 @@ func TestHCLRemoteStateInterpolatedBucketDisambiguatesMultiEnvViaTfvarsAndScopeC
 			"gen-repo-net-qa",
 			"repo-net-qa",
 			"envs/qa.tfvars",
-			"aws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\n",
+			`{"aws_profile":"acme-qa","account_id":"111122223333"}`,
 			[]byte(`[]`),
 		},
 		{
@@ -401,8 +401,8 @@ func TestHCLRemoteStateInterpolatedBucketDisambiguatesMultiEnvViaTfvarsAndScopeC
 			backendRow("repo-net-qa-2", "${var.aws_profile}-terraform-state", false),
 		}
 		dupQAVars := [][]any{
-			{"repository:repo-net-qa-1", "gen-repo-net-qa-1", "repo-net-qa-1", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-			{"repository:repo-net-qa-2", "gen-repo-net-qa-2", "repo-net-qa-2", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
+			{"repository:repo-net-qa-1", "gen-repo-net-qa-1", "repo-net-qa-1", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+			{"repository:repo-net-qa-2", "gen-repo-net-qa-2", "repo-net-qa-2", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
 		}
 		got := runRemoteStateKeyFixtureWithContext(
 			t,
@@ -438,9 +438,9 @@ func TestHCLRemoteStateRecoversReaderCommitViaTfvarsWhenLocatorLookupMissed(t *t
 	prodNetBackend := backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false)
 	allBackends := [][]any{consumerBackend, qaNetBackend, prodNetBackend}
 	allVarInputs := [][]any{
-		{"repository:repo-app-qa", "gen-repo-app-qa", "repo-app-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+		{"repository:repo-app-qa", "gen-repo-app-qa", "repo-app-qa", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 	}
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
@@ -489,7 +489,7 @@ func TestBackendVarInputsQuerySupportsContentFactsAndSkeletonTfvars(t *testing.T
 	for _, want := range []string{
 		"fact.fact_kind IN ('file', 'content')",
 		"fact.payload->>'content_path'",
-		"fact.payload->>'content_body'",
+		"parsed_file_data'->'tfvars_scalar_values'",
 		"fact.fact_kind = 'file'",
 	} {
 		if !strings.Contains(listBackendVarInputFilesForGenerationsQuery, want) {
@@ -507,7 +507,7 @@ func TestBackendVarInputsQuerySupportsContentFactsAndSkeletonTfvars(t *testing.T
 			"gen-repo-net-qa",
 			"repo-net-qa",
 			"envs/qa.tfvars",
-			"REDACTED_secret_literal\naws_profile = \"acme-qa\"\ndb_pass = REDACTED_password_literal\n",
+			`{"aws_profile":"acme-qa"}`,
 			[]byte(`[]`),
 		},
 		{
@@ -515,7 +515,7 @@ func TestBackendVarInputsQuerySupportsContentFactsAndSkeletonTfvars(t *testing.T
 			"gen-repo-net-prod",
 			"repo-net-prod",
 			"envs/prod.tfvars",
-			"aws_profile = \"acme-prod\"\n",
+			`{"aws_profile":"acme-prod"}`,
 			[]byte(`[]`),
 		},
 	}
@@ -544,8 +544,8 @@ func TestHCLRemoteStateLiveSnapshotScopeContextOverridesHCLPathHeuristic(t *test
 		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
 	}
 	varInputs := [][]any{
-		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "envs/qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "envs/prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "envs/qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "envs/prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 	}
 
 	got := runRemoteStateKeyFixtureWithContext(
@@ -815,9 +815,9 @@ func TestHCLRemoteStateUnanchoredScopeRecoversViaStateKey(t *testing.T) {
 	prodNetBackend := backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false)
 	allBackends := [][]any{consumerBackend, qaNetBackend, prodNetBackend}
 	allVarInputs := [][]any{
-		{"repository:repo-app-qa", "gen-repo-app-qa", "repo-app-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+		{"repository:repo-app-qa", "gen-repo-app-qa", "repo-app-qa", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 	}
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
@@ -872,8 +872,8 @@ func TestHCLRemoteStateCorpusFallbackWhenReaderBackendUnowned(t *testing.T) {
 		backendRow("repo-net-prod", "${var.aws_profile}-terraform-state", false),
 	}
 	netVarInputs := [][]any{
-		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+		{"repository:repo-net-qa", "gen-repo-net-qa", "repo-net-qa", "qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net-prod", "gen-repo-net-prod", "repo-net-prod", "prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 	}
 	corpusRead := func(repo, gen, path string) []any {
 		return []any{
@@ -1189,9 +1189,9 @@ func TestHCLRemoteStateSameRepoMultiEnvOwnersDisambiguate(t *testing.T) {
 		backendRow("repo-net", "${var.aws_profile}-terraform-state", false),
 	}
 	varInputs := [][]any{
-		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/dev.tfvars", "aws_profile = \"acme-dev\"\n", []byte(`[]`)},
-		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/dev.tfvars", `{"aws_profile":"acme-dev"}`, []byte(`[]`)},
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+		{"repository:repo-net", "gen-repo-net", "repo-net", "envs/prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 	}
 
 	t.Run("matching reader bucket and environment resolves QA owner", func(t *testing.T) {

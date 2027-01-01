@@ -6,10 +6,10 @@ package backfill
 // This file holds the relationship-family candidate predicate: the SQL that
 // decides which content/file/gcp_cloud_relationship facts the deferred
 // corpus-wide backfill loads before scanning payloads. The predicate is
-// deliberately the EXACT predicate migration 059
-// (059_relationship_family_candidate_index.sql) uses for its partial index, so
-// PostgreSQL can prove the index applies before detoasting generic content
-// bodies; TestRelationshipFamilyCandidateIndexMigration pins that lockstep.
+// deliberately the EXACT predicate the shipped
+// fact_records_relationship_family_scope_generation_idx_v2_* partial indexes
+// use, so PostgreSQL can prove the index applies before detoasting generic
+// content bodies; TestRelationshipFamilyIndexOduQueryProof pins that lockstep.
 // The predicate constants are consumed by
 // ListDeferredScopedRelationshipFactRecordsQuery
 // (ingestion_backfill_deferred_facts.go).
@@ -88,6 +88,26 @@ const DeferredRelationshipFamilyFluxGitRepositoryMarkerSQL = `(
             AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'flux_git_repositories') > 0
           )`
 
+// DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL is the JSONB shape
+// the sidecar writer mirrors when it sets salt_gitfs_nonempty. Structured
+// Salt extraction covers YAML-admitted Salt configs (*.yaml / *.yml).
+// Non-YAML master.d/*.conf and extensionless master files remain raw_text
+// in eshu-parser and are not represented in this bucket. The YAML parser
+// serializes an empty salt_gitfs_remotes: [] into every YAML file, so the
+// jsonb_typeof array guard plus a non-empty length check admits only a file
+// whose parser actually captured a gitfs remote.
+//
+// This arm MUST NOT be OR-ed into DeferredRelationshipFamilyCandidatePredicateSQL:
+// that predicate has to stay byte-identical to the v2 partial-index WHERE
+// clause. The deferred source_facts CTE admits these file facts through a
+// sidecar UNION ALL on salt_gitfs_nonempty instead. Structured ArgoCD file
+// facts (non-empty parsed_file_data.argocd_applications / argocd_applicationsets)
+// take the same sidecar path via um_argocd_applications / um_argocd_applicationsets.
+const DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL = `(
+            jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') = 'array'
+            AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') > 0
+          )`
+
 // deferredRelationshipFamilyArtifactTypeListSQL is the extractor-family
 // artifact_type set shared by the fact-payload candidate predicate and the
 // sidecar predicate (issue #10875). Both predicates embed this exact
@@ -135,6 +155,9 @@ const DeferredRelationshipFamilySidecarPredicateSQL = `(
           OR ((ref.artifact_type_norm = 'argocd' OR ref.path_norm ~ ` + deferredRelationshipFamilyYamlSuffixPatternSQL + `) AND ref.content_argocd_kind)
           OR ((ref.path_norm ~ ` + deferredRelationshipFamilyYamlSuffixPatternSQL + `) AND ref.content_salt_gitfs)
           OR ref.flux_git_nonempty
+          OR ref.salt_gitfs_nonempty
+          OR ref.um_argocd_applications
+          OR ref.um_argocd_applicationsets
         )`
 
 // DeferredRelationshipFamilySidecarMarkerArmSQL selects version-1 sidecar
@@ -159,6 +182,13 @@ const DeferredRelationshipFamilyCandidatePredicateSQL = `(
 
 // DeferredRelationshipFamilyPayloadFactsFilterSQL is the WHERE arm the
 // deferred scoped-fact query builds from the relationship-family candidate
-// predicate. Exported for the root guard proof that the shipped query embeds
-// the relationship-family arm (issue #7794 extraction seam).
-const DeferredRelationshipFamilyPayloadFactsFilterSQL = `WHERE ` + DeferredRelationshipFamilyCandidatePredicateSQL
+// predicate plus sidecar structured-Salt and structured-ArgoCD admission.
+// Exported for the root guard proof that the shipped query embeds the
+// relationship-family arm (issue #7794 extraction seam). source_facts
+// already UNION ALLs sidecar-admitted Salt and ArgoCD rows and projects
+// admitted_by_sidecar, so this filter keeps those rows without a second
+// relationship_reference_candidate_keys probe. The candidate predicate
+// itself stays identical to the v2 partial-index WHERE clause.
+const DeferredRelationshipFamilyPayloadFactsFilterSQL = `WHERE (` + DeferredRelationshipFamilyCandidatePredicateSQL + `
+          OR fact.admitted_by_sidecar
+        )`

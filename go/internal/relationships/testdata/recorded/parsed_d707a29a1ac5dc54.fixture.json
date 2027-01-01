@@ -1,0 +1,81 @@
+{
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "envs/prod/terragrunt.hcl",
+  "source_sha256": "d707a29a1ac5dc543e4252dbf16244604d80c36ab1f3d099d28b532198199ab7",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "0429c1b2fa51c361c51ef3b705d1092f9932ed73357a261f40677f0b1fceb6d6",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 96,
+      "Digest": "ea47c42236ea0f617b623bc074d3e2f97e5353973f74afb958c5199214c44748",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "template_dialect": "terraform_template",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+        "source": "git::git@github.com:acme/s3.git//bucket?ref=${feature.version.value}"
+      }
+    ],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [
+      {
+        "includes": "",
+        "inputs": "",
+        "lang": "hcl",
+        "line_number": 1,
+        "locals": "",
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/envs/prod/terragrunt.hcl",
+        "terraform_source": "git::git@github.com:acme/s3.git//bucket?ref=${feature.version.value}"
+      }
+    ],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
+}

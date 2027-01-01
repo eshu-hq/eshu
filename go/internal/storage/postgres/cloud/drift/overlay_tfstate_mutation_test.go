@@ -89,7 +89,7 @@ func TestDriftLocatorsFetchTfvarsForRegionOnly(t *testing.T) {
 	fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 		{rows: [][]any{driftCanonicalRow(observed, driftRegionBackendContext())}},
 		{},
-		{rows: [][]any{driftVarRow(observed, "repo-a", "aws_region = \"us-east-1\"\n")}},
+		{rows: [][]any{driftVarRow(observed, "repo-a", `{"aws_region":"us-east-1"}`)}},
 	}}
 	overlay := TerraformDriftOverlay{DB: fake}
 	rows, err := overlay.ListTerraformBackendsByLocator(context.Background(), "s3", hash)
@@ -164,7 +164,7 @@ func TestDriftVarInputRepoDisambiguation(t *testing.T) {
 			fake := &fakeExecQueryer{queryResponses: []queueFakeRows{
 				{rows: [][]any{driftCanonicalRow(observed, driftBucketBackendContext())}},
 				{},
-				{rows: [][]any{driftVarRow(observed, tc.repoID, "aws_profile = \"acme-qa\"\n")}},
+				{rows: [][]any{driftVarRow(observed, tc.repoID, `{"aws_profile":"acme-qa"}`)}},
 			}}
 			overlay := TerraformDriftOverlay{DB: fake}
 			rows, err := overlay.ListTerraformBackendsByLocator(context.Background(), "s3", hash)

@@ -7,8 +7,8 @@ envelopes and resolves it into typed cross-repository relationships before
 reducer admission. It covers Terraform, Terraform provider schemas, Terragrunt,
 CloudFormation (structured `TemplateURL` and cross-stack `Fn::ImportValue`),
 Helm, Kustomize, Argo CD, Flux, Crossplane packages, GitHub Actions, Jenkins,
-Ansible (structured buckets preferred, raw YAML fallback until parser emits
-them), Packer, Dockerfile, Docker Compose, and supported GCP cloud signals.
+Ansible, Packer, Dockerfile, Docker Compose, Puppet, Chef, Salt, and supported
+GCP cloud signals. Discovery consumes parser-emitted `parsed_file_data` only.
 
 The package describes evidence rather than inventing deployment truth:
 extractors emit `EvidenceFact` values, and `Resolve` promotes them to
@@ -38,9 +38,9 @@ flowchart TB
   C --> GCP["discoverGCPCloudRelationshipEvidence\nsupported cloud relationships"]
   C --> D{"artifact_type\nor path"}
   D -- terraform/hcl --> E["discoverTerraformEvidence\n+ discoverTerraformSchemaEvidence"]
-  D -- "kustomize / argocd / helm" --> F["structured parsed_file_data preferred\n(raw YAML skipped when covered; Helm home/sources & templated AppSets retained)"]
+  D -- "kustomize / argocd / helm" --> F["structured parsed_file_data only"]
   D -- cloudformation --> K["structured parsed_file_data only\n(cloudformation_*)"]
-  D -- ansible --> AN["structured preferred\n(raw YAML fallback until parser emits role buckets)"]
+  D -- ansible --> AN["structured parsed_file_data only"]
   D -- github_actions --> I["discoverGitHubActionsEvidence"]
   D -- jenkins --> J["discoverJenkinsEvidence"]
   D -- dockerfile --> L["discoverDockerfileEvidence"]
@@ -54,18 +54,12 @@ flowchart TB
 ## Lifecycle / workflow
 
 `DiscoverEvidence` receives `facts.Envelope` and `CatalogEntry` slices.
-`buildEvidenceIndexes` builds `contentIndex` (templated Argo CD ApplicationSets),
-`structuredFileCoverage` (suppressing covered raw YAML on sibling `content` facts),
-and batch-scoped `cloudFormationExportIndex` (cross-repo `Fn::ImportValue` via
-multi-repo backfill; single-repo streaming logs `no_exporter`). CloudFormation is
-structured-only (`eshu-parser v0.4.0`). Kustomize and Argo CD suppress raw YAML
-when covered by structured `file` facts (preserving templated ApplicationSets).
-Helm suppresses raw `Chart.yaml` `dependencies` when `helm_charts` is present,
-retaining raw `home`/`sources` until `eshu-parser` emits them (`v0.4.0` emits
-`name`, `dependencies`, `dependency_repositories` only). Ansible prefers
-structured `ansible_*` buckets and retains raw `yaml.NewDecoder` fallback until
-`eshu-parser` emits them (`v0.4.0` emits `variables`/`iac_runtime_evidence`
-only). See `doc.go` and `docs/internal/design/iac-fact-schema-cutover-contract.md`.
+`buildEvidenceIndexes` builds `contentIndex` (templated Argo CD ApplicationSets
+from `config_params`), `structuredFileCoverage`, and batch-scoped
+`cloudFormationExportIndex` (cross-repo `Fn::ImportValue` via multi-repo
+backfill; single-repo streaming logs `no_exporter`). All format extractors are
+structured-only. See `doc.go` and
+`docs/internal/design/iac-fact-schema-cutover-contract.md`.
 Catalog-based extractors use `matchCatalog` with boundary-aware matching and
 deduplication through `seen`.
 
@@ -85,10 +79,8 @@ refs stay.
 Terraform module sources (`terraform_source_match.go`) drop same-repo `./` paths, reject unresolved `${...}`/`{{...}}`/bare `$IDENT` placeholders (`hasUnresolvedTerraformPlaceholder`), and strip `//subdir` plus `?ref=`/`#fragment` before qualified git suffix matching. Across git, private-registry, and local-path matching, bare single-token aliases require length at least 4, a non-generic token (`genericScopedAliasTokens` plus `genericTerraformLocalDirTokens` such as `s3`, `iam`, `bucket`, `modules`, `local-modules`, `terraform`, `s3-bucket`, `iam-role`), and exactly one catalog owner (provider monorepo aliases `terraform-modules-<provider>` / `terraform-module-<provider>` stay allowed on private registry sources). Local-path matches fail closed when ambiguous or duplicate-owned: multi-level escapes (`../../...` above the repo root) are rejected, exact one-level sibling-repo escapes (`../<sibling>/...` from a known file path) accept only the leading sibling segment, and repo-internal or helper-derived paths accept only the final segment.
 
 Crossplane package evidence (`crossplane_package_evidence.go`)
-runs before the artifact-type switch, because a package manifest can share a
-file with any other YAML family and the switch stops at its first match. It
-decodes raw YAML documents only for `.yaml`/`.yml` files that mention
-`pkg.crossplane.io/`. A `pkg.crossplane.io` Configuration, Provider, or
+runs from structured `parsed_file_data.crossplane_packages`. A
+`pkg.crossplane.io` Configuration, Provider, or
 Function `spec.package` becomes `CROSSPLANE_PACKAGE_INSTALL` (`DEPLOYS_FROM`),
 and each `meta.pkg.crossplane.io` `spec.dependsOn` entry becomes
 `CROSSPLANE_PACKAGE_DEPENDENCY` (`DEPENDS_ON`). The OCI reference loses its
@@ -140,7 +132,7 @@ template source is the repo its generator reads config from, it emits
 Schema-driven Terraform extraction (`discoverTerraformSchemaEvidence`) resolves
 each resource through `eshu-sdk/terraformschema` (`exact`/`union_fallback` per
 pinned major) and picks a literal identity key (`0.78`) or resource name (`0.55`).
-Raw `.tf`/`.tofu`/`.tf.json`/`.tofu.json` content is read by `tfconfig`.
+Resources come from `parsed_file_data.terraform_resources`.
 
 `Resolve` groups `EvidenceFact` values into `Candidate` buckets by
 `(SourceEntityID, TargetEntityID, RelationshipType)`, applies rejection and
@@ -243,8 +235,10 @@ overridable place instead of scattered literals.
   pure function of the unique-index identity, no ordinal input
 - `TerraformSchemaStats` — per-pass schema resolution, load-failure, and raw
   parse-error tallies on `DiscoveryStats.TerraformSchema` (`terraform_schema.go`)
-- `PackerParseErrorStats` — tallies malformed Packer templates on
-  `DiscoveryStats.PackerParseErrors` (`packer_evidence.go`)
+- `PackerParseErrorStats` — retained stats shape for Packer parse errors.
+  Core discovery no longer reparses Packer templates, so both HCL and JSON
+  tallies stay zero; malformed templates arrive without `packer_metadata`
+  and emit no evidence (`packer_evidence.go`)
 - `DefaultConfidenceThreshold` — 0.75; minimum confidence to promote an
   inferred candidate to a resolved relationship (`resolver.go:12`)
 - `DefaultConfidenceRegistry` — the documented per-`EvidenceKind` confidence
@@ -300,7 +294,7 @@ overridable place instead of scattered literals.
   `content`, `repo_id`, `parsed_file_data`, and provider-specific GCP
   relationship fields.
 - `github.com/eshu-hq/eshu-sdk/terraformschema` — `Default`, `LoadFromDir`,
-  and `Registry.Resolve` (`terraform_schema.go`); `tfconfig` — hcl/v2 reads.
+  and `Registry.Resolve` (`terraform_schema.go`).
 - `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` —
   `ClassifyResourceService` and `ClassifyResourceCategory`
   (`terraform_schema.go`).
@@ -443,7 +437,6 @@ matching.
 - `docs/public/architecture.md` — ownership table and pipeline overview
 - `docs/public/reference/local-testing.md` — verification gates
 - `docs/internal/design/iac-fact-schema-cutover-contract.md` — canonical `iac.*` schema and parser retirement gates
-- `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
 - `go/internal/contract/iac/reachability/README.md` — complement: reachability analysis
 
 ## Byte-level evidence citation

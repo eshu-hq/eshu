@@ -3,50 +3,28 @@
 
 package relationships
 
-import (
-	"regexp"
-	"strings"
-)
-
-type terraformRuntimeServiceModuleFamily struct {
-	kind     string
-	patterns []string
-}
-
-var (
-	terraformRuntimeServiceModuleFamilies = []terraformRuntimeServiceModuleFamily{
-		{kind: "ecs", patterns: []string{"ecs-application/aws"}},
-		{kind: "lambda", patterns: []string{"lambda-function", "serverless-function"}},
-		{kind: "cloudflare_workers", patterns: []string{"cloudflare-worker"}},
-		{kind: "cloud_run", patterns: []string{"cloud-run"}},
-	}
-	terraformRuntimeServiceTargetPattern = regexp.MustCompile(`(?i)\b(name|app_name|app_repo)\b\s*=\s*"([^"]+)"`)
-)
+import "strings"
 
 func discoverTerraformRuntimeServiceModuleEvidence(
-	sourceRepoID, filePath, content string,
+	sourceRepoID, filePath string,
+	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	var evidence []EvidenceFact
-	for _, block := range terraformModuleBlockPattern.FindAllStringSubmatch(content, -1) {
-		if len(block) < 3 {
-			continue
-		}
-		moduleName := strings.TrimSpace(block[1])
-		body := block[2]
-		platformKind := terraformRuntimeServiceModuleKind(body)
+	for _, row := range payloadAnyMapSlice(parsedFileData["terraform_runtime_service_modules"]) {
+		platformKind := strings.TrimSpace(stringValue(row["runtime_platform_kind"]))
 		if platformKind == "" {
 			continue
 		}
-		sourceRef := firstTerraformSourceAssignment(body)
+		moduleName := strings.TrimSpace(stringValue(row["name"]))
+		sourceRef := strings.TrimSpace(stringValue(row["source"]))
 		evidenceKind := EvidenceKind(terraformRuntimeServiceEvidenceKind(platformKind))
-		for _, match := range terraformRuntimeServiceTargetPattern.FindAllStringSubmatch(body, -1) {
-			if len(match) < 3 {
-				continue
+		for _, attribute := range []string{"name", "app_name", "app_repo"} {
+			candidate := strings.TrimSpace(stringValue(row[attribute]))
+			if attribute == "name" {
+				candidate = strings.TrimSpace(firstNonEmptyString(stringValue(row["deployment_name"]), candidate))
 			}
-			attribute := strings.TrimSpace(strings.ToLower(match[1]))
-			candidate := strings.TrimSpace(match[2])
 			if candidate == "" {
 				continue
 			}
@@ -71,31 +49,6 @@ func discoverTerraformRuntimeServiceModuleEvidence(
 		}
 	}
 	return evidence
-}
-
-func terraformRuntimeServiceModuleKind(body string) string {
-	source := strings.TrimSpace(strings.ToLower(firstTerraformSourceAssignment(body)))
-	if source == "" {
-		return ""
-	}
-	for _, family := range terraformRuntimeServiceModuleFamilies {
-		for _, pattern := range family.patterns {
-			if strings.Contains(source, pattern) {
-				return family.kind
-			}
-		}
-	}
-	return ""
-}
-
-func firstTerraformSourceAssignment(body string) string {
-	for _, source := range extractSourceAssignments(body) {
-		source = strings.TrimSpace(source)
-		if source != "" {
-			return source
-		}
-	}
-	return ""
 }
 
 func terraformRuntimeServiceEvidenceKind(kind string) string {

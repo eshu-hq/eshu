@@ -131,9 +131,10 @@ func (d *probeDB) owedStatements(pass int) int {
 // probeContentFact is a content fact stored in partition i whose evidence is
 // attributed to sourceRepo and names svc-<target>-repo.
 func probeContentFact(factID string, i int, sourceRepo string, target int) []any {
+	targetName := fmt.Sprintf("svc-%02d-repo", target)
 	payload := fmt.Sprintf(
-		`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"svc-%02d-repo\""}`,
-		sourceRepo, target)
+		`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"%s\"","parsed_file_data":{"terraform_repo_references":[{"ref_kind":"app_repo","value":"%s","name":"%s"}]}}`,
+		sourceRepo, targetName, targetName, targetName)
 	return []any{
 		factID, probeScope(i), probeGen(i), "content", "stable-" + factID, "v1", "git",
 		int64(1), "high", "git", "src-" + factID, "", "", time.Unix(0, 0).UTC(), false, []byte(payload),

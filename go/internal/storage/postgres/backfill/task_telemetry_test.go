@@ -42,7 +42,7 @@ func taskTelemetryFixture(t *testing.T) (DeferredScopedFactQueryParams, *fakeExe
 					"scope-infra",
 					"gen-infra",
 					"content",
-					`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\""}`,
+					`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\"","parsed_file_data":{"terraform_repo_references":[{"ref_kind":"app_repo","value":"app-repo","name":"app-repo"}]}}`,
 				),
 			},
 		},
