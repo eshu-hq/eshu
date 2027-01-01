@@ -54,6 +54,7 @@ import (
 	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
 	workitemwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/workitem"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	k8snodewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes"
 	k8stopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
@@ -108,8 +109,15 @@ type CanonicalWriters struct {
 	CodeInterprocEvidence           *cyphercodeevidencewriter.CodeInterprocEvidenceWriter
 	IAMCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	S3LogsToEdge                    *s3.S3LogsToEdgeWriter
-	UnifiedLogsTo                   *awslogs.UnifiedLogsToWriter
-	S3ExternalPrincipalGrant        *s3.S3ExternalPrincipalGrantWriter
+	// GenericNode, GenericEdge, and GenericNodeProperty are the schema-driven
+	// writers declarative rule packs apply admitted intents through
+	// (rulepack.Handler). Node and property writers use the backend search
+	// dialect, as the generic package contract requires.
+	GenericNode              *generic.GenericNodeWriter
+	GenericEdge              *generic.GenericEdgeWriter
+	GenericNodeProperty      *generic.GenericNodePropertyWriter
+	UnifiedLogsTo            *awslogs.UnifiedLogsToWriter
+	S3ExternalPrincipalGrant *s3.S3ExternalPrincipalGrantWriter
 	// RDSPostureNode / EC2InternetExposureNode / EC2BlockDeviceKMSPostureNode /
 	// S3InternetExposureNode are wrapped in the #5062 lock-only gate
 	// (graphowner.LockOnlyGate) so their SET/REMOVE writes to shared
@@ -232,6 +240,9 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		DocumentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
 		CodeInterprocEvidence:           cyphercodeevidencewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
 		IAMCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
+		GenericNode:                     generic.NewGenericNodeWriterWithDialect(exec, batchSize, searchKey),
+		GenericEdge:                     generic.NewGenericEdgeWriter(exec, batchSize),
+		GenericNodeProperty:             generic.NewGenericNodePropertyWriterWithDialect(exec, batchSize, searchKey),
 		S3LogsToEdge:                    s3.NewS3LogsToEdgeWriter(exec, batchSize),
 		UnifiedLogsTo:                   awslogs.NewUnifiedLogsToWriter(exec, batchSize),
 		S3ExternalPrincipalGrant:        s3.NewS3ExternalPrincipalGrantWriter(exec, batchSize),

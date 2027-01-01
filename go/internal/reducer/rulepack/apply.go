@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package rulepack
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+)
+
+// groupKey batches admitted intents that share one writer spec and one truth
+// level (the generic writers stamp one truth level per batch).
+type groupKey struct {
+	kind  evaluator.IntentKind
+	label string
+	truth pack.TruthLevel
+}
+
+// genericTruth maps the pack scale onto the generic writers' three levels.
+// The pack never emits exact (CoreTruthCeiling is derived).
+func genericTruth(l pack.TruthLevel) generic.TruthLevel {
+	switch l {
+	case pack.TruthLevelExact:
+		return generic.TruthLevelExact
+	case pack.TruthLevelDerived:
+		return generic.TruthLevelDerived
+	default:
+		return generic.TruthLevelHeuristic
+	}
+}
+
+func (h Handler) provenance(intent reducercontract.Intent, truth pack.TruthLevel) generic.Provenance {
+	return generic.Provenance{
+		ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, EvidenceSource: h.Pack.EvidenceSource,
+		TruthLevel: genericTruth(truth), RulePack: h.Pack.Pack.Metadata.Name, RulePackVersion: h.Pack.Pack.Metadata.Version,
+	}
+}
+
+// outputProps returns the sorted union of property names the pack declares for
+// every output of kind and label, minus the output's identity keys. Identity
+// keys are row keys the writers MATCH on; a writer rejects one listed as a
+// property, and a retract would REMOVE it from the node.
+func (h Handler) outputProps(kind pack.OutputKind, label string) []string {
+	set := map[string]struct{}{}
+	for _, o := range h.Pack.Pack.Outputs {
+		if o.Kind == kind && o.Label == label {
+			for name := range o.Properties {
+				set[name] = struct{}{}
+			}
+		}
+	}
+	var keys []string
+	if kind != pack.OutputEdge {
+		keys = h.outputIdentityKeys(kind, label)
+	}
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(set)), func(p string) bool { return slices.Contains(keys, p) })
+}
+
+func (h Handler) outputIdentityKeys(kind pack.OutputKind, label string) []string {
+	for _, o := range h.Pack.Pack.Outputs {
+		if o.Kind == kind && o.Label == label {
+			return identityKeys(o)
+		}
+	}
+	return []string{"uid"}
+}
+
+// retract removes this pack's earlier outputs for the scope before the write,
+// fenced by scope, evidence source, and rule_pack so foreign writers and other
+// packs are untouched. node_properties retracts under the mandatory prefix, so
+// a node's primary provenance is never erased. It runs even when this
+// generation admits nothing, which is how stale outputs disappear.
+func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) error {
+	scopes := []string{intent.ScopeID}
+	name := h.Pack.Pack.Metadata.Name
+	done := map[string]struct{}{}
+	for _, o := range h.Pack.Pack.Outputs {
+		id := string(o.Kind) + "\x00" + o.Label
+		if _, ok := done[id]; ok {
+			continue
+		}
+		done[id] = struct{}{}
+		var err error
+		switch o.Kind {
+		case pack.OutputNode:
+			if h.Nodes == nil {
+				return fmt.Errorf("rule pack domain %s writes nodes but has no node writer", h.Pack.Domain)
+			}
+			err = h.Nodes.RetractNodesByScope(ctx, generic.NodeRetractSpec{
+				Label: o.Label, IdentityKeys: identityKeys(o), ScopeIDs: scopes,
+				EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
+			})
+		case pack.OutputEdge:
+			if h.Edges == nil {
+				return fmt.Errorf("rule pack domain %s writes edges but has no edge writer", h.Pack.Domain)
+			}
+			b := h.Pack.Edges[o.Label]
+			err = h.Edges.RetractEdges(ctx, generic.EdgeRetractSpec{
+				SourceLabel: b.SourceLabel, TargetLabel: b.TargetLabel, EdgeTypes: []string{o.Label},
+				ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
+			})
+		case pack.OutputNodeProperties:
+			if h.Properties == nil {
+				return fmt.Errorf("rule pack domain %s writes node properties but has no property writer", h.Pack.Domain)
+			}
+			err = h.Properties.RetractNodeProperties(ctx, generic.NodePropertyRetractSpec{
+				Label: o.Label, IdentityKey: identityKeys(o)[0], Properties: h.outputProps(o.Kind, o.Label),
+				ProvenancePrefix: h.Pack.ProvenancePrefix, ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource,
+				RulePack: name, GenerationID: intent.GenerationID,
+			})
+		default:
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("retract rule pack %s %s outputs: %w", name, o.Kind, err)
+		}
+		// One retract operation per output definition, not per row removed.
+		h.recordOutput(ctx, "retracted", string(o.Kind), 1)
+	}
+	return nil
+}
+
+// write applies admitted node, edge, and node_properties intents through the
+// generic writers and returns how many rows the graph wrote, how many node rows
+// a foreign-owned node suppressed, and how many node_properties rows matched no
+// node. Non-admitted decisions and finding intents never reach the graph.
+func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res evaluator.Result) (written, suppressed, unmatched int, err error) {
+	groups := map[groupKey][]evaluator.Intent{}
+	for _, in := range res.Intents {
+		if in.State != model.CandidateStateAdmitted {
+			continue
+		}
+		switch in.Kind {
+		case evaluator.IntentNode, evaluator.IntentEdge, evaluator.IntentNodeProperties:
+			k := groupKey{in.Kind, in.Label, in.TruthLevel}
+			groups[k] = append(groups[k], in)
+		case evaluator.IntentFinding, evaluator.IntentAdmissionDecision:
+			// Findings and admission records are admission-only.
+		}
+	}
+	keys := slices.SortedFunc(maps.Keys(groups), func(a, b groupKey) int {
+		return slices.Compare([]string{string(a.kind), a.label, string(a.truth)}, []string{string(b.kind), b.label, string(b.truth)})
+	})
+	for _, k := range keys {
+		batch := groups[k]
+		n, err := h.writeGroup(ctx, intent, k, batch)
+		if err != nil {
+			return written, suppressed, unmatched, fmt.Errorf("write rule pack %s %s %s outputs: %w", h.Pack.Pack.Metadata.Name, k.kind, k.label, err)
+		}
+		skipped := max(int64(len(batch))-n, 0)
+		written += int(n)
+		h.recordOutput(ctx, "written", string(k.kind), n)
+		if skipped == 0 {
+			continue
+		}
+		if k.kind == evaluator.IntentNodeProperties {
+			unmatched += int(skipped)
+			h.recordOutput(ctx, "unmatched_target", string(k.kind), skipped)
+			h.logger().WarnContext(ctx, "rule pack node property writes unmatched: no node matched the identity, so nothing was written",
+				slog.String("domain", string(h.Pack.Domain)),
+				slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
+				slog.String("label", k.label),
+				slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+				slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+				slog.Int("submitted", len(batch)), slog.Int64("unmatched_target", skipped))
+			continue
+		}
+		suppressed += int(skipped)
+		h.recordOutput(ctx, "suppressed_foreign_owner", string(k.kind), skipped)
+		h.logger().WarnContext(ctx, "rule pack node writes suppressed: node owned by another writer kept its properties and provenance",
+			slog.String("domain", string(h.Pack.Domain)),
+			slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
+			slog.String("label", k.label),
+			slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+			slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+			slog.Int("submitted", len(batch)), slog.Int64("suppressed_foreign_owner", skipped))
+	}
+	return written, suppressed, unmatched, nil
+}
+
+// writeGroup writes one batch and returns how many rows the graph wrote. Node
+// writes can write fewer than the batch (PreserveForeignOwner) and property
+// writes can match fewer nodes than rows; edge writes are unconditional
+// upserts, so they report the whole batch.
+func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, k groupKey, batch []evaluator.Intent) (int64, error) {
+	prov := h.provenance(intent, k.truth)
+	switch k.kind {
+	case evaluator.IntentNode:
+		if h.Nodes == nil {
+			return 0, fmt.Errorf("no node writer")
+		}
+		keys := h.outputIdentityKeys(pack.OutputNode, k.label)
+		return h.Nodes.WriteNodesCounted(ctx, generic.NodeWriteSpec{
+			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNode, k.label),
+			// A node another writer owns keeps its properties and provenance.
+			PreserveForeignOwner: true,
+		}, nodeRows(batch, keys), prov)
+	case evaluator.IntentNodeProperties:
+		if h.Properties == nil {
+			return 0, fmt.Errorf("no property writer")
+		}
+		keys := h.outputIdentityKeys(pack.OutputNodeProperties, k.label)
+		return h.Properties.WriteNodePropertiesCounted(ctx, generic.NodePropertyWriteSpec{
+			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNodeProperties, k.label),
+			ProvenancePrefix: h.Pack.ProvenancePrefix,
+		}, nodeRows(batch, keys), prov)
+	default:
+		if h.Edges == nil {
+			return 0, fmt.Errorf("no edge writer")
+		}
+		b := h.Pack.Edges[k.label]
+		rows := make([]map[string]any, 0, len(batch))
+		for _, in := range batch {
+			row := map[string]any{"source_" + b.SourceKey: in.From, "target_" + b.TargetKey: in.To}
+			for name, v := range in.Properties {
+				row[name] = v
+			}
+			rows = append(rows, row)
+		}
+		return int64(len(batch)), h.Edges.WriteEdges(ctx, generic.EdgeWriteSpec{
+			SourceLabel: b.SourceLabel, TargetLabel: b.TargetLabel,
+			SourceIdentityKeys: []string{b.SourceKey}, TargetIdentityKeys: []string{b.TargetKey},
+			EdgeType: k.label, Properties: h.outputProps(pack.OutputEdge, k.label),
+		}, rows, prov)
+	}
+}
+
+// nodeRows builds one row per intent. A single identity key takes the intent
+// id; composite keys come from the intent's own properties (the pack validator
+// requires them there).
+func nodeRows(batch []evaluator.Intent, keys []string) []map[string]any {
+	rows := make([]map[string]any, 0, len(batch))
+	for _, in := range batch {
+		row := make(map[string]any, len(in.Properties))
+		for name, v := range in.Properties {
+			row[name] = v
+		}
+		if len(keys) == 1 {
+			row[keys[0]] = in.ID
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// recordSkips counts every decision and intent that did not become a graph
+// write, by bounded reason: the pack state of each non-admitted decision,
+// shadowed candidates, and finding outputs (admission-only, never written).
+func (h Handler) recordSkips(ctx context.Context, res evaluator.Result) {
+	for state, n := range res.Stats.ByState {
+		if state != model.CandidateStateAdmitted {
+			h.recordSkip(ctx, string(state), int64(n))
+		}
+	}
+	h.recordSkip(ctx, "shadowed", int64(res.Stats.Shadowed))
+	findings := 0
+	for _, in := range res.Intents {
+		if in.Kind == evaluator.IntentFinding && in.State == model.CandidateStateAdmitted {
+			findings++
+		}
+	}
+	h.recordSkip(ctx, "finding_unwritten", int64(findings))
+}
+
+func (h Handler) logCompleted(ctx context.Context, intent reducercontract.Intent, res evaluator.Result, written, suppressed, unmatched int, skipRetract bool, total time.Duration) {
+	s := res.Stats
+	h.logger().InfoContext(ctx, "rule pack completed",
+		slog.String("domain", string(h.Pack.Domain)),
+		slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
+		slog.String("pack_version", h.Pack.Pack.Metadata.Version),
+		slog.String("pack_digest", h.Pack.Digest),
+		slog.String("pack_source", string(h.Pack.Source)),
+		slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+		slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+		slog.Int("facts", s.Facts), slog.Int("records", s.Records), slog.Int("decisions", s.Decisions),
+		slog.Int("intents", s.Intents), slog.Int("shadowed", s.Shadowed), slog.Int("truth_clamped", s.Clamped),
+		slog.Any("by_state", s.ByState), slog.Any("by_reason", s.ByReason),
+		slog.Int("written", written), slog.Int("suppressed_foreign_owner", suppressed), slog.Int("unmatched_targets", unmatched), slog.Bool("skip_retract", skipRetract),
+		slog.Float64("duration_seconds", total.Seconds()))
+}

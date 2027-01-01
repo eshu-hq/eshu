@@ -45,4 +45,9 @@ const (
 	IAMCanPerformNodesNotReadyFailureClass = "iam_can_perform_nodes_not_ready"
 	// IAMCanPerformTargetNotReadyFailureClass defers with a non-counting retryable failure class.
 	IAMCanPerformTargetNotReadyFailureClass = "iam_can_perform_target_not_ready"
+	// RulePackNodesNotReadyFailureClass is the ONE shared non-counting retry
+	// class every declarative rule-pack domain defers with. The domain and the
+	// missing readiness phase travel as bounded attributes on the typed error
+	// (rulepack.NodesNotReadyError), never as a per-domain class constant.
+	RulePackNodesNotReadyFailureClass = "rule_pack_nodes_not_ready"
 )

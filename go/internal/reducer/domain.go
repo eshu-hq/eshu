@@ -6,9 +6,13 @@ package reducer
 import (
 	"sort"
 
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
+// knownDomains is the static built-in domain snapshot taken at init. Domains
+// registered from rule-pack manifests are visible through
+// reducercontract.KnownDomains, which AllDomains reads at call time.
 var knownDomains = knownDomainSet()
 
 func knownDomainSet() map[reducercontract.Domain]struct{} {
@@ -28,8 +32,9 @@ func knownDomainSet() map[reducercontract.Domain]struct{} {
 // the inventory and cannot drain truth without being tracked. Duplicates across
 // the two registries collapse to one entry.
 func AllDomains() []reducercontract.Domain {
-	set := make(map[reducercontract.Domain]struct{}, len(knownDomains)+len(reducercontract.ProjectionDomains()))
-	for domain := range knownDomains {
+	known := reducercontract.KnownDomains()
+	set := make(map[reducercontract.Domain]struct{}, len(known))
+	for _, domain := range known {
 		set[domain] = struct{}{}
 	}
 	for _, domain := range reducercontract.ProjectionDomains() {
@@ -61,17 +66,17 @@ const (
 const (
 	// WorkerLaneVulnImpact is the canonical stateless worker lane for
 	// vulnerability-impact and advisory-group projection work (#11939).
-	WorkerLaneVulnImpact = "reducer-vuln-impact"
+	WorkerLaneVulnImpact = contractdomain.WorkerLaneVulnImpact
 	// WorkerLaneCodeSearch is the canonical stateless worker lane for code
 	// graph, documentation, rationale, and search-document work (#11939).
-	WorkerLaneCodeSearch = "reducer-code-search"
+	WorkerLaneCodeSearch = contractdomain.WorkerLaneCodeSearch
 	// WorkerLaneCloudInfra is the canonical stateless worker lane for cloud
 	// resource, IAM, posture, Kubernetes, and runtime drift work (#11939).
-	WorkerLaneCloudInfra = "reducer-cloud-infra"
+	WorkerLaneCloudInfra = contractdomain.WorkerLaneCloudInfra
 	// WorkerLaneCorrelation is the canonical stateless worker lane for
 	// workload, deployment, service-catalog, package, CI/CD, incident, and
 	// observability correlation work (#11939).
-	WorkerLaneCorrelation = "reducer-correlation"
+	WorkerLaneCorrelation = contractdomain.WorkerLaneCorrelation
 )
 
 // WorkerLane identifies one canonical stateless reducer worker lane and the
@@ -196,12 +201,22 @@ var canonicalWorkerLanes = []WorkerLane{
 // reducercontract.KnownDomains() into four pairwise-disjoint subsets with
 // zero overlap with reducercontract.ProjectionDomains() or
 // reducercontract.DomainSearchVectorBuild. Each call returns fresh slice
-// copies so callers cannot mutate the catalog.
+// copies so callers cannot mutate the catalog. Domains registered from
+// validated rule-pack manifests (contractdomain.RegisterRulePackDomain) are
+// merged into the lane their manifest names, so registering a manifest adds the
+// pack domain to that lane in code. Deploying it is a separate step: the domain
+// must also be listed in the same lane's domains in the Helm values or deploy
+// overlay (rendered as ESHU_REDUCER_CLAIM_DOMAINS), which
+// TestHelmReducerFourPlusOneValuesParityWithCanonicalLanes checks one to one.
 func CanonicalWorkerLanes() []WorkerLane {
+	packDomains := contractdomain.RulePackDomainsByLane()
 	lanes := make([]WorkerLane, len(canonicalWorkerLanes))
 	for i, lane := range canonicalWorkerLanes {
-		domains := make([]reducercontract.Domain, len(lane.Domains))
+		extra := packDomains[lane.Name]
+		domains := make([]reducercontract.Domain, len(lane.Domains), len(lane.Domains)+len(extra))
 		copy(domains, lane.Domains)
+		domains = append(domains, extra...)
+		sort.Slice(domains, func(a, b int) bool { return domains[a] < domains[b] })
 		lanes[i] = WorkerLane{
 			Name:    lane.Name,
 			Domains: domains,

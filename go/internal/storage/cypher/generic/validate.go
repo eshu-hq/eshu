@@ -173,11 +173,22 @@ func validateNonEmptyIdentityValue(row map[string]any, rowKey string, rowIdx int
 	return val, nil
 }
 
+// IsProvenanceProperty reports whether name is one of the standardized
+// provenance property names the writers stamp automatically.
+func IsProvenanceProperty(name string) bool {
+	return isProvenanceProperty(name)
+}
+
 func isProvenanceProperty(name string) bool {
 	return slices.Contains(provenanceProperties, name)
 }
 
-func validateProvenancePrefix(prefix string) error {
+// ValidateProvenancePrefix verifies that prefix is non-blank, that prefix plus
+// every standardized provenance name is a valid property identifier, and that
+// no prefixed name collides with an unprefixed primary provenance name. A
+// rule-pack manifest calls it at compile time so a bad prefix fails closed
+// before any write.
+func ValidateProvenancePrefix(prefix string) error {
 	if strings.TrimSpace(prefix) == "" {
 		return fmt.Errorf("provenance prefix is required and must be non-empty so property writes and retracts never clobber primary node provenance")
 	}

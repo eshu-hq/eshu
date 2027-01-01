@@ -41,6 +41,15 @@ type NodeWriteSpec struct {
 	// n.scope_id so a row without a scope_id preserves the node's existing
 	// scope_id, matching CloudResourceNodeWriter (#12427).
 	PreserveExistingScopeID bool
+	// PreserveForeignOwner makes the upsert touch only nodes this writer owns.
+	// A node is owned when its evidence_source equals the row's and its
+	// rule_pack equals the row's (both blank counts as equal). The statement
+	// stamps properties and provenance with ON CREATE SET, and its ON MATCH SET
+	// assigns each value only for an owned node, so a node another writer
+	// created keeps its properties and provenance, and a scope-fenced
+	// RetractNodesByScope under this writer's evidence_source never matches or
+	// deletes it. Node creation is unaffected.
+	PreserveForeignOwner bool
 	// Phase optionally overrides StatementMetadataPhaseKey for diagnostics.
 	Phase string
 }
@@ -78,6 +87,7 @@ type compiledNodeWritePlan struct {
 	label                   string
 	phase                   string
 	cypher                  string
+	countedCypher           string // owned-row count variant; set only for PreserveForeignOwner
 	identityKeys            []string
 	properties              []nodePropertyBinding
 	preserveExistingScopeID bool
@@ -167,7 +177,7 @@ func (w *GenericNodeWriter) compileNodeWritePlan(spec NodeWriteSpec) (*compiledN
 		!slices.Contains(spec.IdentityKeys, "id") &&
 		!slices.Contains(spec.Properties, "id")
 
-	baseCypher := buildNodeUpsertCypher(spec.Label, spec.IdentityKeys, bindings, aliasID, spec.PreserveExistingScopeID)
+	baseCypher := buildNodeUpsertCypher(spec.Label, spec.IdentityKeys, bindings, aliasID, spec.PreserveExistingScopeID, spec.PreserveForeignOwner)
 	finalCypher := search.Statement(w.searchKey, spec.Label, "n", baseCypher)
 
 	phase := strings.TrimSpace(spec.Phase)
@@ -175,10 +185,15 @@ func (w *GenericNodeWriter) compileNodeWritePlan(spec NodeWriteSpec) (*compiledN
 		phase = defaultNodeWritePhase
 	}
 
+	countedCypher := ""
+	if spec.PreserveForeignOwner {
+		countedCypher = finalCypher + ownedNodeCountReturn
+	}
 	plan := &compiledNodeWritePlan{
 		label:                   spec.Label,
 		phase:                   phase,
 		cypher:                  finalCypher,
+		countedCypher:           countedCypher,
 		identityKeys:            slices.Clone(spec.IdentityKeys),
 		properties:              bindings,
 		preserveExistingScopeID: spec.PreserveExistingScopeID,
@@ -213,8 +228,19 @@ func nodeWritePlanCacheKey(spec NodeWriteSpec, dialect search.Dialect) string {
 	b.WriteString(dialect.String())
 	b.WriteByte('|')
 	b.WriteString(spec.Phase)
+	if spec.PreserveForeignOwner {
+		b.WriteString("|own")
+	}
 	return b.String()
 }
+
+// ownedNodePredicate is true when the matched node was written by this writer:
+// same evidence_source and same rule_pack as the incoming row. The ON MATCH
+// assignments never write evidence_source or rule_pack (an owned node already
+// equals the row), so the predicate reads values no earlier item changed.
+const ownedNodePredicate = "n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '')"
+
+type nodeAssignment struct{ lhs, rhs string }
 
 func buildNodeUpsertCypher(
 	label string,
@@ -222,6 +248,7 @@ func buildNodeUpsertCypher(
 	properties []nodePropertyBinding,
 	aliasID bool,
 	preserveExistingScopeID bool,
+	preserveForeignOwner bool,
 ) string {
 	var b strings.Builder
 	b.Grow(256 + len(properties)*32)
@@ -236,37 +263,47 @@ func buildNodeUpsertCypher(
 		b.WriteString(": row.")
 		b.WriteString(key)
 	}
-	b.WriteString("})\nSET ")
+	b.WriteString("})")
 
-	firstSet := true
-	writeSet := func(lhs, rhs string) {
-		if !firstSet {
-			b.WriteString(",\n    ")
-		}
-		firstSet = false
-		b.WriteString("n.")
-		b.WriteString(lhs)
-		b.WriteString(" = ")
-		b.WriteString(rhs)
-	}
-
+	var all []nodeAssignment
 	if aliasID {
-		writeSet("id", "row."+identityKeys[0])
+		all = append(all, nodeAssignment{"id", "row." + identityKeys[0]})
 	}
 	for _, binding := range properties {
-		writeSet(binding.prop, "row."+binding.prop)
+		all = append(all, nodeAssignment{binding.prop, "row." + binding.prop})
 	}
+	scopeRHS := "row." + PropScopeID
 	if preserveExistingScopeID {
-		writeSet(PropScopeID, "CASE WHEN coalesce(row.scope_id, '') = '' THEN n.scope_id ELSE row.scope_id END")
-	} else {
-		writeSet(PropScopeID, "row."+PropScopeID)
+		scopeRHS = "CASE WHEN coalesce(row.scope_id, '') = '' THEN n.scope_id ELSE row.scope_id END"
 	}
-	writeSet(PropGenerationID, "row."+PropGenerationID)
-	writeSet(PropEvidenceSource, "row."+PropEvidenceSource)
-	writeSet(PropTruthLevel, "row."+PropTruthLevel)
-	writeSet(PropSourceFactID, "row."+PropSourceFactID)
-	writeSet(PropRulePack, "row."+PropRulePack)
-	writeSet(PropRulePackVersion, "row."+PropRulePackVersion)
+	all = append(all, nodeAssignment{PropScopeID, scopeRHS})
+	for _, prop := range []string{PropGenerationID, PropEvidenceSource, PropTruthLevel, PropSourceFactID, PropRulePack, PropRulePackVersion} {
+		all = append(all, nodeAssignment{prop, "row." + prop})
+	}
+
+	writeSet := func(clause string, items []nodeAssignment, guarded bool) {
+		b.WriteString(clause)
+		for i, a := range items {
+			if i > 0 {
+				b.WriteString(",\n    ")
+			}
+			b.WriteString("n." + a.lhs + " = ")
+			if guarded {
+				b.WriteString("CASE WHEN " + ownedNodePredicate + " THEN " + a.rhs + " ELSE n." + a.lhs + " END")
+			} else {
+				b.WriteString(a.rhs)
+			}
+		}
+	}
+	if !preserveForeignOwner {
+		writeSet("\nSET ", all, false)
+		return b.String()
+	}
+	writeSet("\nON CREATE SET ", all, false)
+	matched := slices.DeleteFunc(slices.Clone(all), func(a nodeAssignment) bool {
+		return a.lhs == PropEvidenceSource || a.lhs == PropRulePack
+	})
+	writeSet("\nON MATCH SET ", matched, true)
 	return b.String()
 }
 
@@ -283,16 +320,32 @@ func (w *GenericNodeWriter) WriteNodes(
 	if len(rows) == 0 {
 		return nil
 	}
+	stmts, err := w.buildNodeUpsertStatements(spec, rows, prov, false)
+	if err != nil {
+		return err
+	}
+	return dispatchUpsert(ctx, w.executor, stmts)
+}
+
+// buildNodeUpsertStatements validates and shapes rows into batched upsert
+// statements. With counted set, it uses the owned-row count variant of the
+// plan and binds the owner parameters that variant reads.
+func (w *GenericNodeWriter) buildNodeUpsertStatements(
+	spec NodeWriteSpec,
+	rows []map[string]any,
+	prov Provenance,
+	counted bool,
+) ([]sourcecypher.Statement, error) {
 	if w.executor == nil {
-		return fmt.Errorf("generic node writer executor is required")
+		return nil, fmt.Errorf("generic node writer executor is required")
 	}
 	np, err := validateProvenance(prov, false)
 	if err != nil {
-		return fmt.Errorf("generic node writer: %w", err)
+		return nil, fmt.Errorf("generic node writer: %w", err)
 	}
 	plan, err := w.compileNodeWritePlan(spec)
 	if err != nil {
-		return fmt.Errorf("generic node writer: %w", err)
+		return nil, fmt.Errorf("generic node writer: %w", err)
 	}
 
 	shaped := make([]map[string]any, 0, len(rows))
@@ -301,7 +354,7 @@ func (w *GenericNodeWriter) WriteNodes(
 		for _, idKey := range plan.identityKeys {
 			val, idErr := validateNonEmptyIdentityValue(row, idKey, rowIdx, "generic node", plan.label)
 			if idErr != nil {
-				return idErr
+				return nil, idErr
 			}
 			out[idKey] = val
 		}
@@ -322,7 +375,11 @@ func (w *GenericNodeWriter) WriteNodes(
 		shaped = append(shaped, out)
 	}
 
-	stmts := sourcecypher.BuildBatchedStatements(plan.cypher, shaped, w.batchSize)
+	cypher := plan.cypher
+	if counted {
+		cypher = plan.countedCypher
+	}
+	stmts := sourcecypher.BuildBatchedStatements(cypher, shaped, w.batchSize)
 	for i := range stmts {
 		batchRows := stmts[i].Parameters["rows"].([]map[string]any)
 		stmts[i].Operation = sourcecypher.OperationCanonicalUpsert
@@ -333,9 +390,12 @@ func (w *GenericNodeWriter) WriteNodes(
 			plan.label,
 			len(batchRows),
 		)
+		if counted {
+			stmts[i].Parameters["owner_evidence_source"] = np.evidenceSource
+			stmts[i].Parameters["owner_rule_pack"] = np.rulePack
+		}
 	}
-
-	return dispatchUpsert(ctx, w.executor, stmts)
+	return stmts, nil
 }
 
 // RetractNodes deletes nodes matching the given identity maps using batched

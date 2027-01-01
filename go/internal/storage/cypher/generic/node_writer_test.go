@@ -11,6 +11,7 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
+	"github.com/eshu-hq/eshu/go/internal/graph"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
@@ -510,5 +511,87 @@ func TestGenericNodeWriterEmptyInputsAreNoOpsAndWrapsRetryableErrors(t *testing.
 	retractErr := fw.RetractNodes(context.Background(), NodeRetractSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}}, []map[string]any{{"uid": "u1"}})
 	if !errors.As(retractErr, &retryable) || !retryable.Retryable() {
 		t.Fatalf("RetractNodes transient error = %T (%v), want Retryable() == true", retractErr, retractErr)
+	}
+}
+
+func TestGenericNodeWriterPreserveForeignOwnerGuardsMatchedNodes(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericNodeWriterWithDialect(exec, 500, search.On)
+	spec := NodeWriteSpec{
+		Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"name"},
+		PreserveForeignOwner: true,
+	}
+	prov := Provenance{
+		ScopeID: "scope-1", GenerationID: "gen-1", EvidenceSource: "reducer/rule-pack/p",
+		TruthLevel: TruthLevelDerived, RulePack: "p", RulePackVersion: "1.0.0",
+	}
+	if err := writer.WriteNodes(context.Background(), spec, []map[string]any{{"uid": "u1", "name": "n"}}, prov); err != nil {
+		t.Fatalf("WriteNodes() error = %v", err)
+	}
+	if len(exec.groupCalls) != 1 || len(exec.groupCalls[0]) != 1 {
+		t.Fatalf("want one grouped statement, got %d group calls", len(exec.groupCalls))
+	}
+	cypher := exec.groupCalls[0][0].Cypher
+
+	createAt := strings.Index(cypher, "ON CREATE SET")
+	matchAt := strings.Index(cypher, "ON MATCH SET")
+	if createAt < 0 || matchAt < createAt {
+		t.Fatalf("want ON CREATE SET before ON MATCH SET, got:\n%s", cypher)
+	}
+	onCreate, onMatch := cypher[createAt:matchAt], cypher[matchAt:]
+	for _, want := range []string{"n.name = row.name", "n.evidence_source = row.evidence_source", "n.rule_pack = row.rule_pack", "n.scope_id = row.scope_id"} {
+		if !strings.Contains(onCreate, want) {
+			t.Errorf("ON CREATE SET missing %q:\n%s", want, onCreate)
+		}
+	}
+	// A matched node is only rewritten when its owner equals the row's; the
+	// owner keys themselves are never reassigned on a match.
+	for _, want := range []string{
+		"n.name = CASE WHEN n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '') THEN row.name ELSE n.name END",
+		"n.scope_id = CASE WHEN n.evidence_source = row.evidence_source",
+		"n.generation_id = CASE WHEN",
+		"n.truth_level = CASE WHEN",
+	} {
+		if !strings.Contains(onMatch, want) {
+			t.Errorf("ON MATCH SET missing %q:\n%s", want, onMatch)
+		}
+	}
+	for _, banned := range []string{"SET n.evidence_source =", "SET n.rule_pack =", "\n    n.evidence_source =", "\n    n.rule_pack ="} {
+		if strings.Contains(onMatch, banned) {
+			t.Errorf("ON MATCH SET must not reassign owner keys (%q):\n%s", banned, onMatch)
+		}
+	}
+	if refs, _ := graph.UnanalyzedIndexWrites(cypher); len(refs) != 0 {
+		t.Fatalf("UnanalyzedIndexWrites() = %+v, want the guarded shape analyzed", refs)
+	}
+
+	// The retract fence matches only this writer's own evidence_source, so a
+	// foreign node whose provenance the guard preserved is never deleted.
+	if err := writer.RetractNodesByScope(context.Background(), NodeRetractSpec{
+		Label: "CloudResource", ScopeIDs: []string{"scope-1"}, EvidenceSource: prov.EvidenceSource, RulePack: "p",
+	}); err != nil {
+		t.Fatalf("RetractNodesByScope() error = %v", err)
+	}
+	retract := exec.executeCalls[len(exec.executeCalls)-1].Cypher
+	if !strings.Contains(retract, "n.evidence_source = $evidence_source") || !strings.Contains(retract, "n.rule_pack = $rule_pack") {
+		t.Fatalf("retract must fence on evidence_source and rule_pack:\n%s", retract)
+	}
+}
+
+func TestGenericNodeWriterDefaultUpsertKeepsUnconditionalSet(t *testing.T) {
+	t.Parallel()
+
+	exec := &recordingGroupExecutor{}
+	writer := NewGenericNodeWriterWithDialect(exec, 500, search.On)
+	spec := NodeWriteSpec{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"name"}}
+	prov := Provenance{EvidenceSource: "reducer/x", TruthLevel: TruthLevelDerived}
+	if err := writer.WriteNodes(context.Background(), spec, []map[string]any{{"uid": "u1"}}, prov); err != nil {
+		t.Fatalf("WriteNodes() error = %v", err)
+	}
+	cypher := exec.groupCalls[0][0].Cypher
+	if strings.Contains(cypher, "ON MATCH") || strings.Contains(cypher, "ON CREATE") || !strings.Contains(cypher, "\nSET n.name = row.name") {
+		t.Fatalf("default spec must keep the unconditional SET form:\n%s", cypher)
 	}
 }

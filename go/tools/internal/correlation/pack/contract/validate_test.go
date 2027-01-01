@@ -544,3 +544,42 @@ func TestBundledPacksAndSyntheticTestdataProof(t *testing.T) {
 		t.Fatalf("expected unknown_fact_kind violation to populate FactKind, got %+v", violations)
 	}
 }
+
+// TestDiscoverPacksSkipsRootManifestSidecar proves the rule-pack manifest that
+// sits beside the pack documents is a sidecar, not a pack: discovery decodes
+// the packs around it and never tries to decode manifest.yaml as a pack.
+func TestDiscoverPacksSkipsRootManifestSidecar(t *testing.T) {
+	t.Parallel()
+
+	root := reporoot.MustRoot()
+	raw, err := os.ReadFile(filepath.Join(root, "go", "internal", "correlation", "pack", "bundled", "aws", "s3_logs_to.yaml"))
+	if err != nil {
+		t.Fatalf("read bundled pack: %v", err)
+	}
+	dir := t.TempDir()
+	manifest := "api_version: rule-pack-manifest/v1\npacks: []\n"
+	if err := os.WriteFile(filepath.Join(dir, "manifest.yaml"), []byte(manifest), 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "aws"), 0o750); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "aws", "s3_logs_to.yaml"), raw, 0o600); err != nil {
+		t.Fatalf("write pack: %v", err)
+	}
+	found, err := packcontract.DiscoverPacks(root, dir)
+	if err != nil {
+		t.Fatalf("DiscoverPacks() error = %v, want the root manifest.yaml skipped", err)
+	}
+	if len(found) != 1 || found[0].Pack.Metadata.Name == "" {
+		t.Fatalf("DiscoverPacks() = %d packs, want exactly the one pack beside the manifest", len(found))
+	}
+	// A nested file named manifest.yaml is not the sidecar: it is still
+	// decoded as a pack and rejected.
+	if err := os.WriteFile(filepath.Join(dir, "aws", "manifest.yaml"), []byte(manifest), 0o600); err != nil {
+		t.Fatalf("write nested manifest: %v", err)
+	}
+	if _, err := packcontract.DiscoverPacks(root, dir); err == nil {
+		t.Fatal("DiscoverPacks() accepted a nested manifest.yaml as a pack, want a decode error")
+	}
+}

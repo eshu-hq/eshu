@@ -43,7 +43,7 @@ flowchart TB
 
 ## Exported surface
 
-- `Evaluate(pack.Pack, []Fact) (Result, error)`.
+- `Evaluate(pack.Pack, []Fact) (Result, error)` and `EvaluateForScope(pack.Pack, targetScopeID, []Fact) (Result, error)`, which limits same_scope inputs to one scope and leaves cross_scope inputs reading every scope.
 - Types: `Fact`, `Decision`, `Intent`, `IntentKind`, `Stats`, `Result`.
 - Reason codes: `ReasonNoMatch`, `ReasonKeyUnresolved`, `ReasonPredicateUnknown`,
   and the rest in `types.go`.

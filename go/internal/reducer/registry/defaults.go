@@ -8,6 +8,7 @@ import (
 
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
@@ -235,6 +236,21 @@ type DefaultHandlers struct {
 	// Tracer and Instruments for cross-repo resolution telemetry.
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
+
+	// RulePacks are the compiled declarative rule packs (embedded and operator
+	// supplied). Each registers one domain through the single loop in
+	// appendRulePackDomains, so a new pack needs no per-domain wiring. A pack is
+	// registered only when RulePackFactReader, AdmissionDecisionWriter, and the
+	// writer ports its outputs need are all wired.
+	RulePacks []rulepack.CompiledPack
+	// RulePackFactReader is the snapshot fact reader (*reader.Reader in production).
+	RulePackFactReader rulepack.SnapshotReader
+	// RulePackNodeWriter, RulePackEdgeWriter, and RulePackPropertyWriter are the
+	// generic Neo4j writers (GenericNodeWriter, GenericEdgeWriter,
+	// GenericNodePropertyWriter in production).
+	RulePackNodeWriter     rulepack.NodeWriter
+	RulePackEdgeWriter     rulepack.EdgeWriter
+	RulePackPropertyWriter rulepack.PropertyWriter
 
 	// Cohesive adapter groups split into defaults_handlers.go to keep this file
 	// within the repository file-size limit. They embed into DefaultHandlers, so

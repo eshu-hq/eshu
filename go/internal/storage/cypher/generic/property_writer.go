@@ -165,7 +165,7 @@ func (w *GenericNodePropertyWriter) compileNodePropertyPlan(spec NodePropertyWri
 	if err := ValidateIdentityKeys(spec.Label, spec.IdentityKeys); err != nil {
 		return nil, err
 	}
-	if err := validateProvenancePrefix(spec.ProvenancePrefix); err != nil {
+	if err := ValidateProvenancePrefix(spec.ProvenancePrefix); err != nil {
 		return nil, err
 	}
 	if len(spec.Properties) == 0 {
@@ -359,19 +359,63 @@ func (w *GenericNodePropertyWriter) WriteNodeProperties(
 	rows []map[string]any,
 	prov Provenance,
 ) error {
+	stmts, err := w.buildNodePropertyStatements(ctx, spec, rows, prov)
+	if err != nil {
+		return err
+	}
+	return dispatchUpsert(ctx, w.executor, stmts)
+}
+
+// WriteNodePropertiesCounted is WriteNodeProperties that reports how many rows
+// matched an existing node and were written. A row whose node does not exist
+// matches nothing, so the caller can tell submitted from written rows. The
+// executor chain must support counted writes; otherwise it fails closed with
+// sourcecypher.ErrCountedWriteUnsupported instead of running an unverifiable
+// write.
+func (w *GenericNodePropertyWriter) WriteNodePropertiesCounted(
+	ctx context.Context,
+	spec NodePropertyWriteSpec,
+	rows []map[string]any,
+	prov Provenance,
+) (int64, error) {
+	stmts, err := w.buildNodePropertyStatements(ctx, spec, rows, prov)
+	if err != nil {
+		return 0, err
+	}
+	// n is still in scope after the optional search-key clause, so the count
+	// reads the matched node, not the row.
+	for i := range stmts {
+		stmts[i].Cypher += nodePropertyCountReturn
+	}
+	return dispatchCountedUpsert(ctx, w.executor, stmts)
+}
+
+// nodePropertyCountReturn ends a property update with the number of rows whose
+// node matched.
+const nodePropertyCountReturn = "\nRETURN count(n) AS " + sourcecypher.MatchedCountColumn
+
+// buildNodePropertyStatements validates the inputs and shapes rows into
+// batched upsert statements. It returns no statements when rows is empty or the
+// existence gate filters every row out.
+func (w *GenericNodePropertyWriter) buildNodePropertyStatements(
+	ctx context.Context,
+	spec NodePropertyWriteSpec,
+	rows []map[string]any,
+	prov Provenance,
+) ([]sourcecypher.Statement, error) {
 	if len(rows) == 0 {
-		return nil
+		return nil, nil
 	}
 	if w.executor == nil {
-		return fmt.Errorf("generic node property writer executor is required")
+		return nil, fmt.Errorf("generic node property writer executor is required")
 	}
 	np, err := validateProvenance(prov, true)
 	if err != nil {
-		return fmt.Errorf("generic node property writer: %w", err)
+		return nil, fmt.Errorf("generic node property writer: %w", err)
 	}
 	plan, err := w.compileNodePropertyPlan(spec)
 	if err != nil {
-		return fmt.Errorf("generic node property writer: %w", err)
+		return nil, fmt.Errorf("generic node property writer: %w", err)
 	}
 
 	shaped := make([]map[string]any, 0, len(rows))
@@ -380,7 +424,7 @@ func (w *GenericNodePropertyWriter) WriteNodeProperties(
 		for _, idKey := range plan.identityKeys {
 			val, idErr := validateNonEmptyIdentityValue(row, idKey, rowIdx, "generic node property", plan.label)
 			if idErr != nil {
-				return idErr
+				return nil, idErr
 			}
 			out[idKey] = val
 		}
@@ -404,10 +448,10 @@ func (w *GenericNodePropertyWriter) WriteNodeProperties(
 	if plan.useExistenceGate {
 		filtered, filterErr := w.filterExistingNodes(ctx, plan, shaped)
 		if filterErr != nil {
-			return fmt.Errorf("generic node property writer: %w", filterErr)
+			return nil, fmt.Errorf("generic node property writer: %w", filterErr)
 		}
 		if len(filtered) == 0 {
-			return nil
+			return nil, nil
 		}
 		shaped = filtered
 	}
@@ -424,8 +468,7 @@ func (w *GenericNodePropertyWriter) WriteNodeProperties(
 			len(batchRows),
 		)
 	}
-
-	return dispatchUpsert(ctx, w.executor, stmts)
+	return stmts, nil
 }
 
 func (w *GenericNodePropertyWriter) filterExistingNodes(
@@ -465,7 +508,7 @@ func (w *GenericNodePropertyWriter) filterExistingNodes(
 }
 
 func buildNodePropertyRemoveList(properties []string, provenancePrefix string) ([]string, error) {
-	if err := validateProvenancePrefix(provenancePrefix); err != nil {
+	if err := ValidateProvenancePrefix(provenancePrefix); err != nil {
 		return nil, err
 	}
 	if len(properties) == 0 {

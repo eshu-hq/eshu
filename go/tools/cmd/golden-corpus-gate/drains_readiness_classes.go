@@ -175,8 +175,11 @@ var preMaintenanceToleratedFailureClasses = map[string]string{
 	"s3_logs_to_nodes_not_ready":                   toleratedOwnScopeNodes,
 	"security_group_reachability_nodes_not_ready":  toleratedOwnScopeNodes,
 	"workload_cloud_relationship_nodes_not_ready":  toleratedOwnScopeNodes,
-	"cloud_admission_not_ready":                    toleratedAdmissionFence,
-	"value_flow_inputs_not_ready":                  toleratedValueFlowFence,
+	// #13746: declarative rule-pack handlers waiting on their own scope
+	// generation's canonical_nodes_committed phase before evaluating facts.
+	"rule_pack_nodes_not_ready":   toleratedOwnScopeNodes,
+	"cloud_admission_not_ready":   toleratedAdmissionFence,
+	"value_flow_inputs_not_ready": toleratedValueFlowFence,
 }
 
 // readinessDeferred reports whether failureClass is one the reducer queue

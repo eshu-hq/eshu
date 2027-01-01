@@ -75,12 +75,14 @@ func (r *run) judge(rule pack.Rule, m matchRecord) *candidate {
 		Rule:          rule.Name,
 		Key:           m.left.key,
 		LeftFactID:    m.left.fact.ID,
+		LeftScopeID:   m.left.fact.ScopeID,
 		Confidence:    *rule.Confidence,
 		TruthLevel:    r.decisionTruth(m),
 		CompetingWith: m.competing,
 	}
 	if m.right != nil {
 		d.RightFactID = m.right.ID
+		d.RightScopeID = m.right.ScopeID
 	}
 	d.ID = stableID("decision", []string{
 		r.p.Metadata.Name, rule.Name, m.left.rule, m.left.fact.ScopeID, m.left.fact.ID,

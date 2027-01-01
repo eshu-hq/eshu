@@ -48,11 +48,15 @@ func TestExportedValueSurface(t *testing.T) {
 		IAMCanAssumeNodesNotReadyFailureClass,
 		IAMCanPerformNodesNotReadyFailureClass,
 		IAMCanPerformTargetNotReadyFailureClass,
+		RulePackNodesNotReadyFailureClass,
 		ImpactNotReadyFailureClass,
 	}
 	for i, v := range values {
 		if v == nil {
 			t.Errorf("values[%d] is nil", i)
 		}
+	}
+	if RulePackNodesNotReadyFailureClass != "rule_pack_nodes_not_ready" {
+		t.Errorf("RulePackNodesNotReadyFailureClass = %q, want rule_pack_nodes_not_ready", RulePackNodesNotReadyFailureClass)
 	}
 }

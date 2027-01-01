@@ -16,7 +16,9 @@
 // rule_pack_version) with explicit nil values for absent optional fields
 // (GenericEdgeWriter binds batch-constant provenance via statement parameters
 // and promotes optional fields to per-row parameters automatically when any
-// row overrides them), strip nested maps (including Postgres attributes maps)
+// row overrides them; a non-empty batch Provenance.GenerationID always wins
+// over a row-level generation_id, so a per-row generation_id override only
+// applies when the batch GenerationID is empty), strip nested maps (including Postgres attributes maps)
 // that Neo4j cannot store as node or edge properties, and integrate
 // search.Dialect for Neo4j infra search key maintenance. GenericNodePropertyWriter
 // requires a non-empty ProvenancePrefix on every write and retract spec (and

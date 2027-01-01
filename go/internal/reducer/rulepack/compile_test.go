@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package rulepack
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+)
+
+func TestCompileFailsClosed(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	digest, _ := p.Digest()
+	cases := map[string]struct {
+		mutate func(*Entry)
+		src    Source
+		want   error
+	}{
+		"digest mismatch":    {func(e *Entry) { e.Digest = "sha256:00" }, SourceEmbedded, ErrDigestMismatch},
+		"external no pin":    {func(e *Entry) {}, SourceExternal, ErrDigestRequired},
+		"unknown lane":       {func(e *Entry) { e.WorkerLane = "reducer-nope" }, SourceEmbedded, ErrManifest},
+		"unknown phase":      {func(e *Entry) { e.ReadinessPhase = "nope" }, SourceEmbedded, ErrManifest},
+		"half readiness":     {func(e *Entry) { e.ReadinessKeyspace = "" }, SourceEmbedded, ErrManifest},
+		"ungranted label":    {func(e *Entry) { e.Grants.Labels = nil }, SourceEmbedded, ErrGrant},
+		"ungranted edge":     {func(e *Entry) { e.Grants.EdgeTypes = nil }, SourceEmbedded, ErrGrant},
+		"unregistered edge":  {func(e *Entry) { e.Grants.EdgeTypes = []string{"LOGS_TO"}; e.Edges = nil }, SourceEmbedded, ErrGrant},
+		"unregistered label": {func(e *Entry) { e.Edges["LOGS_TO"] = EdgeBinding{"Nope", "uid", "CloudResource", "uid"} }, SourceEmbedded, ErrGrant},
+	}
+	for name, tc := range cases {
+		e := pilotEntry()
+		tc.mutate(&e)
+		if tc.src == SourceExternal {
+			e.Digest = ""
+		}
+		if _, err := Compile(p, e, tc.src); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+	e := pilotEntry()
+	e.Digest = digest
+	if _, err := Compile(p, e, SourceExternal); err != nil {
+		t.Fatalf("pinned external pack: %v", err)
+	}
+}
+
+func TestHandlerDoesNotWriteWhenNothingIsAdmitted(t *testing.T) {
+	t.Parallel()
+	w := &fakeWriters{}
+	// The logging target names a bucket that does not exist: no edge.
+	r := &fakeReader{envs: []facts.Envelope{bucket("f-a", "a", "arn:a", "ghost")}}
+	if _, err := newHandler(t, r, w).Handle(context.Background(), testIntent(1)); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.edgeRows) != 0 {
+		t.Fatalf("wrote %v for an unmatched target", w.edgeRows)
+	}
+	if len(w.admitted) == 0 {
+		t.Fatal("the non-admitted decision was not routed through admission")
+	}
+	for _, d := range w.admitted {
+		if d.Decision.CanonicalWrite.Eligible {
+			t.Fatal("a non-admitted decision was marked canonical-write eligible")
+		}
+	}
+}
+
+func writeExternal(t *testing.T, pinned bool) string {
+	t.Helper()
+	dir := t.TempDir()
+	p, data := pilotPack(t)
+	if err := os.WriteFile(filepath.Join(dir, "s3.yaml"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest, _ := p.Digest()
+	if !pinned {
+		digest = ""
+	}
+	manifest := fmt.Sprintf(`api_version: rule-pack-manifest/v1
+packs:
+  - file: s3.yaml
+    digest: %q
+    domain: rp_s3_logs_to
+    worker_lane: reducer-cloud-infra
+    grants: {labels: [CloudResource], edge_types: [LOGS_TO]}
+    edges:
+      LOGS_TO: {source_label: CloudResource, source_key: uid, target_label: CloudResource, target_key: uid}
+`, digest)
+	if err := os.WriteFile(filepath.Join(dir, ManifestFileName), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestLoadExternalAcceptsPinnedPackAndRejectsUnpinned(t *testing.T) {
+	t.Parallel()
+	packs, err := LoadExternal(writeExternal(t, true))
+	if err != nil || len(packs) != 1 || packs[0].Source != SourceExternal {
+		t.Fatalf("pinned load = %v, %v", packs, err)
+	}
+	if _, err := LoadExternal(writeExternal(t, false)); !errors.Is(err, ErrDigestRequired) {
+		t.Fatalf("unpinned load err = %v, want ErrDigestRequired", err)
+	}
+}
+
+func TestLoadExternalRejectsTamperedOversizedSymlinkedAndTraversingPacks(t *testing.T) {
+	t.Parallel()
+	// Each case owns its directory, so one skipped case (symlinks unavailable)
+	// never hides the others.
+	t.Run("tampered", func(t *testing.T) {
+		t.Parallel()
+		dir := writeExternal(t, true)
+		if err := os.WriteFile(filepath.Join(dir, "s3.yaml"), []byte(strings.Replace(mustRead(t, filepath.Join(dir, "s3.yaml")), "0.92", "0.95", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(dir); !errors.Is(err, ErrDigestMismatch) {
+			t.Fatalf("tampered pack err = %v, want ErrDigestMismatch", err)
+		}
+	})
+
+	t.Run("oversized", func(t *testing.T) {
+		t.Parallel()
+		big := writeExternal(t, true)
+		if err := os.WriteFile(filepath.Join(big, "s3.yaml"), []byte(strings.Repeat("#", MaxPackFileBytes+1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(big); !errors.Is(err, ErrManifest) {
+			t.Fatalf("oversized pack err = %v, want ErrManifest", err)
+		}
+	})
+
+	t.Run("symlinked", func(t *testing.T) {
+		t.Parallel()
+		linked := writeExternal(t, true)
+		outside := filepath.Join(t.TempDir(), "outside.yaml")
+		if err := os.WriteFile(outside, []byte(mustRead(t, filepath.Join(linked, "s3.yaml"))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(linked, "s3.yaml")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(linked, "s3.yaml")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		if _, err := LoadExternal(linked); err == nil {
+			t.Fatal("symlinked pack accepted")
+		}
+	})
+
+	t.Run("traversing", func(t *testing.T) {
+		t.Parallel()
+		trav := writeExternal(t, true)
+		m := mustRead(t, filepath.Join(trav, ManifestFileName))
+		if err := os.WriteFile(filepath.Join(trav, ManifestFileName), []byte(strings.Replace(m, "file: s3.yaml", "file: ../s3.yaml", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(trav); !errors.Is(err, ErrManifest) {
+			t.Fatalf("traversal err = %v, want ErrManifest", err)
+		}
+	})
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestLoadEmbeddedEmptyAndPopulated(t *testing.T) {
+	t.Parallel()
+	if packs, err := LoadEmbedded(fstest.MapFS{"doc.go": {Data: []byte("x")}}); err != nil || len(packs) != 0 {
+		t.Fatalf("empty bundle = %v, %v", packs, err)
+	}
+	_, data := pilotPack(t)
+	fsys := fstest.MapFS{
+		"aws/s3.yaml": {Data: data},
+		ManifestFileName: {Data: []byte(`api_version: rule-pack-manifest/v1
+packs:
+  - file: aws/s3.yaml
+    domain: rp_s3_logs_to
+    worker_lane: reducer-cloud-infra
+    grants: {labels: [CloudResource], edge_types: [LOGS_TO]}
+    edges:
+      LOGS_TO: {source_label: CloudResource, source_key: uid, target_label: CloudResource, target_key: uid}
+`)},
+	}
+	packs, err := LoadEmbedded(fsys)
+	if err != nil || len(packs) != 1 || packs[0].Source != SourceEmbedded || packs[0].Digest == "" {
+		t.Fatalf("embedded load = %v, %v", packs, err)
+	}
+}
+
+func TestRegisterDomainsDrivesDomainAndLane(t *testing.T) {
+	cp := pilotCompiled(t)
+	cp.Domain = "rp_register_test"
+	undo, err := RegisterDomains([]CompiledPack{cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(undo)
+	if err := cp.Domain.Validate(); err != nil {
+		t.Fatalf("registered domain invalid: %v", err)
+	}
+	if err := cp.DomainDefinition().Validate(); err != nil {
+		t.Fatalf("definition invalid: %v", err)
+	}
+	bad := cp
+	bad.WorkerLane = "reducer-nope"
+	if _, err := RegisterDomains([]CompiledPack{bad}); err == nil {
+		t.Fatal("unknown lane registered")
+	}
+}
+
+// TestRegisterDomainsRollsBackOnFailure proves one bad pack leaves no earlier
+// pack registered, and that undo removes a successful registration.
+func TestRegisterDomainsRollsBackOnFailure(t *testing.T) {
+	good := pilotCompiled(t)
+	good.Domain = "rp_rollback_good"
+	bad := pilotCompiled(t)
+	bad.Domain = "rp_rollback_bad"
+	bad.WorkerLane = "reducer-nope"
+	undo, err := RegisterDomains([]CompiledPack{good, bad})
+	if err == nil {
+		undo()
+		t.Fatal("a pack with an unknown lane registered")
+	}
+	if undo != nil {
+		t.Fatal("a failed registration must not hand back an undo")
+	}
+	if _, ok := contractdomain.RulePackLane(good.Domain); ok {
+		t.Fatal("the first pack stayed registered after the second failed")
+	}
+
+	undo, err = RegisterDomains([]CompiledPack{good})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := contractdomain.RulePackLane(good.Domain); !ok {
+		t.Fatal("domain not registered")
+	}
+	undo()
+	if _, ok := contractdomain.RulePackLane(good.Domain); ok {
+		t.Fatal("undo left the domain registered")
+	}
+}
+
+// TestCompileRejectsBlankDomainAsManifestError proves a manifest entry with no
+// domain fails with ErrManifest, not a generic error.
+func TestCompileRejectsBlankDomainAsManifestError(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	e := pilotEntry()
+	e.Domain = "  "
+	if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrManifest) {
+		t.Fatalf("blank domain: err = %v, want ErrManifest", err)
+	}
+}

@@ -355,12 +355,19 @@ var knownDomains = map[Domain]struct{}{
 	DomainEshuSearchDocument:                       {},
 }
 
-// KnownDomains returns the validation set in deterministic order.
+// KnownDomains returns the validation set in deterministic order: the static
+// catalog plus every domain registered from a validated rule-pack manifest
+// (see RegisterRulePackDomain).
 func KnownDomains() []Domain {
-	domains := make([]Domain, 0, len(knownDomains))
+	rulePackMu.RLock()
+	domains := make([]Domain, 0, len(knownDomains)+len(rulePackDomains))
 	for domain := range knownDomains {
 		domains = append(domains, domain)
 	}
+	for domain := range rulePackDomains {
+		domains = append(domains, domain)
+	}
+	rulePackMu.RUnlock()
 	sort.Slice(domains, func(i, j int) bool { return domains[i] < domains[j] })
 	return domains
 }
@@ -379,10 +386,13 @@ func (domain Domain) Validate() error {
 	if strings.TrimSpace(string(domain)) == "" {
 		return fmt.Errorf("domain must not be blank")
 	}
-	if _, ok := knownDomains[domain]; !ok {
-		return fmt.Errorf("unknown reducer domain %q", domain)
+	if _, ok := knownDomains[domain]; ok {
+		return nil
 	}
-	return nil
+	if _, ok := RulePackLane(domain); ok {
+		return nil
+	}
+	return fmt.Errorf("unknown reducer domain %q", domain)
 }
 
 // GenerationFreshnessCheck reports whether the given generation is still

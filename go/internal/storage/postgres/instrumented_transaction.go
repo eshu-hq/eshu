@@ -19,6 +19,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// InstrumentedDB must keep offering the snapshot capability: the rule-pack
+// fact reader asserts it at runtime and silently loses its single-snapshot read
+// if the method is ever removed.
+var _ db.ReadOnlyRepeatableReadBeginner = (*InstrumentedDB)(nil)
+
 // Begin proxies to the inner database if it implements Beginner, wrapping the
 // returned transaction so its ExecContext/QueryContext calls still record
 // eshu_dp_postgres_query_duration_seconds (#5848 adjacent fix).

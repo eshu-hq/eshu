@@ -4,6 +4,7 @@
 package reducer
 
 import (
+	"context"
 	"log/slog"
 
 	factstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/store"
@@ -33,6 +34,7 @@ import (
 	obsassets "github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage/assets"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
@@ -45,6 +47,7 @@ import (
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/reader"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -74,6 +77,7 @@ type defaultHandlersInput struct {
 	semanticEntityWriter             *entity.SemanticEntityWriter
 	workQueue                        reducerqueue.ReducerQueue
 	delegatedAdminAccounts           map[string]struct{}
+	rulePacks                        []rulepack.CompiledPack
 	getenv                           func(string) string
 	tracer                           trace.Tracer
 	instruments                      *telemetry.Instruments
@@ -83,6 +87,7 @@ type defaultHandlersInput struct {
 func buildDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers {
 	h := buildCoreDefaultHandlers(in)
 	attachCloudAndServiceHandlers(&h, in)
+	attachRulePackHandlers(&h, in)
 	return h
 }
 
@@ -277,4 +282,28 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	)
 	h.IncidentRoutingHandlers = handlers.BuildIncidentRoutingHandlers(in.database, *in.factStore, gw, in.instruments)
 	h.CodeEvidenceHandlers = handlers.BuildCodeEvidenceHandlers(in.database, *in.factStore, gw, in.graphReader, in.logger)
+}
+
+// attachRulePackHandlers wires the compiled rule packs to the snapshot fact
+// reader and the generic Neo4j writers. The registry registers each pack
+// through one loop; nothing here is per domain.
+func attachRulePackHandlers(h *registry.DefaultHandlers, in defaultHandlersInput) {
+	if len(in.rulePacks) == 0 {
+		return
+	}
+	h.RulePacks = in.rulePacks
+	h.RulePackFactReader = snapshotReader{reader.New(reader.Env{DB: in.database, Instruments: in.instruments, Logger: in.logger})}
+	h.RulePackNodeWriter = in.graphWriters.GenericNode
+	h.RulePackEdgeWriter = in.graphWriters.GenericEdge
+	h.RulePackPropertyWriter = in.graphWriters.GenericNodeProperty
+}
+
+// snapshotReader adapts *reader.Reader to rulepack.SnapshotReader. The bound
+// reader.FactReader already has the rulepack.FactReader method set, and reader
+// errors pass through unchanged so *reader.RowLimitExceededError and
+// *reader.DeltaBaseRefusedError keep their types.
+type snapshotReader struct{ r *reader.Reader }
+
+func (s snapshotReader) WithSnapshot(ctx context.Context, read func(rulepack.FactReader) error) error {
+	return s.r.WithSnapshot(ctx, func(fr reader.FactReader) error { return read(fr) })
 }
