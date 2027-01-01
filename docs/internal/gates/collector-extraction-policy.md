@@ -15,7 +15,9 @@ and retraction.
 
 Each collector repository contains one source collector, its private source
 client, fixtures, conformance tests, build, release, security response, and
-operator documentation.
+operator documentation. In an optional `eshu-collectors-contrib` repository,
+each collector keeps those same contents in its own directory (see
+[Community Registry and Contrib Repositories](#community-registry-and-contrib-repositories)).
 
 Collector repositories depend only on published contracts. They never receive
 Postgres, graph, queue, lease, reducer, API, MCP, or workflow implementation
@@ -43,6 +45,126 @@ never staged in `eshu` as temporary implementations.
 Package nesting inside the current tree is preparation only. A directory level
 does not create a repository, service, public API, or permission to share a
 database.
+
+A standalone single-collector repository stays the default and the model every
+row in this policy assumes. The next section amends the rule with two
+additions that sit beside it: an optional multi-collector repository
+(`eshu-collectors-contrib`) and a discovery-only community registry
+(`eshu-registry`). Neither changes where a collector is staged, who owns the
+core contracts, or what grants a collector runtime authority.
+
+## Community Registry and Contrib Repositories
+
+This amendment is recorded in ADR-004 and builds on ADR-007
+(`docs/internal/design/ecosystem-scaling-architecture.md`). It lets the
+collector count grow past what one maintainer can release repository by
+repository, without opening a core pull request for each new extension.
+
+### Repository models
+
+| Model | What it holds | When to use it |
+| --- | --- | --- |
+| Standalone repository | One collector, its source client, fixtures, conformance tests, build, and release. | Default. Required for any collector whose maintainers want an independent release and security response. |
+| `eshu-collectors-contrib` (optional) | Several maintained collectors, each in its own directory with its own manifest, fixtures, conformance tests, and version tag. | Maintained collectors whose release chores (CI, dependency bumps, tagging) are cheaper to share. Not required; never a place to stage work that belongs in `eshu`. |
+| `eshu-registry` | Metadata about published extensions. No extension source code, no binaries, no credentials. | Every extension a community publisher wants operators to discover, regardless of which repository model hosts its source. |
+
+Rules for `eshu-collectors-contrib`:
+
+- Each collector stays a separate component: its own `metadata.id`, version,
+  `compatibleCore` range, digest-pinned artifact, signature, and provenance.
+  Sharing a repository never shares a release, a signature, or a trust
+  decision.
+- Every Extraction Criteria row below applies to each contrib collector
+  individually. Repository membership is not evidence for any row.
+- Contrib collectors receive the same handles a standalone collector
+  receives: none. They never get Postgres, graph, queue, lease, reducer, API,
+  MCP, or workflow implementation handles.
+- Moving an existing standalone collector into contrib needs its own migration
+  plan and rollback rehearsal, following Cutover and Rollback. Nothing here
+  merges or archives an existing `eshu-collector-*` repository.
+- New collectors still start outside `eshu`. `eshu-collectors-contrib` is a
+  destination repository, not a temporary implementation location.
+
+### `eshu-registry`
+
+`eshu-hq/eshu-registry` is planned to host the `CommunityExtensionIndex`
+(`apiVersion: eshu.dev/community-extension-index/v1alpha1`) as sharded
+entry files, one per publisher, component ID, and version. Its CI is planned
+to compile the entries deterministically into a single Cosign-signed
+index document published as a release bundle. The
+[Plugin Trust Model](../../public/reference/plugin-trust-model.md#community-registry-eshu-registry)
+names the file layout.
+
+The bullets below are the registry contract that `eshu-registry` CI must
+enforce once it ships. The repository and CI do not exist yet (see
+[Status of this amendment](#status-of-this-amendment)); only the offline
+`eshu-admin component index verify` verifier is live today.
+
+- **Extension types.** The registry namespace covers `collector`, `rule-pack`,
+  and `reducer` entries. Core admits `collector` and `rule-pack` today.
+  `reducer` stays reserved: `eshu-admin component index verify` reports
+  `reserved_component_type` until ADR-007 Decision Gate 3 opens, so the
+  registry cannot publish a reducer entry before then.
+- **Zero core pull requests.** Once it ships, a submission is one pull
+  request against `eshu-registry`. It needs no change in `eshu`, and no `eshu`
+  maintainer merges it. The registry's maintainers review the submission.
+- **Pull-request-only gates.** Once it ships, registry CI runs the same
+  verifier core ships (`eshu-admin component index verify`), Cosign signature
+  and SLSA provenance checks against the `eshu.component.*` annotations, the
+  SDK conformance suite for the entry's type against its declared
+  `compatibleCore` range, and duplicate component ID, fact-kind, and namespace
+  collision checks across the whole registry. The shipped verifier covers
+  only a narrower slice of the collision checks: `duplicate_component_id` and
+  `duplicate_fact_kind` within one index file, and `ungranted_namespace`,
+  which checks only that a rule-pack component ID sits in its publisher's
+  namespace. Registry-wide collision checks are part of the planned CI.
+- **Derived badges only.** Once registry CI ships, it derives compatibility
+  badges from entry metadata and check results, and a submission cannot supply
+  its own badge. Today the shipped verifier instead requires each entry to
+  carry `compatibilityBadge` fields (`missing_compatibility_badge` when
+  omitted).
+- **Append-only revocation.** Once the registry ships, a revoked version
+  stays in it as a tombstone, and nothing deletes or rewrites a historical
+  entry.
+- **Key rotation.** Index and publisher signing keys will rotate under the
+  policy in [Plugin Trust Model](../../public/reference/plugin-trust-model.md#signing-key-rotation).
+
+Registry contents are reviewed metadata, not source of truth for trust. The
+registry repository may grow its own contributor rules, but it may not loosen
+any rule in this section.
+
+### Index membership is discovery-only
+
+Appearing in the index, carrying a `verified` or `first-party` channel, or
+holding an `installable` badge never grants runtime trust. It does not install,
+enable, or authorize a collector, rule pack, or reducer, and it does not issue
+a producer grant or widen an allowlist.
+
+Operators keep explicit control:
+
+- Local trust stays operator-configured: `disabled` by default, then
+  `allowlist` or `strict` with explicit component IDs, publishers, and (for
+  strict mode) a Sigstore certificate identity and OIDC issuer.
+- Core-owned fact kinds still need an operator-issued producer grant from
+  `eshu-admin component grant`.
+- Local and hosted runtimes re-verify every package at install, on readback,
+  and before claim (`component enable` records activation and checks producer
+  grants without re-running the trust policy). A revoked entry, a digest
+  mismatch, or an incompatible core range fails closed at install and before
+  claim even if the index still lists the package.
+
+A change that lets index state substitute for any of these checks is a trust
+change. It needs its own design, an ADR-004 amendment, and arbiter review.
+
+### Status of this amendment
+
+| Piece | State |
+| --- | --- |
+| Index verifier, `collector` and `rule-pack` entries, reserved `reducer` type | Shipped in `eshu` (`go/internal/collector/discovery/component`, `eshu-admin component index verify`). |
+| Cosign signature and SLSA attestation checks for a single artifact | Shipped in strict trust mode (`go/internal/workflow/component`). |
+| `eshu-registry` repository, sharded entries, signed release bundle, registry CI | Designed here; repository creation and CI wiring are follow-up work. |
+| Signature verification of the compiled index file by the CLI | Not shipped. `index verify` checks metadata offline and does not verify a signature on the index file. |
+| `eshu-collectors-contrib` | Authorized by this amendment; no repository exists and no collector has moved. |
 
 ## Extraction Criteria
 
@@ -252,4 +374,6 @@ Use the smallest gate that proves the touched boundary.
 - [Component Package Manager](../../public/reference/component-package-manager.md)
 - [PagerDuty Evidence Contract](../../public/reference/pagerduty-evidence.md)
 - [Plugin Trust Model](../../public/reference/plugin-trust-model.md)
+- [Ecosystem Scaling Architecture](../design/ecosystem-scaling-architecture.md)
+- [Architecture Decisions](../../public/decisions/index.md) (ADR-004 and ADR-007)
 - [Local Testing](../../public/reference/local-testing.md)

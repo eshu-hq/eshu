@@ -22,7 +22,7 @@ repository under
 | [ADR-001: Graph backend](#adr-001-neo4j-as-canonical-deployment-graph-backend) | Neo4j is the supported canonical deployment graph backend; the earlier embedded backend is retired and not supported. | Accepted |
 | [ADR-002: Write pipeline](#adr-002-facts-first-postgres-durable-queue-before-graph-projection) | Intake commits immutable facts to Postgres and enqueues durable work; only the resolution engine projects graph truth. | Accepted |
 | [ADR-003: Query contract](#adr-003-read-only-mcp-and-http-api-surfaces-with-explicit-truth-and-freshness-labels) | HTTP API and MCP expose bounded, read-only answers carrying explicit truth, provenance, and freshness labels. | Accepted |
-| [ADR-004: Repository boundaries](#adr-004-satellite-repository-boundaries-for-collectors-deploy-api-and-mcp) | Core owns facts, reduction, and shared contracts; collectors, deployment assets, API, and MCP sit in focused satellite repos. | Accepted |
+| [ADR-004: Repository boundaries](#adr-004-satellite-repository-boundaries-for-collectors-deploy-api-and-mcp) | Core owns facts, reduction, and shared contracts; collectors, deployment assets, API, and MCP sit in focused satellite repos. Amended: optional `eshu-collectors-contrib` and a signed `eshu-registry` for discovery only. | Accepted (amended) |
 | [ADR-005: Privacy posture](#adr-005-self-hosted-zero-vendor-telemetry-posture) | Eshu runs self-hosted with zero vendor phone-home telemetry; operators own all metrics, traces, and logs. | Accepted |
 | [ADR-006: Derived-target planning](#adr-006-core-read-side-derived-target-planning-over-workflowv1) | `eshu-derived-planner` stays a thin core read-side planner over `workflow.v1`; `eshu-workflow` owns claim/lease state and static target planning. | Accepted |
 | [ADR-007: Ecosystem scaling](#adr-007-ecosystem-scaling-architecture) | Scale collectors, parsers, reducers, writers, and repositories across five boundaries without multiplying core complexity. | Accepted |
@@ -114,8 +114,28 @@ repository under
 - **Alternatives:** Keeping all collectors and deployment packaging monolithic
   avoids cross-repo coordination but entangles third-party SDK dependencies and
   prevents clean third-party extension boundaries.
-- **Status:** Accepted. See
-  [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md),
+- **Amendment (community extension governance, follows ADR-007):** One
+  standalone repository per collector stays the default. Two additions sit
+  beside it. `eshu-collectors-contrib` is an optional repository that holds
+  several maintained collectors, each with its own manifest, version,
+  signature, and conformance proof. `eshu-registry` will host a sharded,
+  Cosign-signed `CommunityExtensionIndex` for `collector`, `rule-pack`, and
+  `reducer` entries so community extensions can publish with no pull request
+  against `eshu`. Core admits `collector` and `rule-pack` today; `reducer`
+  stays reserved behind ADR-007 Decision Gate 3. Index membership is
+  discovery-only and never a runtime trust grant: operators keep explicit
+  local trust policy, producer grants, and revocation lists, and core
+  re-verifies every package at install, on readback, and before claim
+  (`component enable` records activation and checks grants without re-running
+  trust policy, so a revoked package never claims work). The registry will
+  keep revocations as append-only tombstones and rotate index and publisher
+  signing keys under a grace-window policy. Neither addition creates a
+  repository yet or moves an existing collector; each move needs its own
+  migration plan.
+- **Status:** Accepted, amended for community extension governance. See
+  [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md#community-registry-and-contrib-repositories),
+  [Plugin Trust Model](../reference/plugin-trust-model.md#community-registry-eshu-registry),
+  [ADR-007](#adr-007-ecosystem-scaling-architecture),
   [SDK Compatibility](../extend/index.md#sdk-compatibility-eshu-hqeshu-sdk), and
   [eshu-ecosystem-repository-migration.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/eshu-ecosystem-repository-migration.md).
 
@@ -228,12 +248,12 @@ repository under
      product repositories (23 collectors), and ADR-004 plus
      `collector-extraction-policy.md` ("One Collector, One Repository") govern
      new collectors. Going forward, keep the core maintained footprint bounded
-     (~8–10 core service and contract repositories), evaluate an optional
-     `eshu-collectors-contrib` (proposed) monorepo for maintained collectors
-     (only after an explicit policy amendment), and introduce a signed-manifest
-     `eshu-registry` (proposed) to discover and verify community collectors
-     (collectors 24 through 100+) without pulling them into `eshu-hq`
-     maintenance.
+     (~8–10 core service and contract repositories), allow an optional
+     `eshu-collectors-contrib` monorepo for maintained collectors and a
+     signed-manifest `eshu-registry` to discover and verify community
+     collectors (collectors 24 through 100+) without pulling them into
+     `eshu-hq` maintenance. The ADR-004 amendment authorizes both; neither
+     repository exists yet.
 - **Consequences:** Core stays focused on durable facts, evidence correlation,
   admission, and canonical graph projection while external integrations expand
   without requiring raw database access or per-collector core PRs. The tradeoff
