@@ -235,8 +235,10 @@ overridable place instead of scattered literals.
   pure function of the unique-index identity, no ordinal input
 - `TerraformSchemaStats` — per-pass schema resolution, load-failure, and raw
   parse-error tallies on `DiscoveryStats.TerraformSchema` (`terraform_schema.go`)
-- `PackerParseErrorStats` — tallies malformed Packer templates on
-  `DiscoveryStats.PackerParseErrors` (`packer_evidence.go`)
+- `PackerParseErrorStats` — retained stats shape for Packer parse errors.
+  Core discovery no longer reparses Packer templates, so both HCL and JSON
+  tallies stay zero; malformed templates arrive without `packer_metadata`
+  and emit no evidence (`packer_evidence.go`)
 - `DefaultConfidenceThreshold` — 0.75; minimum confidence to promote an
   inferred candidate to a resolved relationship (`resolver.go:12`)
 - `DefaultConfidenceRegistry` — the documented per-`EvidenceKind` confidence

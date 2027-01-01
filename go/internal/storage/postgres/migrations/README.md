@@ -101,6 +101,12 @@ definitions plus one committed deferred-variant body:
   `facts/reader`'s generic cross-scope reads.
   The 25 bespoke per-domain partial indexes on `fact_records` are scheduled
   for retirement once this generic index covers those reads.
+- `029_relationship_reference_salt_gitfs_nonempty.sql` -- adds
+  `relationship_reference_candidate_keys.salt_gitfs_nonempty` and backfills
+  it from non-empty `parsed_file_data.salt_gitfs_remotes`. Structured Salt
+  extraction covers YAML-admitted Salt configs (`*.yaml` / `*.yml`);
+  non-YAML `master.d/*.conf` and extensionless `master` files remain
+  raw_text. No new `fact_records` payload JSONB index is added.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

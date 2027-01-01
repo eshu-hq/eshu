@@ -58,17 +58,9 @@ type DiscoveryStats = relcontract.DiscoveryStats
 // only the Postgres ingestion commit path -- the sole caller that needs the
 // tally to emit eshu_dp_flux_cross_repo_url_resolution_total -- calls this
 // function directly.
-// discoveryEnvelopeEnricher is set only by tests so fixture envelopes that
-// still carry raw content can be paired with parser-emitted parsed_file_data.
-// Production discovery never parses source; a nil enricher is the live path.
-var discoveryEnvelopeEnricher func([]facts.Envelope) []facts.Envelope
-
 func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntry) ([]EvidenceFact, DiscoveryStats) {
 	if len(envelopes) == 0 {
 		return nil, DiscoveryStats{}
-	}
-	if discoveryEnvelopeEnricher != nil {
-		envelopes = discoveryEnvelopeEnricher(envelopes)
 	}
 
 	var evidence []EvidenceFact
@@ -238,7 +230,7 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	switch {
-	case isPackerArtifact(artifactType, filePath, parsedFileData, content, stats):
+	case isPackerArtifact(artifactType, filePath, parsedFileData):
 		evidence = append(evidence, discoverPackerEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen,
 		)...)
@@ -315,15 +307,6 @@ func isKustomizeArtifact(filePath string) bool {
 	lowerName := strings.ToLower(fileBaseName(filePath))
 	_, ok := kustomizationFilenames[lowerName]
 	return ok
-}
-
-// isArgoCDArtifact checks if content appears to be an ArgoCD Application spec.
-func isArgoCDArtifact(artifactType, content string) bool {
-	if artifactType == "argocd" {
-		return true
-	}
-	return strings.Contains(content, "kind: Application") ||
-		strings.Contains(content, "kind: ApplicationSet")
 }
 
 func isDockerfileArtifact(artifactType, filePath string) bool {

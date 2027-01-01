@@ -307,6 +307,7 @@ keyed_reference_keys AS MATERIALIZED (
         ref.content_argocd_kind,
         ref.content_salt_gitfs,
         ref.flux_git_nonempty,
+        ref.salt_gitfs_nonempty,
         ref.um_kind_application,
         ref.um_artifact_argocd,
         ref.um_argocd_applications,

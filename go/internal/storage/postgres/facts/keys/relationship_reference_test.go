@@ -89,6 +89,8 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 		RelationshipReferencePathText(map[string]any{"relative_path": nil}) != "" ||
 		RelationshipReferenceContentText(map[string]any{}) != "" ||
 		RelationshipReferenceFluxGitNonEmpty(map[string]any{"parsed_file_data": map[string]any{"flux_git_repositories": []map[string]any{{"a": 1}}}}) != true ||
+		RelationshipReferenceSaltGitfsNonEmpty(map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{{"git_source": "https://github.com/acme/formulas.git"}}}}) != true ||
+		RelationshipReferenceSaltGitfsNonEmpty(map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{}}}) ||
 		isNonEmptyObjectSlice(nil) || isNonEmptyObjectSlice([]any{}) || isNonEmptyObjectSlice([]int{1}) {
 		t.Fatal("unexpected helper edge-case behavior")
 	}

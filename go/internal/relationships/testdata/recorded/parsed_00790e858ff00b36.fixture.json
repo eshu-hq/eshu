@@ -1,32 +1,42 @@
 {
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": false,
-  "imports": [],
-  "is_dependency": false,
-  "lang": "puppetfile",
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
-  "puppet_modules": [
-    {
-      "git_source": "",
-      "lang": "puppetfile",
-      "line_number": 15,
-      "name": "puppetlabs-stdlib",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
-      "source_kind": "forge",
-      "version": "9.4.0"
-    },
-    {
-      "git_source": "https://github.com/acme/deployable-source",
-      "lang": "puppetfile",
-      "line_number": 17,
-      "name": "acme-base",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
-      "ref": "v1.0.0",
-      "source_kind": "git"
-    }
-  ],
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548",
-  "variables": []
+  "schema_version": "1",
+  "language": "puppetfile",
+  "source_file": "Puppetfile",
+  "source_sha256": "00790e858ff00b36fd19f30e025506f663e29c48a071c3d617a5e12356d66226",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "106eed1757f602b3af8edec95f8eab0dfa4f28e9d93aadf9d8aa3403840c9ae1",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "puppetfile",
+    "path": "{{REPO_ROOT}}/Puppetfile",
+    "puppet_modules": [
+      {
+        "git_source": "",
+        "lang": "puppetfile",
+        "line_number": 15,
+        "name": "puppetlabs-stdlib",
+        "path": "{{REPO_ROOT}}/Puppetfile",
+        "source_kind": "forge",
+        "version": "9.4.0"
+      },
+      {
+        "git_source": "https://github.com/acme/deployable-source",
+        "lang": "puppetfile",
+        "line_number": 17,
+        "name": "acme-base",
+        "path": "{{REPO_ROOT}}/Puppetfile",
+        "ref": "v1.0.0",
+        "source_kind": "git"
+      }
+    ],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
 }

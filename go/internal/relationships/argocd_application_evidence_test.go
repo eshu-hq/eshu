@@ -46,7 +46,7 @@ func TestDiscoverStructuredArgoCDEvidencePreservesApplicationSourceTupleAlignmen
 		{RepoID: "repo-config", Aliases: []string{"config-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len(evidence) = %d, want 2: %#v", len(evidence), evidence)
 	}
@@ -216,7 +216,7 @@ func TestResolveArgoCDGeneratorConfigReposFromContent(t *testing.T) {
 		{RepoID: "repo:gitops-config", Aliases: []string{"gitops-config"}},
 	}
 
-	refs := ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)
+	refs := resolveArgoCDGeneratorConfigRepos(t, envelopes, catalog)
 	if got, want := sortedConfigRepoIDs(refs), []string{"repo:gitops-config"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("config repo IDs = %v, want %v", got, want)
 	}
@@ -248,7 +248,7 @@ func TestResolveArgoCDGeneratorConfigReposFromStructured(t *testing.T) {
 		{RepoID: "repo:gitops-config", Aliases: []string{"gitops-config"}},
 	}
 
-	refs := ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)
+	refs := resolveArgoCDGeneratorConfigRepos(t, envelopes, catalog)
 	if got, want := sortedConfigRepoIDs(refs), []string{"repo:gitops-config"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("config repo IDs = %v, want %v", got, want)
 	}
@@ -315,7 +315,7 @@ func TestResolveArgoCDGeneratorConfigReposIncludesControlRepo(t *testing.T) {
 				{RepoID: "repo:control-plane", Aliases: []string{"control-plane"}},
 			}
 
-			got := sortedConfigRepoIDs(ResolveArgoCDGeneratorConfigRepos(envelopes, catalog))
+			got := sortedConfigRepoIDs(resolveArgoCDGeneratorConfigRepos(t, envelopes, catalog))
 			if want := []string{"repo:control-plane"}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("config repo IDs = %v, want %v", got, want)
 			}
@@ -340,7 +340,7 @@ func TestResolveArgoCDGeneratorConfigReposIgnoresNonApplicationSets(t *testing.T
 		{RepoID: "repo:gitops-config", Aliases: []string{"gitops-config"}},
 	}
 
-	if refs := ResolveArgoCDGeneratorConfigRepos(envelopes, catalog); len(refs) != 0 {
+	if refs := resolveArgoCDGeneratorConfigRepos(t, envelopes, catalog); len(refs) != 0 {
 		t.Fatalf("expected no config repos for non-ApplicationSet fact, got %v", sortedConfigRepoIDs(refs))
 	}
 }
@@ -348,7 +348,7 @@ func TestResolveArgoCDGeneratorConfigReposIgnoresNonApplicationSets(t *testing.T
 func TestResolveArgoCDGeneratorConfigReposEmptyInputs(t *testing.T) {
 	t.Parallel()
 
-	if refs := ResolveArgoCDGeneratorConfigRepos(nil, nil); refs != nil {
+	if refs := resolveArgoCDGeneratorConfigRepos(t, nil, nil); refs != nil {
 		t.Fatalf("expected nil for empty inputs, got %v", refs)
 	}
 }
@@ -429,8 +429,8 @@ func TestArgoCDExternalConfigEdgeNeedsConfigFile(t *testing.T) {
 
 	appSet, externalConfig, catalog := argoCDExternalConfigCorpus()
 
-	withConfig := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{appSet, externalConfig}, catalog))
-	withoutConfig := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{appSet}, catalog))
+	withConfig := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{appSet, externalConfig}, catalog))
+	withoutConfig := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{appSet}, catalog))
 
 	if !hasDeploySourceEdge(withConfig, "repo:payments") {
 		t.Fatalf("expected deploy edge to repo:payments with config file, got %v", canonicalEvidence(withConfig))
@@ -474,7 +474,7 @@ func TestTwoPhaseScopedLoadIncludesExternalArgoCDConfig(t *testing.T) {
 
 	// Phase two: resolve the external config repos the loaded ApplicationSets
 	// target (against the full catalog) and add their generator-path config files.
-	configRefs := ResolveArgoCDGeneratorConfigRepos(phaseOne, catalog)
+	configRefs := resolveArgoCDGeneratorConfigRepos(t, phaseOne, catalog)
 	configRepoIDs := make(map[string]struct{}, len(configRefs))
 	for _, ref := range configRefs {
 		configRepoIDs[ref.ConfigRepoID] = struct{}{}
@@ -504,13 +504,13 @@ func TestTwoPhaseScopedLoadIncludesExternalArgoCDConfig(t *testing.T) {
 	// without the external config FILE) still drops the edge — the config file's
 	// params are required to synthesize the deploy repoURL. This isolates the loss
 	// to the missing config file, which phase two repairs.
-	singlePhase := DedupeEvidenceFacts(DiscoverEvidence(phaseOne, scopedCatalogWithConfig))
+	singlePhase := DedupeEvidenceFacts(discoverEvidence(t, phaseOne, scopedCatalogWithConfig))
 	if hasDeploySourceEdge(singlePhase, "repo:payments") {
 		t.Fatal("single-phase load unexpectedly found the deploy edge; corpus does not exercise the under-select")
 	}
 
-	fullEvidence := DedupeEvidenceFacts(DiscoverEvidence(fullCorpus, scopedCatalogWithConfig))
-	scopedEvidence := DedupeEvidenceFacts(DiscoverEvidence(scopedLoad, scopedCatalogWithConfig))
+	fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, fullCorpus, scopedCatalogWithConfig))
+	scopedEvidence := DedupeEvidenceFacts(discoverEvidence(t, scopedLoad, scopedCatalogWithConfig))
 
 	if !hasDeploySourceEdge(scopedEvidence, "repo:payments") {
 		t.Fatalf("two-phase scoped load missing the deploy edge, got %v", canonicalEvidence(scopedEvidence))
@@ -610,7 +610,7 @@ func TestArgoCDSelfConfigServiceFixtureEmitsControlToServiceDeploysFrom(t *testi
 		{RepoID: "repo-gitops", Aliases: []string{"gitops-repo"}},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 
 	discovery := evidenceOfKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery)
 	if len(discovery) != 1 || discovery[0].SourceRepoID != "repo-gitops" || discovery[0].TargetRepoID != "repo-payments" {
@@ -661,7 +661,7 @@ spec:
 	}}
 	catalog := []CatalogEntry{{RepoID: "repo-payments", Aliases: []string{"payments-service"}}}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	fact, ok := findEvidenceByKind(evidence, EvidenceKindArgoCDDestinationPlatform)
 	if !ok {
 		t.Fatal("missing ARGOCD_DESTINATION_PLATFORM evidence")
@@ -708,7 +708,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	fact, ok := findEvidenceByKind(evidence, EvidenceKindArgoCDDestinationPlatform)
 	if !ok {
 		t.Fatal("missing ARGOCD_DESTINATION_PLATFORM evidence")
@@ -757,7 +757,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindArgoCDDestinationPlatform); ok {
 		t.Fatalf("unexpected templated destination platform evidence: %#v", evidence)
@@ -860,7 +860,7 @@ func evidenceOfKind(evidence []EvidenceFact, kind EvidenceKind) []EvidenceFact {
 // and the OCI chart does not block the edge.
 func TestApplicationSetOtherServiceRepoEmitsDeploySource(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("central-config", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-central", "prod", "other-service"),
 	}, appSetConfigRepoCatalog)
@@ -886,7 +886,7 @@ func TestApplicationSetOtherServiceRepoEmitsDeploySource(t *testing.T) {
 // may run from a repository to itself.
 func TestApplicationSetSelfReferenceKeepsDiscoveryAndEmitsNoSelfLoop(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -907,7 +907,7 @@ func TestApplicationSetSelfReferenceKeepsDiscoveryAndEmitsNoSelfLoop(t *testing.
 // ignored, with and without the self-reference.
 func TestApplicationSetControlRepoAsTemplateSourceEmitsNothing(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("central-config", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-central", "prod", "gitops-repo"),
 	}, appSetConfigRepoCatalog)
@@ -928,7 +928,7 @@ func TestApplicationSetControlRepoAsTemplateSourceEmitsNothing(t *testing.T) {
 // is not named as a template source, must not look deployed.
 func TestApplicationSetConfigOnlyRepoGetsNoDeployOrPlatformEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("central-config", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-central", "prod", "other-service"),
 	}, appSetConfigRepoCatalog)
@@ -948,7 +948,7 @@ func TestApplicationSetConfigOnlyRepoGetsNoDeployOrPlatformEvidence(t *testing.T
 // shape too.
 func TestApplicationSetSelfReferenceTemplatedDestinationStaysSkipped(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetTemplatedDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -1028,7 +1028,7 @@ func wantSelfReferenceFacts(t *testing.T, evidence []EvidenceFact, wantPlatform 
 // repository and its platform is kept.
 func TestApplicationSetSelfReferenceEmitsControlToDeployedDeploysFrom(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -1041,7 +1041,7 @@ func TestApplicationSetSelfReferenceEmitsControlToDeployedDeploysFrom(t *testing
 // file.
 func TestApplicationSetSelfReferenceManyOverlaysDeduplicates(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 		appSetConfigRepoConfig("repo-app", "staging", "app-repo"),
@@ -1054,7 +1054,7 @@ func TestApplicationSetSelfReferenceManyOverlaysDeduplicates(t *testing.T) {
 // that the DEPLOYS_FROM edge does not depend on the destination.
 func TestApplicationSetSelfReferenceTemplatedDestinationStillDeploysFrom(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetTemplatedDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -1066,7 +1066,7 @@ func TestApplicationSetSelfReferenceTemplatedDestinationStillDeploysFrom(t *test
 // self-reference through the parsed_file_data path and expects the same facts.
 func TestApplicationSetSelfReferenceStructuredPathMatchesYAMLPath(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "repo-gitops",
 		Payload: map[string]any{
 			"artifact_type": "argocd",
@@ -1108,7 +1108,7 @@ func TestApplicationSetSelfReferenceStructuredPathMatchesYAMLPath(t *testing.T) 
 // carries the new evidence kind, and one RUNS_ON.
 func TestApplicationSetSelfReferenceResolvesToOneDeploysFrom(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -1215,7 +1215,7 @@ func wantControlConfigFacts(t *testing.T, evidence []EvidenceFact, stats Discove
 // repository and its platform is kept, with no discovery self-loop.
 func TestApplicationSetControlConfigEmitsControlToDeployedDeploysFrom(t *testing.T) {
 	t.Parallel()
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{
 		appSetConfigRepoSet("gitops-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-gitops", "prod", "other-service"),
 	}, appSetConfigRepoCatalog)
@@ -1227,7 +1227,7 @@ func TestApplicationSetControlConfigEmitsControlToDeployedDeploysFrom(t *testing
 // that the DEPLOYS_FROM edge does not depend on the destination.
 func TestApplicationSetControlConfigTemplatedDestinationStillDeploysFrom(t *testing.T) {
 	t.Parallel()
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{
 		appSetConfigRepoSet("gitops-repo", appSetTemplatedDestination),
 		appSetConfigRepoConfig("repo-gitops", "prod", "other-service"),
 	}, appSetConfigRepoCatalog)
@@ -1253,7 +1253,7 @@ func TestApplicationSetControlConfigFirstAppSetKeepsDetails(t *testing.T) {
 			"dest_namespace":         "svc",
 		}
 	}
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{{
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{{
 		ScopeID: "repo-gitops",
 		Payload: map[string]any{
 			"artifact_type": "argocd",
@@ -1289,7 +1289,7 @@ func TestApplicationSetControlConfigFirstAppSetKeepsDetails(t *testing.T) {
 // facts.
 func TestApplicationSetControlConfigStructuredPathMatchesYAMLPath(t *testing.T) {
 	t.Parallel()
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{
 		appSetStructuredEnvelope("gitops-repo", "other-service", "https://kubernetes.default.svc"),
 	}, appSetConfigRepoCatalog)
 
@@ -1336,7 +1336,7 @@ git:
 // fact must carry the bare name in deploy_repo_url and the usual 0.95.
 func TestApplicationSetIdentitySelfReferenceEmitsTemplateSource(t *testing.T) {
 	t.Parallel()
-	evidence := DiscoverEvidence([]facts.Envelope{
+	evidence := discoverEvidence(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetIdentityConfig("releaseName", "app-repo"),
 	}, appSetConfigRepoCatalog)
@@ -1381,7 +1381,7 @@ func TestApplicationSetBroadIdentityDoesNotEmitTemplateSource(t *testing.T) {
 		{"app", "app"},
 		{"service", "web"},
 	} {
-		evidence := DiscoverEvidence([]facts.Envelope{
+		evidence := discoverEvidence(t, []facts.Envelope{
 			appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 			appSetIdentityConfig(tc.key, tc.value),
 		}, catalog)
@@ -1459,7 +1459,7 @@ func TestApplicationSetRelationInvariants(t *testing.T) {
 				}
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
-					evidence := DiscoverEvidence(appSetInvariantEnvelopes(relation, structured, literal), appSetConfigRepoCatalog)
+					evidence := discoverEvidence(t, appSetInvariantEnvelopes(relation, structured, literal), appSetConfigRepoCatalog)
 
 					for _, fact := range evidence {
 						if fact.SourceRepoID != "" && fact.SourceRepoID == fact.TargetRepoID {
@@ -1653,7 +1653,7 @@ func TestApplicationSetTemplateSourceStatsCountsEachOutcome(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, stats := DiscoverEvidenceWithStats(tc.envelopes, appSetConfigRepoCatalog)
+			_, stats := discoverEvidenceWithStats(t, tc.envelopes, appSetConfigRepoCatalog)
 			if stats.ApplicationSetTemplateSource != tc.want {
 				t.Fatalf("stats = %+v, want %+v", stats.ApplicationSetTemplateSource, tc.want)
 			}
@@ -1665,7 +1665,7 @@ func TestApplicationSetTemplateSourceStatsCountsEachOutcome(t *testing.T) {
 // contract: the two emit outcomes equal the number of facts of their kind.
 func TestApplicationSetTemplateSourceStatsMatchEmittedFacts(t *testing.T) {
 	t.Parallel()
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{
 		appSetConfigRepoSet("app-repo", appSetLiteralDestination),
 		appSetConfigRepoConfig("repo-app", "prod", "app-repo"),
 		appSetConfigRepoConfig("repo-app", "staging", "app-repo"),

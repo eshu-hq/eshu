@@ -1,88 +1,98 @@
 {
-  "artifact_type": "terraform_hcl",
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": true,
-  "iac_runtime_evidence": {
-    "ByteSize": 318,
-    "Digest": "7940c5410ecf6efd76a0f3a079c4603095361737c0527c5f55474995812040da",
-    "Rejected": 0,
-    "State": "parsed_empty",
-    "TokenCount": 0,
-    "Values": null
-  },
-  "imports": [],
-  "is_dependency": false,
-  "lang": "hcl",
-  "observability_coverage_warnings": [],
-  "observability_declared_alert_rules": [],
-  "observability_declared_dashboards": [],
-  "observability_declared_datasources": [],
-  "observability_declared_folders": [],
-  "pagerduty_declarations": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1995666724/shared/resources.tf",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1995666724",
-  "terraform_backends": [],
-  "terraform_blocks": [],
-  "terraform_checks": [],
-  "terraform_data_sources": [
-    {
-      "data_name": "consumer",
-      "data_type": "aws_iam_policy_document",
-      "lang": "hcl",
-      "line_number": 1,
-      "name": "aws_iam_policy_document.consumer",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1995666724/shared/resources.tf",
-      "provider": "aws",
-      "resource_category": "security",
-      "resource_service": "iam"
-    }
-  ],
-  "terraform_ephemeral_resources": [],
-  "terraform_iam_ssm_config_reads": [
-    {
-      "actions": [
-        "ssm:GetParameter",
-        "ssm:GetParameters",
-        "ssm:GetParametersByPath"
-      ],
-      "lang": "hcl",
-      "line_number": 2,
-      "name": "payments-service",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1995666724/shared/resources.tf",
-      "resource": "arn:aws:ssm:us-east-1:123456789012:parameter/configd/payments-service/client/*",
-      "service_name": "payments-service"
-    }
-  ],
-  "terraform_imports": [],
-  "terraform_locals": [],
-  "terraform_lock_providers": [],
-  "terraform_modules": [],
-  "terraform_moved_blocks": [],
-  "terraform_outputs": [],
-  "terraform_providers": [],
-  "terraform_removed_blocks": [],
-  "terraform_repo_references": [
-    {
-      "byte_length": 80,
-      "byte_offset": 225,
-      "lang": "hcl",
-      "line_number": 10,
-      "name": "payments-service",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1995666724/shared/resources.tf",
-      "ref_kind": "config_path",
-      "value": "payments-service"
-    }
-  ],
-  "terraform_resources": [],
-  "terraform_runtime_service_modules": [],
-  "terraform_variables": [],
-  "terragrunt_configs": [],
-  "terragrunt_dependencies": [],
-  "terragrunt_include_warnings": null,
-  "terragrunt_inputs": [],
-  "terragrunt_locals": [],
-  "terragrunt_remote_states": [],
-  "variables": []
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "shared/resources.tf",
+  "source_sha256": "e6ccea89544c7fad7cb0d7c50b69c6b1905badf52fa46e9c42a46dea4819c319",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "779f505fbd71c8e81e24c48d38f0ab54b5b9004359bb7b20c9d3fff88b048af2",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 318,
+      "Digest": "7940c5410ecf6efd76a0f3a079c4603095361737c0527c5f55474995812040da",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/shared/resources.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [
+      {
+        "data_name": "consumer",
+        "data_type": "aws_iam_policy_document",
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "aws_iam_policy_document.consumer",
+        "path": "{{REPO_ROOT}}/shared/resources.tf",
+        "provider": "aws",
+        "resource_category": "security",
+        "resource_service": "iam"
+      }
+    ],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [
+      {
+        "actions": [
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath"
+        ],
+        "lang": "hcl",
+        "line_number": 2,
+        "name": "payments-service",
+        "path": "{{REPO_ROOT}}/shared/resources.tf",
+        "resource": "arn:aws:ssm:us-east-1:123456789012:parameter/configd/payments-service/client/*",
+        "service_name": "payments-service"
+      }
+    ],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [
+      {
+        "byte_length": 80,
+        "byte_offset": 225,
+        "lang": "hcl",
+        "line_number": 10,
+        "name": "payments-service",
+        "path": "{{REPO_ROOT}}/shared/resources.tf",
+        "ref_kind": "config_path",
+        "value": "payments-service"
+      }
+    ],
+    "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
 }

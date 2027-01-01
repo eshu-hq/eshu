@@ -64,7 +64,7 @@ func TestDiscoverEvidenceWithStatsTalliesCloudFormationOutcomes(t *testing.T) {
 		cfnExporter("repo-db", "shared-export"),
 	}
 
-	_, stats := DiscoverEvidenceWithStats(envelopes, nil)
+	_, stats := discoverEvidenceWithStats(t, envelopes, nil)
 	got := stats.CloudFormationCrossStack
 	if got.Resolved != 1 || got.NoExporter != 2 || got.MultiExporter != 1 || got.ConditionSkipped != 1 {
 		t.Fatalf("CloudFormationCrossStack = %+v, want Resolved=1 NoExporter=2 MultiExporter=1 ConditionSkipped=1", got)

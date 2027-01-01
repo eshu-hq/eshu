@@ -21,10 +21,10 @@ import (
 func TestDiscoverEvidenceEmptyInputs(t *testing.T) {
 	t.Parallel()
 
-	if result := DiscoverEvidence(nil, nil); result != nil {
+	if result := discoverEvidence(t, nil, nil); result != nil {
 		t.Errorf("got %v, want nil", result)
 	}
-	if result := DiscoverEvidence([]facts.Envelope{{}}, nil); result != nil {
+	if result := discoverEvidence(t, []facts.Envelope{{}}, nil); result != nil {
 		t.Errorf("got %v, want nil for empty catalog", result)
 	}
 }
@@ -46,7 +46,7 @@ func TestDiscoverTerraformEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service", "payments"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -81,7 +81,7 @@ func TestDiscoverTerraformEvidenceFromTfvarsPath(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service", "payments"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -107,7 +107,7 @@ func TestDiscoverTerraformGitHubEvidence(t *testing.T) {
 		{RepoID: "repo-api-gw", Aliases: []string{"api-gateway"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -138,7 +138,7 @@ func TestDiscoverTerraformRuntimeServiceModuleEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if !hasEvidenceKind(evidence, EvidenceKind("TERRAFORM_ECS_SERVICE")) {
 		t.Fatal("missing TERRAFORM_ECS_SERVICE evidence")
 	}
@@ -176,7 +176,7 @@ func TestDiscoverTerraformIAMSSMConfigReadEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var configRead *EvidenceFact
 	for i := range evidence {
@@ -221,7 +221,7 @@ func TestDiscoverTerraformConfigPathWithoutIAMReadStillProvisions(t *testing.T) 
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindTerraformConfigPath) {
 		t.Fatal("missing Terraform config path evidence")
@@ -253,7 +253,7 @@ func TestDiscoverTerraformModuleSourceEvidence(t *testing.T) {
 		{RepoID: "repo-shared-modules", Aliases: []string{"terraform-modules-shared"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if !hasEvidenceKind(evidence, EvidenceKindTerraformModuleSource) {
 		t.Fatal("missing TERRAFORM_MODULE_SOURCE evidence")
 	}
@@ -281,7 +281,7 @@ func TestDiscoverTerragruntModuleSourceEvidence(t *testing.T) {
 		{RepoID: "repo-terraform-module-eks", Aliases: []string{"terraform-module-eks"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if !hasEvidenceKind(evidence, EvidenceKindTerraformModuleSource) {
 		t.Fatal("missing TERRAFORM_MODULE_SOURCE evidence")
 	}
@@ -309,7 +309,7 @@ func TestDiscoverTerraformRegistryModuleSourceDoesNotCreateRepoEdge(t *testing.T
 		{RepoID: "repo-local-eks", Aliases: []string{"eks"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if hasRelationshipType(evidence, RelUsesModule) {
 		t.Fatalf("unexpected %q relationship evidence for registry module source", RelUsesModule)
 	}
@@ -332,7 +332,7 @@ func TestDiscoverHelmChartEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -374,7 +374,7 @@ func TestDiscoverHelmValuesEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -427,7 +427,7 @@ func TestDiscoverStructuredHelmEvidenceIncludesNormalizedFirstPartyDetails(t *te
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 3 {
 		t.Fatalf("len(evidence) = %d, want 3", len(evidence))
 	}
@@ -478,7 +478,7 @@ func TestDiscoverKustomizeEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) < 1 {
 		t.Fatalf("len = %d, want >= 1", len(evidence))
@@ -518,7 +518,7 @@ images:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindKustomizeResource) {
 		t.Fatal("missing KUSTOMIZE_RESOURCE_REFERENCE evidence")
@@ -554,7 +554,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -608,7 +608,7 @@ func TestDiscoverStructuredArgoCDEvidenceIncludesNormalizedFirstPartyDetails(t *
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 4 {
 		t.Fatalf("len(evidence) = %d, want 4", len(evidence))
 	}
@@ -687,7 +687,7 @@ func TestDiscoverStructuredArgoCDEvidenceMatchesApplicationMultiSourceRepos(t *t
 		{RepoID: "repo-config", Aliases: []string{"config-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len(evidence) = %d, want 2: %#v", len(evidence), evidence)
 	}
@@ -743,7 +743,7 @@ jobs:
 		{RepoID: "repo-deploy", Aliases: []string{"deployment-helm"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -791,7 +791,7 @@ jobs:
 		{RepoID: "repo-kustomize", Aliases: []string{"deployment-kustomize"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -830,7 +830,7 @@ jobs:
 		{RepoID: "repo-automation", Aliases: []string{"shared-automation", "example-org/shared-automation"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len = %d, want 2", len(evidence))
 	}
@@ -868,7 +868,7 @@ jobs:
 		{RepoID: "repo-automation", Aliases: []string{"shared-automation", "example-org/shared-automation"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len = %d, want 2", len(evidence))
 	}
@@ -908,7 +908,7 @@ func TestDiscoverGitHubActionsWorkflowInputRepositoriesEvidence(t *testing.T) {
 		{RepoID: "repo-core-automation", Aliases: []string{"example-org/shared-automation", "shared-automation"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 3 {
 		t.Fatalf("len(evidence) = %d, want 3", len(evidence))
 	}
@@ -954,7 +954,7 @@ jobs:
 		{RepoID: "repo-peter-evans-create-pr", Aliases: []string{"peter-evans/create-pull-request", "create-pull-request"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 2 {
 		t.Fatalf("len = %d, want 2", len(evidence))
 	}
@@ -997,7 +997,7 @@ jobs:
 		},
 	}
 
-	evidence := DiscoverEvidence(envelopes, nil)
+	evidence := discoverEvidence(t, envelopes, nil)
 	if len(evidence) != 2 {
 		t.Fatalf("len = %d, want 2", len(evidence))
 	}
@@ -1043,7 +1043,7 @@ func TestDiscoverDockerComposeEvidence(t *testing.T) {
 		{RepoID: "repo-checkout", Aliases: []string{"checkout-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 3 {
 		t.Fatalf("len = %d, want 3", len(evidence))
 	}
@@ -1089,7 +1089,7 @@ func TestDiscoverJenkinsSharedLibraryEvidence(t *testing.T) {
 		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1145,7 +1145,7 @@ func TestDiscoverJenkinsSharedLibraryEvidenceTrimsVersionSuffix(t *testing.T) {
 		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1189,7 +1189,7 @@ func TestDiscoverJenkinsGitHubRepositoryEvidence(t *testing.T) {
 		{RepoID: "repo-modules", Aliases: []string{"terraform-modules-aws"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1240,7 +1240,7 @@ func TestDiscoverAnsibleRoleReferenceEvidenceIncludesResolvedMetadata(t *testing
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1295,7 +1295,7 @@ func TestDiscoverDockerfileSourceLabelEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1331,7 +1331,7 @@ func TestDiscoverDockerfileBaseImageDoesNotEmitRepoEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0", len(evidence))
 	}
@@ -1372,7 +1372,7 @@ COPY --from=builder /out/app /app
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0 for Dockerfile stage aliases", len(evidence))
 	}
@@ -1457,7 +1457,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery) {
 		t.Fatal("missing ARGOCD_APPLICATIONSET_DISCOVERY evidence")
@@ -1516,7 +1516,7 @@ helm:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	discovery, ok := findEvidenceByKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery)
 	if !ok {
@@ -1590,7 +1590,7 @@ client:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery) {
 		t.Fatal("missing ApplicationSet discovery evidence")
@@ -1650,7 +1650,7 @@ helm:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	deploySource, ok := findEvidenceByKind(evidence, EvidenceKindArgoCDApplicationSetDeploySource)
 	if !ok {
@@ -1704,7 +1704,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery) {
 		t.Fatal("missing ApplicationSet discovery evidence")
@@ -1752,7 +1752,7 @@ spec:
 		{RepoID: "repo-service", Aliases: []string{"service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if !hasEvidenceKind(evidence, EvidenceKindArgoCDApplicationSetDiscovery) {
 		t.Fatal("missing ApplicationSet discovery evidence")
@@ -1779,7 +1779,7 @@ func TestDiscoverEvidenceSelfReferenceSkipped(t *testing.T) {
 		{RepoID: "repo-infra", Aliases: []string{"infra-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 0 {
 		t.Errorf("len = %d, want 0 (self-reference)", len(evidence))
@@ -1808,7 +1808,7 @@ func TestDiscoverEvidenceDeduplication(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	// Even with two identical matches in the same file, dedup by (kind, src, tgt, path).
 	if len(evidence) != 1 {
@@ -1886,6 +1886,16 @@ func TestIsKustomizeArtifact(t *testing.T) {
 	}
 }
 
+// isArgoCDArtifact is retained only as a test oracle for historical content
+// markers. Production discovery reads parser-emitted Argo CD buckets.
+func isArgoCDArtifact(artifactType, content string) bool {
+	if artifactType == "argocd" {
+		return true
+	}
+	return strings.Contains(content, "kind: Application") ||
+		strings.Contains(content, "kind: ApplicationSet")
+}
+
 func TestIsArgoCDArtifact(t *testing.T) {
 	t.Parallel()
 
@@ -1931,7 +1941,7 @@ func TestDiscoverEvidenceFromGoCollectorContentFacts(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1 (Go collector content fact format)", len(evidence))
@@ -1964,7 +1974,7 @@ func TestDiscoverEvidenceNormalizesScopedSourceRepositoryID(t *testing.T) {
 		{RepoID: "repository:r_payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -1995,7 +2005,7 @@ func TestDiscoverEvidenceFromGoCollectorHelmFacts(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1 (Helm chart via content_path/content_body)", len(evidence))
@@ -2029,7 +2039,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1 (ArgoCD via content_path/content_body)", len(evidence))
@@ -2121,7 +2131,7 @@ func TestDiscoverTerraformEvidenceCapturesByteOffset(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -2243,7 +2253,7 @@ func TestDiscoverTerraformEvidenceMultilineCapturesCorrectLine(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -2292,7 +2302,7 @@ func TestDiscoverEvidenceNoCommitSHAInEnvelopeDegradesSafely(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -2418,7 +2428,7 @@ func TestDiscoverJenkinsEvidenceCapturesCommitSHA(t *testing.T) {
 		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("no Jenkins evidence emitted")
 	}
@@ -2450,7 +2460,7 @@ func TestDiscoverJenkinsEvidenceNoCommitSHADegradesSafely(t *testing.T) {
 		{RepoID: "repo-pipelines", Aliases: []string{"pipelines"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("no Jenkins evidence emitted")
 	}
@@ -2490,7 +2500,7 @@ func TestDiscoverDockerfileEvidenceCapturesCommitSHA(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("no Dockerfile evidence emitted")
 	}
@@ -2528,7 +2538,7 @@ func TestDiscoverDockerfileEvidenceNoCommitSHADegradesSafely(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("no Dockerfile evidence emitted")
 	}
@@ -2562,7 +2572,7 @@ func TestDiscoverHelmEvidenceCapturesCommitSHA(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) == 0 {
 		t.Fatal("Helm chart extractor did not match — check alias")
 	}
@@ -2601,8 +2611,8 @@ func TestDiscoverEvidenceSkipsTombstonedEnvelopesAndContentIndex(t *testing.T) {
 		},
 	}
 
-	if got := DiscoverEvidence([]facts.Envelope{tombstonedTerraform}, catalog); len(got) != 0 {
-		t.Fatalf("DiscoverEvidence(tombstoned terraform) returned %d facts, want 0: %+v", len(got), got)
+	if got := discoverEvidence(t, []facts.Envelope{tombstonedTerraform}, catalog); len(got) != 0 {
+		t.Fatalf("discoverEvidence(t, tombstoned terraform) returned %d facts, want 0: %+v", len(got), got)
 	}
 
 	liveAppSet := facts.Envelope{
@@ -2653,7 +2663,7 @@ spec:
 		t.Fatalf("buildEvidenceIndexes(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
 	}
 
-	got := DiscoverEvidence([]facts.Envelope{liveAppSet, tombstonedConfigFile}, catalog)
+	got := discoverEvidence(t, []facts.Envelope{liveAppSet, tombstonedConfigFile}, catalog)
 	for _, ev := range got {
 		if ev.TargetRepoID == "repo-app" {
 			t.Fatalf("DiscoverEvidence synthesized edge to repo-app from tombstoned config file: %+v", ev)
@@ -2694,9 +2704,9 @@ spec:
 		},
 	}
 
-	refs := ResolveArgoCDGeneratorConfigRepos([]facts.Envelope{tombstonedAppSet}, catalog)
+	refs := resolveArgoCDGeneratorConfigRepos(t, []facts.Envelope{tombstonedAppSet}, catalog)
 	if len(refs) != 0 {
-		t.Fatalf("ResolveArgoCDGeneratorConfigRepos(tombstone) = %+v, want empty", refs)
+		t.Fatalf("resolveArgoCDGeneratorConfigRepos(t, tombstone) = %+v, want empty", refs)
 	}
 }
 
@@ -2715,17 +2725,17 @@ func TestDiscoverEvidenceSkipsTombstonedGCPCloudRelationship(t *testing.T) {
 		TargetAssetType:        strptr("secretmanager.googleapis.com/Secret"),
 		SupportState:           strptr("supported"),
 	})
-	if got := DiscoverEvidence([]facts.Envelope{live}, catalog); len(got) != 1 || got[0].EvidenceKind != EvidenceKindGCPCloudRelationship {
+	if got := discoverEvidence(t, []facts.Envelope{live}, catalog); len(got) != 1 || got[0].EvidenceKind != EvidenceKindGCPCloudRelationship {
 		t.Fatalf("live gcp_cloud_relationship = %+v, want 1 gcp_cloud_relationship evidence", got)
 	}
 
 	tombstoned := live
 	tombstoned.IsTombstone = true
-	if got := DiscoverEvidence([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
-		t.Fatalf("DiscoverEvidence(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
+	if got := discoverEvidence(t, []facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("discoverEvidence(t, tombstoned gcp_cloud_relationship) = %+v, want empty", got)
 	}
-	if got, _ := DiscoverEvidenceWithStats([]facts.Envelope{tombstoned}, catalog); len(got) != 0 {
-		t.Fatalf("DiscoverEvidenceWithStats(tombstoned gcp_cloud_relationship) = %+v, want empty", got)
+	if got, _ := discoverEvidenceWithStats(t, []facts.Envelope{tombstoned}, catalog); len(got) != 0 {
+		t.Fatalf("discoverEvidenceWithStats(t, tombstoned gcp_cloud_relationship) = %+v, want empty", got)
 	}
 }
 
@@ -2863,7 +2873,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -2901,7 +2911,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -2955,7 +2965,7 @@ spec:
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
@@ -3075,7 +3085,7 @@ func TestKustomizeInlinePolicyScalarsEmitNoEvidence(t *testing.T) {
 
 	t.Run("raw content only", func(t *testing.T) {
 		t.Parallel()
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-overlay",
 			Payload: map[string]any{
 				"relative_path": "overlays/prod/kustomization.yaml",
@@ -3089,7 +3099,7 @@ func TestKustomizeInlinePolicyScalarsEmitNoEvidence(t *testing.T) {
 	t.Run("content plus real parsed_file_data", func(t *testing.T) {
 		t.Parallel()
 		parsed := parseFixtureForTest(t, "kustomization.yaml", kustomizeInlinePolicyFixture)
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-overlay",
 			Payload: map[string]any{
 				"relative_path":    "overlays/prod/kustomization.yaml",
@@ -3140,7 +3150,7 @@ resources:
 
 	t.Run("raw content only", func(t *testing.T) {
 		t.Parallel()
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-overlay",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "content": source},
 		}}, catalog)
@@ -3151,7 +3161,7 @@ resources:
 	t.Run("structured parsed_file_data only", func(t *testing.T) {
 		t.Parallel()
 		parsed := parseFixtureForTest(t, "kustomization.yaml", source)
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-overlay",
 			Payload: map[string]any{"relative_path": "kustomization.yaml", "parsed_file_data": parsed},
 		}}, catalog)
@@ -3175,7 +3185,7 @@ images:
   - name: ghcr.io/kyverno/policy-reporter
     newName: registry.example.test/kyverno/policy-reporter
 `
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "repo-overlay",
 		Payload: map[string]any{"relative_path": "kustomization.yaml", "content": source},
 	}}, shortNamedCatalog())
@@ -3219,7 +3229,7 @@ dependencies:
 func TestChartYAMLFreeTextEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "repo-deploy",
 		Payload: map[string]any{
 			"artifact_type": "helm",
@@ -3251,8 +3261,7 @@ func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
 	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
-	attachHelmHomeAndSources(parsed)
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "repo-deploy",
 		Payload: map[string]any{
 			"artifact_type":    "helm",
@@ -3282,8 +3291,7 @@ func TestChartYAMLStructuredLegOnlyPreservesTruePositives(t *testing.T) {
 	t.Parallel()
 
 	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
-	attachHelmHomeAndSources(parsed)
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "repo-deploy",
 		Payload: map[string]any{
 			"artifact_type":    "helm",
@@ -3327,7 +3335,7 @@ func TestDiscoverDockerComposeEvidencePromotesBuildContextAndImageReferences(t *
 		{RepoID: "repo-checkout", Aliases: []string{"checkout-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 3 {
 		t.Fatalf("len = %d, want 3", len(evidence))
 	}
@@ -3400,7 +3408,7 @@ func TestDiscoverDockerComposeEvidenceSupportsBuildShorthandContext(t *testing.T
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1", len(evidence))
 	}
@@ -3474,7 +3482,7 @@ func TestDiscoverGCPCloudRelationshipEvidenceFromRealEmitterEnvelope(t *testing.
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1: %#v", len(evidence), evidence)
 	}
@@ -3522,7 +3530,7 @@ func TestDiscoverGCPCloudRelationshipEvidenceRejectsUnsupportedSchemaMajor(t *te
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	if evidence := DiscoverEvidence(envelopes, catalog); len(evidence) != 0 {
+	if evidence := discoverEvidence(t, envelopes, catalog); len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0 for unsupported schema major: %#v", len(evidence), evidence)
 	}
 }
@@ -3554,7 +3562,7 @@ func TestDiscoverGCPCloudRelationshipEvidenceFromCatalogAnchoredResourceReferenc
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	if len(evidence) != 1 {
 		t.Fatalf("len = %d, want 1: %#v", len(evidence), evidence)
@@ -3607,7 +3615,7 @@ func TestDiscoverGCPEvidenceRequiresSourceAndTargetCatalogMatches(t *testing.T) 
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0 for one-sided GCP catalog match: %#v", len(evidence), evidence)
 	}
@@ -3644,7 +3652,7 @@ func TestDiscoverGCPCloudRelationshipSkipsAmbiguousOrSelfMatches(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0 for ambiguous or self GCP matches: %#v", len(evidence), evidence)
 	}
@@ -3706,7 +3714,7 @@ func TestDiscoverGCPNonResolverFactsDoNotEmitRelationshipEvidence(t *testing.T) 
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len = %d, want 0 for non-resolver GCP facts: %#v", len(evidence), evidence)
 	}

@@ -1,89 +1,99 @@
 {
-  "artifact_type": "terraform_hcl",
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": true,
-  "iac_runtime_evidence": {
-    "ByteSize": 242,
-    "Digest": "05ed358e5264a1cc2b15ead77973ab065baa6af58f916d26f33a0d703c6add2e",
-    "Rejected": 0,
-    "State": "parsed_empty",
-    "TokenCount": 0,
-    "Values": null
-  },
-  "imports": [],
-  "is_dependency": false,
-  "lang": "hcl",
-  "observability_coverage_warnings": [],
-  "observability_declared_alert_rules": [],
-  "observability_declared_dashboards": [],
-  "observability_declared_datasources": [],
-  "observability_declared_folders": [],
-  "packer_metadata": {
-    "ansible_playbooks": [
-      {
-        "line_number": 8,
-        "playbook_file": "playbooks/payments-ansible.yml",
-        "provisioner_type": "ansible"
-      }
-    ],
-    "sources": [
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "packer/payments.pkr.hcl",
+  "source_sha256": "e3d08b219f2258b9e7b8371b438b170c584f04fb3a630a64e5e3ff16ca8a747a",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "43418ab53b87fde0a577b9be3b0e561cc4e857d24c516280a7a75436069f3744",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 242,
+      "Digest": "05ed358e5264a1cc2b15ead77973ab065baa6af58f916d26f33a0d703c6add2e",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "packer_metadata": {
+      "ansible_playbooks": [
+        {
+          "line_number": 8,
+          "playbook_file": "playbooks/payments-ansible.yml",
+          "provisioner_type": "ansible"
+        }
+      ],
+      "sources": [
+        {
+          "builder_type": "amazon-ebs",
+          "line_number": 1,
+          "name": "payments",
+          "source_ami_filter_name": "golden-base-ami-*"
+        }
+      ]
+    },
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/packer/payments.pkr.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": [
       {
         "builder_type": "amazon-ebs",
+        "config_kind": "packer_source",
+        "lang": "hcl",
         "line_number": 1,
-        "name": "payments",
-        "source_ami_filter_name": "golden-base-ami-*"
+        "name": "packer_source:amazon-ebs.payments",
+        "source_ami_filter_name": "golden-base-ami-*",
+        "source_cache_withheld": true,
+        "source_format": "packer_hcl",
+        "source_name": "payments"
+      },
+      {
+        "config_kind": "packer_provisioner",
+        "lang": "hcl",
+        "line_number": 8,
+        "name": "packer_provisioner:ansible:8",
+        "playbook_file": "playbooks/payments-ansible.yml",
+        "provisioner_type": "ansible",
+        "source_cache_withheld": true,
+        "source_format": "packer_hcl"
       }
     ]
-  },
-  "pagerduty_declarations": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1694441890/packer/payments.pkr.hcl",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-1694441890",
-  "terraform_backends": [],
-  "terraform_blocks": [],
-  "terraform_checks": [],
-  "terraform_data_sources": [],
-  "terraform_ephemeral_resources": [],
-  "terraform_iam_ssm_config_reads": [],
-  "terraform_imports": [],
-  "terraform_locals": [],
-  "terraform_lock_providers": [],
-  "terraform_modules": [],
-  "terraform_moved_blocks": [],
-  "terraform_outputs": [],
-  "terraform_providers": [],
-  "terraform_removed_blocks": [],
-  "terraform_repo_references": [],
-  "terraform_resources": [],
-  "terraform_runtime_service_modules": [],
-  "terraform_variables": [],
-  "terragrunt_configs": [],
-  "terragrunt_dependencies": [],
-  "terragrunt_inputs": [],
-  "terragrunt_locals": [],
-  "terragrunt_remote_states": [],
-  "variables": [
-    {
-      "builder_type": "amazon-ebs",
-      "config_kind": "packer_source",
-      "lang": "hcl",
-      "line_number": 1,
-      "name": "packer_source:amazon-ebs.payments",
-      "source_ami_filter_name": "golden-base-ami-*",
-      "source_cache_withheld": true,
-      "source_format": "packer_hcl",
-      "source_name": "payments"
-    },
-    {
-      "config_kind": "packer_provisioner",
-      "lang": "hcl",
-      "line_number": 8,
-      "name": "packer_provisioner:ansible:8",
-      "playbook_file": "playbooks/payments-ansible.yml",
-      "provisioner_type": "ansible",
-      "source_cache_withheld": true,
-      "source_format": "packer_hcl"
-    }
-  ]
+  }
 }

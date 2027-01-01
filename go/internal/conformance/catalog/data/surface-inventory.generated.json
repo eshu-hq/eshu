@@ -2873,6 +2873,11 @@
     },
     {
       "category": "command",
+      "name": "record-parser-file",
+      "readiness": "implemented"
+    },
+    {
+      "category": "command",
       "name": "reducer",
       "readiness": "implemented"
     },

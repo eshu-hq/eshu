@@ -128,8 +128,8 @@ func TestAppendBackendVarInputToContextTfvars(t *testing.T) {
 		content string
 		want    int
 	}{
-		{"tfvars with content", "envs/prod.tfvars", `{"aws_region":"us-east-1"}`, 1},
-		{"tfvars empty content", "envs/prod.tfvars", "", 0},
+		{"tfvars with structured scalars", "envs/prod.tfvars", `{"aws_region":"us-east-1"}`, 1},
+		{"tfvars empty structured scalars", "envs/prod.tfvars", "", 0},
 		{"tfvars whitespace content", "envs/prod.tfvars", "  \n\t ", 0},
 		{"tfvars json with content", "envs/prod.tfvars.json", `{"aws_region":"us-east-1"}`, 1},
 		{"tfvars json empty content", "envs/prod.tfvars.json", "", 0},

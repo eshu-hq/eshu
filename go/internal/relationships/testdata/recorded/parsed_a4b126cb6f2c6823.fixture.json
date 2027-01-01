@@ -1,32 +1,42 @@
 {
-  "chef_cookbooks": [
-    {
-      "git_source": "",
-      "lang": "berksfile",
-      "line_number": 16,
-      "name": "nginx",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
-      "source_kind": "supermarket",
-      "version": "~\u003e 12.0"
-    },
-    {
-      "branch": "main",
-      "git_source": "https://github.com/acme/deployable-source",
-      "lang": "berksfile",
-      "line_number": 18,
-      "name": "acme-base",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
-      "source_kind": "git"
-    }
-  ],
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": false,
-  "imports": [],
-  "is_dependency": false,
-  "lang": "berksfile",
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478",
-  "variables": []
+  "schema_version": "1",
+  "language": "berksfile",
+  "source_file": "Berksfile",
+  "source_sha256": "a4b126cb6f2c6823adde5201e0ccef261b3847f8f91dd8116b2aae058168a140",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "21f79073802d726fd1c416072d70c6aa436da0a1f2800b95c16951a4a8212470",
+  "payload": {
+    "chef_cookbooks": [
+      {
+        "git_source": "",
+        "lang": "berksfile",
+        "line_number": 16,
+        "name": "nginx",
+        "path": "{{REPO_ROOT}}/Berksfile",
+        "source_kind": "supermarket",
+        "version": "~\u003e 12.0"
+      },
+      {
+        "branch": "main",
+        "git_source": "https://github.com/acme/deployable-source",
+        "lang": "berksfile",
+        "line_number": 18,
+        "name": "acme-base",
+        "path": "{{REPO_ROOT}}/Berksfile",
+        "source_kind": "git"
+      }
+    ],
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "berksfile",
+    "path": "{{REPO_ROOT}}/Berksfile",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
 }

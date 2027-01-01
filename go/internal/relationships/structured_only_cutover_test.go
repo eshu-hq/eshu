@@ -10,8 +10,6 @@ import (
 )
 
 func TestStructuredOnlyCutoverIgnoresRawContentAndReadsParserBuckets(t *testing.T) {
-	t.Setenv("ESHU_RELATIONSHIPS_DISABLE_PARSER_ENRICH", "1")
-
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service", "example-org/payments-service"}},
 		{RepoID: "repo-modules", Aliases: []string{"shared-modules"}},
@@ -32,7 +30,7 @@ func TestStructuredOnlyCutoverIgnoresRawContentAndReadsParserBuckets(t *testing.
 	})
 
 	t.Run("structured terraform_repo_references emit app_repo evidence", func(t *testing.T) {
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-infra",
 			Payload: map[string]any{
 				"artifact_type": "terraform",
@@ -64,7 +62,7 @@ func TestStructuredOnlyCutoverIgnoresRawContentAndReadsParserBuckets(t *testing.
 	})
 
 	t.Run("structured docker_compose_services emit image evidence", func(t *testing.T) {
-		evidence := DiscoverEvidence([]facts.Envelope{{
+		evidence := discoverEvidence(t, []facts.Envelope{{
 			ScopeID: "repo-app",
 			Payload: map[string]any{
 				"artifact_type": "docker_compose",

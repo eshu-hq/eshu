@@ -1,88 +1,98 @@
 {
-  "analytics_models": [],
-  "classes": [],
-  "cloudformation_conditions": [],
-  "cloudformation_cross_stack_exports": [],
-  "cloudformation_cross_stack_imports": [],
-  "cloudformation_outputs": [],
-  "cloudformation_parameters": [],
-  "cloudformation_resources": [],
-  "dashboard_assets": [],
-  "data_assets": [],
-  "data_columns": [],
-  "data_contracts": [],
-  "data_governance_annotations": [],
-  "data_intelligence_coverage": {
-    "confidence": 0,
-    "state": "unavailable",
-    "unresolved_references": []
-  },
-  "data_owners": [],
-  "data_quality_checks": [],
-  "data_relationships": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": false,
-  "iac_runtime_evidence": {
-    "ByteSize": 207,
-    "Digest": "5f6cabc693c1b5f09fcbbe9ca9ca73db0f9d9f56b37ab3b1042f5ae0cc31697d",
-    "Rejected": 0,
-    "State": "parsed_empty",
-    "TokenCount": 0,
-    "Values": null
-  },
-  "imports": [],
-  "is_dependency": false,
-  "json_metadata": {
-    "top_level_keys": [
-      "builders",
-      "provisioners"
-    ]
-  },
-  "lang": "json",
-  "module_inclusions": [],
-  "modules": [],
-  "packer_metadata": {
-    "ansible_playbooks": [
-      {
-        "line_number": 3,
-        "playbook_file": "playbooks/payments-ansible.yml",
-        "provisioner_type": "ansible"
-      }
-    ],
-    "sources": [
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "packer/web.pkr.json",
+  "source_sha256": "8cf5781c8bedc3d2cf742622333438ba2bf6c7ad6d9e0d70905f125d41b74426",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "83056dbf73d3b53792d58a1a1e1ae0fcecff8304ba2c4fd4aa00f35a8e0cfe6e",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "iac_runtime_evidence": {
+      "ByteSize": 207,
+      "Digest": "5f6cabc693c1b5f09fcbbe9ca9ca73db0f9d9f56b37ab3b1042f5ae0cc31697d",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "builders",
+        "provisioners"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "packer_metadata": {
+      "ansible_playbooks": [
+        {
+          "line_number": 3,
+          "playbook_file": "playbooks/payments-ansible.yml",
+          "provisioner_type": "ansible"
+        }
+      ],
+      "sources": [
+        {
+          "builder_type": "amazon-ebs",
+          "line_number": 2,
+          "name": "builder_0",
+          "source_ami_filter_name": "golden-base-ami-*"
+        }
+      ]
+    },
+    "path": "{{REPO_ROOT}}/packer/web.pkr.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
       {
         "builder_type": "amazon-ebs",
+        "config_kind": "packer_source",
+        "lang": "json",
         "line_number": 2,
-        "name": "builder_0",
-        "source_ami_filter_name": "golden-base-ami-*"
+        "name": "packer_source:amazon-ebs.builder_0",
+        "source_ami_filter_name": "golden-base-ami-*",
+        "source_cache_withheld": true,
+        "source_format": "packer_json",
+        "source_name": "builder_0"
+      },
+      {
+        "config_kind": "packer_provisioner",
+        "lang": "json",
+        "line_number": 3,
+        "name": "packer_provisioner:ansible:3",
+        "playbook_file": "playbooks/payments-ansible.yml",
+        "provisioner_type": "ansible",
+        "source_cache_withheld": true,
+        "source_format": "packer_json"
       }
     ]
-  },
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2488489061/packer/web.pkr.json",
-  "query_executions": [],
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2488489061",
-  "variables": [
-    {
-      "builder_type": "amazon-ebs",
-      "config_kind": "packer_source",
-      "lang": "json",
-      "line_number": 2,
-      "name": "packer_source:amazon-ebs.builder_0",
-      "source_ami_filter_name": "golden-base-ami-*",
-      "source_cache_withheld": true,
-      "source_format": "packer_json",
-      "source_name": "builder_0"
-    },
-    {
-      "config_kind": "packer_provisioner",
-      "lang": "json",
-      "line_number": 3,
-      "name": "packer_provisioner:ansible:3",
-      "playbook_file": "playbooks/payments-ansible.yml",
-      "provisioner_type": "ansible",
-      "source_cache_withheld": true,
-      "source_format": "packer_json"
-    }
-  ]
+  }
 }

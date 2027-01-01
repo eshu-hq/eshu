@@ -101,9 +101,10 @@ func probePartition(i int) backfill.ScopeGenerationPartition {
 
 // probeFactRow is partition i's content fact: it names the next repository.
 func probeFactRow(i int) []any {
+	target := fmt.Sprintf("svc-%02d-repo", (i+1)%probeCorpusSize)
 	payload := fmt.Sprintf(
-		`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"svc-%02d-repo\""}`,
-		probeRepo(i), (i+1)%probeCorpusSize)
+		`{"repo_id":%q,"artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"%s\"","parsed_file_data":{"terraform_repo_references":[{"ref_kind":"app_repo","value":"%s","name":"%s"}]}}`,
+		probeRepo(i), target, target, target)
 	id := fmt.Sprintf("fact-%02d", i)
 	return []any{
 		id, probeScope(i), probeGen(i), "content", "stable-" + id, "v1", "git",

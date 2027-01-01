@@ -88,6 +88,21 @@ const DeferredRelationshipFamilyFluxGitRepositoryMarkerSQL = `(
             AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'flux_git_repositories') > 0
           )`
 
+// DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL admits a "file" fact
+// whose parser captured a non-empty salt_gitfs_remotes array. Structured Salt
+// extraction covers YAML-admitted Salt configs (*.yaml / *.yml). Non-YAML
+// master.d/*.conf and extensionless master files remain raw_text in
+// eshu-parser and are not represented in this bucket. The YAML parser
+// serializes an empty salt_gitfs_remotes: [] into every YAML file, so the
+// jsonb_typeof array guard plus a non-empty length check admits only a file
+// whose parser actually captured a gitfs remote.
+// Exported for the root relationship-family guard proof, which pins each
+// marker arm inside the shipped candidate predicate (issue #7794 seam).
+const DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL = `(
+            jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') = 'array'
+            AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') > 0
+          )`
+
 // deferredRelationshipFamilyArtifactTypeListSQL is the extractor-family
 // artifact_type set shared by the fact-payload candidate predicate and the
 // sidecar predicate (issue #10875). Both predicates embed this exact
@@ -135,6 +150,7 @@ const DeferredRelationshipFamilySidecarPredicateSQL = `(
           OR ((ref.artifact_type_norm = 'argocd' OR ref.path_norm ~ ` + deferredRelationshipFamilyYamlSuffixPatternSQL + `) AND ref.content_argocd_kind)
           OR ((ref.path_norm ~ ` + deferredRelationshipFamilyYamlSuffixPatternSQL + `) AND ref.content_salt_gitfs)
           OR ref.flux_git_nonempty
+          OR ref.salt_gitfs_nonempty
         )`
 
 // DeferredRelationshipFamilySidecarMarkerArmSQL selects version-1 sidecar
@@ -155,6 +171,7 @@ const DeferredRelationshipFamilyCandidatePredicateSQL = `(
           OR ` + deferredRelationshipFamilyArgoCDContentMarkerSQL + `
           OR ` + DeferredRelationshipFamilySaltGitfsContentMarkerSQL + `
           OR ` + DeferredRelationshipFamilyFluxGitRepositoryMarkerSQL + `
+          OR ` + DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL + `
         )`
 
 // DeferredRelationshipFamilyPayloadFactsFilterSQL is the WHERE arm the

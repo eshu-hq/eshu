@@ -19,7 +19,10 @@
 // parsed_file_data buckets and never reparse raw YAML, JSON, Groovy, or HCL.
 // Kustomize, Argo CD, Helm, Ansible, Terraform, Crossplane packages, Docker
 // Compose, GitHub Actions, Puppet, Chef, Salt, and Jenkins all read those
-// buckets. Content-only facts emit no format evidence.
+// buckets. Content-only facts emit no format evidence. Structured Salt
+// extraction covers YAML-admitted Salt configs (*.yaml / *.yml); non-YAML
+// master.d/*.conf and extensionless master files remain raw_text in
+// eshu-parser and never populate salt_gitfs_remotes.
 // boundary_guard_test.go freezes the exact non-test .go file allowlist and
 // forbids raw YAML/HCL imports under this package; new format parsers belong
 // in eshu-parser per docs/internal/design/iac-fact-schema-cutover-contract.md.

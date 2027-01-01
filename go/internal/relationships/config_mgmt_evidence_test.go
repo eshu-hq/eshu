@@ -69,7 +69,7 @@ func TestDiscoverAnsibleRoleReferenceEvidence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			if len(evidence) != 1 {
 				t.Fatalf("len = %d, want 1", len(evidence))
 			}
@@ -173,7 +173,7 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			if len(evidence) != 1 {
 				t.Fatalf("len = %d, want 1", len(evidence))
 			}
@@ -220,7 +220,7 @@ func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
-	for _, ev := range DiscoverEvidence(envelopes, catalog) {
+	for _, ev := range discoverEvidence(t, envelopes, catalog) {
 		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference {
 			t.Fatalf("Kustomize overlay without kind leaked Ansible evidence: %+v", ev)
 		}
@@ -356,8 +356,9 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			if tc.name == "content-only fact" {
+				evidence = DiscoverEvidence(tc.envelopes, catalog)
 				if len(evidence) != 0 {
 					t.Fatalf("content-only Ansible discovery = %+v, want none", evidence)
 				}
@@ -484,7 +485,7 @@ func TestChefCookbooksB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var chefEvidence *EvidenceFact
 	for i := range evidence {
@@ -605,7 +606,7 @@ func TestPuppetPlatformModulesB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var puppetEvidence *EvidenceFact
 	for i := range evidence {
@@ -698,9 +699,7 @@ func TestDiscoverSaltEvidenceIgnoresNonGitfsConfig(t *testing.T) {
 // GitHub Actions / other YAML file that merely mentions the string in a comment,
 // a value, or a nested field is not misrouted to the Salt emitter (review #4030).
 func TestIsSaltGitfsArtifact(t *testing.T) {
-	t.Setenv("ESHU_RELATIONSHIPS_DISABLE_PARSER_ENRICH", "1")
-
-	evidence := DiscoverEvidence([]facts.Envelope{{
+	evidence := discoverEvidence(t, []facts.Envelope{{
 		ScopeID: "salt-formulas",
 		Payload: map[string]any{
 			"relative_path": "master.yaml",
@@ -761,7 +760,7 @@ func TestSaltFormulasB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var saltEvidence *EvidenceFact
 	for i := range evidence {
@@ -847,7 +846,7 @@ func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
 		{RepoID: "repo-payments-ansible", Aliases: []string{"payments-ansible"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var hclAMI, hclPlaybook, jsonAMI, jsonPlaybook bool
 	for _, ev := range evidence {
@@ -871,8 +870,6 @@ func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
 }
 
 func TestDiscoverPackerWithoutParsedMetadataEmitsNoEvidence(t *testing.T) {
-	t.Setenv("ESHU_RELATIONSHIPS_DISABLE_PARSER_ENRICH", "1")
-
 	envelopes := []facts.Envelope{
 		{
 			ScopeID: "repo-payments-ami",
@@ -917,19 +914,19 @@ build {
 func TestIsPackerArtifactPredicates(t *testing.T) {
 	t.Parallel()
 
-	if !isPackerArtifact("", "packer/app.pkr.hcl", nil, "", nil) {
+	if !isPackerArtifact("", "packer/app.pkr.hcl", nil) {
 		t.Fatal("expected .pkr.hcl path to be detected as Packer artifact")
 	}
-	if !isPackerArtifact("", "packer/app.pkr.json", nil, "", nil) {
+	if !isPackerArtifact("", "packer/app.pkr.json", nil) {
 		t.Fatal("expected .pkr.json path to be detected as Packer artifact")
 	}
-	if isPackerArtifact("", "packer/template.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
+	if isPackerArtifact("", "packer/template.json", nil) {
 		t.Fatal("content-only JSON without packer_metadata must not be detected as Packer")
 	}
-	if isPackerArtifact("", "package.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
+	if isPackerArtifact("", "package.json", nil) {
 		t.Fatal("expected excluded package.json not to be detected as Packer artifact")
 	}
-	if isPackerArtifact("", "config/app.json", nil, `{"name":"web"}`, nil) {
+	if isPackerArtifact("", "config/app.json", nil) {
 		t.Fatal("expected non-Packer JSON not to be detected as Packer artifact")
 	}
 }
@@ -1030,7 +1027,7 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			evidence := discoverEvidence(t, tc.envelopes, catalog)
 			var gotJava, gotTomcat bool
 			for _, ev := range evidence {
 				if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-java-role" {
@@ -1128,7 +1125,7 @@ func TestAnsiblePathDoesNotHijackPackerTerraformHelmAndHandlesBOMVault(t *testin
 		{RepoID: "repo-shared-chart", Aliases: []string{"shared-chart-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	var gotPackerAMI, gotPackerPB, gotTF, gotHelm bool
 	for _, ev := range evidence {
 		switch {

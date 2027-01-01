@@ -167,6 +167,10 @@ func (s *CloudFormationCrossStackStats) Record(outcome string) {
 }
 
 // PackerParseErrorStats counts Packer template parse errors during discovery.
+// Core discovery no longer reparses Packer HCL or JSON: malformed templates
+// arrive without packer_metadata and emit neither evidence nor a parse-error
+// tally. The fields remain so existing stats consumers keep a stable shape;
+// both stay zero after the raw-parse retirement.
 type PackerParseErrorStats struct {
 	HCL  int
 	JSON int

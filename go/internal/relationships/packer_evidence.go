@@ -14,7 +14,7 @@ import (
 // PackerParseErrorStats aliases the Layer 0 Packer parse-error stats.
 type PackerParseErrorStats = relcontract.PackerParseErrorStats
 
-func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any, content string, stats *DiscoveryStats) bool {
+func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any) bool {
 	if artifactType == "packer" {
 		return true
 	}
@@ -27,8 +27,6 @@ func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]a
 	if packer.IsHCLPath(lower) || strings.HasSuffix(lower, ".pkr.json") {
 		return true
 	}
-	_ = content
-	_ = stats
 	return false
 }
 

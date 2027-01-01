@@ -92,7 +92,7 @@ func TestGitHubActionsRefPinParity_RelationshipsPath(t *testing.T) {
 		{RepoID: "repo-octo-repo", Aliases: []string{"octo-repo"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var got []ghaRefPin
 	for _, fact := range evidence {
@@ -393,7 +393,7 @@ func TestJenkinsCIPipelinesB7FixtureResolves(t *testing.T) {
 		{RepoID: "deployable-source", Aliases: []string{"deployable-source"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 
 	var jenkinsEvidence *EvidenceFact
 	for i := range evidence {
@@ -438,7 +438,7 @@ func TestAnsibleJenkinsFixtureEmitsControllerRepoEvidence(t *testing.T) {
 	parsedJenkinsfile["github_repositories"] = []any{
 		map[string]any{"repo_name": "automation-configs", "name": "automation-configs"},
 	}
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "controller-service",

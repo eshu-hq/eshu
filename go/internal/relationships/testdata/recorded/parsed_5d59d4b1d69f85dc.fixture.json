@@ -1,50 +1,60 @@
 {
-  "ansible_playbook_hints": [],
-  "classes": [],
-  "entry_points": [],
-  "fingerprint_stats": {
-    "below_floor": 0,
-    "fingerprinted": 0,
-    "has_error": 0,
-    "micros_total": 0,
-    "no_body": 0
-  },
-  "function_calls": [],
-  "functions": [
-    {
-      "dead_code_root_kinds": [
-        "groovy.jenkins_pipeline_entrypoint"
-      ],
-      "end_line": 5,
-      "framework": "jenkins",
-      "line_number": 5,
-      "name": "Jenkinsfile"
-    }
-  ],
-  "github_repositories": [
-    {
-      "line_number": 11,
-      "name": "deployable-source",
-      "repo_name": "deployable-source",
-      "repo_ref": "acme/deployable-source",
-      "url": "https://github.com/acme/deployable-source"
-    }
-  ],
-  "has_pre_deploy": false,
-  "iac_relevant": false,
-  "imports": [],
-  "is_dependency": false,
-  "lang": "groovy",
-  "module_inclusions": [],
-  "modules": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-133255398/Jenkinsfile",
-  "pipeline_calls": [],
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-133255398",
-  "shared_libraries": [],
-  "shared_library_references": [],
-  "shell_commands": [
-    "./deploy.sh"
-  ],
-  "use_configd": null,
-  "variables": []
+  "schema_version": "1",
+  "language": "groovy",
+  "source_file": "Jenkinsfile",
+  "source_sha256": "5d59d4b1d69f85dc42956f19755aa47051416b164b531cdf85b7224e86cde0e4",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "0c4e165c4085ada701bafcfccaff48485b4ccf1c83b8bcafb359f861258ca4b8",
+  "payload": {
+    "ansible_playbook_hints": [],
+    "classes": [],
+    "entry_points": [],
+    "fingerprint_stats": {
+      "below_floor": 0,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 0,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "dead_code_root_kinds": [
+          "groovy.jenkins_pipeline_entrypoint"
+        ],
+        "end_line": 5,
+        "framework": "jenkins",
+        "line_number": 5,
+        "name": "Jenkinsfile"
+      }
+    ],
+    "github_repositories": [
+      {
+        "line_number": 11,
+        "name": "deployable-source",
+        "repo_name": "deployable-source",
+        "repo_ref": "acme/deployable-source",
+        "url": "https://github.com/acme/deployable-source"
+      }
+    ],
+    "has_pre_deploy": false,
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "groovy",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/Jenkinsfile",
+    "pipeline_calls": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "shared_libraries": [],
+    "shared_library_references": [],
+    "shell_commands": [
+      "./deploy.sh"
+    ],
+    "use_configd": null,
+    "variables": []
+  }
 }

@@ -212,6 +212,22 @@ func TestDeferredRelationshipFamilyGuardKeepsFluxGitRepositoryCarveOut(t *testin
 	}
 }
 
+func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{
+		"jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') = 'array'",
+		"jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') > 0",
+	} {
+		if !strings.Contains(guardedCandidatePredicateSQL, want) {
+			t.Fatalf("relationship-family predicate missing Salt gitfs structured carve-out fragment %q", want)
+		}
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
+		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+}
+
 func TestDeferredRelationshipFamilyGuardPathGatesSaltGitfsFallback(t *testing.T) {
 	t.Parallel()
 

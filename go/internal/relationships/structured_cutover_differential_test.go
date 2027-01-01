@@ -161,11 +161,11 @@ ansible_roles:
 // TestStructuredKustomizeCoversEveryRawValue for Helm Chart.yaml:
 //   - On dependency-only fixtures, discoverStructuredHelmEvidence covers every
 //     raw value from discoverHelmEvidence.
-//   - On real eshu-parser v0.4.0 output for chartFreeTextFixture (which emits
-//     name/dependencies/dependency_repositories only, without home/sources)
-//     paired with a sibling content fact, DiscoverEvidence preserves all four
-//     targets (repo-billing, repo-inventory, repo-orders, repo-shipping) with
-//     zero loss and zero duplicates.
+//   - On real eshu-parser v0.5.0 output for chartFreeTextFixture (which emits
+//     home, sources, dependencies, and dependency_repositories) paired with a
+//     sibling content fact, DiscoverEvidence preserves all four targets
+//     (repo-billing, repo-inventory, repo-orders, repo-shipping) with zero
+//     loss and zero duplicates.
 //   - When helm_charts also carries structured home/sources attributes,
 //     discoverStructuredHelmEvidence covers every raw value including home and
 //     sources directly.
@@ -195,17 +195,13 @@ dependencies:
 			"repo-checkout", "Chart.yaml", "sha-helm-1", payload, nil, structuredMatcher, structuredSeen,
 		)
 
-		structuredKeys := evidenceTargetKinds(structured)
-		if len(structuredKeys) == 0 {
-			t.Fatal("structured Helm path produced no evidence; fixture does not match catalog")
-		}
+		requirePairs(t, structured, "HELM_CHART_REFERENCE->repo-redis-chart")
 	})
 
-	t.Run("v0.4.0 file plus sibling content preserves all four chartFreeTextFixture targets", func(t *testing.T) {
+	t.Run("v0.5.0 file plus sibling content preserves all four chartFreeTextFixture targets", func(t *testing.T) {
 		t.Parallel()
 
 		parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
-		attachHelmHomeAndSources(parsed)
 		envelopes := []facts.Envelope{
 			{
 				FactKind: "file",
@@ -227,7 +223,7 @@ dependencies:
 			},
 		}
 
-		dual := DiscoverEvidence(envelopes, shortNamedCatalog())
+		dual := discoverEvidence(t, envelopes, shortNamedCatalog())
 		requireNoBogusShortRepoEvidence(t, dual)
 		requirePairs(t, dual,
 			"HELM_CHART_REFERENCE->repo-billing",
@@ -264,10 +260,12 @@ dependencies:
 			"repo-deploy", "charts/app/Chart.yaml", "sha-helm-2",
 			structuredPayload, nil, newCatalogMatcher(shortNamedCatalog()), make(map[evidenceKey]struct{}),
 		)
-		structuredKeys := evidenceTargetKinds(structured)
-		if len(structuredKeys) == 0 {
-			t.Fatal("structured Helm with home/sources produced no evidence")
-		}
+		requirePairs(t, structured,
+			"HELM_CHART_REFERENCE->repo-billing",
+			"HELM_CHART_REFERENCE->repo-orders",
+			"HELM_CHART_REFERENCE->repo-inventory",
+			"HELM_CHART_REFERENCE->repo-shipping",
+		)
 	})
 }
 
@@ -330,10 +328,10 @@ spec:
 			"repo-appdef", "application.yaml", appPayload, nil,
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), &DiscoveryStats{}, nil,
 		)
-		structuredKeys := evidenceTargetKinds(structured)
-		if len(structuredKeys) == 0 {
-			t.Fatal("structured Argo CD Application path produced no evidence")
-		}
+		requirePairs(t, structured,
+			"ARGOCD_APPLICATION_SOURCE->repo-checkout-deploy",
+			"ARGOCD_DESTINATION_PLATFORM->",
+		)
 	})
 
 	t.Run("applicationset", func(t *testing.T) {
@@ -343,10 +341,11 @@ spec:
 			"repo-appdef", "applicationset.yaml", appSetPayload, nil,
 			newCatalogMatcher(catalog), make(map[evidenceKey]struct{}), &DiscoveryStats{}, nil,
 		)
-		structuredKeys := evidenceTargetKinds(structured)
-		if len(structuredKeys) == 0 {
-			t.Fatal("structured Argo CD ApplicationSet path produced no evidence")
-		}
+		requirePairs(t, structured,
+			"ARGOCD_APPLICATIONSET_DISCOVERY->repo-checkout-config",
+			"ARGOCD_APPLICATIONSET_DEPLOY_SOURCE->repo-checkout-config",
+			"ARGOCD_DESTINATION_PLATFORM->",
+		)
 	})
 }
 
@@ -710,7 +709,7 @@ func TestDiscoverStructuredCloudFormationTemplateURLEvidence(t *testing.T) {
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	requirePairs(t, evidence,
 		"CLOUDFORMATION_TEMPLATE_URL->repo-lambda",
 		"CLOUDFORMATION_TEMPLATE_URL->repo-network",
@@ -782,7 +781,7 @@ func TestDiscoverStructuredCloudFormationCrossStackImportEvidence(t *testing.T) 
 		},
 	}
 
-	evidence := DiscoverEvidence(envelopes, nil)
+	evidence := discoverEvidence(t, envelopes, nil)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1: %+v", len(evidence), evidence)
 	}

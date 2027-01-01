@@ -1,34 +1,44 @@
 {
-  "artifact_type": "dockerfile",
-  "classes": [],
-  "dockerfile_args": [],
-  "dockerfile_dropped_credentials": 0,
-  "dockerfile_envs": [],
-  "dockerfile_installs": [],
-  "dockerfile_labels": [],
-  "dockerfile_ports": [],
-  "dockerfile_stages": [
-    {
-      "alias": "",
-      "base_image": "ghcr.io/acme/payments-service",
-      "base_tag": "latest",
-      "lang": "dockerfile",
-      "line_number": 1,
-      "name": "ghcr.io/acme/payments-service",
-      "path": "payments-service",
-      "stage_index": 0
-    }
-  ],
-  "dockerfile_unparsed": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": true,
-  "imports": [],
-  "is_dependency": false,
-  "lang": "dockerfile",
-  "module_inclusions": [],
-  "modules": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-94011399/Dockerfile",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-94011399",
-  "variables": []
+  "schema_version": "1",
+  "language": "dockerfile",
+  "source_file": "Dockerfile",
+  "source_sha256": "5d4212a8d6ab47a16f0031f0ea3b16d08788adbcc28710505bfbb99e5ea981fc",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "13de3c20fe68816bf961c013b6f0cec7a212ead943cb2ebb1b0b043888fcf972",
+  "payload": {
+    "artifact_type": "dockerfile",
+    "classes": [],
+    "dockerfile_args": [],
+    "dockerfile_dropped_credentials": 0,
+    "dockerfile_envs": [],
+    "dockerfile_installs": [],
+    "dockerfile_labels": [],
+    "dockerfile_ports": [],
+    "dockerfile_stages": [
+      {
+        "alias": "",
+        "base_image": "ghcr.io/acme/payments-service",
+        "base_tag": "latest",
+        "lang": "dockerfile",
+        "line_number": 1,
+        "name": "ghcr.io/acme/payments-service",
+        "path": "payments-service",
+        "stage_index": 0
+      }
+    ],
+    "dockerfile_unparsed": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "dockerfile",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/Dockerfile",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
 }

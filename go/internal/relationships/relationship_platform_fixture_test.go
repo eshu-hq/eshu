@@ -22,7 +22,7 @@ func TestRelationshipPlatformFixtureWorkflowEmitsReusableWorkflowEvidence(t *tes
 		"deploy-legacy.yml",
 	)
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "service-edge-api",
@@ -55,7 +55,7 @@ func TestRelationshipPlatformFixtureComposeEmitsCrossRepoEvidence(t *testing.T) 
 
 	content := readRelationshipPlatformFixture(t, "service-edge-api", "docker-compose.yaml")
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "service-edge-api",
@@ -115,7 +115,7 @@ func TestRelationshipPlatformFixtureApplicationSetEmitsGitOpsDiscoveryEvidence(t
 		"platform-apps.yaml",
 	)
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "delivery-argocd",
@@ -180,7 +180,7 @@ func TestRelationshipPlatformFixtureTerragruntEmitsProvisioningEvidence(t *testi
 
 	content := readRelationshipPlatformFixture(t, "infra-runtime-modern", "terragrunt.hcl")
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "infra-runtime-modern",
@@ -219,7 +219,7 @@ func TestRelationshipPlatformFixtureLocalWorkflowDoesNotEmitCanonicalRepoEvidenc
 		"deploy-modern.yml",
 	)
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		[]facts.Envelope{
 			{
 				ScopeID: "service-worker-jobs",

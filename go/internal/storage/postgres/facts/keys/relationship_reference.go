@@ -22,7 +22,7 @@ import (
 
 const relationshipReferenceCandidateKeyBatchSize = 500
 
-const columnsPerRelationshipReferenceCandidateKeyRow = 18
+const columnsPerRelationshipReferenceCandidateKeyRow = 19
 
 // ColumnsPerRelationshipReferenceCandidateKeyRow is the batch INSERT column count.
 const ColumnsPerRelationshipReferenceCandidateKeyRow = columnsPerRelationshipReferenceCandidateKeyRow
@@ -47,6 +47,7 @@ type RelationshipReferenceCandidateKeyRow struct {
 	ContentArgoCDKind       bool
 	ContentSaltGitfs        bool
 	FluxGitNonEmpty         bool
+	SaltGitfsNonEmpty       bool
 	UMKindApplication       bool
 	UMArtifactArgoCD        bool
 	UMArgoCDApplications    bool
@@ -110,6 +111,7 @@ func DeriveRelationshipReferenceCandidateKeyRow(envelope facts.Envelope) (Relati
 		ContentArgoCDKind:       strings.Contains(strings.ToLower(content), "kind: application"),
 		ContentSaltGitfs:        RelationshipReferenceSaltGitfsMatch(content),
 		FluxGitNonEmpty:         RelationshipReferenceFluxGitNonEmpty(payload),
+		SaltGitfsNonEmpty:       RelationshipReferenceSaltGitfsNonEmpty(payload),
 		UMKindApplication:       false,
 		UMArtifactArgoCD:        false,
 		UMArgoCDApplications:    false,
@@ -187,6 +189,33 @@ func RelationshipReferenceFluxGitNonEmpty(payload map[string]any) bool {
 		return false
 	}
 	raw, ok := parsed["flux_git_repositories"]
+	if !ok || raw == nil {
+		return false
+	}
+	switch repos := raw.(type) {
+	case []any:
+		return len(repos) > 0
+	case []map[string]any:
+		return len(repos) > 0
+	default:
+		rv := reflect.ValueOf(raw)
+		return rv.Kind() == reflect.Slice && rv.Len() > 0
+	}
+}
+
+// RelationshipReferenceSaltGitfsNonEmpty mirrors the SQL jsonb_typeof array
+// plus non-empty length guard for parsed_file_data.salt_gitfs_remotes.
+// Structured Salt extraction covers YAML-admitted Salt configs (*.yaml /
+// *.yml). Non-YAML master.d/*.conf and extensionless master files remain
+// raw_text in eshu-parser and never populate this bucket. The YAML parser
+// serializes an empty salt_gitfs_remotes: [] into every YAML file, so only a
+// non-empty array counts.
+func RelationshipReferenceSaltGitfsNonEmpty(payload map[string]any) bool {
+	parsed, ok := payload["parsed_file_data"].(map[string]any)
+	if !ok {
+		return false
+	}
+	raw, ok := parsed["salt_gitfs_remotes"]
 	if !ok || raw == nil {
 		return false
 	}
@@ -415,14 +444,15 @@ func insertRelationshipReferenceCandidateKeyBatch(
 		offset := i * columnsPerRelationshipReferenceCandidateKeyRow
 		fmt.Fprintf(
 			&values,
-			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
 			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
-			offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18,
+			offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18, offset+19,
 		)
 		args = append(args,
 			row.FactID, row.ScopeID, row.GenerationID, row.SourceRepoID, row.ReferenceKey,
 			row.KeysVersion, row.FactKind, row.ArtifactTypeNorm, row.PathNorm,
 			row.ContentArgoCDKind, row.ContentSaltGitfs, row.FluxGitNonEmpty,
+			row.SaltGitfsNonEmpty,
 			row.UMKindApplication, row.UMArtifactArgoCD, row.UMArgoCDApplications,
 			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, array.StringArray(row.ReferenceTokens),
 		)
@@ -460,6 +490,7 @@ INSERT INTO relationship_reference_candidate_keys (
     fact_id, scope_id, generation_id, source_repo_id, reference_key,
     keys_version, fact_kind, artifact_type_norm, path_norm,
     content_argocd_kind, content_salt_gitfs, flux_git_nonempty,
+    salt_gitfs_nonempty,
     um_kind_application, um_artifact_argocd, um_argocd_applications,
     um_argocd_applicationsets, um_flux_git_repositories, reference_tokens
 ) VALUES `
@@ -477,6 +508,7 @@ ON CONFLICT (fact_id) DO UPDATE SET
     content_argocd_kind = EXCLUDED.content_argocd_kind,
     content_salt_gitfs = EXCLUDED.content_salt_gitfs,
     flux_git_nonempty = EXCLUDED.flux_git_nonempty,
+    salt_gitfs_nonempty = EXCLUDED.salt_gitfs_nonempty,
     um_kind_application = EXCLUDED.um_kind_application,
     um_artifact_argocd = EXCLUDED.um_artifact_argocd,
     um_argocd_applications = EXCLUDED.um_argocd_applications,

@@ -6,7 +6,9 @@ package relationships
 import "strings"
 
 // discoverSaltEvidence extracts DEPENDS_ON evidence from parser-emitted
-// salt_gitfs_remotes rows.
+// salt_gitfs_remotes rows. Structured Salt extraction covers YAML-admitted
+// Salt configs (*.yaml / *.yml). Non-YAML master.d/*.conf and extensionless
+// master files remain raw_text in eshu-parser and never populate this bucket.
 func discoverSaltEvidence(
 	sourceRepoID, filePath string,
 	parsedFileData map[string]any,

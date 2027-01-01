@@ -5,6 +5,7 @@ package tfstate
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strings"
 
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
@@ -147,6 +148,11 @@ func appendBackendVarInputToContext(
 		}
 		if _, ok := row["tfvars_scalar_values"]; ok {
 			dst.Tfvars = append(dst.Tfvars, row)
+		} else {
+			slog.Warn("skipping tfvars row without structured tfvars_scalar_values",
+				"path", relPath,
+				"reason", "missing_tfvars_scalar_values",
+			)
 		}
 	}
 	switch strings.TrimSpace(string(rawTG)) {

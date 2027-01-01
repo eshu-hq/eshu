@@ -82,6 +82,11 @@ func TestBackfillScopedCatalogDiscoversSameEvidenceAsFullCatalog(t *testing.T) {
 			"artifact_type": "terraform",
 			"relative_path": "main.tf",
 			"content":       `app_repo = "app-repo"` + "\n" + `unrelated = "unrelated-1"`,
+			"parsed_file_data": map[string]any{
+				"terraform_repo_references": []any{
+					map[string]any{"ref_kind": "app_repo", "value": "app-repo", "name": "app-repo"},
+				},
+			},
 		},
 	}}
 	newRepoIDs := map[string]struct{}{"repo-app": {}}
@@ -131,18 +136,27 @@ func newBackfillScaleCorpus(fleetSize int) ([]relationships.CatalogEntry, []fact
 	for i := 0; i < fleetSize; i++ {
 		repoID := fmt.Sprintf("repo-%05d", i)
 		content := fmt.Sprintf("module_source = %q", repoID)
+		parsed := map[string]any{}
 		if i%500 == 0 {
 			content = `app = "repo-00007"` + "\n" + `infra = "repo-00042"`
+			parsed["terraform_repo_references"] = []any{
+				map[string]any{"ref_kind": "app_repo", "value": "repo-00007", "name": "repo-00007"},
+				map[string]any{"ref_kind": "app_repo", "value": "repo-00042", "name": "repo-00042"},
+			}
+		}
+		payload := map[string]any{
+			"repo_id":       repoID,
+			"artifact_type": "terraform",
+			"relative_path": "main.tf",
+			"content":       content,
+		}
+		if len(parsed) > 0 {
+			payload["parsed_file_data"] = parsed
 		}
 		sourceFacts = append(sourceFacts, facts.Envelope{
 			FactKind: "content",
 			ScopeID:  "scope-" + repoID,
-			Payload: map[string]any{
-				"repo_id":       repoID,
-				"artifact_type": "terraform",
-				"relative_path": "main.tf",
-				"content":       content,
-			},
+			Payload:  payload,
 		})
 	}
 	return fleet, sourceFacts, newRepoIDs

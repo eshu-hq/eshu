@@ -89,7 +89,7 @@ func benchmarkBackfillDiscovery(b *testing.B, fleetSize int, scoped bool) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = DedupeEvidenceFacts(DiscoverEvidence(corpus, scopedCatalog))
+		_ = DedupeEvidenceFacts(discoverEvidence(b, corpus, scopedCatalog))
 	}
 }
 
@@ -197,7 +197,7 @@ func benchmarkDeferredBackfillDiscovery(b *testing.B, fleetSize, orphanPerRepo i
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = DedupeEvidenceFacts(DiscoverEvidence(corpus, catalog))
+		_ = DedupeEvidenceFacts(discoverEvidence(b, corpus, catalog))
 	}
 }
 

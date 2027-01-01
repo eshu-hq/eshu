@@ -4,6 +4,7 @@
 package relationships
 
 import (
+	"log/slog"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -49,6 +50,13 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 		}
 		repoID, filePath, content := envelopeContentIdentity(envelope)
 		parsedFileData := envelopeParsedFileData(envelope)
+		if parsedFileDataConfigParamsTruncated(parsedFileData) {
+			slog.Warn("argocd template parameter map truncated; substitution may be partial",
+				"path", filePath,
+				"repo_id", repoID,
+				"config_params_truncated", true,
+			)
+		}
 		configParams := configParamsFromParsedFileData(parsedFileData)
 		if repoID != "" && filePath != "" && (strings.TrimSpace(content) != "" || len(configParams) > 0) {
 			contentIndex[repoID] = append(contentIndex[repoID], indexedEvidenceFile{
@@ -176,6 +184,20 @@ func normalizeCloudFormationLiteral(raw string) string {
 		return ""
 	}
 	return trimmed
+}
+
+func parsedFileDataConfigParamsTruncated(parsedFileData map[string]any) bool {
+	if len(parsedFileData) == 0 {
+		return false
+	}
+	switch typed := parsedFileData["config_params_truncated"].(type) {
+	case bool:
+		return typed
+	case string:
+		return strings.EqualFold(strings.TrimSpace(typed), "true")
+	default:
+		return false
+	}
 }
 
 func configParamsFromParsedFileData(parsedFileData map[string]any) map[string]string {

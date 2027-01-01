@@ -964,7 +964,7 @@ func TestCatalogPayloadAnchorsCoverFluxRemoteURL(t *testing.T) {
 				},
 			}
 			catalog := []CatalogEntry{target}
-			if len(DiscoverEvidence([]facts.Envelope{envelope}, catalog)) != 1 {
+			if len(discoverEvidence(t, []facts.Envelope{envelope}, catalog)) != 1 {
 				t.Fatalf("precondition: Flux url %q must resolve to the target", url)
 			}
 			if !payloadMatchesAnchorsSim(t, envelope, CatalogPayloadAnchors(catalog)) {
@@ -1376,8 +1376,8 @@ func TestScopedFactLoadEqualsFullLoadForScopedCatalog(t *testing.T) {
 		t.Fatalf("scoped load (%d) did not exclude any of the full corpus (%d)", len(scopedLoad), len(fullCorpus))
 	}
 
-	fullEvidence := DedupeEvidenceFacts(DiscoverEvidence(fullCorpus, scopedCatalog))
-	scopedEvidence := DedupeEvidenceFacts(DiscoverEvidence(scopedLoad, scopedCatalog))
+	fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, fullCorpus, scopedCatalog))
+	scopedEvidence := DedupeEvidenceFacts(discoverEvidence(t, scopedLoad, scopedCatalog))
 
 	if !reflect.DeepEqual(canonicalEvidence(fullEvidence), canonicalEvidence(scopedEvidence)) {
 		t.Fatalf("scoped evidence != full evidence\nfull:   %v\nscoped: %v",
@@ -1445,8 +1445,8 @@ func TestCorpusWideAnchorScopedLoadEqualsFullLoad(t *testing.T) {
 		t.Fatalf("corpus-wide scoped load (%d) did not exclude any noise from the full corpus (%d)", len(scopedLoad), len(fullCorpus))
 	}
 
-	fullEvidence := DedupeEvidenceFacts(DiscoverEvidence(fullCorpus, fullCatalog))
-	scopedEvidence := DedupeEvidenceFacts(DiscoverEvidence(scopedLoad, fullCatalog))
+	fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, fullCorpus, fullCatalog))
+	scopedEvidence := DedupeEvidenceFacts(discoverEvidence(t, scopedLoad, fullCatalog))
 
 	if !reflect.DeepEqual(canonicalEvidence(fullEvidence), canonicalEvidence(scopedEvidence)) {
 		t.Fatalf("corpus-wide scoped evidence != full evidence\nfull:   %v\nscoped: %v",
@@ -1786,13 +1786,13 @@ func TestDeferredLikeSupersetMatcherRefinesToBoundaryEvidence(t *testing.T) {
 			// Truth-equivalence: evidence from the LIKE-selected load equals evidence
 			// from the full corpus. The full corpus here is the single fact, so the
 			// LIKE-selected load is either that fact or empty.
-			fullEvidence := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{tc.envelope}, tc.catalog))
+			fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{tc.envelope}, tc.catalog))
 
 			var likeLoad []facts.Envelope
 			if likeSelected {
 				likeLoad = []facts.Envelope{tc.envelope}
 			}
-			likeEvidence := DedupeEvidenceFacts(DiscoverEvidence(likeLoad, tc.catalog))
+			likeEvidence := DedupeEvidenceFacts(discoverEvidence(t, likeLoad, tc.catalog))
 
 			if !reflect.DeepEqual(canonicalEvidence(fullEvidence), canonicalEvidence(likeEvidence)) {
 				t.Fatalf("LIKE-selected evidence != full-corpus evidence\nfull: %v\nlike: %v",
@@ -2127,8 +2127,8 @@ func TestDeferredSelfExclusionTruthEquivalence(t *testing.T) {
 		t.Fatalf("deferred scoped load (%d) did not exclude the self-only fact from the corpus (%d)", len(scopedLoad), len(fullCorpus))
 	}
 
-	fullEvidence := DedupeEvidenceFacts(DiscoverEvidence(fullCorpus, fullCatalog))
-	scopedEvidence := DedupeEvidenceFacts(DiscoverEvidence(scopedLoad, fullCatalog))
+	fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, fullCorpus, fullCatalog))
+	scopedEvidence := DedupeEvidenceFacts(discoverEvidence(t, scopedLoad, fullCatalog))
 
 	if !reflect.DeepEqual(canonicalEvidence(fullEvidence), canonicalEvidence(scopedEvidence)) {
 		t.Fatalf("deferred scoped evidence != full evidence\nfull:   %v\nscoped: %v",
@@ -2166,7 +2166,7 @@ func TestDeferredSelfExclusionKeepsCrossRepoRepoIDReference(t *testing.T) {
 	}
 
 	// And it must actually produce a cross-repo edge under discovery.
-	evidence := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{crossFixture.envelope}, catalog))
+	evidence := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{crossFixture.envelope}, catalog))
 	found := false
 	for _, fact := range evidence {
 		if fact.TargetRepoID == crossFixture.targetCatalog.RepoID && fact.SourceRepoID == crossFixture.sourceCatalog.RepoID {
@@ -2211,7 +2211,7 @@ func TestDeferredSelfExclusionExcludesPureSelfMatch(t *testing.T) {
 
 	// Truth-equivalence: discovering over the self-fact produces no evidence,
 	// so excluding it loses nothing.
-	evidence := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{selfEnvelope}, catalog))
+	evidence := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{selfEnvelope}, catalog))
 	if len(evidence) != 0 {
 		t.Fatalf("pure self-match fact produced evidence %v; self-exclusion would have dropped it", canonicalEvidence(evidence))
 	}
@@ -2267,7 +2267,7 @@ func TestDeferredSelfExclusionKeepsPrefixCollidingTargetRepoID(t *testing.T) {
 
 	// Truth-equivalence: full-corpus discovery DOES match the edge, so the
 	// deferred load must not have dropped it.
-	fullEvidence := DedupeEvidenceFacts(DiscoverEvidence([]facts.Envelope{envelope}, catalog))
+	fullEvidence := DedupeEvidenceFacts(discoverEvidence(t, []facts.Envelope{envelope}, catalog))
 	foundTarget := false
 	for _, fact := range fullEvidence {
 		if fact.TargetRepoID == targetRepoID && fact.SourceRepoID == sourceRepoID {

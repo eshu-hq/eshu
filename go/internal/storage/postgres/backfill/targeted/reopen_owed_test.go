@@ -250,7 +250,7 @@ func TestTargetedPassWiresArgoCDScopeIndexInstruments(t *testing.T) {
 	// Add an ArgoCD ApplicationSet fact on partition 0 referencing repo-01 so
 	// targeted closure invokes backfill.LoadArgoCDGeneratorConfigFacts.
 	argoPayload := fmt.Sprintf(
-		`{"repo_id":%q,"content_path":"apps/appset.yaml","content_body":"apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/org/svc-01-repo.git\n        files:\n          - path: apps/*/config.yaml"}`,
+		`{"repo_id":%q,"content_path":"apps/appset.yaml","content_body":"apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/org/svc-01-repo.git\n        files:\n          - path: apps/*/config.yaml","parsed_file_data":{"argocd_applicationsets":[{"name":"appset","generator_source_repos":"https://github.com/org/svc-01-repo.git","generator_source_paths":"apps/*/config.yaml"}]}}`,
 		probeRepo(0),
 	)
 	database.extraFacts[probeScope(0)] = [][]any{{

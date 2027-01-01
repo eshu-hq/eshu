@@ -135,7 +135,74 @@ func parityContent(factID, repoID, path, artifactType, body string) parityFact {
 	if artifactType != "" {
 		payload["artifact_type"] = artifactType
 	}
+	if parsed := parityStructuredFromBody(path, artifactType, body); len(parsed) > 0 {
+		payload["parsed_file_data"] = parsed
+	}
 	return parityFact{factID: factID, scopeID: "git:" + repoID, kind: "content", payload: payload}
+}
+
+func parityStructuredFromBody(path, artifactType, body string) map[string]any {
+	parsed := map[string]any{}
+	if artifactType == "terraform" || strings.HasSuffix(path, ".tf") {
+		if value := parityQuotedAssignment(body, "app_repo"); value != "" {
+			parsed["terraform_repo_references"] = []any{
+				map[string]any{"ref_kind": "app_repo", "value": value, "name": value},
+			}
+		}
+	}
+	if strings.Contains(body, "kind: ApplicationSet") {
+		if repo := parityYAMLField(body, "repoURL:"); repo != "" {
+			parsed["argocd_applicationsets"] = []any{map[string]any{
+				"name":                   "parity",
+				"generator_source_repos": repo,
+				"generator_source_paths": "apps/*/config.yaml",
+				"template_source_repos":  "{{.team}}-{{.service}}",
+			}}
+		}
+	} else if strings.Contains(body, "kind: Application") {
+		if repo := parityYAMLField(body, "repoURL:"); repo != "" {
+			parsed["argocd_applications"] = []any{map[string]any{
+				"name": "parity", "source_repo": repo,
+			}}
+		}
+	}
+	if strings.Contains(body, "team:") || strings.Contains(body, "service:") {
+		params := map[string]any{}
+		if team := parityYAMLField(body, "team:"); team != "" {
+			params["team"] = team
+		}
+		if service := parityYAMLField(body, "service:"); service != "" {
+			params["service"] = service
+		}
+		if len(params) > 0 {
+			parsed["config_params"] = params
+		}
+	}
+	return parsed
+}
+
+func parityQuotedAssignment(body, key string) string {
+	needle := key + ` = "`
+	start := strings.Index(body, needle)
+	if start < 0 {
+		return ""
+	}
+	rest := body[start+len(needle):]
+	end := strings.Index(rest, `"`)
+	if end < 0 {
+		return ""
+	}
+	return rest[:end]
+}
+
+func parityYAMLField(body, key string) string {
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, key) {
+			return strings.TrimSpace(strings.TrimPrefix(trimmed, key))
+		}
+	}
+	return ""
 }
 
 // parityCorpus holds one row per way evidence can reach an owed repository, plus

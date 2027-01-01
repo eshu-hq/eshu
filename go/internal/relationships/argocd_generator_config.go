@@ -41,9 +41,6 @@ func ResolveArgoCDGeneratorConfigRepos(
 	if len(envelopes) == 0 || len(catalog) == 0 {
 		return nil
 	}
-	if discoveryEnvelopeEnricher != nil {
-		envelopes = discoveryEnvelopeEnricher(envelopes)
-	}
 
 	matcher := newCatalogMatcher(catalog)
 	seen := make(map[string]struct{})

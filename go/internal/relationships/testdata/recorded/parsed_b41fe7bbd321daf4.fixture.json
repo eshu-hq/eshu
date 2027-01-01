@@ -1,81 +1,91 @@
 {
-  "artifact_type": "terraform_hcl",
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": true,
-  "iac_runtime_evidence": {
-    "ByteSize": 161,
-    "Digest": "b52b7bf31c87b5f4cd78e056e2f52ff8ba33b44d7459c8eff15b467905d21d30",
-    "Rejected": 0,
-    "State": "parsed_empty",
-    "TokenCount": 0,
-    "Values": null
-  },
-  "imports": [],
-  "is_dependency": false,
-  "lang": "hcl",
-  "observability_coverage_warnings": [],
-  "observability_declared_alert_rules": [],
-  "observability_declared_dashboards": [],
-  "observability_declared_datasources": [],
-  "observability_declared_folders": [],
-  "pagerduty_declarations": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-700763697/app.tf",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-700763697",
-  "terraform_backends": [],
-  "terraform_blocks": [
-    {
-      "lang": "hcl",
-      "line_number": 1,
-      "name": "terraform",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-700763697/app.tf",
-      "required_provider_count": 1,
-      "required_provider_sources": "aws=hashicorp/aws",
-      "required_provider_versions": {
-        "aws": "~\u003e 5.0"
-      },
-      "required_providers": "aws"
-    }
-  ],
-  "terraform_checks": [],
-  "terraform_data_sources": [],
-  "terraform_ephemeral_resources": [],
-  "terraform_iam_ssm_config_reads": [],
-  "terraform_imports": [],
-  "terraform_locals": [],
-  "terraform_lock_providers": [],
-  "terraform_modules": [],
-  "terraform_moved_blocks": [],
-  "terraform_outputs": [],
-  "terraform_providers": [],
-  "terraform_removed_blocks": [],
-  "terraform_repo_references": [],
-  "terraform_resources": [
-    {
-      "attributes": {
-        "name": "billing-app"
-      },
-      "lang": "hcl",
-      "line_number": 7,
-      "name": "aws_appsync_api.app",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-700763697/app.tf",
-      "provider": "aws",
-      "provider_major": 5,
-      "provider_source": "hashicorp/aws",
-      "resource_category": "infrastructure",
-      "resource_name": "app",
-      "resource_service": "appsync",
-      "resource_type": "aws_appsync_api"
-    }
-  ],
-  "terraform_runtime_service_modules": [],
-  "terraform_variables": [],
-  "terragrunt_configs": [],
-  "terragrunt_dependencies": [],
-  "terragrunt_include_warnings": null,
-  "terragrunt_inputs": [],
-  "terragrunt_locals": [],
-  "terragrunt_remote_states": [],
-  "variables": []
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "app.tf",
+  "source_sha256": "b41fe7bbd321daf41f357d3047e6d8abd68819386bd23dfc6715eacba61622d5",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "bbf9e49329ffa0eb501160194c9bbcb2ed34258993df1292905401a3e92435e7",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 161,
+      "Digest": "b52b7bf31c87b5f4cd78e056e2f52ff8ba33b44d7459c8eff15b467905d21d30",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/app.tf",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terraform",
+        "path": "{{REPO_ROOT}}/app.tf",
+        "required_provider_count": 1,
+        "required_provider_sources": "aws=hashicorp/aws",
+        "required_provider_versions": {
+          "aws": "~\u003e 5.0"
+        },
+        "required_providers": "aws"
+      }
+    ],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [
+      {
+        "attributes": {
+          "name": "billing-app"
+        },
+        "lang": "hcl",
+        "line_number": 7,
+        "name": "aws_appsync_api.app",
+        "path": "{{REPO_ROOT}}/app.tf",
+        "provider": "aws",
+        "provider_major": 5,
+        "provider_source": "hashicorp/aws",
+        "resource_category": "infrastructure",
+        "resource_name": "app",
+        "resource_service": "appsync",
+        "resource_type": "aws_appsync_api"
+      }
+    ],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
 }

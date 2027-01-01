@@ -37,4 +37,5 @@ var orderedBootstrapDefinitionNames = []string{
 	"fact_records_reducer_derived_active_fact_kind_idx_v2",
 	"fact_records_supply_chain_active_fact_kind_idx_v2",
 	"fact_records_active_fact_kind_idx_v2_attach",
+	"relationship_reference_salt_gitfs_nonempty",
 }

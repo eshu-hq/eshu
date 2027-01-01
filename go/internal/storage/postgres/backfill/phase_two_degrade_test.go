@@ -29,7 +29,8 @@ func appsetGeneratorFactRow() []any {
 		`{"repo_id":"repo-app","artifact_type":"argocd","relative_path":"appset.yaml",`+
 			`"content":"kind: ApplicationSet\nspec:\n  generators:\n    - git:\n`+
 			`        repoURL: config\n        files:\n          - path: apps/*/config.yaml\n`+
-			`  template:\n    spec:\n      source:\n        repoURL: '{{.path.basenameNormalized}}'\n"}`)
+			`  template:\n    spec:\n      source:\n        repoURL: '{{.path.basenameNormalized}}'\n",`+
+			`"parsed_file_data":{"argocd_applicationsets":[{"name":"appset","generator_source_repos":"config","generator_source_paths":"apps/*/config.yaml"}]}}`)
 }
 
 // newPhaseTwoDegradeStore builds a Store over a three-repo catalog where the
@@ -66,7 +67,7 @@ func newPhaseTwoDegradeStore(
 			"scope-infra": {
 				contentFactRow(
 					"fact-cross", "scope-infra", "gen-infra", "content",
-					`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\""}`,
+					`{"repo_id":"repo-infra","artifact_type":"terraform","relative_path":"main.tf","content":"app_repo = \"app-repo\"","parsed_file_data":{"terraform_repo_references":[{"ref_kind":"app_repo","value":"app-repo","name":"app-repo"}]}}`,
 				),
 			},
 		},

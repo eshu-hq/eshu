@@ -416,7 +416,7 @@ func TestRunAllRelationshipEvidenceWiresArgoCDScopeIndexInstruments(t *testing.T
 	store, database := newBlockPassStore(t)
 	database.factsByScope["scope-infra"] = append(database.factsByScope["scope-infra"],
 		contentFactRow("appset-1", "scope-infra", "gen-infra", "content",
-			`{"repo_id":"repo-infra","content_path":"apps/appset.yaml","content_body":"apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/org/app-repo.git\n        files:\n          - path: apps/*/config.yaml"}`),
+			`{"repo_id":"repo-infra","content_path":"apps/appset.yaml","content_body":"apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/org/app-repo.git\n        files:\n          - path: apps/*/config.yaml","parsed_file_data":{"argocd_applicationsets":[{"name":"appset","generator_source_repos":"https://github.com/org/app-repo.git","generator_source_paths":"apps/*/config.yaml"}]}}`),
 	)
 	if _, err := store.RunAllRelationshipEvidence(context.Background(), nil, inst); err != nil {
 		t.Fatalf("RunAllRelationshipEvidence: %v", err)

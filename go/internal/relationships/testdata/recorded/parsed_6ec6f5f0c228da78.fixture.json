@@ -1,78 +1,88 @@
 {
-  "artifact_type": "terraform_hcl",
-  "classes": [],
-  "function_calls": [],
-  "functions": [],
-  "iac_relevant": true,
-  "iac_runtime_evidence": {
-    "ByteSize": 161,
-    "Digest": "3c49c77130d9d811f2e623850749d6bfe638dfaef6bea94c0baef3b0a5fabba5",
-    "Rejected": 0,
-    "State": "parsed_empty",
-    "TokenCount": 0,
-    "Values": null
-  },
-  "imports": [],
-  "is_dependency": false,
-  "lang": "hcl",
-  "observability_coverage_warnings": [],
-  "observability_declared_alert_rules": [],
-  "observability_declared_dashboards": [],
-  "observability_declared_datasources": [],
-  "observability_declared_folders": [],
-  "pagerduty_declarations": [],
-  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-318356252/terragrunt.hcl",
-  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-318356252",
-  "terraform_backends": [],
-  "terraform_blocks": [],
-  "terraform_checks": [],
-  "terraform_data_sources": [],
-  "terraform_ephemeral_resources": [],
-  "terraform_iam_ssm_config_reads": [],
-  "terraform_imports": [],
-  "terraform_locals": [],
-  "terraform_lock_providers": [],
-  "terraform_modules": [
-    {
-      "lang": "hcl",
-      "line_number": 1,
-      "name": "terragrunt",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-318356252/terragrunt.hcl",
-      "source": "git::https://github.com/example/infra-modules-shared.git//modules/worker-service"
-    }
-  ],
-  "terraform_moved_blocks": [],
-  "terraform_outputs": [],
-  "terraform_providers": [],
-  "terraform_removed_blocks": [],
-  "terraform_repo_references": [],
-  "terraform_resources": [],
-  "terraform_runtime_service_modules": [],
-  "terraform_variables": [],
-  "terragrunt_configs": [
-    {
-      "includes": "",
-      "inputs": "service_name",
-      "lang": "hcl",
-      "line_number": 1,
-      "locals": "",
-      "name": "terragrunt",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-318356252/terragrunt.hcl",
-      "terraform_source": "git::https://github.com/example/infra-modules-shared.git//modules/worker-service"
-    }
-  ],
-  "terragrunt_dependencies": [],
-  "terragrunt_include_warnings": null,
-  "terragrunt_inputs": [
-    {
-      "lang": "hcl",
-      "line_number": 6,
-      "name": "service_name",
-      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-318356252/terragrunt.hcl",
-      "value": "service-worker-jobs"
-    }
-  ],
-  "terragrunt_locals": [],
-  "terragrunt_remote_states": [],
-  "variables": []
+  "schema_version": "1",
+  "language": "hcl",
+  "source_file": "terragrunt.hcl",
+  "source_sha256": "6ec6f5f0c228da78ff63720df47f241330e4bc6587e5549a9e40c028e77455da",
+  "parser_version": "0.5.0",
+  "parser_commit": "d8dc9f4c",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "8c717991bdcbdbcc368a801335d59c1b5ef54ed8f45f6c47c09803e50e17e08a",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 161,
+      "Digest": "3c49c77130d9d811f2e623850749d6bfe638dfaef6bea94c0baef3b0a5fabba5",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/terragrunt.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_ephemeral_resources": [],
+    "terraform_iam_ssm_config_reads": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "source": "git::https://github.com/example/infra-modules-shared.git//modules/worker-service"
+      }
+    ],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_repo_references": [],
+    "terraform_resources": [],
+    "terraform_runtime_service_modules": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [
+      {
+        "includes": "",
+        "inputs": "service_name",
+        "lang": "hcl",
+        "line_number": 1,
+        "locals": "",
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "terraform_source": "git::https://github.com/example/infra-modules-shared.git//modules/worker-service"
+      }
+    ],
+    "terragrunt_dependencies": [],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [
+      {
+        "lang": "hcl",
+        "line_number": 6,
+        "name": "service_name",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "value": "service-worker-jobs"
+      }
+    ],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  }
 }

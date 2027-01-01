@@ -74,7 +74,7 @@ resource "google_storage_bucket" "assets" {
 		{RepoID: "repo-logs", Aliases: []string{"logs-bucket"}},
 		{RepoID: "repo-assets", Aliases: []string{"assets-bucket"}},
 	}
-	got := discoveredCandidates(DiscoverEvidence(envelopes, catalog))
+	got := discoveredCandidates(discoverEvidence(t, envelopes, catalog))
 	sort.Strings(got)
 	if want := []string{"repo-assets=assets-bucket", "repo-logs=logs-bucket"}; strings.Join(got, ";") != strings.Join(want, ";") {
 		t.Fatalf("candidates = %v, want %v", got, want)
@@ -101,7 +101,7 @@ func TestDiscoverEvidenceIncludesSchemaDrivenTerraformEvidence(t *testing.T) {
 		{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1", len(evidence))
 	}
@@ -135,7 +135,7 @@ func TestDiscoverEvidenceSchemaDrivenFallbackUsesResourceName(t *testing.T) {
 		{RepoID: "repo-api", Aliases: []string{"my-api-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 1 {
 		t.Fatalf("len(evidence) = %d, want 1", len(evidence))
 	}
@@ -163,7 +163,7 @@ func TestDiscoverEvidenceSchemaDrivenSkipsGenericResourceName(t *testing.T) {
 		{RepoID: "repo-network", Aliases: []string{"main"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0", len(evidence))
 	}
@@ -215,7 +215,7 @@ resource "pagerduty_webhook_subscription" "checkout-webhook" {
 		{RepoID: "repo-webhook", Aliases: []string{"checkout-webhook"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	expected := map[EvidenceKind]struct {
 		targetRepoID    string
 		resourceType    string
@@ -302,7 +302,7 @@ resource "pagerduty_team_membership" "main" {
 		{RepoID: "repo-team", Aliases: []string{"PTEAM123"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0 so sensitive PagerDuty attributes stay out of candidates: %#v", len(evidence), evidence)
 	}
@@ -315,7 +315,7 @@ func TestTerraformSchemaMissingOverrideDirFailsClosed(t *testing.T) {
 		return slog.NewJSONHandler(w, nil)
 	})
 
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{wafv2Envelope()}, wafv2Catalog())
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0: an override that does not load must not fall back to the embedded bundles: %#v", len(evidence), evidence)
 	}
@@ -342,7 +342,7 @@ func TestTerraformSchemaMalformedOverrideDirFailsClosed(t *testing.T) {
 		return slog.NewJSONHandler(w, nil)
 	})
 
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{wafv2Envelope()}, wafv2Catalog())
 	if len(evidence) != 0 || stats.TerraformSchema.LoadFailures != 1 {
 		t.Fatalf("evidence = %d, LoadFailures = %d, want 0 and 1 for a corrupt override", len(evidence), stats.TerraformSchema.LoadFailures)
 	}
@@ -355,7 +355,7 @@ func TestTerraformSchemaMalformedOverrideDirFailsClosed(t *testing.T) {
 func TestTerraformSchemaEmbeddedRegistryWhenOverrideUnset(t *testing.T) {
 	useTerraformSchemaDirForTest(t, "")
 
-	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{wafv2Envelope()}, wafv2Catalog())
 	if len(evidence) != 1 || evidence[0].TargetRepoID != "repo-edge" {
 		t.Fatalf("evidence = %#v, want one repo-edge fact from the embedded bundles", evidence)
 	}
@@ -382,7 +382,7 @@ func TestTerraformSchemaConcurrentColdStartLoadsOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			evidence := DiscoverEvidence([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+			evidence := discoverEvidence(t, []facts.Envelope{wafv2Envelope()}, wafv2Catalog())
 			if len(evidence) != 1 || evidence[0].TargetRepoID != "repo-edge" {
 				errs <- "missing expected embedded schema evidence"
 			}
@@ -476,7 +476,7 @@ func TestTerraformSchemaIgnoresCommentedOutIdentity(t *testing.T) {
 		{RepoID: "repo-wrong-block", Aliases: []string{"wrong-block"}},
 		{RepoID: "repo-right", Aliases: []string{"right-queue"}},
 	}
-	evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
 	if got := discoveredCandidates(evidence); len(got) != 1 || got[0] != "repo-right=right-queue" {
 		t.Fatalf("candidates = %v, want only repo-right=right-queue", got)
 	}
@@ -485,7 +485,7 @@ func TestTerraformSchemaIgnoresCommentedOutIdentity(t *testing.T) {
 func TestTerraformSchemaReadsCRLFContent(t *testing.T) {
 	content := "resource \"aws_sqs_queue\" \"jobs\" {\r\n  name = \"crlf-queue\"\r\n}\r\n"
 	catalog := []CatalogEntry{{RepoID: "repo-crlf", Aliases: []string{"crlf-queue"}}}
-	evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
 	if got := discoveredCandidates(evidence); len(got) != 1 || got[0] != "repo-crlf=crlf-queue" {
 		t.Fatalf("candidates = %v, want repo-crlf=crlf-queue", got)
 	}
@@ -515,7 +515,7 @@ func TestTerraformSchemaReadsOpenTofuAndJSONConfiguration(t *testing.T) {
 			{RepoID: "repo-queue", Aliases: []string{"tofu-queue"}},
 			{RepoID: "repo-comment", Aliases: []string{"wrong-comment"}},
 		}
-		evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope(path, content)}, catalog)
+		evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope(path, content)}, catalog)
 		if got := discoveredCandidates(evidence); len(got) != 1 || got[0] != "repo-queue=tofu-queue" {
 			t.Fatalf("%s: candidates = %v, want only repo-queue=tofu-queue", path, got)
 		}
@@ -537,7 +537,7 @@ resource "aws_sqs_queue" "main" {
 		{RepoID: "repo-payments", Aliases: []string{"payments-api"}},
 		{RepoID: "repo-worker", Aliases: []string{"worker"}},
 	}
-	evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope("queue.tf", content)}, catalog)
 	for _, fact := range evidence {
 		if value := toDetailsString(fact.Details["matched_value"]); strings.Contains(value, "${") {
 			t.Fatalf("matched_value = %q, want no interpolated template used as identity: %v", value, discoveredCandidates(evidence))
@@ -572,7 +572,7 @@ func TestTerraformSchemaTreatsJSONFunctionTemplateAsDynamic(t *testing.T) {
 		{RepoID: "repo-worker", Aliases: []string{"worker"}},
 	}
 	for _, path := range []string{"queue.tf.json", "queue.tofu.json"} {
-		evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope(path, jsonContent)}, catalog)
+		evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope(path, jsonContent)}, catalog)
 		for _, fact := range evidence {
 			if value := toDetailsString(fact.Details["matched_value"]); strings.Contains(value, "${") {
 				t.Fatalf("%s: matched_value = %q, want no JSON template expression used as identity: %v", path, value, discoveredCandidates(evidence))
@@ -671,7 +671,7 @@ func TestTerraformSchemaResolvesAWSMultiMajorCoexistence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			envelope := rawTerraformEnvelope("app.tf", pinnedAWSConfig(tc.constraint, tc.resourceType, "billing-app"))
 			catalog := []CatalogEntry{{RepoID: "repo-billing", Aliases: []string{"billing-app"}}}
-			evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{envelope}, catalog)
+			evidence, stats := discoverEvidenceWithStats(t, []facts.Envelope{envelope}, catalog)
 
 			if tc.wantMode == "not_found" {
 				if len(evidence) != 0 || stats.TerraformSchema.NotFound != 1 {
@@ -741,7 +741,7 @@ resource "acme_token" "main" {
 		{RepoID: "repo-token-name", Aliases: []string{"leak-token-name"}},
 		{RepoID: "repo-ui", Aliases: []string{"secret-ui"}},
 	}
-	evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope("secrets.tf", content)}, catalog)
+	evidence := discoverEvidence(t, []facts.Envelope{rawTerraformEnvelope("secrets.tf", content)}, catalog)
 	if got := discoveredCandidates(evidence); len(got) != 1 || got[0] != "repo-ui=secret-ui" {
 		t.Fatalf("candidates = %v, want only the non-redacted display_name repo-ui=secret-ui", got)
 	}
@@ -809,8 +809,8 @@ resource "kubernetes_deployment" "web-frontend" {
 		{RepoID: "repo-jobs", Aliases: []string{"jobs-queue"}},
 		{RepoID: "repo-web", Aliases: []string{"web-frontend"}},
 	}
-	rawEvidence := DiscoverEvidence([]facts.Envelope{raw}, catalog)
-	structuredEvidence := DiscoverEvidence([]facts.Envelope{structured}, catalog)
+	rawEvidence := discoverEvidence(t, []facts.Envelope{raw}, catalog)
+	structuredEvidence := discoverEvidence(t, []facts.Envelope{structured}, catalog)
 	if len(rawEvidence) != 2 {
 		t.Fatalf("len(raw evidence) = %d, want 2: %#v", len(rawEvidence), rawEvidence)
 	}
@@ -835,7 +835,7 @@ func TestTerraformSchemaSkipsRawParseWhenParsedResourcesPresent(t *testing.T) {
 		{RepoID: "repo-raw", Aliases: []string{"raw-only-queue"}},
 		{RepoID: "repo-parsed", Aliases: []string{"parsed-queue"}},
 	}
-	if got := discoveredCandidates(DiscoverEvidence([]facts.Envelope{envelope}, catalog)); len(got) != 1 || got[0] != "repo-parsed=parsed-queue" {
+	if got := discoveredCandidates(discoverEvidence(t, []facts.Envelope{envelope}, catalog)); len(got) != 1 || got[0] != "repo-parsed=parsed-queue" {
 		t.Fatalf("candidates = %v, want only repo-parsed=parsed-queue from terraform_resources", got)
 	}
 }
@@ -877,8 +877,8 @@ resource "aws_sqs_queue" "jobs" {
 	}}
 	catalog := []CatalogEntry{{RepoID: "repo-jobs", Aliases: []string{"jobs-queue"}}}
 
-	rawEv := DiscoverEvidence([]facts.Envelope{raw}, catalog)
-	structEv := DiscoverEvidence([]facts.Envelope{structured}, catalog)
+	rawEv := discoverEvidence(t, []facts.Envelope{raw}, catalog)
+	structEv := discoverEvidence(t, []facts.Envelope{structured}, catalog)
 	if len(rawEv) != 1 || len(structEv) != 1 {
 		t.Fatalf("len(raw)=%d len(structured)=%d, want 1 each", len(rawEv), len(structEv))
 	}

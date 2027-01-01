@@ -42,7 +42,7 @@ func TestDiscoverStructuredFluxEvidenceUniqueURLMatchLinksAcrossRepos(t *testing
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	fact, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource)
 	if !ok {
 		t.Fatalf("missing FLUX_GIT_REPOSITORY_SOURCE evidence: %#v", evidence)
@@ -92,7 +92,7 @@ func TestDiscoverStructuredFluxEvidenceDistinctNamespacesDoNotCollapse(t *testin
 		fluxGitRepositoryEnvelope("repo-config", "sources.yaml", "team-b", "app-source", "https://github.com/myorg/payments-deploy.git"),
 	}
 	catalog := []CatalogEntry{{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"}}
-	evidence, _ := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, _ := discoverEvidenceWithStats(t, envelopes, catalog)
 	var got []EvidenceFact
 	for _, fact := range evidence {
 		if fact.EvidenceKind == EvidenceKindFluxGitRepositorySource {
@@ -116,7 +116,7 @@ func TestDiscoverStructuredFluxEvidenceUnresolvedURLTalliesUnresolvedAndEmitsNoE
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); ok {
 		t.Fatalf("unexpected FLUX_GIT_REPOSITORY_SOURCE evidence for an unindexed url: %#v", evidence)
 	}
@@ -140,7 +140,7 @@ func TestDiscoverStructuredFluxEvidenceSelfReferenceSkipsAndTalliesSelf(t *testi
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); ok {
 		t.Fatalf("unexpected FLUX_GIT_REPOSITORY_SOURCE evidence for a same-repo GitRepository: %#v", evidence)
 	}
@@ -170,7 +170,7 @@ func TestDiscoverStructuredFluxEvidenceAmbiguousMatchSkipsAndTalliesAmbiguous(t 
 		{RepoID: "repo-deploy-b", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); ok {
 		t.Fatalf("unexpected FLUX_GIT_REPOSITORY_SOURCE evidence for an ambiguous url: %#v", evidence)
 	}
@@ -212,7 +212,7 @@ func TestDiscoverStructuredFluxEvidenceNeverResolvesOCIRepositoryURL(t *testing.
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); ok {
 		t.Fatalf("unexpected FLUX_GIT_REPOSITORY_SOURCE evidence from an OCIRepository url: %#v", evidence)
 	}
@@ -242,7 +242,7 @@ func TestDiscoverStructuredFluxEvidenceNeverUsesFuzzyAliasMatch(t *testing.T) {
 		},
 	}
 
-	evidence, stats := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, stats := discoverEvidenceWithStats(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); ok {
 		t.Fatalf("unexpected FLUX_GIT_REPOSITORY_SOURCE evidence via alias fuzzy match: %#v", evidence)
 	}
@@ -266,9 +266,9 @@ func TestDiscoverEvidenceIgnoresStatsForExistingCallers(t *testing.T) {
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	evidence := discoverEvidence(t, envelopes, catalog)
 	if _, ok := findEvidenceByKind(evidence, EvidenceKindFluxGitRepositorySource); !ok {
-		t.Fatalf("DiscoverEvidence() dropped the linked Flux evidence fact: %#v", evidence)
+		t.Fatalf("discoverEvidence(t, ) dropped the linked Flux evidence fact: %#v", evidence)
 	}
 }
 
@@ -292,7 +292,7 @@ func TestFluxEvidenceIdentityIsPostgresSafeAndRepositoryScoped(t *testing.T) {
 		{RepoID: "repo-deploy", RemoteURL: "https://github.com/myorg/payments-deploy"},
 	}
 
-	evidence, _ := DiscoverEvidenceWithStats(envelopes, catalog)
+	evidence, _ := discoverEvidenceWithStats(t, envelopes, catalog)
 	var flux []EvidenceFact
 	for _, fact := range evidence {
 		if fact.EvidenceKind == EvidenceKindFluxGitRepositorySource {

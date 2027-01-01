@@ -97,7 +97,7 @@ var mixedAppSetCatalog = []CatalogEntry{
 func TestMixedLiteralAndTemplatedApplicationSetKeepsTemplatedEdge(t *testing.T) {
 	t.Parallel()
 
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(mixedAppSetContent, "https://github.com/acme/charts-repo.git"),
 		mixedAppSetCatalog,
 	)
@@ -134,7 +134,7 @@ func TestPureLiteralApplicationSetStillSuppressesRawFallback(t *testing.T) {
 	t.Parallel()
 
 	content := "kind: ApplicationSet\nspec:\n  generators:\n    - git:\n        repoURL: https://github.com/acme/gitops-config.git\n  template:\n    spec:\n      source:\n        repoURL: https://github.com/acme/charts-repo.git\n        # decoy https://github.com/acme/app-repo.git\n"
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(content, "https://github.com/acme/charts-repo.git"),
 		mixedAppSetCatalog,
 	)
@@ -232,7 +232,7 @@ spec:
         - repoURL: https://github.com/acme/charts-repo.git
           chart: shared
 `
-	evidence := DiscoverEvidence(
+	evidence := discoverEvidence(t,
 		mixedAppSetEnvelopes(contentNoBraces, ""),
 		mixedAppSetCatalog,
 	)
