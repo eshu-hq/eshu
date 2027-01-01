@@ -8,6 +8,11 @@ tests:
     class: ci
     reason: "deterministic nonce-scoped #8795 proof through the real workload materializer on Neo4j: a seeded name-only leftover next to a materialized twin is detected, dry-run eligible, retired with the twin and its DEFINES untouched (P1), a second execute deletes nothing (C1), and four rounds of a retirement racing a materialization pass under -race leave the twin intact and the leftover deleted (C2); Neo4j-only because the route serves Neo4j only; local neo4j 2026.08.1 runs took 0.6 s and 0.3 s"
     backends: neo4j
+  - file: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13750 seeded Neo4j 5 live proof for all 5 bundled AWS pilot rule packs through DeclarativeRulePackHandler and storage/cypher/generic: two-scope shared ExternalPrincipal orphan-only retract, native bool/int64/string_list property readback, Phase 1+2 LOGS_TO write+retract preserving siblings, EC2 block-device KMS posture prefix-only retract preserving primary node metadata, and idempotent USES_PROFILE + HAS_ROLE replay; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/reducer/cloud_resource_retract_live_test.go
     tag: ~
     class: scheduled

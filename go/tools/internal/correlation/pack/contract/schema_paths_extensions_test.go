@@ -141,3 +141,111 @@ retraction:
 		t.Fatalf("violations = %v, want 1 undeclared_payload_field", violations)
 	}
 }
+
+func TestValidatePackPayloadPathsRejectsTopLevelTypoOnAdditionalPropertiesTrueSchema(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	openSchema := `{
+		"type": "object",
+		"additionalProperties": true,
+		"properties": {
+			"account_id": {"type": "string"},
+			"resource_id": {"type": "string"},
+			"resource_type": {"type": "string"}
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "aws_resource.v1.schema.json"), []byte(openSchema), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fks := map[string]FactKindInfo{
+		"aws_resource": {
+			Kind:          "aws_resource",
+			TruthProfile:  facts.FactKindTruthDeterministic,
+			PayloadSchema: "aws_resource.v1.schema.json",
+		},
+	}
+
+	buildPack := func(t *testing.T, keyRef string) pack.Pack {
+		t.Helper()
+		raw := `
+api_version: correlation-pack/v1
+metadata: {name: typo_guard, version: 1.0.0, domain: typo_guard_domain}
+limits: {max_rules: 8, max_matches: 2, max_for_each: 8, max_intents: 100, max_expression_depth: 6, max_input_facts: 100}
+inputs:
+  - {name: resources, fact_kind: aws_resource}
+indexes:
+  - {name: res_idx, rule: idx-res}
+rules:
+  - name: extract-left
+    kind: extract_key
+    input: resources
+    key: {ref: ` + keyRef + `}
+  - name: idx-res
+    kind: extract_key
+    input: resources
+    key: {ref: fact.attributes.resource_id}
+  - name: match-res
+    kind: match
+    left: extract-left
+    index: res_idx
+    max_matches: 2
+  - name: admit-res
+    kind: admit
+    match: match-res
+    when: {op: exists, left: {ref: right.attributes.resource_id}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-res
+    kind: derive
+    from: admit-res
+    emit: [edge-out]
+outputs:
+  - name: edge-out
+    kind: edge
+    label: LOGS_TO
+    from: {ref: left.attributes.resource_id}
+    to: {ref: right.attributes.resource_id}
+    truth_level: derived
+retraction:
+  key: {ref: left.id}
+`
+		p, err := pack.Decode([]byte(raw))
+		if err != nil {
+			t.Fatalf("Decode(%s): %v", keyRef, err)
+		}
+		return p
+	}
+
+	// Positive: nested scanner bag under attributes.<subkey> is permitted on additionalProperties: true.
+	okViolations, err := ValidatePacks(
+		[]DiscoveredPack{{RelPath: "ok.yaml", Pack: buildPack(t, "fact.attributes.attributes.s3_bucket_name")}},
+		ValidateOptions{FactKinds: fks, SchemaDir: dir},
+	)
+	if err != nil {
+		t.Fatalf("ValidatePacks(valid nested bag): %v", err)
+	}
+	if len(okViolations) != 0 {
+		t.Fatalf("valid nested attributes.<subkey> produced violations: %v", okViolations)
+	}
+
+	// Negative: top-level typo on additionalProperties: true schema must fail closed.
+	for _, badRef := range []string{
+		"fact.attributes.logging_target_bucket_typo",
+		"fact.attributes.attributes",
+	} {
+		t.Run(badRef, func(t *testing.T) {
+			t.Parallel()
+			violations, err := ValidatePacks(
+				[]DiscoveredPack{{RelPath: "typo.yaml", Pack: buildPack(t, badRef)}},
+				ValidateOptions{FactKinds: fks, SchemaDir: dir},
+			)
+			if err != nil {
+				t.Fatalf("ValidatePacks(%s): %v", badRef, err)
+			}
+			if len(violations) != 1 || violations[0].Kind != "undeclared_payload_field" {
+				t.Fatalf("ValidatePacks(%s) violations = %v, want 1 undeclared_payload_field", badRef, violations)
+			}
+		})
+	}
+}

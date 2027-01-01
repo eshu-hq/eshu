@@ -53,6 +53,7 @@ type CompiledPack struct {
 	ProvenancePrefix           string
 	EvidenceSource             string
 	Edges                      map[string]EdgeBinding
+	PropertyTypes              map[string]PropertyType
 }
 
 // Compile validates a decoded pack against its manifest entry and returns the
@@ -125,6 +126,12 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 	}
 	if err := checkGrants(cp.Pack, e, cp.ProvenancePrefix); err != nil {
 		return CompiledPack{}, err
+	}
+	if err := validatePropertyTypes(cp.Pack, e.PropertyTypes); err != nil {
+		return CompiledPack{}, err
+	}
+	if len(e.PropertyTypes) > 0 {
+		cp.PropertyTypes = maps.Clone(e.PropertyTypes)
 	}
 	if hasKind(cp.Pack, pack.OutputNodeProperties) && cp.ProvenancePrefix == "" {
 		return CompiledPack{}, fmt.Errorf("%w: pack %q writes node_properties and needs a provenance_prefix", ErrGrant, p.Metadata.Name)
@@ -230,6 +237,36 @@ func checkOutputProperties(o pack.Output, prefix string) error {
 			if prefix != "" && generic.IsProvenanceProperty(strings.TrimPrefix(name, prefix)) && strings.HasPrefix(name, prefix) {
 				return fmt.Errorf("%w: output %q property %q collides with the prefixed provenance key", ErrGrant, o.Name, name)
 			}
+		}
+	}
+	return nil
+}
+
+func validatePropertyTypes(p pack.Pack, types map[string]PropertyType) error {
+	if len(types) == 0 {
+		return nil
+	}
+	declared := map[string]struct{}{}
+	for _, o := range p.Outputs {
+		if o.Kind == pack.OutputFinding {
+			continue
+		}
+		for name := range o.Properties {
+			declared[name] = struct{}{}
+		}
+		for name := range o.OptionalProperties {
+			declared[name] = struct{}{}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(types)) {
+		typ := types[name]
+		switch typ {
+		case PropertyTypeString, PropertyTypeBool, PropertyTypeInt, PropertyTypeStringList:
+		default:
+			return fmt.Errorf("%w: pack %q property_types[%q] has unsupported type %q", ErrManifest, p.Metadata.Name, name, typ)
+		}
+		if _, ok := declared[name]; !ok {
+			return fmt.Errorf("%w: pack %q property_types[%q] is not declared in any graph output", ErrManifest, p.Metadata.Name, name)
 		}
 	}
 	return nil

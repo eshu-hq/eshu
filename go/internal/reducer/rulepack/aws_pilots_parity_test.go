@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/phase"
@@ -399,6 +398,9 @@ func TestBundledS3ExternalPrincipalGrantParity(t *testing.T) {
 	if !w.nodeSpecs[0].PreserveForeignOwner {
 		t.Fatal("ExternalPrincipal NodeWriteSpec must set PreserveForeignOwner=true")
 	}
+	if len(w.nodeRetracts) != 1 || !w.nodeRetracts[0].OrphanOnly {
+		t.Fatalf("ExternalPrincipal NodeRetractSpec must set OrphanOnly=true, got %+v", w.nodeRetracts)
+	}
 	wantEvents := []string{
 		"retract:edge:GRANTS_ACCESS_TO",
 		"retract:node:ExternalPrincipal",
@@ -418,6 +420,32 @@ func TestBundledS3ExternalPrincipalGrantParity(t *testing.T) {
 	}
 	if !foundPub {
 		t.Fatalf("missing ExternalPrincipal public:* uid=%s in %v", wantPubUID, w.nodeRows[0])
+	}
+	// Verify native boolean property types on GRANTS_ACCESS_TO edges (never strings).
+	checkedPub, checkedCross := false, false
+	for _, row := range w.edgeRows[0] {
+		isPub, okPub := row["is_public"].(bool)
+		isCross, okCross := row["is_cross_account"].(bool)
+		isSvc, okSvc := row["is_service_principal"].(bool)
+		if !okPub || !okCross || !okSvc {
+			t.Fatalf("GRANTS_ACCESS_TO flags must be native bools, got is_public=%T is_cross_account=%T is_service_principal=%T",
+				row["is_public"], row["is_cross_account"], row["is_service_principal"])
+		}
+		if row["grant_outcome"] == "public" {
+			if !isPub || isCross || isSvc {
+				t.Fatalf("public grant flags = (%v,%v,%v), want (true,false,false)", isPub, isCross, isSvc)
+			}
+			checkedPub = true
+		}
+		if row["grant_outcome"] == "cross_account" {
+			if isPub || !isCross || isSvc {
+				t.Fatalf("cross_account grant flags = (%v,%v,%v), want (false,true,false)", isPub, isCross, isSvc)
+			}
+			checkedCross = true
+		}
+	}
+	if !checkedPub || !checkedCross {
+		t.Fatalf("expected both public and cross_account rows checked, got pub=%v cross=%v", checkedPub, checkedCross)
 	}
 }
 
@@ -648,8 +676,25 @@ func TestBundledEC2BlockDeviceKMSPostureAllStatesAndReasons(t *testing.T) {
 			vol("v-1", "vol-1", true, []any{map[string]any{"instance_id": "i-1", "state": "attached"}}),
 			kmsRel("rel-1", "vol-1", "arn:aws:kms:us-east-1:123456789012:key/key-cmk"),
 		}, "encrypted", "all_volumes_customer_managed_kms")
-		if row["ec2_block_device_kms_key_count"] != "1" || !strings.Contains(row["ec2_block_device_kms_key_ids"].(string), "key-cmk") {
-			t.Fatalf("unexpected encrypted row: %v", row)
+		for prop, want := range map[string]int64{
+			"ec2_block_device_volume_count":             1,
+			"ec2_block_device_encrypted_volume_count":   1,
+			"ec2_block_device_unencrypted_volume_count": 0,
+			"ec2_block_device_unresolved_volume_count":  0,
+			"ec2_block_device_kms_key_count":            1,
+		} {
+			got, ok := row[prop].(int64)
+			if !ok || got != want {
+				t.Fatalf("%s = %#v (%T), want int64(%d)", prop, row[prop], row[prop], want)
+			}
+		}
+		volIDs, okVols := row["ec2_block_device_volume_ids"].([]string)
+		if !okVols || !slices.Equal(volIDs, []string{"vol-1"}) {
+			t.Fatalf("ec2_block_device_volume_ids = %#v (%T), want []string{vol-1}", row["ec2_block_device_volume_ids"], row["ec2_block_device_volume_ids"])
+		}
+		keyIDs, okKeys := row["ec2_block_device_kms_key_ids"].([]string)
+		if !okKeys || !slices.Equal(keyIDs, []string{"arn:aws:kms:us-east-1:123456789012:key/key-cmk"}) {
+			t.Fatalf("ec2_block_device_kms_key_ids = %#v (%T), want []string{key-cmk arn}", row["ec2_block_device_kms_key_ids"], row["ec2_block_device_kms_key_ids"])
 		}
 	})
 	t.Run("not_encrypted", func(t *testing.T) {

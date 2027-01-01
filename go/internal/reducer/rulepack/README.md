@@ -31,6 +31,7 @@ flowchart LR
 | `evidence_source` | Defaults to `reducer/rule-pack/<name>`. |
 | `grants` | `node_labels` are the only labels a node output may create; `labels` are labels edges and `node_properties` may reference but never create; `edge_types` are the edge types it may write. |
 | `edges` | Endpoint labels and identity keys per granted edge type. |
+| `property_types` | Optional map of graph property name to native Neo4j type (`string`, `bool`, `int`, `string_list`); validated against declared outputs at compile time and parsed fail-closed at write time. |
 
 ## Invariants
 
@@ -49,7 +50,10 @@ flowchart LR
   evaluator (`EvaluateForScope`) keeps `same_scope` inputs to the intent's scope.
 - Node writes set `PreserveForeignOwner`: a matched node another writer owns
   keeps its properties and provenance, so the scope-fenced node retract never
-  deletes it.
+  deletes it. Node retracts set `OrphanOnly` (`AND NOT EXISTS { (n)--() }
+  DELETE n`), so retracting one scope after deleting its own edges never
+  cascade-deletes surviving relationships from another scope or writer on a
+  shared node.
 - Identity keys are never listed as `node_properties` properties, on write or
   on retract.
 - Write/retract ordering: retracts run `edge -> node_properties -> node`, and

@@ -71,6 +71,11 @@ type NodeRetractSpec struct {
 	EvidenceSource string
 	// RulePack optionally narrows deletion with `n.rule_pack = $rule_pack`.
 	RulePack string
+	// OrphanOnly restricts deletion to nodes with no remaining relationships
+	// (`NOT EXISTS { (n)--() }` + `DELETE n` instead of `DETACH DELETE n`), so
+	// retracting one scope after deleting its own edges cannot cascade-delete
+	// surviving relationships from another scope or writer on a shared node.
+	OrphanOnly bool
 	// GenerationID is recorded in statement metadata diagnostics.
 	GenerationID string
 	// Phase optionally overrides StatementMetadataPhaseKey for diagnostics.
@@ -433,7 +438,7 @@ func (w *GenericNodeWriter) RetractNodes(
 
 	evidenceSource := strings.TrimSpace(spec.EvidenceSource)
 	rulePack := strings.TrimSpace(spec.RulePack)
-	cypher := buildNodeIdentityRetractCypher(spec.Label, spec.IdentityKeys, len(spec.ScopeIDs) > 0, evidenceSource != "", rulePack != "")
+	cypher := buildNodeIdentityRetractCypher(spec.Label, spec.IdentityKeys, len(spec.ScopeIDs) > 0, evidenceSource != "", rulePack != "", spec.OrphanOnly)
 	phase := strings.TrimSpace(spec.Phase)
 	if phase == "" {
 		phase = defaultNodeWritePhase
@@ -496,7 +501,11 @@ func (w *GenericNodeWriter) RetractNodesByScope(ctx context.Context, spec NodeRe
 	if rulePack != "" {
 		b.WriteString("\n  AND n.rule_pack = $rule_pack")
 	}
-	b.WriteString("\nDETACH DELETE n")
+	if spec.OrphanOnly {
+		b.WriteString("\n  AND NOT EXISTS { (n)--() }\nDELETE n")
+	} else {
+		b.WriteString("\nDETACH DELETE n")
+	}
 
 	params := map[string]any{
 		"scope_ids":                                  slices.Clone(spec.ScopeIDs),
@@ -528,6 +537,7 @@ func buildNodeIdentityRetractCypher(
 	fenceScope bool,
 	fenceEvidence bool,
 	fenceRulePack bool,
+	orphanOnly bool,
 ) string {
 	var b strings.Builder
 	b.WriteString("UNWIND $rows AS row\nMATCH (n:")
@@ -553,10 +563,17 @@ func buildNodeIdentityRetractCypher(
 	if fenceRulePack {
 		predicates = append(predicates, "n.rule_pack = $rule_pack")
 	}
+	if orphanOnly {
+		predicates = append(predicates, "NOT EXISTS { (n)--() }")
+	}
 	if len(predicates) > 0 {
 		b.WriteString("\nWHERE ")
 		b.WriteString(strings.Join(predicates, "\n  AND "))
 	}
-	b.WriteString("\nDETACH DELETE n")
+	if orphanOnly {
+		b.WriteString("\nDELETE n")
+	} else {
+		b.WriteString("\nDETACH DELETE n")
+	}
 	return b.String()
 }

@@ -52,6 +52,10 @@ packs:
         source_key: uid
         target_label: ExternalPrincipal
         target_key: uid
+    property_types:
+      is_public: bool
+      is_cross_account: bool
+      is_service_principal: bool
 
   - file: aws/s3_logs_to.yaml
     domain: s3_logs_to_materialization
@@ -81,3 +85,11 @@ packs:
     evidence_source: reducer/ec2-block-device-kms-posture
     grants:
       labels: [CloudResource]
+    property_types:
+      ec2_block_device_volume_count: int
+      ec2_block_device_encrypted_volume_count: int
+      ec2_block_device_unencrypted_volume_count: int
+      ec2_block_device_unresolved_volume_count: int
+      ec2_block_device_kms_key_count: int
+      ec2_block_device_volume_ids: string_list
+      ec2_block_device_kms_key_ids: string_list

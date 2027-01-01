@@ -101,6 +101,13 @@ func RegisterEmbeddedRulePackDomain(domain Domain, lane string) (func(), error) 
 		return nil, fmt.Errorf("rule-pack domain %q names unknown worker lane %q", domain, lane)
 	}
 	if _, static := knownDomains[domain]; static {
+		existing, ok := staticWorkerLane(domain)
+		if !ok {
+			return nil, fmt.Errorf("built-in reducer domain %q has no static worker lane", domain)
+		}
+		if existing != lane {
+			return nil, fmt.Errorf("embedded rule-pack domain %q declares worker_lane %q, want built-in lane %q", domain, lane, existing)
+		}
 		return func() {}, nil
 	}
 	return RegisterRulePackDomain(domain, lane)

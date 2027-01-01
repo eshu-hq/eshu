@@ -70,6 +70,9 @@ func TestRegisterEmbeddedRulePackDomainAllowsBuiltinAndRejectsInvalid(t *testing
 	if _, err := RegisterEmbeddedRulePackDomain(DomainS3LogsToMaterialization, "reducer-unknown"); err == nil {
 		t.Fatal("unknown lane accepted")
 	}
+	if _, err := RegisterEmbeddedRulePackDomain(DomainS3LogsToMaterialization, WorkerLaneCorrelation); err == nil {
+		t.Fatal("mismatched static lane accepted for built-in domain")
+	}
 	if _, err := RegisterEmbeddedRulePackDomain(DomainCodeCalls, WorkerLaneCloudInfra); err == nil {
 		t.Fatal("projection domain accepted")
 	}
