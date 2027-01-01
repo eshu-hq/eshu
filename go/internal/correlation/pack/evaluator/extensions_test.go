@@ -357,3 +357,88 @@ retraction:
 		t.Fatalf("i-overflow decision = %s/%s, want conflict/for_each_overflow", d.State, d.Reason)
 	}
 }
+
+func TestEvaluatorSDKCutoverPresenceDuplicatePolicyAndOptionalNormalizer(t *testing.T) {
+	t.Parallel()
+
+	raw := `
+api_version: correlation-pack/v1
+metadata: {name: sdk_cutover_test, version: 1.0.0, domain: sdk_cutover_domain}
+duplicate_policy: first_writer_wins
+limits: {max_rules: 16, max_matches: 4, max_for_each: 16, max_intents: 100, max_expression_depth: 6, max_input_facts: 100}
+inputs:
+  - {name: src, fact_kind: src_fact}
+rules:
+  - name: extract-src
+    kind: extract_key
+    input: src
+    key: {ref: fact.attributes.group}
+  - name: match-src
+    kind: match
+    left: extract-src
+    max_matches: 1
+  - name: admit-src
+    kind: admit
+    match: match-src
+    when:
+      op: not
+      of:
+        - {op: exists, left: {join_list: left.attributes.blockers}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-src
+    kind: derive
+    from: admit-src
+    emit: [shared-node]
+outputs:
+  - name: shared-node
+    kind: node
+    label: SecurityGroupRule
+    id: {ref: left.attributes.target_id}
+    properties:
+      source: {ref: left.attributes.source}
+    optional_properties:
+      tag:
+        coalesce:
+          - {ref: left.attributes.primary_tag}
+          - {ref: left.attributes.fallback_tag}
+        normalize: [{op: lower}]
+retraction:
+  key: {ref: left.id}
+`
+	p, err := pack.Decode([]byte(raw))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	res := mustEvaluate(t, p, []evaluator.Fact{
+		// Corrupt non-scalar entry in join_list must fail closed (unknown), not admit.
+		fact("src_fact", "s1", "f-corrupt", map[string]any{
+			"group": "g-corrupt", "target_id": "t-corrupt", "source": "bad",
+			"blockers": []any{map[string]any{"id": "sg-1"}},
+		}),
+		// Competing facts with distinct content collapse deterministically under first_writer_wins.
+		fact("src_fact", "s1", "f2531", map[string]any{
+			"group": "g1", "target_id": "t-shared", "source": "first",
+			"fallback_tag": "PROD",
+		}),
+		fact("src_fact", "s1", "f3860", map[string]any{
+			"group": "g1", "target_id": "t-shared", "source": "second",
+		}),
+		fact("src_fact", "s1", "f7282", map[string]any{
+			"group": "g1", "target_id": "t-shared", "source": "third",
+		}),
+	})
+	if d := decisionByLeft(t, res, "f-corrupt"); d.State != model.CandidateStateMissingEvidence || d.Reason != evaluator.ReasonPredicateUnknown {
+		t.Fatalf("f-corrupt decision = %s/%s, want missing_evidence/%s", d.State, d.Reason, evaluator.ReasonPredicateUnknown)
+	}
+	nodes := intentsOfKind(res, evaluator.IntentNode)
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1 collapsed node", len(nodes))
+	}
+	if nodes[0].Properties["source"] != "first" {
+		t.Fatalf("collapsed node source = %q, want %q", nodes[0].Properties["source"], "first")
+	}
+	if nodes[0].Properties["tag"] != "prod" {
+		t.Fatalf("normalized optional coalesce tag = %q, want %q", nodes[0].Properties["tag"], "prod")
+	}
+}

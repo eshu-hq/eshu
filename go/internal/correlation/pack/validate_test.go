@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	sdkpack "github.com/eshu-hq/eshu-sdk/rulepack"
+
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
 
@@ -247,7 +249,7 @@ func TestCheckAnchoredRE2(t *testing.T) {
 		{"^" + strings.Repeat("a", pack.HardMaxRegexLength) + "$", 0, false}, // too long
 	}
 	for _, tc := range tests {
-		err := pack.CheckAnchoredRE2(tc.pattern, tc.group)
+		err := sdkpack.CheckAnchoredRE2(tc.pattern, tc.group)
 		if (err == nil) != tc.ok {
 			t.Errorf("CheckAnchoredRE2(%q, %d) error = %v, want ok=%v", tc.pattern, tc.group, err, tc.ok)
 		}

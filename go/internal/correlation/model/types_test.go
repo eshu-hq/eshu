@@ -101,3 +101,25 @@ func TestCandidateAndEvidenceValidateRejectNonFiniteConfidence(t *testing.T) {
 		}
 	}
 }
+
+func TestConfidenceInRange(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		value float64
+		want  bool
+	}{
+		"zero":    {0, true},
+		"mid":     {0.5, true},
+		"one":     {1, true},
+		"below-0": {-0.01, false},
+		"above-1": {1.01, false},
+		"nan":     {math.NaN(), false},
+		"pos-inf": {math.Inf(1), false},
+		"neg-inf": {math.Inf(-1), false},
+	} {
+		if got := ConfidenceInRange(tc.value); got != tc.want {
+			t.Errorf("%s: ConfidenceInRange(%v) = %v, want %v", name, tc.value, got, tc.want)
+		}
+	}
+}

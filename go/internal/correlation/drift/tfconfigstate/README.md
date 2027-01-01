@@ -144,7 +144,9 @@ paths) out of label space — those live in `slog` log keys instead.
 - The DSL does not compare evidence values; `engine.Evaluate` sorts and
   counts rules (`go/internal/correlation/engine/engine.go:25`). All drift
   comparison MUST run here, before `BuildCandidates` returns.
-- `Candidate.Validate` (`go/internal/correlation/model/types.go:65`)
+- `Candidate.Validate` (aliased from
+  `github.com/eshu-hq/eshu-sdk/rulepack/model` via
+  `go/internal/correlation/model/types.go`)
   iterates atoms but does not enforce uniform `ScopeID`; this package is
   the first first-party consumer of the cross-scope-candidate pattern.
 - The classifier dispatch order is load-bearing — `removed_from_config`

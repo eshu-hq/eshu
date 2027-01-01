@@ -236,3 +236,20 @@ func validRulePackEntry() Entry {
 	entry.CompatibilityBadge.Adapter = "bundle"
 	return entry
 }
+
+func TestValidateAcceptsRevokedRulePackWithPolicyResultRevoked(t *testing.T) {
+	entry := validRulePackEntry()
+	entry.Revocation.Revoked = true
+	entry.Revocation.Reason = "superseded"
+	entry.Installable = false
+	entry.CompatibilityBadge.PolicyResult = PolicyResultRevoked
+
+	report := Validate(Index{
+		APIVersion: indexAPIVersion,
+		Kind:       indexKind,
+		Entries:    []Entry{entry},
+	})
+	if !report.Valid {
+		t.Fatalf("Validate() valid = false, issues = %+v", report.Issues)
+	}
+}

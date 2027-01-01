@@ -61,7 +61,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library only (`fmt`, `math`, `strings`).
+Delegates to `github.com/eshu-hq/eshu-sdk/rulepack/model` (standard library only).
 
 ## Telemetry
 
@@ -83,7 +83,9 @@ None. Pure data types.
   appended by `engine.Evaluate` after consulting `admission.Evaluate`.
   `RejectionReasonLostTieBreak` is appended by the engine's tie-break pass.
 - `Validate` trims whitespace when checking required string fields
-  (`Candidate.Validate` and `EvidenceAtom.Validate` in `types.go`). A field containing only spaces is treated as blank.
+  (`Candidate.Validate` and `EvidenceAtom.Validate` in
+  `github.com/eshu-hq/eshu-sdk/rulepack/model`). A field containing only spaces
+  is treated as blank.
 - `EvidenceAtom.Value` is the only field with no non-blank constraint. It is
   an optional qualifier and may be empty.
 

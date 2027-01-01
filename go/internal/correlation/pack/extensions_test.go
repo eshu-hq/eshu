@@ -245,3 +245,22 @@ func TestExtensionsValidationRejectsInvalidForms(t *testing.T) {
 		}
 	}
 }
+
+func TestSDKWrapperHelpersAndDigestPrefix(t *testing.T) {
+	t.Parallel()
+
+	p, err := pack.Decode([]byte(validExtensionsPackYAML))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	digest, err := p.Digest()
+	if err != nil {
+		t.Fatalf("Digest: %v", err)
+	}
+	if !strings.HasPrefix(digest, pack.DigestPrefix) {
+		t.Fatalf("Digest() = %q, want prefix %q", digest, pack.DigestPrefix)
+	}
+	if got := pack.WeakerOf(pack.TruthLevelExact, pack.TruthLevelPartial); got != pack.TruthLevelPartial {
+		t.Fatalf("WeakerOf(exact, partial) = %q, want partial", got)
+	}
+}

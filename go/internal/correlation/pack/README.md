@@ -27,8 +27,9 @@ flowchart LR
 ## Ownership boundary
 
 - Owns: `Pack` and its nested types, `Decode`, `Pack.Normalized`,
-  `Pack.Validate`, `Pack.Digest`, `CheckAnchoredRE2`, the hard caps in
-  `limits.go`, and the truth-level scale (`TruthLevel`, `CoreTruthCeiling`).
+  `Pack.Validate`, `Pack.Digest`, `WeakerOf`, the hard caps
+  re-exported from `github.com/eshu-hq/eshu-sdk/rulepack`, and the truth-level
+  scale (`TruthLevel`, `CoreTruthCeiling`).
 - Does not own: running a pack (`evaluator`), the legacy rule schema
   (`rules`), candidate and state types (`model`), or graph writes.
 - `specs/schemas/correlation-pack.v1.schema.json` describes the same shape for
@@ -62,17 +63,19 @@ Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`
 - `Pack.Validate`, `Pack.Normalized`, `Pack.Digest` (`sha256:<hex>`).
 - Enums: `RuleKind`, `ScopeMode`, `ConflictPolicy`, `TiePolicy`, `TruthLevel`,
   `OutputKind`, `NormalizerOp`, `PredicateOp`, `AggregateMode`.
-- `CheckAnchoredRE2(pattern, group)`.
+- `WeakerOf(a, b)`.
 - Hard caps: `HardMaxRules`, `HardMaxMatches`, `HardMaxForEach`,
   `HardMaxIntents`, `HardMaxExpressionDepth`, `HardMaxInputFacts`,
   `HardMaxRecords` (100,000 — bounds total extracted records per `Evaluate`
   run across all `extract_key` rules, so a run's total extracted records, not
   just its input fact count, must fit under that bound, failing closed with
-  `ErrInputLimit`), and the list-size caps in `limits.go`.
+  `ErrInputLimit`), and the list-size caps re-exported from
+  `github.com/eshu-hq/eshu-sdk/rulepack`.
 
 ## Dependencies
 
-`correlation/model` (finite-confidence check) and `gopkg.in/yaml.v3`. Tests also
+Delegates the `correlation-pack/v1` types, strict decoder, canonical digest,
+validator, and hard caps to `github.com/eshu-hq/eshu-sdk/rulepack`. Tests also
 import `apicontract` and the reducer admission `decision` package to pin the
 shared truth-level and state vocabularies; production code does not.
 

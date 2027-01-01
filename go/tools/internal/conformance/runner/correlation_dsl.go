@@ -6,33 +6,35 @@ package runner
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
+
+	sdkconf "github.com/eshu-hq/eshu-sdk/rulepack/conformance"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
+	"github.com/eshu-hq/eshu/go/tools/internal/conformance/stack"
 )
 
 // Correlation DSL cell names in canonical execution order.
 const (
-	CellSchemaValidation    = "schema-validation"
-	CellPositiveAdmission   = "positive-admission"
-	CellNegativeSuppression = "negative-suppression"
-	CellAmbiguousAbstention = "ambiguous-abstention"
-	CellDeterminism         = "determinism"
-	CellRetractionLifecycle = "retraction-lifecycle"
+	CellSchemaValidation    = sdkconf.CellSchemaValidation
+	CellPositiveAdmission   = sdkconf.CellPositiveAdmission
+	CellNegativeSuppression = sdkconf.CellNegativeSuppression
+	CellAmbiguousAbstention = sdkconf.CellAmbiguousAbstention
+	CellDeterminism         = sdkconf.CellDeterminism
+	CellRetractionLifecycle = sdkconf.CellRetractionLifecycle
 )
 
-var correlationDSLCells = []string{
-	CellSchemaValidation,
-	CellPositiveAdmission,
-	CellNegativeSuppression,
-	CellAmbiguousAbstention,
-	CellDeterminism,
-	CellRetractionLifecycle,
-}
+var correlationDSLCells = sdkconf.Cells(sdkconf.Shard{})
 
-const (
-	correlationDSLSuite           = "correlation-dsl"
-	correlationDSLDeterminismSeed = uint64(13748)
-	correlationDSLShuffleCount    = 8
-	mutantOrderSensitiveDigest    = "order-sensitive-digest"
+const correlationDSLSuite = "correlation-dsl"
+
+type (
+	correlationDSLCorpus  = sdkconf.Corpus
+	correlationDSLCase    = sdkconf.Case
+	correlationDSLRetract = sdkconf.RetractCase
+	correlationDSLFact    = sdkconf.FactFixture
 )
 
 // CorrelationDSLOptions configures RunCorrelationDSL.
@@ -42,35 +44,25 @@ type CorrelationDSLOptions struct {
 	PackPath     string
 	FixturesPath string
 	Shard        Shard
-	mutant       string
 }
 
 // CorrelationDSLCells returns the ordered cell list for shard. When shard is
 // unset, all six cells are returned. When shard is set, cells are partitioned
 // round-robin with no implicit baseline.
 func CorrelationDSLCells(shard Shard) []string {
-	if !shard.IsSet() {
-		out := make([]string, len(correlationDSLCells))
-		copy(out, correlationDSLCells)
-		return out
-	}
-	out := make([]string, 0, (len(correlationDSLCells)+shard.Total-1)/shard.Total)
-	for i, cell := range correlationDSLCells {
-		if i%shard.Total == shard.Index-1 {
-			out = append(out, cell)
-		}
-	}
-	return out
+	return sdkconf.Cells(sdkconf.Shard{Index: shard.Index, Total: shard.Total})
 }
 
 // RunCorrelationDSL executes the Docker-free correlation-pack/v1 conformance
-// suite: schema validation, positive admission, negative suppression,
-// ambiguous abstention, permutation determinism, and retraction lifecycle.
-func RunCorrelationDSL(_ context.Context, opts CorrelationDSLOptions) (SuiteReport, error) {
+// suite via github.com/eshu-hq/eshu-sdk/rulepack/conformance and attaches
+// Eshu core's generic Cypher-writer fence verification on retraction cases.
+func RunCorrelationDSL(ctx context.Context, opts CorrelationDSLOptions) (SuiteReport, error) {
 	suiteStart := time.Now()
 	report := SuiteReport{Suite: correlationDSLSuite}
 
-	if opts.FixturesPath != "" && opts.PackPath == "" {
+	packPath := strings.TrimSpace(opts.PackPath)
+	fixturesPath := strings.TrimSpace(opts.FixturesPath)
+	if fixturesPath != "" && packPath == "" {
 		report.Add(CheckResult{
 			Name:       CellSchemaValidation,
 			Status:     StatusFailed,
@@ -81,66 +73,184 @@ func RunCorrelationDSL(_ context.Context, opts CorrelationDSLOptions) (SuiteRepo
 		return report, fmt.Errorf("correlation-dsl conformance failed: -fixtures requires -pack")
 	}
 
-	loaded, err := loadCorrelationDSLRun(opts)
-	if err != nil {
+	sdkOpts := sdkconf.Options{
+		PackPath:       packPath,
+		FixturesPath:   fixturesPath,
+		Shard:          sdkconf.Shard{Index: opts.Shard.Index, Total: opts.Shard.Total},
+		RetractionHook: verifyCorrelationDSLWriters,
+	}
+
+	if packPath == "" {
+		corpus, root, err := loadBundledCorrelationDSLCorpus(opts)
+		if err != nil {
+			report.Add(CheckResult{
+				Name:       CellSchemaValidation,
+				Status:     StatusFailed,
+				DurationMs: time.Since(suiteStart).Milliseconds(),
+				Error:      err.Error(),
+			})
+			report.Finalize(suiteStart)
+			return report, fmt.Errorf("correlation-dsl conformance failed: %w", err)
+		}
+		sdkOpts.Corpus = &corpus
+		sdkOpts.CorpusRoot = root
+		sdkOpts.RequireAllIntentKinds = true
+	}
+
+	sdkReport, runErr := sdkconf.Run(ctx, sdkOpts)
+	for _, c := range sdkReport.Checks {
 		report.Add(CheckResult{
-			Name:       CellSchemaValidation,
-			Status:     StatusFailed,
-			DurationMs: time.Since(suiteStart).Milliseconds(),
-			Error:      err.Error(),
+			Name:       c.Name,
+			Status:     CheckStatus(c.Status),
+			DurationMs: c.DurationMs,
+			Detail:     c.Detail,
+			Error:      translateSDKConformanceError(c.Error),
 		})
-		report.Finalize(suiteStart)
-		return report, fmt.Errorf("correlation-dsl conformance failed: %w", err)
 	}
-
-	cells := CorrelationDSLCells(opts.Shard)
-	if len(cells) == 0 {
-		report.Finalize(suiteStart)
-		return report, fmt.Errorf("correlation-dsl shard selected zero cells")
-	}
-	for _, cell := range cells {
-		report.Add(runCorrelationDSLCell(cell, loaded, opts))
-	}
-
 	report.Finalize(suiteStart)
-	if !report.Passed() {
-		return report, fmt.Errorf("correlation-dsl conformance failed (%d check(s) failed)", failedCount(report))
+	if runErr != nil {
+		return report, wrapTranslatedConformanceError(runErr)
 	}
 	return report, nil
 }
 
-func runCorrelationDSLCell(cell string, loaded *correlationDSLRun, opts CorrelationDSLOptions) CheckResult {
-	start := time.Now()
-	var (
-		detail string
-		err    error
-	)
-	switch cell {
-	case CellSchemaValidation:
-		detail, err = checkSchemaValidation(loaded)
-	case CellPositiveAdmission:
-		detail, err = checkPositiveAdmission(loaded)
-	case CellNegativeSuppression:
-		detail, err = checkNegativeSuppression(loaded)
-	case CellAmbiguousAbstention:
-		detail, err = checkAmbiguousAbstention(loaded)
-	case CellDeterminism:
-		detail, err = checkDeterminism(loaded, opts.mutant)
-	case CellRetractionLifecycle:
-		detail, err = checkRetractionLifecycle(loaded)
-	default:
-		err = fmt.Errorf("unknown correlation-dsl cell %q", cell)
+type translatedConformanceError struct {
+	msg   string
+	cause error
+}
+
+func (e translatedConformanceError) Error() string { return e.msg }
+func (e translatedConformanceError) Unwrap() error { return e.cause }
+
+func wrapTranslatedConformanceError(err error) error {
+	if err == nil {
+		return nil
 	}
-	result := CheckResult{
-		Name:       cell,
-		DurationMs: time.Since(start).Milliseconds(),
-		Detail:     detail,
+	translated := translateSDKConformanceError(err.Error())
+	if translated == err.Error() {
+		return err
 	}
+	return translatedConformanceError{msg: translated, cause: err}
+}
+
+func translateSDKConformanceError(msg string) string {
+	return strings.ReplaceAll(msg, "pass FixturesPath", "pass -fixtures")
+}
+
+func loadBundledCorrelationDSLCorpus(opts CorrelationDSLOptions) (sdkconf.Corpus, string, error) {
+	root, err := resolveCorrelationDSLRoot(opts)
 	if err != nil {
-		result.Status = StatusFailed
-		result.Error = err.Error()
-		return result
+		return sdkconf.Corpus{}, "", err
 	}
-	result.Status = StatusPassed
-	return result
+	corpusPath := filepath.Join(root, "corpus.yaml")
+	corpus, err := sdkconf.ReadCorpus(corpusPath)
+	if err != nil {
+		return sdkconf.Corpus{}, "", fmt.Errorf("read bundled correlation-dsl corpus: %w", err)
+	}
+	if len(corpus.ValidPacks) == 0 {
+		return sdkconf.Corpus{}, "", fmt.Errorf("bundled correlation-dsl corpus %s lists zero valid packs", corpusPath)
+	}
+	if strings.TrimSpace(opts.CorpusDir) == "" {
+		repoRoot := strings.TrimSpace(opts.RepoRoot)
+		if repoRoot == "" {
+			repoRoot, err = stack.FindRepoRoot("")
+			if err != nil {
+				return sdkconf.Corpus{}, "", fmt.Errorf("locate repo root for first-party correlation packs: %w", err)
+			}
+		}
+		if err := appendFirstPartyPacksToCorpus(repoRoot, &corpus); err != nil {
+			return sdkconf.Corpus{}, "", err
+		}
+		if err := appendBundledAWSPacksToCorpus(repoRoot, &corpus); err != nil {
+			return sdkconf.Corpus{}, "", err
+		}
+	}
+	return corpus, root, nil
+}
+
+func resolveCorrelationDSLRoot(opts CorrelationDSLOptions) (string, error) {
+	if dir := strings.TrimSpace(opts.CorpusDir); dir != "" {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return "", fmt.Errorf("resolve corpus dir: %w", err)
+		}
+		return abs, nil
+	}
+	return bundledCorrelationDSLDir(opts.RepoRoot)
+}
+
+func bundledCorrelationDSLDir(repoRoot string) (string, error) {
+	root := strings.TrimSpace(repoRoot)
+	if root == "" {
+		var err error
+		root, err = stack.FindRepoRoot("")
+		if err != nil {
+			return "", fmt.Errorf("locate bundled correlation-dsl corpus: %w", err)
+		}
+	}
+	return filepath.Join(root, "go", "tools", "internal", "conformance", "testdata", "correlation-dsl"), nil
+}
+
+func verifyCorrelationDSLWriters(ctx context.Context, ev sdkconf.RetractionEvent) error {
+	writers := newWriterGraph(ev.Pack.Metadata.Name)
+	if err := writers.applyResult(ctx, ev.Initial); err != nil {
+		return fmt.Errorf("generic writers initial apply: %w", err)
+	}
+	if err := writers.retractResult(ctx, ev.Initial, ev.Remaining, ev.RetractedTargetIDs, ev.SiblingTargetIDs); err != nil {
+		return fmt.Errorf("generic writers retract: %w", err)
+	}
+	retractedKeySet := make(map[string]struct{}, len(ev.RetractedKeys))
+	for _, key := range ev.RetractedKeys {
+		retractedKeySet[key] = struct{}{}
+	}
+	for _, in := range ev.Remaining.Intents {
+		if in.Kind == evaluator.IntentNodeProperties {
+			if err := writers.assertPrimaryProvenance(intentNodeLabel(in), in.ID, false); err != nil {
+				return err
+			}
+		}
+	}
+	for _, in := range ev.Initial.Intents {
+		if in.Kind == evaluator.IntentNodeProperties {
+			if _, retracted := retractedKeySet[in.RetractionKey]; retracted {
+				if err := writers.assertPrimaryProvenance(intentNodeLabel(in), in.ID, true); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	beforeReplayRetract := len(writers.exec.execute)
+	if err := writers.retractResult(ctx, ev.Remaining, ev.Remaining, nil, ev.SiblingTargetIDs); err != nil {
+		return fmt.Errorf("steady-state generic retract: %w", err)
+	}
+	if got := len(writers.exec.execute) - beforeReplayRetract; got != 0 {
+		return fmt.Errorf("steady-state replay emitted %d generic retract statement(s), want 0", got)
+	}
+	return nil
+}
+
+func liveRetractionKeys(res evaluator.Result) map[string]struct{} {
+	live := map[string]struct{}{}
+	for _, in := range res.Intents {
+		if isGraphIntent(in.Kind) && in.RetractionKey != "" {
+			live[in.RetractionKey] = struct{}{}
+		}
+	}
+	return live
+}
+
+func isGraphIntent(kind evaluator.IntentKind) bool {
+	switch kind {
+	case evaluator.IntentNode, evaluator.IntentEdge, evaluator.IntentNodeProperties, evaluator.IntentFinding:
+		return true
+	default:
+		return false
+	}
+}
+
+func intentNodeLabel(in evaluator.Intent) string {
+	if strings.TrimSpace(in.Label) == "" {
+		return correlationDSLDefaultLabel
+	}
+	return in.Label
 }
