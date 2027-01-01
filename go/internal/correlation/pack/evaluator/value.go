@@ -238,7 +238,7 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 		if len(x.StableID.Fields) > 0 {
 			fields := make(map[string]any, len(x.StableID.Fields))
 			for _, name := range slices.Sorted(maps.Keys(x.StableID.Fields)) {
-				s, found := evalExprAllowEmpty(x.StableID.Fields[name], e, rc)
+				s, found := evalExpr(x.StableID.Fields[name], e, rc)
 				if !found {
 					return "", false
 				}
@@ -296,8 +296,8 @@ func provenEmptyExpr(x pack.Expr) bool {
 	}
 }
 
-// evalExprAllowEmpty is evalExpr that keeps a proven empty string, which
-// optional_properties and StableID identity fields need.
+// evalExprAllowEmpty is evalExpr that keeps an empty string value, used
+// strictly for optional_properties rendering.
 func evalExprAllowEmpty(x pack.Expr, e env, rc regexCache) (string, bool) {
 	if x.Literal != nil && *x.Literal == "" && x.Ref == "" && len(x.Coalesce) == 0 && len(x.Concat) == 0 && x.JoinList == "" && x.MapKV == "" && x.StableID == nil && len(x.Normalize) == 0 {
 		return "", true

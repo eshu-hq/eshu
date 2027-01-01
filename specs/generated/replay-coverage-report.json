@@ -4318,7 +4318,7 @@
       "status": "covered",
       "scenario": "go_test",
       "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
-      "proof_gate": "replay-tier",
+      "proof_gate": "live-backend-tests",
       "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
@@ -4598,7 +4598,7 @@
       "status": "covered",
       "scenario": "go_test",
       "ref": "go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go",
-      "proof_gate": "replay-tier",
+      "proof_gate": "live-backend-tests",
       "detail": "artifact present: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go"
     },
     {
@@ -5018,7 +5018,7 @@
       "status": "covered",
       "scenario": "go_test",
       "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
-      "proof_gate": "replay-tier",
+      "proof_gate": "live-backend-tests",
       "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
@@ -5098,7 +5098,7 @@
       "status": "covered",
       "scenario": "go_test",
       "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
-      "proof_gate": "replay-tier",
+      "proof_gate": "live-backend-tests",
       "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {

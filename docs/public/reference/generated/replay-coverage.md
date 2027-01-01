@@ -474,7 +474,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:ArgoCDApplicationSet` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:AtlantisProject` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:AtlantisWorkflow` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
-| `retractable_node:CidrBlock` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
+| `retractable_node:CidrBlock` | delta_tombstone | go_test | live-backend-tests | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
 | `retractable_node:Class` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationCondition` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationExport` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -502,7 +502,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:DockerfileInstall` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:DocumentationDocument` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/edge/writer/document/writer_live_test.go` |
 | `retractable_node:Enum` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
-| `retractable_node:ExternalPrincipal` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go` |
+| `retractable_node:ExternalPrincipal` | delta_tombstone | go_test | live-backend-tests | `go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go` |
 | `retractable_node:File` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:FluxBucket` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:FluxGitRepository` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -544,7 +544,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:PackageRegistryPackageVersion` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:PackageVersion` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:PagerDutyDeclaration` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
-| `retractable_node:PrefixList` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
+| `retractable_node:PrefixList` | delta_tombstone | go_test | live-backend-tests | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
 | `retractable_node:Property` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:Protocol` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:ProtocolImplementation` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -552,7 +552,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:Record` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SSMHostApplication` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go` |
 | `retractable_node:SSMHostPlatform` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go` |
-| `retractable_node:SecurityGroupRule` | delta_tombstone | go_test | replay-tier | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
+| `retractable_node:SecurityGroupRule` | delta_tombstone | go_test | live-backend-tests | `go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go` |
 | `retractable_node:ShellCommand` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SqlColumn` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SqlFunction` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |

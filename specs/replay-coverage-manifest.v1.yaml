@@ -568,10 +568,10 @@ coverage:
   # orphan-only retract is live-proven by the AWS pilot pack test; the shared
   # CIDR/prefix-list/rule nodes set retract_nodes: false and are live-proven to
   # survive a second scope by the Wave 0B Neo4j test (#13750, #13759).
-  - {surface: retractable_node:ExternalPrincipal, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_node:CidrBlock, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_node:PrefixList, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_node:SecurityGroupRule, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_node:ExternalPrincipal, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_node:CidrBlock, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_node:PrefixList, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_node:SecurityGroupRule, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go, proof_gate: live-backend-tests}
   # SSM host inventory observations (eshu-hq/eshu#9558): no cassette carries
   # SSM fixtures, so the live tier proves both node retracts (stale app
   # DETACH, conflicted platform DETACH) against a real NornicDB. The same

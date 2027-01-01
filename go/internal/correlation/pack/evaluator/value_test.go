@@ -107,6 +107,52 @@ func TestStableID(t *testing.T) {
 	if _, ok := evalExpr(missing, env{}, regexCache{}); ok {
 		t.Error("stable_id with an unresolved part must not resolve")
 	}
+
+	emptyFieldRef := pack.Expr{StableID: &pack.StableID{
+		Namespace: "ns",
+		Fields: map[string]pack.Expr{
+			"account_id": {Ref: "account_id"},
+			"cidr":       {Literal: lit("10.0.0.0/8")},
+		},
+	}}
+	if got, ok := evalExpr(emptyFieldRef, env{"account_id": ""}, regexCache{}); ok {
+		t.Errorf("stable_id.fields with empty string ref resolved to %q, want unresolved", got)
+	}
+
+	provenEmptyField := pack.Expr{StableID: &pack.StableID{
+		Namespace: "ns",
+		Fields: map[string]pack.Expr{
+			"port": {Coalesce: []pack.Expr{{Ref: "port"}, {Literal: lit("")}}},
+			"cidr": {Literal: lit("10.0.0.0/8")},
+		},
+	}}
+	if got, ok := evalExpr(provenEmptyField, env{}, regexCache{}); !ok || got == "" {
+		t.Errorf("stable_id.fields with proven empty literal = (%q, %v), want resolved", got, ok)
+	}
+
+	r := &run{p: pack.Pack{TruthCeiling: pack.TruthLevelDerived}}
+	c := &candidate{
+		scope: env{"uid": "", "valid": "node-1"},
+		d:     &Decision{TruthLevel: pack.TruthLevelDerived},
+		match: matchRecord{left: record{fact: &Fact{}}},
+	}
+	nodeOut := pack.Output{
+		Kind:  pack.OutputNode,
+		Label: "CidrBlock",
+		ID:    &pack.Expr{Ref: "uid"},
+	}
+	if _, ok := r.render(c, nodeOut); ok {
+		t.Error("node output with empty string ref ID must not render")
+	}
+	edgeOut := pack.Output{
+		Kind:  pack.OutputEdge,
+		Label: "ALLOWS",
+		From:  &pack.Expr{Ref: "valid"},
+		To:    &pack.Expr{Ref: "uid"},
+	}
+	if _, ok := r.render(c, edgeOut); ok {
+		t.Error("edge output with empty string ref endpoint must not render")
+	}
 }
 
 func TestTriLogic(t *testing.T) {
