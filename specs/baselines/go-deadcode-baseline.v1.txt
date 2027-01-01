@@ -1354,7 +1354,6 @@ internal/storage/postgres/facts/impact/indexes.go:76:6: unreachable func: scanIn
 internal/storage/postgres/facts/impact/indexes.go:85:6: unreachable func: unqualified
 internal/storage/postgres/facts/impact/indexes.go:90:6: unreachable func: NewIndexes
 internal/storage/postgres/facts/impact/kinds.go:96:6: unreachable func: KindsInRetiredOrder
-internal/storage/postgres/facts/keys/relationship_reference.go:58:6: unreachable func: RelationshipReferenceCandidateKeyRows
 internal/storage/postgres/facts/ssmhost/index.go:150:27: unreachable func: InventoryIndex.Get
 internal/storage/postgres/facts/ssmhost/index.go:38:24: unreachable func: HostInventory.HasPairedPlatform
 internal/storage/postgres/facts/ssmhost/index.go:55:24: unreachable func: HostInventory.CoherentApplications

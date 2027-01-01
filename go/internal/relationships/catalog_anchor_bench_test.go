@@ -51,10 +51,11 @@ func buildFleetCorpus(fleetSize int) (full []facts.Envelope, catalog []CatalogEn
 	return full, catalog, newRepoCatalog
 }
 
-// fleetTerraformAppRepoParsedFileData is the eshu-parser v0.5.0
-// terraform_repo_references bucket for `app_repo = "<alias>"`. The 1k/5k
-// fleet benches synthesize thousands of distinct aliases, so they cannot
-// load disk-backed recorded fixtures keyed by path+content.
+// fleetTerraformAppRepoParsedFileData is the minimal eshu-parser v0.5.0
+// terraform_repo_references bucket subset for `app_repo = "<alias>"` (omitting
+// optional path/byte span fields). The 1k/5k fleet benches synthesize thousands
+// of distinct aliases, so they cannot load disk-backed recorded fixtures keyed
+// by path+content.
 func fleetTerraformAppRepoParsedFileData(alias string) map[string]any {
 	return map[string]any{
 		"artifact_type": "terraform_hcl",
@@ -71,8 +72,9 @@ func fleetTerraformAppRepoParsedFileData(alias string) map[string]any {
 	}
 }
 
-// fleetDockerComposeImageParsedFileData is the eshu-parser v0.5.0
-// docker_compose_services bucket for a single web service image.
+// fleetDockerComposeImageParsedFileData is the minimal eshu-parser v0.5.0
+// docker_compose_services bucket subset for a single web service image
+// (omitting optional path metadata).
 func fleetDockerComposeImageParsedFileData(image string) map[string]any {
 	return map[string]any{
 		"artifact_type": "docker_compose",
@@ -128,7 +130,7 @@ func benchmarkBackfillDiscovery(b *testing.B, fleetSize int, scoped bool) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = DedupeEvidenceFacts(discoverEvidence(b, corpus, scopedCatalog))
+		_ = DedupeEvidenceFacts(DiscoverEvidence(corpus, scopedCatalog))
 	}
 }
 
@@ -239,7 +241,7 @@ func benchmarkDeferredBackfillDiscovery(b *testing.B, fleetSize, orphanPerRepo i
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = DedupeEvidenceFacts(discoverEvidence(b, corpus, catalog))
+		_ = DedupeEvidenceFacts(DiscoverEvidence(corpus, catalog))
 	}
 }
 
