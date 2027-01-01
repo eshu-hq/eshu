@@ -1,0 +1,71 @@
+{
+  "artifact_type": "terraform_hcl",
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": true,
+  "iac_runtime_evidence": {
+    "ByteSize": 121,
+    "Digest": "92ef9ac78e216c5c91f4f50b859c459773b7a8d535a841f34489a0fb41bd06f7",
+    "Rejected": 0,
+    "State": "parsed_empty",
+    "TokenCount": 0,
+    "Values": null
+  },
+  "imports": [],
+  "is_dependency": false,
+  "lang": "hcl",
+  "observability_coverage_warnings": [],
+  "observability_declared_alert_rules": [],
+  "observability_declared_dashboards": [],
+  "observability_declared_datasources": [],
+  "observability_declared_folders": [],
+  "pagerduty_declarations": [],
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-362505208/env/dev/terragrunt.hcl",
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-362505208",
+  "template_dialect": "terraform_template",
+  "terraform_backends": [],
+  "terraform_blocks": [],
+  "terraform_checks": [],
+  "terraform_data_sources": [],
+  "terraform_ephemeral_resources": [],
+  "terraform_iam_ssm_config_reads": [],
+  "terraform_imports": [],
+  "terraform_locals": [],
+  "terraform_lock_providers": [],
+  "terraform_modules": [
+    {
+      "lang": "hcl",
+      "line_number": 1,
+      "name": "terragrunt",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-362505208/env/dev/terragrunt.hcl",
+      "source": "git::git@github.com:example-org/terraform-module-eks.git//wrapper?ref=${feature.version.value}"
+    }
+  ],
+  "terraform_moved_blocks": [],
+  "terraform_outputs": [],
+  "terraform_providers": [],
+  "terraform_removed_blocks": [],
+  "terraform_repo_references": [],
+  "terraform_resources": [],
+  "terraform_runtime_service_modules": [],
+  "terraform_variables": [],
+  "terragrunt_configs": [
+    {
+      "includes": "",
+      "inputs": "",
+      "lang": "hcl",
+      "line_number": 1,
+      "locals": "",
+      "name": "terragrunt",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-362505208/env/dev/terragrunt.hcl",
+      "terraform_source": "git::git@github.com:example-org/terraform-module-eks.git//wrapper?ref=${feature.version.value}"
+    }
+  ],
+  "terragrunt_dependencies": [],
+  "terragrunt_include_warnings": null,
+  "terragrunt_inputs": [],
+  "terragrunt_locals": [],
+  "terragrunt_remote_states": [],
+  "variables": []
+}

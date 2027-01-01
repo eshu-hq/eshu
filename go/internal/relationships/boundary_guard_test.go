@@ -57,12 +57,9 @@ var frozenRelationshipsNonTestFiles = map[string]struct{}{
 	"terraform_iam_evidence.go":                           {},
 	"terraform_runtime_service_evidence.go":               {},
 	"terraform_schema.go":                                 {},
+	"terraform_parsed.go":                                 {},
 	"terraform_source_match.go":                           {},
 	"terragrunt_helper_evidence.go":                       {},
-	"tfconfig/doc.go":                                     {},
-	"tfconfig/file.go":                                    {},
-	"tfconfig/parse.go":                                   {},
-	"tfconfig/parsed.go":                                  {},
 	"tfstatebackend/canonicalwriter/doc.go":               {},
 	"tfstatebackend/canonicalwriter/ownership_outcome.go": {},
 	"tfstatebackend/doc.go":                               {},
@@ -85,25 +82,14 @@ var lineCapSplitFiles = map[string]string{}
 
 // frozenRawYAMLImportFiles is the exact allowlist of non-test Go files under
 // go/internal/relationships/ still permitted to import a raw YAML parser
-// (gopkg.in/yaml.v3, go.yaml.in/yaml/v3, gopkg.in/yaml.v2).
-// ansible_evidence.go remains allowlisted only until eshu-parser ships
-// structured Ansible role/playbook buckets (ansible_role_references,
-// ansible_roles, ansible_playbook_imports, ansible_metadata); eshu-parser
-// v0.4.0 emits variables and iac_runtime_evidence only. Remove each entry as
-// soon as its raw YAML fallback is retired.
-var frozenRawYAMLImportFiles = map[string]struct{}{
-	"ansible_evidence.go":       {},
-	"argocd_template_params.go": {},
-	"salt_evidence.go":          {},
-	"yaml_iac_evidence.go":      {},
-}
+// (gopkg.in/yaml.v3, go.yaml.in/yaml/v3, gopkg.in/yaml.v2). Empty after the
+// structured-only cutover.
+var frozenRawYAMLImportFiles = map[string]struct{}{}
 
 // frozenHCLImportFiles is the exact allowlist of non-test Go files under
 // go/internal/relationships/ still permitted to import github.com/hashicorp/hcl/v2
-// (or any subpackage). No root relationships file may import hcl/v2.
-var frozenHCLImportFiles = map[string]struct{}{
-	"tfconfig/parse.go": {},
-}
+// (or any subpackage). Empty after tfconfig retirement.
+var frozenHCLImportFiles = map[string]struct{}{}
 
 // TestRelationshipsBoundaryGuard is the self-enforcing CI architecture gate
 // for #13751: it freezes the exact allowlist of all non-test .go files and raw
@@ -182,13 +168,7 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 	baselineFiles := sortedMapKeys(frozenRelationshipsNonTestFiles)
 
 	baselineImports := func() map[string][]string {
-		return map[string][]string{
-			"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
-			"argocd_template_params.go": {"gopkg.in/yaml.v3"},
-			"salt_evidence.go":          {"gopkg.in/yaml.v3"},
-			"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
-			"tfconfig/parse.go":         {"github.com/hashicorp/hcl/v2/hclparse"},
-		}
+		return map[string][]string{}
 	}
 
 	if violations := checkRelationshipsBoundary(baselineFiles, baselineImports()); len(violations) != 0 {
@@ -240,8 +220,8 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 		},
 		{
 			name:        "hcl/v2 imported in another tfconfig file",
-			extraImport: map[string][]string{"tfconfig/parsed.go": {"github.com/hashicorp/hcl/v2"}},
-			wantSubstr:  "tfconfig/parsed.go",
+			extraImport: map[string][]string{"terraform_parsed.go": {"github.com/hashicorp/hcl/v2"}},
+			wantSubstr:  "terraform_parsed.go",
 		},
 		{
 			name:       "stale frozen file entry after deletion",
@@ -249,9 +229,9 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 			wantSubstr: "stale frozenRelationshipsNonTestFiles entry \"chef_evidence.go\"",
 		},
 		{
-			name:       "stale raw yaml allowlist entry after retirement",
-			dropImport: []string{"ansible_evidence.go"},
-			wantSubstr: "stale frozenRawYAMLImportFiles entry \"ansible_evidence.go\"",
+			name:        "raw yaml.v3 added to ansible_evidence.go",
+			extraImport: map[string][]string{"ansible_evidence.go": {"gopkg.in/yaml.v3"}},
+			wantSubstr:  "ansible_evidence.go",
 		},
 	}
 
@@ -412,13 +392,7 @@ func TestRelationshipsBoundaryGuardLineCapSplitFiles(t *testing.T) {
 	t.Parallel()
 
 	base := sortedMapKeys(frozenRelationshipsNonTestFiles)
-	baseImports := map[string][]string{
-		"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
-		"argocd_template_params.go": {"gopkg.in/yaml.v3"},
-		"salt_evidence.go":          {"gopkg.in/yaml.v3"},
-		"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
-		"tfconfig/parse.go":         {"github.com/hashicorp/hcl/v2/hclparse"},
-	}
+	baseImports := map[string][]string{}
 	withFile := func(name string) []string { return append(append([]string(nil), base...), name) }
 
 	if v := checkRelationshipsBoundaryWithSplits(
@@ -438,11 +412,6 @@ func TestRelationshipsBoundaryGuardLineCapSplitFiles(t *testing.T) {
 		{"unlisted split file", withFile("ansible_evidence_roles.go"), baseImports, nil, "lineCapSplitFiles entry in boundary_guard_test.go"},
 		{"parent not frozen", withFile("pulumi_more.go"), baseImports, map[string]string{"pulumi_more.go": "pulumi_evidence.go"}, "not in frozenRelationshipsNonTestFiles"},
 		{"split imports raw yaml", withFile("ansible_evidence_roles.go"), map[string][]string{
-			"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
-			"argocd_template_params.go": {"gopkg.in/yaml.v3"},
-			"salt_evidence.go":          {"gopkg.in/yaml.v3"},
-			"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
-			"tfconfig/parse.go":         {"github.com/hashicorp/hcl/v2/hclparse"},
 			"ansible_evidence_roles.go": {"gopkg.in/yaml.v3"},
 		}, map[string]string{"ansible_evidence_roles.go": "ansible_evidence.go"}, "prohibited raw YAML import"},
 		{"stale split entry", base, baseImports, map[string]string{"gone_split.go": "ansible_evidence.go"}, "stale lineCapSplitFiles entry"},

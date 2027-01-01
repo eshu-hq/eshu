@@ -200,6 +200,14 @@ func TestResolveArgoCDGeneratorConfigReposFromContent(t *testing.T) {
 					"    spec:\n" +
 					"      source:\n" +
 					"        repoURL: '{{.path.basenameNormalized}}'\n",
+				"parsed_file_data": map[string]any{
+					"argocd_applicationsets": []any{map[string]any{
+						"name":                   "platform",
+						"generator_source_repos": "gitops-config",
+						"generator_source_paths": "apps/*/config.yaml",
+						"template_source_repos":  "{{.path.basenameNormalized}}",
+					}},
+				},
 			},
 		},
 	}
@@ -274,6 +282,12 @@ func TestResolveArgoCDGeneratorConfigReposIncludesControlRepo(t *testing.T) {
 					"    spec:\n" +
 					"      source:\n" +
 					"        repoURL: '{{.path.basenameNormalized}}'\n",
+				"parsed_file_data": map[string]any{
+					"argocd_applicationsets": []any{map[string]any{
+						"generator_source_repos": "control-plane",
+						"generator_source_paths": "apps/*/config.yaml",
+					}},
+				},
 			},
 		},
 		{
@@ -369,6 +383,17 @@ func argoCDExternalConfigCorpus() (
 				"    spec:\n" +
 				"      source:\n" +
 				"        repoURL: '{{.team}}-{{.service}}'\n",
+			"parsed_file_data": map[string]any{
+				"argocd_applicationsets": []any{map[string]any{
+					"name":                   "platform",
+					"generator_source_repos": "gitops-config",
+					"generator_source_paths": "apps/*/config.yaml",
+					"template_source_repos":  "{{.team}}-{{.service}}",
+					"template_sources": []any{
+						map[string]any{"repo_url": "{{.team}}-{{.service}}"},
+					},
+				}},
+			},
 		},
 	}
 	// The deploy repoURL "payments-api" is SYNTHESIZED from team + service. It
@@ -382,6 +407,9 @@ func argoCDExternalConfigCorpus() (
 			"repo_id":       "repo:gitops-config",
 			"relative_path": "apps/payments/config.yaml",
 			"content":       "team: payments\nservice: api\n",
+			"parsed_file_data": map[string]any{
+				"config_params": map[string]any{"team": "payments", "service": "api"},
+			},
 		},
 	}
 	catalog = []CatalogEntry{

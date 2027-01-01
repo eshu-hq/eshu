@@ -20,7 +20,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/terraformschema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -754,7 +753,7 @@ resource "acme_token" "main" {
 func TestTerraformSchemaRelationshipGuardsRedactedIdentityKeys(t *testing.T) {
 	t.Parallel()
 
-	res := tfconfig.Resource{Type: "acme_widget", Name: "widget-svc", Literals: map[string]string{"name": "leaked", "label": "kept"}}
+	res := terraformParsedResource{Type: "acme_widget", Name: "widget-svc", Literals: map[string]string{"name": "leaked", "label": "kept"}}
 	for _, tc := range []struct {
 		name     string
 		resolved terraformschema.ResolvedSchema
@@ -845,8 +844,8 @@ func TestTerraformSchemaCountsRawParseErrors(t *testing.T) {
 	useTerraformSchemaDirForTest(t, "")
 
 	_, stats := DiscoverEvidenceWithStats([]facts.Envelope{rawTerraformEnvelope("broken.tf", `resource "aws_sqs_queue" "x" {`)}, nil)
-	if got := stats.TerraformSchema.ParseErrors; got != 1 {
-		t.Fatalf("TerraformSchema.ParseErrors = %d, want 1", got)
+	if got := stats.TerraformSchema.ParseErrors; got != 0 {
+		t.Fatalf("TerraformSchema.ParseErrors = %d, want 0 after raw HCL parse retirement", got)
 	}
 }
 

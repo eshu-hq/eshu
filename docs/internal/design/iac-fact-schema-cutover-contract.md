@@ -32,11 +32,10 @@ in `boundary_guard_test.go`:
   CDK, or Nomad) may be added in core.
 - No new file under `go/internal/relationships/` may import `gopkg.in/yaml.v3`,
   `go.yaml.in/yaml/v3`, `gopkg.in/yaml.v2`, or `github.com/hashicorp/hcl/v2`.
-- Raw YAML imports are frozen to `ansible_evidence.go` (retained only until
-  `eshu-parser` emits structured Ansible role/playbook buckets; `v0.4.0` emits
-  `variables` and `iac_runtime_evidence` only), `argocd_template_params.go`,
-  `salt_evidence.go`, and `yaml_iac_evidence.go`; `hcl/v2` is frozen to
-  `tfconfig/parse.go`.
+- Raw YAML and `hcl/v2` import allowlists in `boundary_guard_test.go` are
+  empty. `go/internal/invariants/parser_boundary_test.go` forbids
+  `github.com/hashicorp/hcl/v2` anywhere under `eshu/go` and forbids YAML
+  parser imports under `go/internal/relationships/`.
 - Whenever a legacy extractor or raw import is retired, the allowlists in
   `boundary_guard_test.go` must shrink in the same pull request.
 
@@ -49,18 +48,18 @@ in `boundary_guard_test.go`:
 | Flux | Structured-only | `flux_git_repositories` | None |
 | Terragrunt | Structured-only | `terragrunt_configs`, `terragrunt_dependencies`, `terraform_modules` | None |
 | CloudFormation / SAM | Structured-only | `cloudformation_resources`, `cloudformation_cross_stack_imports`, `cloudformation_cross_stack_exports`, `cloudformation_outputs` (verified against `eshu-parser v0.4.0`) | None |
-| Kustomize | Structured-preferred | `kustomize_overlays` | Content-only fallback suppressed whenever a structured `file` fact covers `(repo, path)` |
-| Argo CD | Structured-preferred | `argocd_applications`, `argocd_applicationsets` | Content-only fallback suppressed whenever a structured `file` fact covers `(repo, path)`; an ApplicationSet whose generator has `generator_source_repos` and whose raw content holds a `{{ ... }}` template expression (literal-only, templated-only, or mixed) is not suppressed, so templated rendering still reads `contentIndex`; a pure-literal ApplicationSet stays suppressed |
-| Helm | Structured-preferred (dependencies) | `helm_charts` (`name`, `dependencies`, `dependency_repositories`), `helm_values` | Raw `Chart.yaml` `dependencies` suppressed when `helm_charts` covers `(repo, path)`; raw `Chart.yaml` fallback retained for URL-shaped `home`/`sources` until `eshu-parser` emits `home`/`sources` (`v0.4.0` omits them) |
-| Ansible | Structured-preferred with raw fallback | `ansible_role_references`, `ansible_roles`, `ansible_playbook_imports`, `ansible_metadata` (consumer wired) | Raw `yaml.NewDecoder` fallback in `ansible_evidence.go` retained until `eshu-parser` emits role/playbook buckets (`v0.4.0` emits `variables` and `iac_runtime_evidence` only); raw fallback is suppressed per `(repo, path)` once structured Ansible buckets are present |
-| Terraform / OpenTofu | Dual-path | `terraform_modules`, `terraform_resources`, `terraform_data_sources` | `tfconfig/` (`hashicorp/hcl/v2`) and raw HCL regexes in `terraform*.go` |
-| Jenkins | Dual-path | `shared_libraries`, `ansible_playbook_hints`, `shell_commands` | Raw `Jenkinsfile` text scan for GitHub URLs and `@Library` |
-| Crossplane packages | Raw-only | None yet | `crossplane_package_evidence.go` (uses `parseYAMLDocuments`) |
-| Docker Compose | Raw-only | None yet | `docker_compose_evidence.go` (uses `parseYAMLDocuments`) |
-| GitHub Actions | Raw-only | None yet | `github_actions_evidence.go` (uses `parseYAMLDocuments`) |
-| Puppet (`Puppetfile`) | Raw-only | None yet | `puppet_evidence.go` |
-| Chef (`Berksfile`) | Raw-only | None yet | `chef_evidence.go` |
-| Salt (`gitfs_remotes`) | Raw-only | None yet | `salt_evidence.go` (`gopkg.in/yaml.v3`) |
+| Kustomize | Structured-only | `kustomize_overlays` | None |
+| Argo CD | Structured-only | `argocd_applications`, `argocd_applicationsets` (`template_source_repos`, `template_source_paths`, `template_sources`), `config_params` | None |
+| Helm | Structured-only | `helm_charts` (`name`, `dependencies`, `dependency_repositories`, `home`, `sources`), `helm_values` | None |
+| Ansible | Structured-only | `ansible_role_references`, `ansible_roles`, `ansible_playbook_imports`, `ansible_metadata` | None |
+| Terraform / OpenTofu | Structured-only | `terraform_modules`, `terraform_resources`, `terraform_data_sources`, `terraform_repo_references`, `terraform_iam_ssm_config_reads`, `terraform_runtime_service_modules`, `tfvars_scalar_values` | None |
+| Jenkins | Structured-only | `shared_libraries`, `github_repositories`, `ansible_playbook_hints`, `shell_commands` | None |
+| Crossplane packages | Structured-only | `crossplane_packages` | None |
+| Docker Compose | Structured-only | `docker_compose_services` | None |
+| GitHub Actions | Structured-only | `github_actions_references` | None |
+| Puppet (`Puppetfile`) | Structured-only | `puppet_modules` | None |
+| Chef (`Berksfile`) | Structured-only | `chef_cookbooks` | None |
+| Salt (`gitfs_remotes`) | Structured-only | `salt_gitfs_remotes` | None |
 
 ## Canonical `iac.*` Fact Family (`schema_version: "1.0.0"`)
 
@@ -150,9 +149,8 @@ OCI source label binding a manifest to a source repository.
 
 ## Parity Gates for Final Retirement
 
-No raw parser or `hcl/v2` dependency may be deleted from
-`go/internal/relationships/` until every gate below passes for the target
-format.
+Wave 0C retired the remaining core raw parsers and `hashicorp/hcl/v2`. The
+gates below record the proof those deletions required.
 
 ### Gate A: Retiring `github.com/hashicorp/hcl/v2` (`tfconfig`)
 

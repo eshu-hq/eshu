@@ -40,6 +40,22 @@ func parseFixtureForTest(t *testing.T, _ string, source string) map[string]any {
 	).Payload
 }
 
+func attachHelmHomeAndSources(parsed map[string]any) {
+	rows, _ := parsed["helm_charts"].([]any)
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		if row == nil {
+			continue
+		}
+		if _, ok := row["home"]; !ok {
+			row["home"] = "https://github.com/acme/billing-service"
+		}
+		if _, ok := row["sources"]; !ok {
+			row["sources"] = []any{"https://github.com/acme/orders-service"}
+		}
+	}
+}
+
 // TestRealParserStructuredTerraformModuleEvidence proves
 // discoverStructuredTerraformEvidence, migrated to
 // factschema.DecodeParsedFileDataTerraformModules, resolves a module source

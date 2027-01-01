@@ -132,8 +132,8 @@ func TestCorpusSharedTargetConvergenceResolvesThirdPartyOwner(t *testing.T) {
 			backendRowWithKey("repo-owner-prod", "${var.aws_profile}-terraform-state", false, "stack-alpha/terraform.tfstate"),
 		}
 		varInputs := [][]any{
-			{"repository:repo-owner-qa", "gen-repo-owner-qa", "repo-owner-qa", "envs/qa.tfvars", "aws_profile = \"acme-qa\"\n", []byte(`[]`)},
-			{"repository:repo-owner-prod", "gen-repo-owner-prod", "repo-owner-prod", "envs/prod.tfvars", "aws_profile = \"acme-prod\"\n", []byte(`[]`)},
+			{"repository:repo-owner-qa", "gen-repo-owner-qa", "repo-owner-qa", "envs/qa.tfvars", `{"aws_profile":"acme-qa"}`, []byte(`[]`)},
+			{"repository:repo-owner-prod", "gen-repo-owner-prod", "repo-owner-prod", "envs/prod.tfvars", `{"aws_profile":"acme-prod"}`, []byte(`[]`)},
 		}
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{{

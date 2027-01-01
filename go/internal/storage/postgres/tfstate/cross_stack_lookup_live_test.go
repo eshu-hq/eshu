@@ -1223,8 +1223,8 @@ func runSingleGen50kTagObsProof(
 
 // runPostgresBackendVarInputsAndRemoteStateReadsLive proves against real
 // Postgres that listBackendVarInputFilesForGenerationsQuery resolves
-// interpolated S3 backend buckets from fact_kind='content' *.tfvars facts
-// (content_path/content_body, REDACTED_ skeleton lines scrubbed) and from
+// interpolated S3 backend buckets from fact_kind='file' *.tfvars facts
+// (parsed_file_data.tfvars_scalar_values) and from
 // fact_kind='file' terragrunt_inputs through both
 // ListTerraformBackendsByLocators and ListTerraformBackendsByStateKeys, and
 // that LoadCrossStackEvidence loads RemoteStateReads across active
@@ -1278,13 +1278,18 @@ VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb, fact_domain_family
 		})
 		switch env {
 		case "qa":
-			contentPayload, _ := json.Marshal(map[string]any{
-				"repo_id": netRepo, "content_path": "envs/qa.tfvars",
-				"content_body": "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\ndb_pass = REDACTED_password_literal\n",
+			filePayload, _ := json.Marshal(map[string]any{
+				"repo_id": netRepo, "relative_path": "envs/qa.tfvars",
+				"parsed_file_data": map[string]any{
+					"tfvars_scalar_values": map[string]any{
+						"aws_profile": "acme-qa",
+						"account_id":  "111122223333",
+					},
+				},
 			})
-			mustExec("content tfvars qa", `
+			mustExec("file tfvars qa", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
-VALUES ('f-content-net-qa-varlive', $1, $2, 'content', 'content:net-qa:qa.tfvars', 'git', 'content:net-qa:qa.tfvars', $3, $3, $4::jsonb, fact_domain_family('content'))`, netScope, netGen, now, string(contentPayload))
+VALUES ('f-file-net-qa-varlive', $1, $2, 'file', 'file:net-qa:qa.tfvars', 'git', 'file:net-qa:qa.tfvars', $3, $3, $4::jsonb, fact_domain_family('file'))`, netScope, netGen, now, string(filePayload))
 		case "prod":
 			tgPayload, _ := json.Marshal(map[string]any{
 				"repo_id": netRepo, "relative_path": "envs/prod/terragrunt.hcl",

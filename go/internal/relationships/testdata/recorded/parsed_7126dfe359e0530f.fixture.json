@@ -1,0 +1,84 @@
+{
+  "artifact_type": "terraform_hcl",
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": true,
+  "iac_runtime_evidence": {
+    "ByteSize": 240,
+    "Digest": "6a2b832478632e871655f155f7ab7ba4f51cbcd1bafd464dab73b34ced0cca6a",
+    "Rejected": 0,
+    "State": "parsed_empty",
+    "TokenCount": 0,
+    "Values": null
+  },
+  "imports": [],
+  "is_dependency": false,
+  "lang": "hcl",
+  "observability_coverage_warnings": [],
+  "observability_declared_alert_rules": [],
+  "observability_declared_dashboards": [],
+  "observability_declared_datasources": [],
+  "observability_declared_folders": [],
+  "pagerduty_declarations": [],
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2788037229/pagerduty.tf",
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2788037229",
+  "terraform_backends": [],
+  "terraform_blocks": [],
+  "terraform_checks": [],
+  "terraform_data_sources": [],
+  "terraform_ephemeral_resources": [],
+  "terraform_iam_ssm_config_reads": [],
+  "terraform_imports": [],
+  "terraform_locals": [],
+  "terraform_lock_providers": [],
+  "terraform_modules": [],
+  "terraform_moved_blocks": [],
+  "terraform_outputs": [],
+  "terraform_providers": [],
+  "terraform_removed_blocks": [],
+  "terraform_repo_references": [],
+  "terraform_resources": [
+    {
+      "attributes": {
+        "integration_key": "pd-secret-routing-key"
+      },
+      "lang": "hcl",
+      "line_number": 1,
+      "name": "pagerduty_service_integration.main",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2788037229/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "main",
+      "resource_service": "pagerduty_service_integration",
+      "resource_type": "pagerduty_service_integration",
+      "unknown_attributes": [
+        "service"
+      ]
+    },
+    {
+      "attributes": {
+        "team_id": "PTEAM123",
+        "user_id": "PUSER456"
+      },
+      "lang": "hcl",
+      "line_number": 6,
+      "name": "pagerduty_team_membership.main",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2788037229/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "main",
+      "resource_service": "pagerduty_team_membership",
+      "resource_type": "pagerduty_team_membership"
+    }
+  ],
+  "terraform_runtime_service_modules": [],
+  "terraform_variables": [],
+  "terragrunt_configs": [],
+  "terragrunt_dependencies": [],
+  "terragrunt_include_warnings": null,
+  "terragrunt_inputs": [],
+  "terragrunt_locals": [],
+  "terragrunt_remote_states": [],
+  "variables": []
+}

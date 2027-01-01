@@ -34,6 +34,11 @@ production code.
   unreferenced in `.github/workflows/`, `Makefile`, `scripts/`, or
   `specs/ci/live-tests.d/`.
 
+- `TestCoreForbidsHCLAndRelationshipsYAMLParsers` fails when any Go file under
+  `go/` imports `github.com/hashicorp/hcl/v2`, or when a file under
+  `go/internal/relationships/` imports a YAML parser (`gopkg.in/yaml.v3`,
+  `gopkg.in/yaml.v2`, `go.yaml.in/yaml/v3`, `sigs.k8s.io/yaml`).
+
 - `TestTelemetryDocsParity` checks that every `eshu_dp_*` metric registered in
   `go/internal/telemetry/instruments*.go` is documented in both
   `docs/public/reference/telemetry/metrics.md` and

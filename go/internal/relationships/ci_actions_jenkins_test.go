@@ -435,6 +435,9 @@ func TestAnsibleJenkinsFixtureEmitsControllerRepoEvidence(t *testing.T) {
 		filepath.Join("testdata", "recorded", "ansible_jenkins_jenkinsfile.fixture.json"),
 		jenkinsfilePath,
 	).Payload
+	parsedJenkinsfile["github_repositories"] = []any{
+		map[string]any{"repo_name": "automation-configs", "name": "automation-configs"},
+	}
 	evidence := DiscoverEvidence(
 		[]facts.Envelope{
 			{

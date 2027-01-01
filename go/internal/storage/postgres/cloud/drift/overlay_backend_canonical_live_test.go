@@ -493,7 +493,7 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 
 // runTerraformDriftOverlayVarInputsLiveContentTfvars proves against real
 // Postgres that TerraformDriftOverlay resolves an interpolated S3 backend
-// bucket from a fact_kind='content' *.tfvars fact through
+// bucket from a fact_kind='file' *.tfvars fact through
 // ActiveBackendVarInputFilesForOverlayQuery, via both
 // ListTerraformBackendsByLocators and ListTerraformBackendsByStateKeys.
 func runTerraformDriftOverlayVarInputsLiveContentTfvars(t *testing.T) {
@@ -523,10 +523,10 @@ VALUES ('ov:varlive:repo', 'repository:ov-varlive', 'gen-ov-varlive', 'repositor
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('ov:varlive:backend', 'repository:ov-varlive', 'gen-ov-varlive', 'file', 'file:ov-varlive:backend.tf', 'git', 'file:ov-varlive:backend.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime, `{"repo_id":"ov-varlive","relative_path":"backend.tf","parsed_file_data":{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"net/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"backend.tf","line_number":2,"uid":"tb-ov-varlive"}],"terraform_variables":[],"terraform_locals":[]}}`)
-	exec("varlive content tfvars", `
+	exec("varlive file tfvars", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
-VALUES ('ov:varlive:tfvars', 'repository:ov-varlive', 'gen-ov-varlive', 'content', 'content:ov-varlive:envs/qa.tfvars', 'git', 'content:ov-varlive:envs/qa.tfvars', $1, $1, $2::jsonb, fact_domain_family('content'))`,
-		baseTime, fmt.Sprintf(`{"repo_id":"ov-varlive","content_path":"envs/qa.tfvars","content_body":%q}`, "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\n"))
+VALUES ('ov:varlive:tfvars', 'repository:ov-varlive', 'gen-ov-varlive', 'file', 'file:ov-varlive:envs/qa.tfvars', 'git', 'file:ov-varlive:envs/qa.tfvars', $1, $1, $2::jsonb, fact_domain_family('file'))`,
+		baseTime, `{"repo_id":"ov-varlive","relative_path":"envs/qa.tfvars","parsed_file_data":{"tfvars_scalar_values":{"aws_profile":"acme-qa","account_id":"111122223333"}}}`)
 	exec("analyze varlive", `ANALYZE ingestion_scopes, scope_generations, fact_records`)
 
 	overlay := TerraformDriftOverlay{DB: liveSQLDB{DB: sqlDB}}

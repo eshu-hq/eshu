@@ -41,6 +41,9 @@ func ResolveArgoCDGeneratorConfigRepos(
 	if len(envelopes) == 0 || len(catalog) == 0 {
 		return nil
 	}
+	if discoveryEnvelopeEnricher != nil {
+		envelopes = discoveryEnvelopeEnricher(envelopes)
+	}
 
 	matcher := newCatalogMatcher(catalog)
 	seen := make(map[string]struct{})
@@ -79,15 +82,6 @@ func ResolveArgoCDGeneratorConfigRepos(
 			}
 		}
 
-		_, _, content := envelopeContentIdentity(envelope)
-		if content == "" {
-			continue
-		}
-		for _, document := range parseYAMLDocuments(content) {
-			for _, target := range argocdApplicationSetDiscoveryTargets(document) {
-				add(target.repoURL)
-			}
-		}
 	}
 
 	if len(refs) == 0 {

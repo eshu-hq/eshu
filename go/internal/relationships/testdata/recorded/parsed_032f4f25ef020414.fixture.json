@@ -1,0 +1,39 @@
+{
+  "ansible_playbook_hints": [],
+  "classes": [],
+  "entry_points": [],
+  "fingerprint_stats": {
+    "below_floor": 0,
+    "fingerprinted": 0,
+    "has_error": 0,
+    "micros_total": 0,
+    "no_body": 0
+  },
+  "function_calls": [],
+  "functions": [],
+  "github_repositories": [],
+  "has_pre_deploy": false,
+  "iac_relevant": false,
+  "imports": [],
+  "is_dependency": false,
+  "lang": "groovy",
+  "module_inclusions": [],
+  "modules": [],
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3576782508/Jenkinsfile",
+  "pipeline_calls": [],
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3576782508",
+  "shared_libraries": [
+    "pipeline-library"
+  ],
+  "shared_library_references": [
+    {
+      "line_number": 1,
+      "name": "pipeline-library",
+      "raw": "pipeline-library@main",
+      "version_pin": "main"
+    }
+  ],
+  "shell_commands": [],
+  "use_configd": null,
+  "variables": []
+}

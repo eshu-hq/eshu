@@ -399,18 +399,22 @@ ORDER BY scope.scope_id ASC
 	// listBackendVarInputFilesForGenerationsQuery loads *.tfvars, *.tfvars.json,
 	// and Terragrunt input rows for only the exact active (scope_id, generation_id)
 	// pairs whose S3 backend bucket or key contains an unresolved variable
-	// expression. Raw *.tfvars/*.tfvars.json file bodies live in fact_kind =
-	// 'content' (content_path/content_body), while parsed Terragrunt inputs live
-	// in fact_kind = 'file' (relative_path/parsed_file_data.terragrunt_inputs).
-	// It seeks fact_records_scope_generation_idx inside the code partition and
-	// adds no new index.
+	// expression. Parser-emitted tfvars_scalar_values and terragrunt_inputs live
+	// on fact_kind = 'file' (relative_path/parsed_file_data). Content facts are
+	// still selected so path matching stays complete, but they contribute no
+	// scalars. It seeks fact_records_scope_generation_idx inside the code
+	// partition and adds no new index.
 	listBackendVarInputFilesForGenerationsQuery = `
 SELECT
     fact.scope_id,
     fact.generation_id,
     COALESCE(fact.payload->>'repo_id', '') AS repo_id,
     COALESCE(NULLIF(fact.payload->>'relative_path', ''), fact.payload->>'content_path', '') AS relative_path,
-    COALESCE(NULLIF(fact.payload->>'content', ''), fact.payload->>'content_body', '') AS content,
+    CASE
+      WHEN fact.fact_kind = 'file'
+      THEN COALESCE((fact.payload->'parsed_file_data'->'tfvars_scalar_values')::text, '')
+      ELSE ''
+    END AS content,
     CASE
       WHEN fact.fact_kind = 'file'
       THEN COALESCE(fact.payload->'parsed_file_data'->'terragrunt_inputs', '[]'::jsonb)

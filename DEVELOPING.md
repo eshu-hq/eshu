@@ -134,8 +134,8 @@ Infrastructure parsing is split deliberately:
   extraction across 20 programming languages and IaC formats
 - `go/internal/relationships/` handles repo-to-repo and infra relationship
   discovery
-- `go/internal/relationships/tfconfig/` reads Terraform and OpenTofu resource
-  blocks with the pure-Go `hcl/v2` parser
+- `go/internal/relationships/` consumes parser-emitted Terraform
+  `parsed_file_data` buckets and does not import `hashicorp/hcl/v2`
 
 Terraform provider schemas are runtime assets, not just generated fixtures.
 They come from the pinned `github.com/eshu-hq/eshu-sdk/terraformschema`

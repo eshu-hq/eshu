@@ -97,31 +97,6 @@ const (
 // ResolvedRelationshipID aliases the Layer 0 relationship contract function.
 var ResolvedRelationshipID = relcontract.ResolvedRelationshipID
 
-// byteCitation computes the byte-level citation fields for one regex match
-// located at [start, end) bytes inside content. It returns a Details fragment
-// containing start_line, end_line, byte_offset, and byte_length using 1-based
-// inclusive line numbers. Callers must merge the returned map into the Details
-// map they pass to matchCatalog via extraDetails.
-//
-// start and end are byte indices as returned by regexp.(*Regexp).FindAllIndex /
-// FindAllStringIndex. start is inclusive, end is exclusive.
-//
-// When start < 0 or end <= start the function returns nil so callers that lack
-// a known byte window can pass -1 without fabricating a citation.
-func byteCitation(content string, start, end int) map[string]any {
-	if start < 0 || end <= start || end > len(content) {
-		return nil
-	}
-	startLine := 1 + strings.Count(content[:start], "\n")
-	endLine := startLine + strings.Count(content[start:end], "\n")
-	return map[string]any{
-		"start_line":  startLine,
-		"end_line":    endLine,
-		"byte_offset": start,
-		"byte_length": end - start,
-	}
-}
-
 // mergeCommitSHA adds commit_sha to the given map when sha is non-empty. The
 // map is returned for chaining. If m is nil a new map is allocated.
 //

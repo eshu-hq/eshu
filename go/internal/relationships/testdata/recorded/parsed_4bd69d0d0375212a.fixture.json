@@ -1,0 +1,140 @@
+{
+  "artifact_type": "terraform_hcl",
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": true,
+  "iac_runtime_evidence": {
+    "ByteSize": 560,
+    "Digest": "2d7d4f8d609d1d576e273354831e8510f5c50880dd74aef07bcd8cf20b735dbe",
+    "Rejected": 0,
+    "State": "parsed_empty",
+    "TokenCount": 0,
+    "Values": null
+  },
+  "imports": [],
+  "is_dependency": false,
+  "lang": "hcl",
+  "observability_coverage_warnings": [],
+  "observability_declared_alert_rules": [],
+  "observability_declared_dashboards": [],
+  "observability_declared_datasources": [],
+  "observability_declared_folders": [],
+  "pagerduty_declarations": [],
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014",
+  "terraform_backends": [],
+  "terraform_blocks": [],
+  "terraform_checks": [],
+  "terraform_data_sources": [],
+  "terraform_ephemeral_resources": [],
+  "terraform_iam_ssm_config_reads": [],
+  "terraform_imports": [],
+  "terraform_locals": [],
+  "terraform_lock_providers": [],
+  "terraform_modules": [],
+  "terraform_moved_blocks": [],
+  "terraform_outputs": [],
+  "terraform_providers": [],
+  "terraform_removed_blocks": [],
+  "terraform_repo_references": [],
+  "terraform_resources": [
+    {
+      "attributes": {
+        "name": "checkout-service"
+      },
+      "lang": "hcl",
+      "line_number": 1,
+      "name": "pagerduty_service.checkout",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout",
+      "resource_service": "pagerduty_service",
+      "resource_type": "pagerduty_service"
+    },
+    {
+      "attributes": {
+        "name": "checkout-escalation"
+      },
+      "lang": "hcl",
+      "line_number": 5,
+      "name": "pagerduty_escalation_policy.checkout",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout",
+      "resource_service": "pagerduty_escalation_policy",
+      "resource_type": "pagerduty_escalation_policy"
+    },
+    {
+      "attributes": {
+        "name": "checkout-team"
+      },
+      "lang": "hcl",
+      "line_number": 9,
+      "name": "pagerduty_team.checkout",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout",
+      "resource_service": "pagerduty_team",
+      "resource_type": "pagerduty_team"
+    },
+    {
+      "attributes": {
+        "name": "checkout-events"
+      },
+      "lang": "hcl",
+      "line_number": 13,
+      "name": "pagerduty_service_integration.checkout",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout",
+      "resource_service": "pagerduty_service_integration",
+      "resource_type": "pagerduty_service_integration",
+      "unknown_attributes": [
+        "service"
+      ]
+    },
+    {
+      "attributes": {
+        "name": "checkout-orchestration"
+      },
+      "lang": "hcl",
+      "line_number": 18,
+      "name": "pagerduty_event_orchestration.checkout",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout",
+      "resource_service": "pagerduty_event_orchestration",
+      "resource_type": "pagerduty_event_orchestration"
+    },
+    {
+      "attributes": {
+        "active": "true",
+        "type": "webhook_subscription"
+      },
+      "lang": "hcl",
+      "line_number": 22,
+      "name": "pagerduty_webhook_subscription.checkout-webhook",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2930334014/pagerduty.tf",
+      "provider": "pagerduty",
+      "resource_category": "monitoring",
+      "resource_name": "checkout-webhook",
+      "resource_service": "pagerduty_webhook_subscription",
+      "resource_type": "pagerduty_webhook_subscription"
+    }
+  ],
+  "terraform_runtime_service_modules": [],
+  "terraform_variables": [],
+  "terragrunt_configs": [],
+  "terragrunt_dependencies": [],
+  "terragrunt_include_warnings": null,
+  "terragrunt_inputs": [],
+  "terragrunt_locals": [],
+  "terragrunt_remote_states": [],
+  "variables": []
+}

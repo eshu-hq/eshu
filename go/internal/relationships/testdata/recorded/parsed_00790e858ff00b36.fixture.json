@@ -1,0 +1,32 @@
+{
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": false,
+  "imports": [],
+  "is_dependency": false,
+  "lang": "puppetfile",
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
+  "puppet_modules": [
+    {
+      "git_source": "",
+      "lang": "puppetfile",
+      "line_number": 15,
+      "name": "puppetlabs-stdlib",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
+      "source_kind": "forge",
+      "version": "9.4.0"
+    },
+    {
+      "git_source": "https://github.com/acme/deployable-source",
+      "lang": "puppetfile",
+      "line_number": 17,
+      "name": "acme-base",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548/Puppetfile",
+      "ref": "v1.0.0",
+      "source_kind": "git"
+    }
+  ],
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2515927548",
+  "variables": []
+}

@@ -252,9 +252,17 @@ func TestHelmEvidenceReadsConfidenceFromRegistry(t *testing.T) {
 		withRegistryOverride(t, map[EvidenceKind]float64{EvidenceKindHelmChart: 0.61}, func() {
 			matcher := registryRoutingMatcher("payments-service", "repo-payments")
 			seen := make(map[evidenceKey]struct{})
-			content := "name: app\ndependencies:\n  - name: base\n    repository: payments-service\n"
+			parsedFileData := map[string]any{
+				"helm_charts": []any{
+					map[string]any{
+						"name":                    "app",
+						"dependencies":            "base",
+						"dependency_repositories": "payments-service",
+					},
+				},
+			}
 
-			evidence := discoverHelmEvidence("repo-infra", "Chart.yaml", content, "", matcher, seen)
+			evidence := discoverStructuredHelmEvidence("repo-infra", "Chart.yaml", "", parsedFileData, nil, matcher, seen)
 
 			got := requireEvidenceConfidence(t, evidence, EvidenceKindHelmChart)
 			if got != 0.61 {
@@ -320,8 +328,13 @@ func TestKustomizeDocumentEvidenceReadsConfidenceFromRegistry(t *testing.T) {
 				matcher := registryRoutingMatcher("payments-service", "repo-payments")
 				seen := make(map[evidenceKey]struct{})
 
-				evidence := discoverKustomizeDocumentEvidence(
-					"repo-infra", "overlays/kustomization.yaml", tc.document, matcher, seen, "",
+				parsed := map[string]any{"kustomize_overlays": []any{map[string]any{
+					"resource_refs": []any{"payments-service"},
+					"helm_refs":     []any{"payments-service"},
+					"image_refs":    []any{"payments-service"},
+				}}}
+				evidence := discoverStructuredKustomizeEvidence(
+					"repo-infra", "overlays/kustomization.yaml", "", parsed, nil, matcher, seen,
 				)
 
 				got := requireEvidenceConfidence(t, evidence, tc.kind)

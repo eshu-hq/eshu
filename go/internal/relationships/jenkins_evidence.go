@@ -3,20 +3,12 @@
 
 package relationships
 
-import (
-	"regexp"
-	"strings"
-)
-
-var jenkinsGitHubRepoPattern = regexp.MustCompile(`(?i)github\.com[:/][^/"'\s]+/([A-Za-z0-9._-]+)(?:\.git)?`)
+import "strings"
 
 // discoverJenkinsEvidence extracts DISCOVERS_CONFIG_IN evidence from Jenkins
-// pipeline shared-library and GitHub repository references. commitSHA is
-// forwarded from the fact envelope's commit_sha payload field and stored in
-// Details so Canonical() can project a typed version pin. An empty string
-// degrades safely — no fabricated citation is emitted.
+// pipeline shared-library and GitHub repository references in parsed_file_data.
 func discoverJenkinsEvidence(
-	sourceRepoID, filePath, content, commitSHA string,
+	sourceRepoID, filePath, commitSHA string,
 	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
@@ -44,7 +36,7 @@ func discoverJenkinsEvidence(
 		)...)
 	}
 
-	for _, repoRef := range jenkinsGitHubRepoRefs(content, parsedFileData) {
+	for _, repoRef := range jenkinsGitHubRepoRefs(parsedFileData) {
 		repositoryName := normalizeRepositoryURLName(repoRef)
 		details := withFirstPartyRefDetails(
 			cloneDetails(commonDetails),
@@ -132,22 +124,17 @@ func jenkinsSharedLibraries(parsedFileData map[string]any) []string {
 	return uniqueStrings(libs)
 }
 
-func jenkinsGitHubRepoRefs(content string, parsedFileData map[string]any) []string {
+func jenkinsGitHubRepoRefs(parsedFileData map[string]any) []string {
 	candidates := make([]string, 0)
-	for _, match := range jenkinsGitHubRepoPattern.FindAllStringSubmatch(content, -1) {
-		if len(match) >= 2 {
-			candidates = append(candidates, strings.TrimSpace(match[1]))
+	for _, row := range payloadAnyMapSlice(parsedFileData["github_repositories"]) {
+		if name := strings.TrimSpace(firstNonEmptyString(stringValue(row["repo_name"]), stringValue(row["name"]))); name != "" {
+			candidates = append(candidates, name)
+			continue
+		}
+		if ref := strings.TrimSpace(stringValue(row["repo_ref"])); ref != "" {
+			candidates = append(candidates, ref)
 		}
 	}
-
-	for _, command := range payloadAnyStringSlice(parsedFileData["shell_commands"]) {
-		for _, match := range jenkinsGitHubRepoPattern.FindAllStringSubmatch(command, -1) {
-			if len(match) >= 2 {
-				candidates = append(candidates, strings.TrimSpace(match[1]))
-			}
-		}
-	}
-
 	return uniqueStrings(candidates)
 }
 

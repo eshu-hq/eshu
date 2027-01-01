@@ -4,8 +4,6 @@
 package relationships
 
 import (
-	"encoding/json"
-	"log/slog"
 	"path/filepath"
 	"strings"
 
@@ -29,20 +27,8 @@ func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]a
 	if packer.IsHCLPath(lower) || strings.HasSuffix(lower, ".pkr.json") {
 		return true
 	}
-	if strings.HasSuffix(lower, ".json") && strings.Contains(content, `"builders"`) {
-		var doc map[string]any
-		if err := json.Unmarshal([]byte(content), &doc); err != nil {
-			if stats != nil {
-				stats.PackerParseErrors.JSON++
-			}
-			slog.Warn("failed to parse packer json template during relationship discovery",
-				slog.String("relative_path", filePath),
-				slog.Any("error", err),
-			)
-			return false
-		}
-		return packer.IsJSONDocument(filePath, doc)
-	}
+	_ = content
+	_ = stats
 	return false
 }
 

@@ -16,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/terraformschema"
 
 	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 )
 
 var genericTerraformResourceNames = map[string]struct{}{
@@ -114,33 +113,9 @@ func terraformSchemaRegistry() (*terraformSchemaLoad, error) {
 	return load, load.err
 }
 
-// discoverRawTerraformSchemaEvidence parses a raw content fact's Terraform or
-// OpenTofu configuration with hcl/v2 and emits schema-driven evidence. Files
-// that are not .tf, .tofu, .tf.json, or .tofu.json are skipped.
-func discoverRawTerraformSchemaEvidence(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-	stats *DiscoveryStats,
-) []EvidenceFact {
-	if !tfconfig.IsConfigPath(filePath) || strings.TrimSpace(content) == "" {
-		return nil
-	}
-	file, err := tfconfig.Parse(filePath, []byte(content))
-	if err != nil {
-		stats.TerraformSchema.ParseErrors++
-		slog.Warn("skipping terraform configuration that does not parse",
-			slog.String("path", filePath),
-			slog.Any("error", err),
-		)
-		return nil
-	}
-	return discoverTerraformSchemaEvidence(sourceRepoID, filePath, file, matcher, seen, stats)
-}
-
 // discoverStructuredTerraformSchemaEvidence emits schema-driven evidence from
 // a file fact's parsed_file_data terraform_resources bucket. It reports false
-// when the bucket is absent, so the caller can still read raw content.
+// when the bucket is absent.
 func discoverStructuredTerraformSchemaEvidence(
 	sourceRepoID, filePath string,
 	parsedFileData map[string]any,
@@ -148,18 +123,16 @@ func discoverStructuredTerraformSchemaEvidence(
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
 ) ([]EvidenceFact, bool) {
-	file, ok := tfconfig.FromParsedFileData(parsedFileData)
+	file, ok := terraformParsedFileFromParsedFileData(parsedFileData)
 	if !ok {
 		return nil, false
 	}
 	return discoverTerraformSchemaEvidence(sourceRepoID, filePath, file, matcher, seen, stats), true
 }
 
-// discoverTerraformSchemaEvidence is the one decision path both inputs share,
-// so a file fact and a content fact for the same source agree on every fact.
 func discoverTerraformSchemaEvidence(
 	sourceRepoID, filePath string,
-	file tfconfig.File,
+	file terraformParsedFile,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
@@ -213,8 +186,8 @@ func discoverTerraformSchemaEvidence(
 // falls back to the registry's deterministic all-provider scan.
 func resolveTerraformResourceSchema(
 	load *terraformSchemaLoad,
-	file tfconfig.File,
-	res tfconfig.Resource,
+	file terraformParsedFile,
+	res terraformParsedResource,
 ) (terraformschema.ResolvedSchema, bool) {
 	resourceType := normalizeResourceType(res.Type)
 	pin := file.PinFor(res)
@@ -241,7 +214,7 @@ type terraformResourceRelationship struct {
 // with a literal value (top level, then metadata), else a non-generic resource
 // name. Sensitive and write-only attributes are never identity keys.
 func terraformSchemaRelationship(
-	res tfconfig.Resource,
+	res terraformParsedResource,
 	resolved terraformschema.ResolvedSchema,
 ) (terraformResourceRelationship, bool) {
 	resourceType := normalizeResourceType(res.Type)

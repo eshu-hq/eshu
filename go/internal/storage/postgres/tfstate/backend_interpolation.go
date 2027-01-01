@@ -125,8 +125,9 @@ func backendBoolFlag(m map[string]any, key string) bool {
 	}
 }
 
-// appendBackendVarInputToContext appends a scanned *.tfvars / *.tfvars.json
-// file or Terragrunt inputs array into dst.
+// appendBackendVarInputToContext appends parser-emitted *.tfvars /
+// *.tfvars.json scalar maps or a Terragrunt inputs array into dst. content
+// is the JSON encoding of parsed_file_data.tfvars_scalar_values.
 func appendBackendVarInputToContext(
 	dst *terraformBackendFactContext,
 	relPath string,
@@ -135,8 +136,18 @@ func appendBackendVarInputToContext(
 ) {
 	relPath = strings.TrimSpace(relPath)
 	lowerPath := strings.ToLower(relPath)
-	if (strings.HasSuffix(lowerPath, ".tfvars") || strings.HasSuffix(lowerPath, ".tfvars.json")) && strings.TrimSpace(content) != "" {
-		dst.Tfvars = append(dst.Tfvars, map[string]any{"path": relPath, "content": content})
+	if strings.HasSuffix(lowerPath, ".tfvars") || strings.HasSuffix(lowerPath, ".tfvars.json") {
+		row := map[string]any{"path": relPath}
+		trimmed := strings.TrimSpace(content)
+		if strings.HasPrefix(trimmed, "{") {
+			var scalars map[string]any
+			if err := json.Unmarshal([]byte(trimmed), &scalars); err == nil && len(scalars) > 0 {
+				row["tfvars_scalar_values"] = scalars
+			}
+		}
+		if _, ok := row["tfvars_scalar_values"]; ok {
+			dst.Tfvars = append(dst.Tfvars, row)
+		}
 	}
 	switch strings.TrimSpace(string(rawTG)) {
 	case "", "[]", "null":

@@ -1,0 +1,32 @@
+{
+  "chef_cookbooks": [
+    {
+      "git_source": "",
+      "lang": "berksfile",
+      "line_number": 16,
+      "name": "nginx",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
+      "source_kind": "supermarket",
+      "version": "~\u003e 12.0"
+    },
+    {
+      "branch": "main",
+      "git_source": "https://github.com/acme/deployable-source",
+      "lang": "berksfile",
+      "line_number": 18,
+      "name": "acme-base",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
+      "source_kind": "git"
+    }
+  ],
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": false,
+  "imports": [],
+  "is_dependency": false,
+  "lang": "berksfile",
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478/Berksfile",
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-3836692478",
+  "variables": []
+}

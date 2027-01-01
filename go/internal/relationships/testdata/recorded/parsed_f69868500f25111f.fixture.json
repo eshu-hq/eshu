@@ -1,0 +1,70 @@
+{
+  "artifact_type": "terraform_hcl",
+  "classes": [],
+  "function_calls": [],
+  "functions": [],
+  "iac_relevant": true,
+  "iac_runtime_evidence": {
+    "ByteSize": 59,
+    "Digest": "a1fb6c9ce824c9477cb927918580f3c614d3189d73767e976f2e8d6282412329",
+    "Rejected": 0,
+    "State": "parsed_empty",
+    "TokenCount": 0,
+    "Values": null
+  },
+  "imports": [],
+  "is_dependency": false,
+  "lang": "hcl",
+  "observability_coverage_warnings": [],
+  "observability_declared_alert_rules": [],
+  "observability_declared_dashboards": [],
+  "observability_declared_datasources": [],
+  "observability_declared_folders": [],
+  "pagerduty_declarations": [],
+  "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2775277745/terragrunt.hcl",
+  "repo_path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2775277745",
+  "terraform_backends": [],
+  "terraform_blocks": [],
+  "terraform_checks": [],
+  "terraform_data_sources": [],
+  "terraform_ephemeral_resources": [],
+  "terraform_iam_ssm_config_reads": [],
+  "terraform_imports": [],
+  "terraform_locals": [],
+  "terraform_lock_providers": [],
+  "terraform_modules": [
+    {
+      "lang": "hcl",
+      "line_number": 1,
+      "name": "terragrunt",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2775277745/terragrunt.hcl",
+      "source": "../payments-service/modules/app"
+    }
+  ],
+  "terraform_moved_blocks": [],
+  "terraform_outputs": [],
+  "terraform_providers": [],
+  "terraform_removed_blocks": [],
+  "terraform_repo_references": [],
+  "terraform_resources": [],
+  "terraform_runtime_service_modules": [],
+  "terraform_variables": [],
+  "terragrunt_configs": [
+    {
+      "includes": "",
+      "inputs": "",
+      "lang": "hcl",
+      "line_number": 1,
+      "locals": "",
+      "name": "terragrunt",
+      "path": "/var/folders/22/t0cttlnx0yvf1vyq7j390pw40000gn/T/eshu-parse-one-2775277745/terragrunt.hcl",
+      "terraform_source": "../payments-service/modules/app"
+    }
+  ],
+  "terragrunt_dependencies": [],
+  "terragrunt_include_warnings": null,
+  "terragrunt_inputs": [],
+  "terragrunt_locals": [],
+  "terragrunt_remote_states": [],
+  "variables": []
+}

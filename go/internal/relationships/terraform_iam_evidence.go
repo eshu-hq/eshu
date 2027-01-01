@@ -3,12 +3,7 @@
 
 package relationships
 
-import (
-	"regexp"
-	"strings"
-)
-
-var terraformSSMConfigPathPattern = regexp.MustCompile(`(?i)(?:parameter)?(/(?:configd|api)/([A-Za-z0-9._-]+)(?:/[A-Za-z0-9._${}*-]+)*)`)
+import "strings"
 
 type terraformIAMSSMConfigRead struct {
 	ServiceName string
@@ -16,62 +11,28 @@ type terraformIAMSSMConfigRead struct {
 	Actions     []string
 }
 
-// terraformIAMSSMConfigReadCandidates finds SSM parameter resources that are
-// paired with read-only IAM actions and therefore describe config access.
-func terraformIAMSSMConfigReadCandidates(content string) []terraformIAMSSMConfigRead {
-	actions := terraformSSMReadActions(content)
-	if len(actions) == 0 {
-		return nil
-	}
-	matches := terraformSSMConfigPathPattern.FindAllStringSubmatch(content, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-
-	seen := make(map[string]struct{}, len(matches))
-	reads := make([]terraformIAMSSMConfigRead, 0, len(matches))
-	for _, match := range matches {
-		if len(match) < 3 {
+func terraformIAMSSMConfigReadsFromParsed(parsedFileData map[string]any) []terraformIAMSSMConfigRead {
+	var reads []terraformIAMSSMConfigRead
+	for _, row := range payloadAnyMapSlice(parsedFileData["terraform_iam_ssm_config_reads"]) {
+		serviceName := strings.TrimSpace(firstNonEmptyString(stringValue(row["service_name"]), stringValue(row["name"])))
+		resource := strings.TrimSpace(stringValue(row["resource"]))
+		if idx := strings.Index(resource, "/configd/"); idx >= 0 {
+			resource = resource[idx:]
+		} else if idx := strings.Index(resource, "/api/"); idx >= 0 {
+			resource = resource[idx:]
+		}
+		if serviceName == "" || resource == "" {
 			continue
 		}
-		resource := strings.TrimSpace(match[1])
-		serviceName := strings.TrimSpace(match[2])
-		if resource == "" || serviceName == "" {
-			continue
-		}
-		key := strings.ToLower(resource)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
 		reads = append(reads, terraformIAMSSMConfigRead{
 			ServiceName: serviceName,
 			Resource:    resource,
-			Actions:     append([]string(nil), actions...),
+			Actions:     payloadAnyStringSlice(row["actions"]),
 		})
 	}
 	return reads
 }
 
-// terraformSSMReadActions returns the read actions that make a config-path
-// resource an access relationship instead of provisioning evidence.
-func terraformSSMReadActions(content string) []string {
-	lower := strings.ToLower(content)
-	actions := make([]string, 0, 3)
-	for _, action := range []string{
-		"ssm:GetParameter",
-		"ssm:GetParameters",
-		"ssm:GetParametersByPath",
-	} {
-		if strings.Contains(lower, strings.ToLower(action)) {
-			actions = append(actions, action)
-		}
-	}
-	return actions
-}
-
-// isTerraformIAMConfigReadCandidate guards the broad Terraform config-path
-// extractor from also emitting a misleading provisioning edge.
 func isTerraformIAMConfigReadCandidate(candidate string, reads []terraformIAMSSMConfigRead) bool {
 	candidate = strings.ToLower(strings.TrimSpace(candidate))
 	if candidate == "" {
@@ -85,8 +46,6 @@ func isTerraformIAMConfigReadCandidate(candidate string, reads []terraformIAMSSM
 	return false
 }
 
-// discoverTerraformIAMSSMConfigReadEvidence emits canonical repo evidence for
-// service config reads granted through Terraform IAM policy resources.
 func discoverTerraformIAMSSMConfigReadEvidence(
 	sourceRepoID, filePath string,
 	reads []terraformIAMSSMConfigRead,

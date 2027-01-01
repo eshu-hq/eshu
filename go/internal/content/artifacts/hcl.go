@@ -37,7 +37,7 @@ const (
 	hclConfigVarFile
 	// hclConfigSourceFile (terragrunt.hcl, .tf, .tofu, .tf.json, .tofu.json,
 	// .hcl) is scanned for config asset references, so its content is read.
-	// The suffix set matches relationships/tfconfig configSuffixes plus .hcl,
+	// The suffix set matches the parser HCL configuration suffixes plus .hcl,
 	// so a file the parser admits as HCL configuration is never classified
 	// hclConfigNone here.
 	hclConfigSourceFile

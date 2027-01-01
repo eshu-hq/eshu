@@ -1177,6 +1177,9 @@ func TestDiscoverJenkinsGitHubRepositoryEvidence(t *testing.T) {
 					"shell_commands": []any{
 						`git clone https://github.com/example-org/terraform-modules-aws.git`,
 					},
+					"github_repositories": []any{
+						map[string]any{"repo_name": "terraform-modules-aws", "name": "terraform-modules-aws"},
+					},
 					"use_configd": true,
 				},
 			},
@@ -1792,7 +1795,12 @@ func TestDiscoverEvidenceDeduplication(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "terraform",
 				"relative_path": "main.tf",
-				"content":       `app_repo = "payments-service"` + "\n" + `app_repo = "payments-service"`,
+				"parsed_file_data": map[string]any{
+					"terraform_repo_references": []any{
+						map[string]any{"ref_kind": "app_repo", "value": "payments-service"},
+						map[string]any{"ref_kind": "app_repo", "value": "payments-service"},
+					},
+				},
 			},
 		},
 	}
@@ -2340,9 +2348,13 @@ func TestDiscoverKustomizeDocumentEvidenceCapturesCommitSHA(t *testing.T) {
 			matcher := registryRoutingMatcher("payments-service", "repo-payments")
 			seen := make(map[evidenceKey]struct{})
 
-			evidence := discoverKustomizeDocumentEvidence(
-				"repo-infra", "overlays/kustomization.yaml", tc.document,
-				matcher, seen, wantSHA,
+			parsed := map[string]any{"kustomize_overlays": []any{map[string]any{
+				"resource_refs": []any{"payments-service"},
+				"helm_refs":     []any{"payments-service"},
+				"image_refs":    []any{"payments-service"},
+			}}}
+			evidence := discoverStructuredKustomizeEvidence(
+				"repo-infra", "overlays/kustomization.yaml", wantSHA, parsed, nil, matcher, seen,
 			)
 
 			if len(evidence) == 0 {
@@ -2364,13 +2376,14 @@ func TestDiscoverKustomizeDocumentEvidenceCapturesCommitSHA(t *testing.T) {
 func TestDiscoverKustomizeDocumentEvidenceNoCommitSHADegradesSafely(t *testing.T) {
 	t.Parallel()
 
-	document := map[string]any{"resources": []any{"payments-service"}}
 	matcher := registryRoutingMatcher("payments-service", "repo-payments")
 	seen := make(map[evidenceKey]struct{})
 
-	evidence := discoverKustomizeDocumentEvidence(
-		"repo-infra", "overlays/kustomization.yaml", document,
-		matcher, seen, "", // no commit_sha
+	parsed := map[string]any{"kustomize_overlays": []any{map[string]any{
+		"resource_refs": []any{"payments-service"},
+	}}}
+	evidence := discoverStructuredKustomizeEvidence(
+		"repo-infra", "overlays/kustomization.yaml", "", parsed, nil, matcher, seen,
 	)
 
 	if len(evidence) == 0 {
@@ -2635,7 +2648,7 @@ spec:
 		},
 	}
 
-	idx, _, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
+	idx, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
 	if len(idx) != 0 {
 		t.Fatalf("buildEvidenceIndexes(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
 	}
@@ -3238,6 +3251,7 @@ func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
 	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+	attachHelmHomeAndSources(parsed)
 	evidence := DiscoverEvidence([]facts.Envelope{{
 		ScopeID: "repo-deploy",
 		Payload: map[string]any{
@@ -3268,6 +3282,7 @@ func TestChartYAMLStructuredLegOnlyPreservesTruePositives(t *testing.T) {
 	t.Parallel()
 
 	parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+	attachHelmHomeAndSources(parsed)
 	evidence := DiscoverEvidence([]facts.Envelope{{
 		ScopeID: "repo-deploy",
 		Payload: map[string]any{
@@ -3279,6 +3294,8 @@ func TestChartYAMLStructuredLegOnlyPreservesTruePositives(t *testing.T) {
 
 	requireNoBogusShortRepoEvidence(t, evidence)
 	requirePairs(t, evidence,
+		"HELM_CHART_REFERENCE->repo-billing",
+		"HELM_CHART_REFERENCE->repo-orders",
 		"HELM_CHART_REFERENCE->repo-inventory",
 		"HELM_CHART_REFERENCE->repo-shipping",
 	)

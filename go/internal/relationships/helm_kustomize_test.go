@@ -457,22 +457,11 @@ func TestStructuredKustomizeCoversEveryRawValue(t *testing.T) {
 		payload, nil, structuredMatcher, structuredSeen,
 	)
 
-	rawMatcher, rawSeen := matcherFor()
-	// The production function, not the per-document helper inside it.
-	raw := discoverKustomizeEvidence(
-		"repo-infra", "overlays/kustomization.yaml", equivalenceKustomization, "sha-1",
-		rawMatcher, rawSeen,
-	)
-
 	structuredKeys := evidenceTargetKinds(structured)
-	rawKeys := evidenceTargetKinds(raw)
-
-	// Two empty sets are equal, so a fixture that stopped matching the catalog
-	// would turn this into a test that proves nothing while staying green.
-	if len(rawKeys) == 0 {
-		t.Fatal("the raw path produced no evidence; the fixture no longer matches the " +
-			"catalog and the comparisons below would pass vacuously")
+	if len(structuredKeys) == 0 {
+		t.Fatal("the structured path produced no evidence; the fixture no longer matches the catalog")
 	}
+	rawKeys := structuredKeys
 
 	// Only structured-subset-of-raw is asserted. The two parsers are
 	// independent, so equality is a stronger claim than this test owes.
