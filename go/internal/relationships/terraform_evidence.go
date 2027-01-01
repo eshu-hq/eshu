@@ -280,20 +280,6 @@ func intFromAny(raw any) int {
 	}
 }
 
-func isTerraformArtifact(artifactType, filePath string) bool {
-	if artifactType == "terraform" || artifactType == "terraform_hcl" || artifactType == "terragrunt" {
-		return true
-	}
-	lower := strings.ToLower(filePath)
-	if strings.HasSuffix(lower, ".pkr.hcl") || strings.HasSuffix(lower, ".pkrvars.hcl") {
-		return false
-	}
-	return isTerraformConfigPath(lower) ||
-		strings.HasSuffix(lower, ".tfvars") ||
-		strings.HasSuffix(lower, ".tfvars.json") ||
-		strings.HasSuffix(lower, ".hcl")
-}
-
 func looksLikeRemoteModuleSource(source string) bool {
 	lower := normalizeTerraformModuleSource(source)
 	if lower == "" {

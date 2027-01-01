@@ -1386,45 +1386,6 @@ func stringSlicesEqual(got any, want []string) bool {
 	return slices.Equal(values, want)
 }
 
-func TestIsTerraformArtifactIncludesVariableFiles(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		artifactType string
-		filePath     string
-		want         bool
-	}{
-		{
-			name:     "tfvars suffix",
-			filePath: "env/prod/terraform.tfvars",
-			want:     true,
-		},
-		{
-			name:     "tfvars json suffix",
-			filePath: "env/prod/terraform.tfvars.json",
-			want:     true,
-		},
-		{
-			name:         "terraform hcl artifact type",
-			artifactType: "terraform_hcl",
-			filePath:     "env/prod/terraform.tfvars.json",
-			want:         true,
-		},
-	}
-
-	for _, tt := range tests {
-		tt := tt
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := isTerraformArtifact(tt.artifactType, tt.filePath); got != tt.want {
-				t.Fatalf("isTerraformArtifact(%q, %q) = %t, want %t", tt.artifactType, tt.filePath, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestDiscoverArgoCDApplicationSetEvidence(t *testing.T) {
 	t.Parallel()
 
@@ -1813,31 +1774,6 @@ func TestDiscoverEvidenceDeduplication(t *testing.T) {
 	// Even with two identical matches in the same file, dedup by (kind, src, tgt, path).
 	if len(evidence) != 1 {
 		t.Errorf("len = %d, want 1 (deduped per file)", len(evidence))
-	}
-}
-
-func TestIsTerraformArtifact(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		artifactType string
-		filePath     string
-		want         bool
-	}{
-		{"terraform", "main.tf", true},
-		{"terragrunt", "terragrunt.hcl", true},
-		{"", "modules/vpc.tf", true},
-		{"", "config.tf.json", true},
-		{"", "data.hcl", true},
-		{"", "values.yaml", false},
-		{"helm", "Chart.yaml", false},
-	}
-	for _, tt := range tests {
-		got := isTerraformArtifact(tt.artifactType, tt.filePath)
-		if got != tt.want {
-			t.Errorf("isTerraformArtifact(%q, %q) = %v, want %v",
-				tt.artifactType, tt.filePath, got, tt.want)
-		}
 	}
 }
 

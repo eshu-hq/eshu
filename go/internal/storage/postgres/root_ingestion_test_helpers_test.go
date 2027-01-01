@@ -693,7 +693,6 @@ var (
 	writePackageManifestConsumptionKeys        = factkeys.WritePackageManifestConsumptionKeys
 	recordPackageManifestNonASCIINames         = factkeys.RecordPackageManifestNonASCIINames
 	packageRegistryIdentityKeyRows             = factkeys.PackageRegistryIdentityKeyRows
-	relationshipReferenceCandidateKeyRows      = factkeys.RelationshipReferenceCandidateKeyRows
 	deriveRelationshipReferenceCandidateKeyRow = factkeys.DeriveRelationshipReferenceCandidateKeyRow
 	refreshRelationshipReferenceCandidateKeys  = factkeys.RefreshRelationshipReferenceCandidateKeys
 )

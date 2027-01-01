@@ -1044,17 +1044,6 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 	}
 }
 
-func TestPackerHCLIsNotTerraformArtifact(t *testing.T) {
-	t.Parallel()
-
-	if isTerraformArtifact("", "packer/app.pkr.hcl") {
-		t.Fatal("isTerraformArtifact(packer/app.pkr.hcl) = true, want false")
-	}
-	if isTerraformArtifact("", "packer/prod.pkrvars.hcl") {
-		t.Fatal("isTerraformArtifact(packer/prod.pkrvars.hcl) = true, want false")
-	}
-}
-
 func TestAnsiblePathDoesNotHijackPackerTerraformHelmAndHandlesBOMVault(t *testing.T) {
 	t.Parallel()
 

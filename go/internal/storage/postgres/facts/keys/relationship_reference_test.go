@@ -30,9 +30,6 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	if err := RefreshRelationshipReferenceCandidateKeys(ctx, nil, nil); err != nil {
 		t.Fatalf("nil error = %v", err)
 	}
-	if rows := RelationshipReferenceCandidateKeyRows(nil); rows != nil {
-		t.Fatalf("nil rows = %v", rows)
-	}
 	if rows, err := RelationshipReferenceCandidateKeyRowsStrict(nil); err != nil || rows != nil {
 		t.Fatalf("nil strict rows = %v, %v", rows, err)
 	}
@@ -75,7 +72,10 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	other := facts.Envelope{FactID: "other", FactKind: "repository", Payload: map[string]any{}}
 	gcp := facts.Envelope{FactID: "gcp", ScopeID: "repository:acme/web", FactKind: cloud.GCPCloudRelationshipFactKind, Payload: map[string]any{"content_body": "body", "path": "x"}}
 
-	rows := RelationshipReferenceCandidateKeyRows([]facts.Envelope{rich, tomb, other, gcp})
+	rows, err := RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{rich, tomb, other, gcp})
+	if err != nil {
+		t.Fatalf("derived rows error = %v", err)
+	}
 	if len(rows) != 2 {
 		t.Fatalf("derived rows = %d, want 2", len(rows))
 	}
@@ -101,11 +101,8 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 		t.Fatalf("AcceptedFactIDs = %v, want [a]", ids)
 	}
 
-	// Marshal failure skips in non-strict, propagates in strict & Refresh.
+	// Marshal failure propagates in strict derivation and Refresh.
 	bad := facts.Envelope{FactID: "bad", FactKind: "file", Payload: map[string]any{"fn": func() {}}}
-	if len(RelationshipReferenceCandidateKeyRows([]facts.Envelope{bad})) != 0 {
-		t.Fatal("non-strict rows should skip marshal error")
-	}
 	if _, err := RelationshipReferenceCandidateKeyRowsStrict([]facts.Envelope{bad}); err == nil {
 		t.Fatal("strict rows should return marshal error")
 	}
@@ -217,5 +214,67 @@ func TestScanRelationshipReferenceMarkersIgnoresQuotedMarkerText(t *testing.T) {
 	if !positive.UMArtifactArgoCD || !positive.UMArgoCDApplications || !positive.UMArgoCDApplicationsets ||
 		!positive.UMFluxGitRepositories || !positive.UMKindApplication {
 		t.Fatalf("structural markers lost: %+v", positive)
+	}
+}
+
+func TestRelationshipReferenceSaltGitfsNonEmptyShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{name: "missing parsed_file_data", payload: map[string]any{}, want: false},
+		{name: "parsed_file_data not a map", payload: map[string]any{"parsed_file_data": "nope"}, want: false},
+		{name: "missing salt_gitfs_remotes", payload: map[string]any{"parsed_file_data": map[string]any{}}, want: false},
+		{name: "nil salt_gitfs_remotes", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": nil}}, want: false},
+		{name: "empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{}}}, want: false},
+		{name: "non-empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []any{map[string]any{"git_source": "https://example.com/a.git"}}}}, want: true},
+		{name: "empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{}}}, want: false},
+		{name: "non-empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []map[string]any{{"git_source": "https://example.com/a.git"}}}}, want: true},
+		{name: "non-slice default", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": "https://example.com/a.git"}}, want: false},
+		{name: "empty typed string slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []string{}}}, want: false},
+		{name: "non-empty typed string slice", payload: map[string]any{"parsed_file_data": map[string]any{"salt_gitfs_remotes": []string{"https://example.com/a.git"}}}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RelationshipReferenceSaltGitfsNonEmpty(tc.payload); got != tc.want {
+				t.Fatalf("RelationshipReferenceSaltGitfsNonEmpty() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestInsertRelationshipReferenceCandidateKeyBatchUsesSequentialPlaceholders(t *testing.T) {
+	t.Parallel()
+
+	dbExec := &fakeKeyExecQueryer{}
+	rows := []RelationshipReferenceCandidateKeyRow{
+		{FactID: "fact-a", ScopeID: "scope-a", GenerationID: "gen-a", SourceRepoID: "repo-a", ReferenceKey: "key-a", KeysVersion: 3, FactKind: "file"},
+		{FactID: "fact-b", ScopeID: "scope-b", GenerationID: "gen-b", SourceRepoID: "repo-b", ReferenceKey: "key-b", KeysVersion: 3, FactKind: "content"},
+	}
+	if err := insertRelationshipReferenceCandidateKeyBatch(context.Background(), dbExec, rows); err != nil {
+		t.Fatalf("insert batch error = %v", err)
+	}
+	if len(dbExec.calls) != 1 {
+		t.Fatalf("exec calls = %d, want 1", len(dbExec.calls))
+	}
+	query := dbExec.calls[0].query
+	if !strings.Contains(query, "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)") {
+		t.Fatalf("first row placeholders missing from query: %s", query)
+	}
+	if !strings.Contains(query, "($20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)") {
+		t.Fatalf("second row placeholders missing from query: %s", query)
+	}
+	if got, want := len(dbExec.calls[0].args), 38; got != want {
+		t.Fatalf("insert args = %d, want %d", got, want)
+	}
+	if got, want := dbExec.calls[0].args[0], "fact-a"; got != want {
+		t.Fatalf("first fact_id = %v, want %q", got, want)
+	}
+	if got, want := dbExec.calls[0].args[19], "fact-b"; got != want {
+		t.Fatalf("second fact_id = %v, want %q", got, want)
 	}
 }

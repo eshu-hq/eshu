@@ -3,23 +3,7 @@
 
 package relationships
 
-import (
-	"strings"
-
-	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
-)
-
-func reusableWorkflowRepoRef(value string) string {
-	return ghactionsref.ReusableWorkflowRepo(value)
-}
-
-func githubActionsActionRepoRef(value string) string {
-	return ghactionsref.ActionRepo(value)
-}
-
-func githubActionsLocalReusableWorkflowPath(value string) string {
-	return ghactionsref.LocalReusableWorkflowPath(value)
-}
+import "strings"
 
 func discoverGitHubActionsEvidence(
 	sourceRepoID, filePath string,

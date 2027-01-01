@@ -62,23 +62,6 @@ type RelationshipReferenceCandidateKeyRow struct {
 	UMFluxGitRepositories   bool
 }
 
-// RelationshipReferenceCandidateKeyRows derives key rows for eligible envelopes, skipping errors.
-func RelationshipReferenceCandidateKeyRows(envelopes []facts.Envelope) []RelationshipReferenceCandidateKeyRow {
-	if len(envelopes) == 0 {
-		return nil
-	}
-
-	rows := make([]RelationshipReferenceCandidateKeyRow, 0, len(envelopes))
-	for _, envelope := range envelopes {
-		row, ok, err := DeriveRelationshipReferenceCandidateKeyRow(envelope)
-		if err != nil || !ok {
-			continue
-		}
-		rows = append(rows, row)
-	}
-	return rows
-}
-
 // DeriveRelationshipReferenceCandidateKeyRow derives one version-3 sidecar
 // row from a single fact envelope. It reports ok=false for tombstones and
 // ineligible kinds (no row, legacy behavior), and returns the MarshalPayload
@@ -223,7 +206,10 @@ func RelationshipReferenceSaltGitfsNonEmpty(payload map[string]any) bool {
 		return false
 	}
 	raw, ok := parsed["salt_gitfs_remotes"]
-	if !ok || raw == nil {
+	if !ok {
+		return false
+	}
+	if raw == nil {
 		return false
 	}
 	switch repos := raw.(type) {

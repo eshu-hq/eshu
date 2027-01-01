@@ -264,7 +264,14 @@ func TestRepoDependencyFamilyOduInCatalogSeed(t *testing.T) {
 	if len(odu.Facts) == 0 {
 		t.Fatalf("cataloged %q carries no facts", familyodu.RepoDependencyFamilyOduName)
 	}
-	detail := repoDependencyFamilyOdu().Detail
+	exported := RepoDependencyFamilyOdu()
+	if exported.Odu.Name != familyodu.RepoDependencyFamilyOduName {
+		t.Fatalf("RepoDependencyFamilyOdu() name = %q, want %q", exported.Odu.Name, familyodu.RepoDependencyFamilyOduName)
+	}
+	if len(exported.Odu.Facts) != len(odu.Facts) {
+		t.Fatalf("RepoDependencyFamilyOdu() facts = %d, want cataloged %d", len(exported.Odu.Facts), len(odu.Facts))
+	}
+	detail := exported.Detail
 	if !strings.Contains(detail, "seven repository scopes and 18 facts") {
 		t.Fatalf("cataloged %q detail does not pin the multi-scope production shape: %q", familyodu.RepoDependencyFamilyOduName, detail)
 	}

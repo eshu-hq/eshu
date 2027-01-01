@@ -188,11 +188,3 @@ func terraformStringMap(raw any) map[string]string {
 	}
 	return out
 }
-
-func isTerraformConfigPath(path string) bool {
-	lower := strings.ToLower(path)
-	return strings.HasSuffix(lower, ".tf") ||
-		strings.HasSuffix(lower, ".tofu") ||
-		strings.HasSuffix(lower, ".tf.json") ||
-		strings.HasSuffix(lower, ".tofu.json")
-}

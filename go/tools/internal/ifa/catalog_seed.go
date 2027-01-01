@@ -38,7 +38,7 @@ var catalogSeed = []familyodu.CatalogOdu{
 	SubmodulePinFamilyOdu(),
 	sqlFamilyDeltaOdu(),
 	deployableUnitFamilyOdu(),
-	repoDependencyFamilyOdu(),
+	RepoDependencyFamilyOdu(),
 	familyodu.InheritanceFamilyOdu(),
 	familyodu.ShellExecFamilyOdu(),
 	workloadDependencyFamilyOdu(),
