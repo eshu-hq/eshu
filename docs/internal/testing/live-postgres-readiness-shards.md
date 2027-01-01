@@ -393,7 +393,10 @@ A pooled refit PR must meet these gates:
   runs (#9470): a pool of five or more holds out its two newest runs, while
   a four-run pool holds out its single newest run and fits the oldest three.
   The all-shard maximum of observed job wall over `v2.Scorer` job
-  seconds must be at most 1.15.
+  seconds must be at most 1.15. Under the heterogeneous `ubuntu-24.04` CPU
+  fleet, prefer 8+ run pools so every shard samples slower CPUs, and run
+  `refit_evidence.py telemetry --check` to record per-shard CPU SKU and
+  `Restore Go build cache` timings ([Holdout bound re-evaluation](#holdout-bound-re-evaluation-13801)).
 - Full-pool planner on main's live plan: largest predicted job at most
   1440 s, spread within 15%, and an appended-test window of at least 38
   tests (see [The live-plan spread window](#the-live-plan-spread-window)).
@@ -441,6 +444,39 @@ Re-measurement tripwires (any one reopens the decision; record the triggering ru
 line; warm ratio above 1.25 or wall above 1500 s; largest predicted job above 1267 s
 after any refit; cold wall above 1600 s, or 2+ fully cold runs in any 10 main runs;
 any cache-era change (restore keys, toolchain, runner image family).
+
+### Holdout bound re-evaluation (#13801)
+
+The `1.15` all-shard job-wall holdout bound and every `#9532` tripwire stand
+unchanged after measuring post-`#13647` green warm-era `main` runs on `285e68ab7f`
+(`53143586243`, `53145688517`; 16/16 warm hits, uniform `ubuntu-24.04`
+`20261129.29.1`, walls `668–961 s`, 0/16 tripwires) alongside all 10
+identical-inventory post-`#13785` runs (`53091357927`–`53145688517`, n=80 shards,
+6 CPU SKUs; `Restore Go build cache` baseline `185.1 s` from the 8-run `#13647`
+pool).
+
+| Candidate metric | Post-`#13647` `8->2` (n=16) p50 / p95 / max (>1.15) | Post-`#13785` 10-run (n=80) p50 / p95 / max (>1.15) |
+| --- | --- | --- |
+| A: Job wall ratio (operative `<= 1.15` gate) | 0.983 / 1.107 / 1.148 (0/16) | 0.962 / 1.121 / 1.188 (2/80) |
+| B: Go test execution ratio (`tests ratio`) | 0.910 / 1.233 / 1.234 (5/16) | 0.903 / 1.214 / 1.234 (8/80) |
+| B (proof step): `Run live readiness proofs` ratio | 0.932 / 1.244 / 1.244 (5/16) | 0.922 / 1.208 / 1.244 (8/80) |
+| C: Wall minus `Restore Go build cache` ratio | 0.938 / 1.222 / 1.234 (5/16) | 0.930 / 1.194 / 1.234 (7/80) |
+
+Options B and C are noisier than Option A because cache-restore duration and Go
+test speed are inversely correlated across the `ubuntu-24.04` fleet (`r = -0.824`
+on n=16; `r = -0.529` on n=80). Older CPUs (`AMD EPYC 7763`, `Intel Xeon Platinum
+8370C`, n=21) run tests slower (`tests ratio` p50 `1.056–1.097`, max `1.234`) but
+restore cache 70–90 s faster (p50 `134–148 s`, `119–161 s`); newer CPUs (`AMD EPYC
+9V74`, `9V45`, `Intel Xeon 6973P-C`, `8573C`, n=59) run tests faster (p50
+`0.716–0.973`) but restore slower (p50 `204–246 s`, `193–268 s`).
+
+Stripping restore time removes that offset and exposes the full CPU spread, while
+the 1800 s cap kills on total job wall. Both n=80 job-wall exceedances
+(`53102437234` s3 `1.188`, `53122516282` s3 `1.181`) hit the stale unbalanced
+pre-refit shard 3 (`631.5 s` predicted); on the balanced cut, `53143586243` shard
+1 absorbed the same `268 s` restore at `1.069`. In `#13647`'s `6->2` split, shard
+8 missed (`1.174`) because it drew `0/6` older CPUs in training before reaching
+`2/8` in the 8-run pool. Reproduce with `refit_evidence.py telemetry --check`.
 
 ## Race detector
 
