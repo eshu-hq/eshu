@@ -30,6 +30,11 @@ const ColumnsPerRelationshipReferenceCandidateKeyRow = columnsPerRelationshipRef
 // RelationshipReferenceCandidateKeysVersion is the sidecar row contract (#10875, #12019, #12533).
 // v2 carries the full um_* scanner; v3 adds deduplicated exact reference_tokens TEXT[]
 // extracted from decoded payload values so keyed Query B avoids trigram false positives.
+// salt_gitfs_nonempty is an additive column with DEFAULT FALSE. Existing rows
+// cannot carry parsed_file_data.salt_gitfs_remotes before the eshu-parser
+// v0.5.0 rollout, and this writer sets the flag on every subsequent commit,
+// so the version stays 3. A bump would invalidate the v3 token GIN
+// (WHERE keys_version >= 3) and the keys_version < 3 cutover.
 const RelationshipReferenceCandidateKeysVersion = 3
 
 // RelationshipReferenceCandidateKeyRow is one row written to relationship_reference_candidate_keys.

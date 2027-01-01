@@ -25,4 +25,8 @@ func TestRelationshipContractSurface(t *testing.T) {
 	if EvidenceKindCloudFormationCrossStackImport != "CLOUDFORMATION_CROSS_STACK_IMPORT" {
 		t.Fatalf("EvidenceKindCloudFormationCrossStackImport = %q", EvidenceKindCloudFormationCrossStackImport)
 	}
+	var packer PackerParseErrorStats
+	if packer.HCL != 0 || packer.JSON != 0 {
+		t.Fatalf("PackerParseErrorStats zero value = %+v, want both counters zero after raw-parse retirement", packer)
+	}
 }

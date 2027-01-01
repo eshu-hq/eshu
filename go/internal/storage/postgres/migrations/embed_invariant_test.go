@@ -30,7 +30,7 @@ import (
 // The per-migration accretion history that used to live here is preserved
 // in git history at the archive tag.
 const (
-	goldenBootstrapDefinitionsDigest = "befe32ef37c73c2ef4ece64d708a8904ae628c9e8bbb943ec7fc4f0464e389c7"
+	goldenBootstrapDefinitionsDigest = "9712030addad916bfddda54978eb415fb2b9221aa914406868f2c4622ff323f2"
 	goldenBootstrapDefinitionsCount  = 29
 )
 

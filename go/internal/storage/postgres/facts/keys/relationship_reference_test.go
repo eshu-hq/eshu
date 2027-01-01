@@ -84,6 +84,9 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 		!rows[0].UMArgoCDApplicationsets || !rows[0].UMFluxGitRepositories || rows[0].SourceRepoID != "repo-a" {
 		t.Fatalf("unexpected rich row flags: %+v", rows[0])
 	}
+	if RelationshipReferenceCandidateKeysVersion != 3 {
+		t.Fatalf("RelationshipReferenceCandidateKeysVersion = %d, want 3; salt_gitfs_nonempty is additive and must not bump the v3 token/cutover contract", RelationshipReferenceCandidateKeysVersion)
+	}
 	if RelationshipReferencePayloadText(map[string]any{"n": 7}, "n") != "7" ||
 		RelationshipReferencePayloadText(map[string]any{"n": nil}, "missing") != "" ||
 		RelationshipReferencePathText(map[string]any{"relative_path": nil}) != "" ||

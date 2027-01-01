@@ -215,16 +215,42 @@ func TestDeferredRelationshipFamilyGuardKeepsFluxGitRepositoryCarveOut(t *testin
 func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *testing.T) {
 	t.Parallel()
 
+	if strings.Contains(guardedCandidatePredicateSQL, "salt_gitfs_remotes") {
+		t.Fatal("candidate predicate must stay identical to the v2 partial-index predicate; structured Salt is admitted through the sidecar UNION ALL arm")
+	}
 	for _, want := range []string{
-		"jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') = 'array'",
-		"jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') > 0",
+		"UNION ALL",
+		"salt_keys.salt_gitfs_nonempty",
+		"salt_keys.scope_id = $3",
+		"salt_keys.generation_id = $4",
 	} {
-		if !strings.Contains(guardedCandidatePredicateSQL, want) {
-			t.Fatalf("relationship-family predicate missing Salt gitfs structured carve-out fragment %q", want)
+		if !strings.Contains(guardedDeferredScopedQuery, want) {
+			t.Fatalf("deferred scoped relationship query missing structured Salt sidecar fragment %q", want)
 		}
 	}
 	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
 		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+	if !strings.Contains(guardedPayloadFilterSQL, "salt_gitfs_nonempty") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+}
+
+func TestRelationshipFamilyProofArgsBindKeyedAnchors(t *testing.T) {
+	t.Parallel()
+
+	params := backfill.DeferredScopedFactQueryParams{
+		NonRepoIDLike:       []string{"%alias%"},
+		RepoIDValues:        []string{"github.com/acme/app"},
+		RepoIDReferenceKey:  []string{"github.com/acme/app"},
+		NonRepoIDRawAnchors: []string{"alias"},
+	}
+	args := deferredRelationshipFamilyProofArgs(params, backfill.ScopeGenerationPartition{
+		ScopeID:      "git-repository-scope:github.com/acme/app",
+		GenerationID: "gen-1",
+	})
+	if len(args) != 8 {
+		t.Fatalf("relationship-family proof args = %d, want 8 ($1..$8 including NonRepoIDRawAnchors)", len(args))
 	}
 }
 

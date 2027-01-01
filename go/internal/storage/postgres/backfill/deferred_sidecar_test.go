@@ -71,6 +71,52 @@ func TestDeferredScopedKeyedQueryBindsRawAnchors(t *testing.T) {
 	}
 }
 
+// TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredSaltJSONB
+// pins the v2 partial-index lockstep: adding the structured Salt JSONB arm
+// to DeferredRelationshipFamilyCandidatePredicateSQL made PostgreSQL abandon
+// fact_records_relationship_family_scope_generation_idx_v2_*. Structured Salt
+// file facts are admitted through the sidecar UNION ALL arm instead.
+func TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredSaltJSONB(t *testing.T) {
+	t.Parallel()
+
+	if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, "salt_gitfs_remotes") {
+		t.Fatal("candidate predicate must stay byte-identical to the shipped v2 partial-index predicate; structured Salt belongs on the sidecar UNION ALL arm")
+	}
+	if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL) {
+		t.Fatal("candidate predicate still embeds the structured Salt JSONB marker")
+	}
+}
+
+// TestDeferredScopedQueryAdmitsStructuredSaltViaSidecarUnion proves the
+// deferred load still sees YAML file facts whose parser captured a non-empty
+// salt_gitfs_remotes array after the candidate predicate dropped the JSONB
+// arm. The sidecar flag is partition-fenced, UNION ALL-deduplicated against
+// the index-matching source arm, and kept in the payload-facts filter so
+// keyed and legacy matching arms can still see those rows.
+func TestDeferredScopedQueryAdmitsStructuredSaltViaSidecarUnion(t *testing.T) {
+	t.Parallel()
+
+	query := ListDeferredScopedRelationshipFactRecordsQuery
+	for _, want := range []string{
+		"UNION ALL",
+		"salt_keys.salt_gitfs_nonempty",
+		"salt_keys.scope_id = $3",
+		"salt_keys.generation_id = $4",
+		"salt_keys.fact_id = fact.fact_id",
+		"AND (" + DeferredRelationshipFamilyCandidatePredicateSQL + ") IS NOT TRUE",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("shipped deferred query lacks structured Salt sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "salt_gitfs_nonempty") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+	if !strings.Contains(DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
+		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+}
+
 // TestBackfillNonRepoIDAnchorRawTermsExcludesMarkersAndEmpties proves the
 // $8 raw anchors are exactly the alias anchors the $1 LIKE terms wrap:
 // no unconditional markers (the keyed marker arm covers those), no LIKE
