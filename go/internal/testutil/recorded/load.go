@@ -400,7 +400,7 @@ func decodeStrictJSON(raw []byte, dst any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		return err
+		return fmt.Errorf("decode JSON: %w", err)
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
