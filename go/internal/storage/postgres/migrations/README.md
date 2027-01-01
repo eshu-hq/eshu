@@ -70,12 +70,13 @@ definitions plus one committed deferred-variant body:
   `ALTER INDEX ... ATTACH PARTITION` for all eight v1 leaves.
 - `018_fact_records_active_fact_kind_idx_drop_v1.sql` -- `current_schema()`-
   qualified guarded drop of the v1 `fact_records_active_fact_kind_idx` parent
-  (cascading to attached v1 leaves) only when `pg_get_indexdef` still leads
-  with `(domain_family,`. Leading with the constant partition key
-  `domain_family` gave every leaf `correlation = 1.0`, causing PostgreSQL 18
-  `btcostestimate` to price random `Index Scan` plans below narrower partial
-  `Bitmap Index Scan` anchors (16x buffer regression on
-  `vulnerability_suppression`).
+  (cascading to attached v1 leaves) plus a guarded sweep of any detached v1
+  leaf indexes left by an interrupted `009`–`016` bootstrap, dropping only
+  objects whose `pg_get_indexdef` still leads with `(domain_family,`. Leading
+  with the constant partition key `domain_family` gave every leaf
+  `correlation = 1.0`, causing PostgreSQL 18 `btcostestimate` to price random
+  `Index Scan` plans below narrower partial `Bitmap Index Scan` anchors (16x
+  buffer regression on `vulnerability_suppression`).
 - `019_fact_records_active_fact_kind_idx_v2_parent.sql` -- metadata-only v2
   `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
   fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)

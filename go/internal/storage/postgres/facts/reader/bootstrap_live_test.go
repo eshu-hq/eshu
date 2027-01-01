@@ -19,8 +19,9 @@ import (
 // TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive proves a first
 // and second ApplyBootstrap leave migration 028 recorded and
 // StatusStore.CheckStatusReadiness passing, that upgrading from an existing
-// 001-017 database replaces the v1 domain_family-led index with the v2 shape,
-// and that migration 028 fails closed when a leaf index is missing.
+// 001-017 database (or an interrupted 009-016 state with detached v1 leaves)
+// replaces the v1 domain_family-led index with the v2 shape, and that
+// migration 028 fails closed when a leaf index is missing.
 func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 	db := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreaderboot", func(ctx context.Context, db *sql.DB) error {
 		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
@@ -93,6 +94,46 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 		}
 		if got := mustCount(t, upgraded, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
 			t.Fatalf("attached leaf indexes after 018 replay on v2 = %d, want 8", got)
+		}
+	})
+
+	t.Run("interrupted_v1_detached_leaves_replaced_by_018", func(t *testing.T) {
+		detached := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader016det", func(ctx context.Context, db *sql.DB) error {
+			return applyLiveSchemaThrough(ctx, db, "016_fact_records_supply_chain_active_fact_kind_idx.sql")
+		})
+		// Simulate an interrupted 009-016 state where the parent was dropped
+		// before 017 attached the eight v1 leaves, then mark 017 applied so
+		// ApplyBootstrap starts at 018 with all eight v1 leaves detached.
+		if _, err := detached.ExecContext(ctx, `DROP INDEX fact_records_active_fact_kind_idx`); err != nil {
+			t.Fatalf("drop unattached v1 parent: %v", err)
+		}
+		var attachV1Def migrations.Definition
+		for _, def := range migrations.BootstrapDefinitions() {
+			if strings.HasSuffix(def.Path, "/017_fact_records_active_fact_kind_idx_attach.sql") {
+				attachV1Def = def
+				break
+			}
+		}
+		if attachV1Def.Path == "" {
+			t.Fatal("missing 017_fact_records_active_fact_kind_idx_attach.sql")
+		}
+		if _, err := detached.ExecContext(ctx,
+			`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, $2, $3)`,
+			attachV1Def.Path, "full", migrations.Checksum(attachV1Def.SQL)); err != nil {
+			t.Fatalf("record 017 receipt: %v", err)
+		}
+		if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: detached}); err != nil {
+			t.Fatalf("ApplyBootstrap over detached v1 leaves: %v", err)
+		}
+		if got := mustCount(t, detached, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
+			t.Fatalf("attached leaf indexes after detached-v1 recovery = %d, want 8", got)
+		}
+		var v2LeafDef string
+		if err := detached.QueryRowContext(ctx, `SELECT pg_get_indexdef(to_regclass(format('%I.%I', current_schema(), 'fact_records_supply_chain_active_fact_kind_idx')))`).Scan(&v2LeafDef); err != nil {
+			t.Fatalf("read recovered supply_chain leaf indexdef: %v", err)
+		}
+		if strings.Contains(v2LeafDef, "(domain_family,") || !strings.Contains(v2LeafDef, "(fact_kind, scope_id, generation_id, observed_at, fact_id)") || !strings.Contains(v2LeafDef, "domain_family = ANY") {
+			t.Fatalf("recovered leaf indexdef = %q, want v2 shape without leading domain_family", v2LeafDef)
 		}
 	})
 
@@ -205,7 +246,7 @@ SELECT EXISTS (
 
 	ctx := context.Background()
 	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness() after concurrent 008-017: %v", err)
+		t.Fatalf("CheckStatusReadiness() after concurrent 020-027: %v", err)
 	}
 	if got := mustCount(t, db, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
 		t.Fatalf("attached leaf indexes = %d, want 8", got)
@@ -215,6 +256,6 @@ SELECT EXISTS (
 		t.Fatalf("read parent index validity: %v", err)
 	}
 	if !parentValid {
-		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 017")
+		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 028")
 	}
 }

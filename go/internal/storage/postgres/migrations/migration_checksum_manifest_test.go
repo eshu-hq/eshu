@@ -46,7 +46,7 @@ var migrationShippedChecksums = map[string]string{
 	"015_fact_records_reducer_derived_active_fact_kind_idx.sql":       "017c2a4ef1ee430c37878f7123aa06018a55293eef29735a5e98ac0b7557833e",
 	"016_fact_records_supply_chain_active_fact_kind_idx.sql":          "c6ac473bbd5a900567c29fe5e21e0f01f05c2a1eedcd0cbc1e1b2509b71b1cd9",
 	"017_fact_records_active_fact_kind_idx_attach.sql":                "8d7bbe71446203cbff9f41d994b4c45a5f7045fb5b6f0bd477b6c6dd3747c000",
-	"018_fact_records_active_fact_kind_idx_drop_v1.sql":               "3fa0f82ba6c2fe23ada336c04693b6baa5c9b8313f8a6176b9f1fc4f4ece1b47",
+	"018_fact_records_active_fact_kind_idx_drop_v1.sql":               "30e05cf3e68a624b5ab26da8355e5717d38db2b266a2d63329190920b6777f15",
 	"019_fact_records_active_fact_kind_idx_v2_parent.sql":             "4a4e48978ce554afbc354ed4f2830196f0ace900b96cf1102084cfa1aeb3dd5a",
 	"020_fact_records_cloud_infra_active_fact_kind_idx_v2.sql":        "dc977f08b03202ec270a8486ea4deb7ddf8d9cb054a24b5f15664288133d70bf",
 	"021_fact_records_code_active_fact_kind_idx_v2.sql":               "7797f739b19277b54d12c0e7b797b2fcfeddca3ad513c82a5935743d2a287a40",

@@ -79,6 +79,23 @@ func TestFactRecordsActiveFactKindIndexV2Migrations(t *testing.T) {
 	if !containsSQLForTest(dropV1, "pg_get_indexdef(parent_idx) LIKE '%(domain_family,%'") {
 		t.Fatal("018 drop migration must guard DROP INDEX on v1 leading domain_family so replaying on v2 is a no-op")
 	}
+	if !containsSQLForTest(dropV1, "pg_get_indexdef(leaf_idx) LIKE '%(domain_family,%'") {
+		t.Fatal("018 drop migration must sweep detached v1 leaf indexes with the same leading domain_family guard")
+	}
+	for _, leafName := range []string{
+		"fact_records_cloud_infra_active_fact_kind_idx",
+		"fact_records_code_active_fact_kind_idx",
+		"fact_records_documentation_active_fact_kind_idx",
+		"fact_records_identity_secrets_active_fact_kind_idx",
+		"fact_records_kubernetes_runtime_active_fact_kind_idx",
+		"fact_records_operations_active_fact_kind_idx",
+		"fact_records_reducer_derived_active_fact_kind_idx",
+		"fact_records_supply_chain_active_fact_kind_idx",
+	} {
+		if !containsSQLForTest(dropV1, "'"+leafName+"'") {
+			t.Fatalf("018 drop migration missing detached-leaf cleanup entry for %s", leafName)
+		}
+	}
 
 	parent := definitionSQLBySuffix(t, "019_fact_records_active_fact_kind_idx_v2_parent.sql")
 	if !containsSQLForTest(parent, "CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx") {
