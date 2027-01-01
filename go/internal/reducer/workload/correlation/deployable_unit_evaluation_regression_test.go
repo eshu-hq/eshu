@@ -5,9 +5,13 @@ package correlation
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -118,12 +122,21 @@ func TestEvaluateDeployableUnitCandidatesCrossPackEqualConfidenceTieRewritesInte
 	if len(evaluation.Results) != 2 {
 		t.Fatalf("len(evaluation.Results) = %d, want 2", len(evaluation.Results))
 	}
-	for _, res := range evaluation.Results {
+	decisionIDs := []string{
+		decisionIDOfResult(evaluation.Results[0]),
+		decisionIDOfResult(evaluation.Results[1]),
+	}
+	if decisionIDs[0] == "" || decisionIDs[1] == "" || decisionIDs[0] == decisionIDs[1] {
+		t.Fatalf("cross-pack tied decision IDs = %v, want two distinct non-empty IDs", decisionIDs)
+	}
+	for i, res := range evaluation.Results {
+		peerID := decisionIDs[1-i]
 		if res.Candidate.State != correlationmodel.CandidateStateAmbiguous {
 			t.Fatalf("cross-pack tied candidate (%s) state = %q, want %q", res.RulePack, res.Candidate.State, correlationmodel.CandidateStateAmbiguous)
 		}
-		if len(res.CompetingWith) == 0 {
-			t.Fatalf("cross-pack tied candidate (%s) CompetingWith is empty, want peer decision ID", res.RulePack)
+		if !slices.Equal(res.CompetingWith, []string{peerID}) {
+			t.Fatalf("cross-pack tied candidate (%s) CompetingWith = %v, want peer %q (not self %q)",
+				res.RulePack, res.CompetingWith, peerID, decisionIDs[i])
 		}
 		var sawDecision bool
 		for _, in := range res.Intents {
@@ -138,8 +151,14 @@ func TestEvaluateDeployableUnitCandidatesCrossPackEqualConfidenceTieRewritesInte
 				if got := in.Properties["reason"]; got != evaluator.ReasonTiedConfidence {
 					t.Fatalf("cross-pack tied candidate (%s) admission_decision reason = %q, want %q", res.RulePack, got, evaluator.ReasonTiedConfidence)
 				}
-				if got := in.Properties["competing_with"]; got == "" {
-					t.Fatalf("cross-pack tied candidate (%s) admission_decision missing competing_with property", res.RulePack)
+				if got := in.Properties["competing_with"]; got != peerID {
+					t.Fatalf("cross-pack tied candidate (%s) admission_decision competing_with = %q, want peer %q", res.RulePack, got, peerID)
+				}
+				if got := in.Properties["rule"]; got == "" {
+					t.Fatalf("cross-pack tied candidate (%s) admission_decision lost existing rule property", res.RulePack)
+				}
+				if got := in.Properties["left_fact_id"]; got == "" {
+					t.Fatalf("cross-pack tied candidate (%s) admission_decision lost existing left_fact_id property", res.RulePack)
 				}
 				continue
 			}
@@ -180,6 +199,12 @@ func TestEvaluateDeployableUnitCandidatesCrossPackRankedTieRewritesLoserIntents(
 	}
 	if len(evaluation.Results) != 2 {
 		t.Fatalf("len(evaluation.Results) = %d, want 2", len(evaluation.Results))
+	}
+	if evaluation.Results[0].Candidate.State != correlationmodel.CandidateStateAdmitted ||
+		evaluation.Results[1].Candidate.State != correlationmodel.CandidateStateSuperseded {
+		t.Fatalf("Results order = [%s (%s), %s (%s)], want [admitted, superseded]",
+			evaluation.Results[0].RulePack, evaluation.Results[0].Candidate.State,
+			evaluation.Results[1].RulePack, evaluation.Results[1].Candidate.State)
 	}
 
 	var admittedCount, supersededCount int
@@ -383,6 +408,9 @@ func TestDeployableUnitCorrelationHandlerWritesAdmittedAndAbstainsZeroWrites(t *
 		if len(decisionWriter.calls) != 1 || len(decisionWriter.calls[0].decisions) != 1 {
 			t.Fatalf("decision writes = %+v, want 1 recorded decision", decisionWriter.calls)
 		}
+		if got, want := decisionWriter.calls[0].decisions[0].Decision.ConfidenceBasis, "argocd"; got != want {
+			t.Fatalf("decision ConfidenceBasis = %q, want %q", got, want)
+		}
 	})
 
 	// Two non-primary Dockerfiles in one monorepo produce distinct unit keys
@@ -553,6 +581,187 @@ func TestDeployableUnitCorrelationHandlerWritesAdmittedAndAbstainsZeroWrites(t *
 			if w.Decision.CanonicalWrite.Written {
 				t.Fatalf("decision CanonicalWrite.Written = true, want false on ambiguous abstention")
 			}
+			if got, want := w.Decision.ConfidenceBasis, "dockerfile"; got != want {
+				t.Fatalf("decision ConfidenceBasis = %q, want %q", got, want)
+			}
 		}
 	})
+}
+
+func TestCompareDeployableUnitResultsStrictWeakOrdering(t *testing.T) {
+	t.Parallel()
+
+	keyARejected := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "id-z",
+			CorrelationKey: "repo-a:svc",
+			State:          correlationmodel.CandidateStateRejected,
+		},
+	}
+	keyZAdmitted := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "id-a",
+			CorrelationKey: "repo-z:svc",
+			State:          correlationmodel.CandidateStateAdmitted,
+		},
+	}
+	if got := compareDeployableUnitResults(keyARejected, keyZAdmitted); got >= 0 {
+		t.Fatalf("compareDeployableUnitResults(keyA/rejected, keyZ/admitted) = %d, want < 0", got)
+	}
+	if got := compareDeployableUnitResults(keyZAdmitted, keyARejected); got <= 0 {
+		t.Fatalf("compareDeployableUnitResults(keyZ/admitted, keyA/rejected) = %d, want > 0", got)
+	}
+
+	sameKeyAdmittedHighID := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "id-z",
+			CorrelationKey: "repo-same:svc",
+			State:          correlationmodel.CandidateStateAdmitted,
+		},
+	}
+	sameKeySupersededLowID := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "id-a",
+			CorrelationKey: "repo-same:svc",
+			State:          correlationmodel.CandidateStateSuperseded,
+		},
+	}
+	sameKeyRejectedMidID := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "id-m",
+			CorrelationKey: "repo-same:svc",
+			State:          correlationmodel.CandidateStateRejected,
+		},
+	}
+	if got := compareDeployableUnitResults(sameKeyAdmittedHighID, sameKeySupersededLowID); got >= 0 {
+		t.Fatalf("compareDeployableUnitResults(admitted/id-z, superseded/id-a) = %d, want < 0", got)
+	}
+	if got := compareDeployableUnitResults(sameKeySupersededLowID, sameKeyAdmittedHighID); got <= 0 {
+		t.Fatalf("compareDeployableUnitResults(superseded/id-a, admitted/id-z) = %d, want > 0", got)
+	}
+	if got := compareDeployableUnitResults(sameKeySupersededLowID, sameKeyRejectedMidID); got >= 0 {
+		t.Fatalf("compareDeployableUnitResults(superseded/id-a, rejected/id-m) = %d, want < 0 (ID tie-break)", got)
+	}
+	if got := compareDeployableUnitResults(sameKeyRejectedMidID, sameKeySupersededLowID); got <= 0 {
+		t.Fatalf("compareDeployableUnitResults(rejected/id-m, superseded/id-a) = %d, want > 0 (ID tie-break)", got)
+	}
+}
+
+func TestDecisionIDOfResultAndRewriteCrossPackDecisionIntent(t *testing.T) {
+	t.Parallel()
+
+	t.Run("prefers_admission_decision_DecisionID_over_non_decision_and_ID", func(t *testing.T) {
+		t.Parallel()
+
+		res := engine.Result{
+			Candidate: correlationmodel.Candidate{ID: "cand-1"},
+			Intents: []evaluator.Intent{
+				{Kind: evaluator.IntentEdge, DecisionID: "edge-dec", ID: "edge-id"},
+				{Kind: evaluator.IntentAdmissionDecision, DecisionID: "dec-1", ID: "intent-id-1"},
+			},
+		}
+		if got, want := decisionIDOfResult(res), "dec-1"; got != want {
+			t.Fatalf("decisionIDOfResult() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("falls_back_to_admission_decision_ID_when_DecisionID_blank", func(t *testing.T) {
+		t.Parallel()
+
+		res := engine.Result{
+			Candidate: correlationmodel.Candidate{ID: "cand-2"},
+			Intents: []evaluator.Intent{
+				{Kind: evaluator.IntentAdmissionDecision, DecisionID: "", ID: "intent-id-2"},
+			},
+		}
+		if got, want := decisionIDOfResult(res), "intent-id-2"; got != want {
+			t.Fatalf("decisionIDOfResult() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("falls_back_to_candidate_ID_when_decision_IDs_blank", func(t *testing.T) {
+		t.Parallel()
+
+		res := engine.Result{
+			Candidate: correlationmodel.Candidate{ID: "cand-fallback"},
+			Intents: []evaluator.Intent{
+				{Kind: evaluator.IntentAdmissionDecision, DecisionID: "", ID: ""},
+			},
+		}
+		if got, want := decisionIDOfResult(res), "cand-fallback"; got != want {
+			t.Fatalf("decisionIDOfResult() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("rewrite_initializes_nil_properties_and_preserves_existing_keys", func(t *testing.T) {
+		t.Parallel()
+
+		res := engine.Result{
+			Intents: []evaluator.Intent{
+				{Kind: evaluator.IntentAdmissionDecision, Properties: nil},
+				{Kind: evaluator.IntentAdmissionDecision, Properties: map[string]string{"rule": "admit-rule"}},
+			},
+		}
+		rewriteCrossPackDecisionIntent(&res, correlationmodel.CandidateStateAmbiguous, evaluator.ReasonTiedConfidence, []string{"peer-1"})
+		if len(res.Intents) != 2 {
+			t.Fatalf("len(Intents) = %d, want 2", len(res.Intents))
+		}
+		if got, want := res.Intents[0].Properties["reason"], evaluator.ReasonTiedConfidence; got != want {
+			t.Fatalf("Intents[0].Properties[reason] = %q, want %q", got, want)
+		}
+		if got, want := res.Intents[1].Properties["rule"], "admit-rule"; got != want {
+			t.Fatalf("Intents[1].Properties[rule] = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestDeployableUnitAdmissionDecisionFallbackConfidenceBasis(t *testing.T) {
+	t.Parallel()
+
+	intent := deployableUnitIntent("repo:repo-basis")
+	now := time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)
+	base := engine.Result{
+		Candidate: correlationmodel.Candidate{
+			ID:             "deployable-unit:repo-basis:svc",
+			CorrelationKey: "repo-basis:svc",
+			Confidence:     0.95,
+			State:          correlationmodel.CandidateStateAdmitted,
+		},
+	}
+
+	blankPack := deployableUnitAdmissionDecision(intent, base, "repo-basis", "repo-deploy", 1, now)
+	if got, want := blankPack.Decision.ConfidenceBasis, deployableUnitFallbackPackName; got != want {
+		t.Fatalf("blank RulePack ConfidenceBasis = %q, want %q", got, want)
+	}
+
+	named := base
+	named.RulePack = "helm"
+	namedPack := deployableUnitAdmissionDecision(intent, named, "repo-basis", "repo-deploy", 1, now)
+	if got, want := namedPack.Decision.ConfidenceBasis, "helm"; got != want {
+		t.Fatalf("named RulePack ConfidenceBasis = %q, want %q", got, want)
+	}
+}
+
+func TestEvaluateDeployableUnitCandidatesWrapsEngineError(t *testing.T) {
+	t.Parallel()
+
+	intent := deployableUnitIntent("repo:repo-invalid")
+	intent.SourceSystem = ""
+	candidates := []workload.WorkloadCandidate{
+		{
+			RepoID:       "repo-invalid",
+			RepoName:     "svc",
+			WorkloadName: "svc",
+			Confidence:   0.95,
+			Provenance:   []string{"dockerfile_runtime"},
+		},
+	}
+
+	_, err := evaluateDeployableUnitCandidates(intent, candidates)
+	if err == nil {
+		t.Fatal("evaluateDeployableUnitCandidates() error = nil, want validation error")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("evaluateDeployableUnitCandidates() error %q dropped wrapped cause", err)
+	}
 }

@@ -389,21 +389,23 @@ func evaluateDeployableUnitCandidates(
 	}
 
 	resolveCrossPackDeployableUnitTies(merged.Results)
-	slices.SortFunc(merged.Results, func(left, right engine.Result) int {
-		if left.Candidate.CorrelationKey != right.Candidate.CorrelationKey {
-			return cmp.Compare(left.Candidate.CorrelationKey, right.Candidate.CorrelationKey)
-		}
-		if left.Candidate.State != right.Candidate.State {
-			if left.Candidate.State == correlationmodel.CandidateStateAdmitted {
-				return -1
-			}
-			if right.Candidate.State == correlationmodel.CandidateStateAdmitted {
-				return 1
-			}
-		}
-		return cmp.Compare(left.Candidate.ID, right.Candidate.ID)
-	})
+	slices.SortFunc(merged.Results, compareDeployableUnitResults)
 	return merged, nil
+}
+
+func compareDeployableUnitResults(left, right engine.Result) int {
+	if left.Candidate.CorrelationKey != right.Candidate.CorrelationKey {
+		return cmp.Compare(left.Candidate.CorrelationKey, right.Candidate.CorrelationKey)
+	}
+	if left.Candidate.State != right.Candidate.State {
+		if left.Candidate.State == correlationmodel.CandidateStateAdmitted {
+			return -1
+		}
+		if right.Candidate.State == correlationmodel.CandidateStateAdmitted {
+			return 1
+		}
+	}
+	return cmp.Compare(left.Candidate.ID, right.Candidate.ID)
 }
 
 // resolveCrossPackDeployableUnitTies enforces abstain_ambiguous when two

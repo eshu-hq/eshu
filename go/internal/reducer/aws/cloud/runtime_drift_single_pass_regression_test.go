@@ -4,7 +4,9 @@
 package cloud
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
@@ -135,6 +137,8 @@ func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompeti
 	t.Run("positive_admitted_writes_finding", func(t *testing.T) {
 		t.Parallel()
 
+		var logs bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		writer := &stubAWSCloudRuntimeDriftFindingWriter{}
 		handler := AWSCloudRuntimeDriftHandler{
 			EvidenceLoader: &stubAWSCloudRuntimeDriftEvidenceLoader{
@@ -151,6 +155,7 @@ func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompeti
 				}},
 			},
 			Writer:             writer,
+			Logger:             logger,
 			FencingTokenIssuer: &stubAWSCloudRuntimeDriftFencingTokenIssuer{tokens: []int64{1}},
 		}
 
@@ -181,11 +186,16 @@ func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompeti
 		if writer.write.Candidates[0].CorrelationKey != arn {
 			t.Fatalf("written candidate key = %q, want %q", writer.write.Candidates[0].CorrelationKey, arn)
 		}
+		if entries := decodeJSONLogLines(t, logs.String()); len(entries) != 0 {
+			t.Fatalf("WARN logs = %d, want 0 when no ambiguous candidates abstained:\n%s", len(entries), logs.String())
+		}
 	})
 
 	t.Run("ambiguous_competing_candidates_write_zero_findings", func(t *testing.T) {
 		t.Parallel()
 
+		var logs bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		writer := &stubAWSCloudRuntimeDriftFindingWriter{}
 		handler := AWSCloudRuntimeDriftHandler{
 			EvidenceLoader: &stubAWSCloudRuntimeDriftEvidenceLoader{
@@ -210,6 +220,7 @@ func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompeti
 				},
 			},
 			Writer:             writer,
+			Logger:             logger,
 			FencingTokenIssuer: &stubAWSCloudRuntimeDriftFencingTokenIssuer{tokens: []int64{2}},
 		}
 
@@ -236,6 +247,19 @@ func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompeti
 		}
 		if got := len(writer.write.Candidates); got != 0 {
 			t.Fatalf("written candidates = %d, want 0 (abstain_ambiguous, zero findings written)", got)
+		}
+		entries := decodeJSONLogLines(t, logs.String())
+		if len(entries) != 1 {
+			t.Fatalf("WARN logs = %d, want 1:\n%s", len(entries), logs.String())
+		}
+		if got, want := entries[0]["msg"], "aws cloud runtime drift candidates abstained as ambiguous"; got != want {
+			t.Fatalf("WARN msg = %v, want %q", got, want)
+		}
+		if got, want := entries[0]["ambiguous_abstained"], float64(2); got != want {
+			t.Fatalf("WARN ambiguous_abstained = %v, want %v", got, want)
+		}
+		if got, want := entries[0]["drift.pack"], rules.AWSCloudRuntimeDriftPackName; got != want {
+			t.Fatalf("WARN drift.pack = %v, want %q", got, want)
 		}
 	})
 }

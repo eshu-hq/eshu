@@ -4,7 +4,11 @@
 package drift
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
@@ -67,10 +71,13 @@ func TestMultiCloudRuntimeDriftHandlerAbstainsOnAmbiguousCompetingUID(t *testing
 		},
 	}
 
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	writer := &recordingMultiCloudRegressionWriter{}
 	handler := MultiCloudRuntimeDriftHandler{
 		EvidenceLoader: &stubMultiCloudRegressionLoader{rows: rows},
 		Writer:         writer,
+		Logger:         logger,
 	}
 
 	res, err := handler.Handle(context.Background(), reducercontract.Intent{
@@ -93,6 +100,19 @@ func TestMultiCloudRuntimeDriftHandlerAbstainsOnAmbiguousCompetingUID(t *testing
 	if got := len(writer.writes[0].Candidates); got != 0 {
 		t.Fatalf("admitted competing candidates = %d, want 0 (abstain_ambiguous, never lexicographic ID tie-break)", got)
 	}
+	warnEntries := decodeMultiCloudRegressionLogs(t, logs.String())
+	if len(warnEntries) != 1 {
+		t.Fatalf("WARN logs = %d, want 1:\n%s", len(warnEntries), logs.String())
+	}
+	if got, want := warnEntries[0]["msg"], "multi cloud runtime drift candidates abstained as ambiguous"; got != want {
+		t.Fatalf("WARN msg = %v, want %q", got, want)
+	}
+	if got, want := warnEntries[0]["ambiguous_abstained"], float64(2); got != want {
+		t.Fatalf("WARN ambiguous_abstained = %v, want %v", got, want)
+	}
+	if got, want := warnEntries[0]["drift.pack"], rules.MultiCloudRuntimeDriftPackName; got != want {
+		t.Fatalf("WARN drift.pack = %v, want %q", got, want)
+	}
 
 	candidates := multicloud.BuildCandidates(rows, "cloud:gcp:proj-1")
 	eval, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), candidates)
@@ -104,4 +124,41 @@ func TestMultiCloudRuntimeDriftHandlerAbstainsOnAmbiguousCompetingUID(t *testing
 			t.Fatalf("candidate %q state = %q, want %q", r.Candidate.ID, r.Candidate.State, model.CandidateStateAmbiguous)
 		}
 	}
+
+	// Non-ambiguous batch must emit zero ambiguous-abstention WARN logs.
+	var cleanLogs bytes.Buffer
+	cleanHandler := MultiCloudRuntimeDriftHandler{
+		EvidenceLoader: &stubMultiCloudRegressionLoader{rows: rows[:1]},
+		Writer:         &recordingMultiCloudRegressionWriter{},
+		Logger:         slog.New(slog.NewJSONHandler(&cleanLogs, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	}
+	if _, err := cleanHandler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-mc-clean",
+		Domain:       reducercontract.DomainMultiCloudRuntimeDrift,
+		ScopeID:      "cloud:gcp:proj-1",
+		GenerationID: "gen-mc-2",
+		SourceSystem: "gcp",
+		Cause:        "clean_regression_test",
+	}); err != nil {
+		t.Fatalf("Handle(clean) error = %v", err)
+	}
+	if entries := decodeMultiCloudRegressionLogs(t, cleanLogs.String()); len(entries) != 0 {
+		t.Fatalf("clean batch WARN logs = %d, want 0:\n%s", len(entries), cleanLogs.String())
+	}
+}
+
+func decodeMultiCloudRegressionLogs(t *testing.T, text string) []map[string]any {
+	t.Helper()
+	var entries []map[string]any
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("unmarshal log line %q: %v", line, err)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }

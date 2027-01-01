@@ -4,7 +4,11 @@
 package drift
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +80,7 @@ func TestTerraformConfigStateDriftHandlerAbstainsOnAmbiguousCompetingAddress(t *
 		}
 	}
 
+	var logs bytes.Buffer
 	writer := &recordingTFDriftRegressionWriter{}
 	handler := TerraformConfigStateDriftHandler{
 		Resolver: tfstatebackend.NewResolver(&stubBackendQuery{
@@ -90,6 +95,7 @@ func TestTerraformConfigStateDriftHandlerAbstainsOnAmbiguousCompetingAddress(t *
 		}),
 		EvidenceLoader: &stubDriftLoader{rows: rows},
 		Writer:         writer,
+		Logger:         slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
 
 	res, err := handler.Handle(context.Background(), reducercontract.Intent{
@@ -112,4 +118,51 @@ func TestTerraformConfigStateDriftHandlerAbstainsOnAmbiguousCompetingAddress(t *
 	if res.EvidenceSummary != "drift candidates admitted: 0" {
 		t.Fatalf("EvidenceSummary = %q, want %q", res.EvidenceSummary, "drift candidates admitted: 0")
 	}
+	warnEntries := decodeTFDriftRegressionLogs(t, logs.String())
+	if len(warnEntries) != 2 {
+		t.Fatalf("WARN logs = %d, want 2 (one per ambiguous competing candidate):\n%s", len(warnEntries), logs.String())
+	}
+	for i, entry := range warnEntries {
+		if got, want := entry["failure_class"], "ambiguous_drift_candidate"; got != want {
+			t.Fatalf("WARN[%d] failure_class = %v, want %q", i, got, want)
+		}
+	}
+
+	// Non-ambiguous single-row run must emit zero ambiguous_drift_candidate WARN logs.
+	var cleanLogs bytes.Buffer
+	cleanHandler := TerraformConfigStateDriftHandler{
+		Resolver:       handler.Resolver,
+		EvidenceLoader: &stubDriftLoader{rows: rows[:1]},
+		Writer:         &recordingTFDriftRegressionWriter{},
+		Logger:         slog.New(slog.NewJSONHandler(&cleanLogs, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	}
+	if _, err := cleanHandler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-tf-clean",
+		Domain:       reducercontract.DomainConfigStateDrift,
+		ScopeID:      stateScopeID,
+		GenerationID: "gen-state-2",
+		SourceSystem: "terraform",
+		Cause:        "clean_regression_test",
+	}); err != nil {
+		t.Fatalf("Handle(clean) error = %v", err)
+	}
+	if entries := decodeTFDriftRegressionLogs(t, cleanLogs.String()); len(entries) != 0 {
+		t.Fatalf("clean run WARN logs = %d, want 0:\n%s", len(entries), cleanLogs.String())
+	}
+}
+
+func decodeTFDriftRegressionLogs(t *testing.T, text string) []map[string]any {
+	t.Helper()
+	var entries []map[string]any
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("unmarshal log line %q: %v", line, err)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }
