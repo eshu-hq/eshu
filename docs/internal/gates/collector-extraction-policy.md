@@ -16,7 +16,7 @@ and retraction.
 Each collector repository contains one source collector, its private source
 client, fixtures, conformance tests, build, release, security response, and
 operator documentation. In an optional `eshu-collectors-contrib` repository,
-each collector keeps that same contents in its own directory (see
+each collector keeps those same contents in its own directory (see
 [Community Registry and Contrib Repositories](#community-registry-and-contrib-repositories)).
 
 Collector repositories depend only on published contracts. They never receive
@@ -74,7 +74,7 @@ Rules for `eshu-collectors-contrib`:
   `compatibleCore` range, digest-pinned artifact, signature, and provenance.
   Sharing a repository never shares a release, a signature, or a trust
   decision.
-- Every Extraction Criteria row above applies to each contrib collector
+- Every Extraction Criteria row below applies to each contrib collector
   individually. Repository membership is not evidence for any row.
 - Contrib collectors receive the same handles a standalone collector
   receives: none. They never get Postgres, graph, queue, lease, reducer, API,
@@ -87,33 +87,47 @@ Rules for `eshu-collectors-contrib`:
 
 ### `eshu-registry`
 
-`eshu-hq/eshu-registry` hosts the `CommunityExtensionIndex`
+`eshu-hq/eshu-registry` is planned to host the `CommunityExtensionIndex`
 (`apiVersion: eshu.dev/community-extension-index/v1alpha1`) as sharded
-entry files, one per publisher, component ID, and version. Its CI compiles the
-entries deterministically into a single Cosign-signed
+entry files, one per publisher, component ID, and version. Its CI is planned
+to compile the entries deterministically into a single Cosign-signed
 index document published as a release bundle. The
 [Plugin Trust Model](../../public/reference/plugin-trust-model.md#community-registry-eshu-registry)
 names the file layout.
+
+The bullets below are the registry contract that `eshu-registry` CI must
+enforce once it ships. The repository and CI do not exist yet (see
+[Status of this amendment](#status-of-this-amendment)); only the offline
+`eshu-admin component index verify` verifier is live today.
 
 - **Extension types.** The registry namespace covers `collector`, `rule-pack`,
   and `reducer` entries. Core admits `collector` and `rule-pack` today.
   `reducer` stays reserved: `eshu-admin component index verify` reports
   `reserved_component_type` until ADR-007 Decision Gate 3 opens, so the
   registry cannot publish a reducer entry before then.
-- **Zero core pull requests.** A submission is one pull request against
-  `eshu-registry`. It needs no change in `eshu`, and no `eshu` maintainer
-  merges it. The registry's maintainers review the submission.
-- **Pull-request-only gates.** Registry CI runs the same verifier core ships
-  (`eshu-admin component index verify`), Cosign signature and SLSA provenance
-  checks against the `eshu.component.*` annotations, the SDK conformance suite
-  for the entry's type against its declared `compatibleCore` range, and
-  duplicate component ID, fact-kind, and namespace collision checks.
-- **Derived badges only.** CI derives compatibility badges from entry
-  metadata and check results. A submission cannot supply its own badge.
-- **Append-only revocation.** A revoked version stays in the registry as a
-  tombstone. Nothing deletes or rewrites a historical entry.
-- **Key rotation.** Index and publisher signing keys rotate under the policy in
-  [Plugin Trust Model](../../public/reference/plugin-trust-model.md#signing-key-rotation).
+- **Zero core pull requests.** Once it ships, a submission is one pull
+  request against `eshu-registry`. It needs no change in `eshu`, and no `eshu`
+  maintainer merges it. The registry's maintainers review the submission.
+- **Pull-request-only gates.** Once it ships, registry CI runs the same
+  verifier core ships (`eshu-admin component index verify`), Cosign signature
+  and SLSA provenance checks against the `eshu.component.*` annotations, the
+  SDK conformance suite for the entry's type against its declared
+  `compatibleCore` range, and duplicate component ID, fact-kind, and namespace
+  collision checks across the whole registry. The shipped verifier covers
+  only a narrower slice of the collision checks: `duplicate_component_id` and
+  `duplicate_fact_kind` within one index file, and `ungranted_namespace`,
+  which checks only that a rule-pack component ID sits in its publisher's
+  namespace. Registry-wide collision checks are part of the planned CI.
+- **Derived badges only.** Once registry CI ships, it derives compatibility
+  badges from entry metadata and check results, and a submission cannot supply
+  its own badge. Today the shipped verifier instead requires each entry to
+  carry `compatibilityBadge` fields (`missing_compatibility_badge` when
+  omitted).
+- **Append-only revocation.** Once the registry ships, a revoked version
+  stays in it as a tombstone, and nothing deletes or rewrites a historical
+  entry.
+- **Key rotation.** Index and publisher signing keys will rotate under the
+  policy in [Plugin Trust Model](../../public/reference/plugin-trust-model.md#signing-key-rotation).
 
 Registry contents are reviewed metadata, not source of truth for trust. The
 registry repository may grow its own contributor rules, but it may not loosen

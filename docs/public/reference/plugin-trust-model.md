@@ -16,7 +16,9 @@ Community index publication is a maintainer-reviewed discovery signal, never a r
 
 ### Community Registry (`eshu-registry`)
 
-`eshu-hq/eshu-registry` is the public home of the community extension index. Publishers submit one entry file per version, and registry CI compiles the entries into a single signed document.
+`eshu-hq/eshu-registry` is the planned public home of the community extension index. Publishers will submit one entry file per version, and registry CI will compile the entries into a single signed document.
+
+**Status: planned, not yet shipped.** The repository, its sharded entry layout, the compile step, Cosign signing of the compiled index, and the pull-request CI described below are not live yet (see ADR-004 in [Architecture Decisions](../decisions/index.md)). What ships today is the offline verifier: `eshu-admin component index verify` reads one local YAML or JSON index file and checks entry metadata. It does not compile shards, does not derive badges, and does not verify any signature on the index file.
 
 ```text
 entries/<publisher>/<id>/<version>.yaml   one reviewed entry per published version
@@ -28,22 +30,22 @@ community-extension-index.yaml            kind: CommunityExtensionIndex
 release bundle                            index + signature + verification material
 ```
 
-- **Entry shape.** Each entry file is one element of `entries` in `eshu.dev/community-extension-index/v1alpha1`, the shape `eshu-admin component index verify` validates: `componentId`, `publisher`, `version`, `componentType`, `compatibleCore`, digest-pinned `artifacts`, `provenance`, `conformance`, `publication`, `revocation`, and the rest of the fields in the [Component Package Manager](component-package-manager.md) reference.
+- **Entry shape.** Each entry file is one element of `entries` in `eshu.dev/community-extension-index/v1alpha1`, the shape `eshu-admin component index verify` validates. The verifier requires `componentId`, `publisher`, `version`, `lifecycleChannel`, `manifestDigest`, `compatibleCore`, `componentType`, digest-pinned `artifacts`, `telemetry.metricsPrefix`, `source.repository`, `provenance`, `conformance`, `publication.status`, `compatibilityBadge`, and `review.pr`, plus `collectorKinds` for collectors, `emittedFacts` and `consumerContracts` for collectors, and `consumedFacts` for rule packs. `revocation` and `installable` carry the revoked state. See the [Component Package Manager](component-package-manager.md#community-extension-index) reference for the verifier behavior.
 - **Types.** The registry namespace covers `collector`, `rule-pack`, and `reducer`. Core admits `collector` and `rule-pack`. `reducer` is reserved, and the verifier reports `reserved_component_type` until the Tier-3 reducer decision gate opens (see [Architecture Decisions](../decisions/index.md#adr-007-ecosystem-scaling-architecture)).
-- **Determinism.** The same entry files always compile to the same bytes, so a reviewer or operator can rebuild the index and compare digests before trusting a signature.
-- **Badges are derived.** CI writes the `compatibilityBadge` block from check results. A submitted badge value that disagrees with the derived value fails the pull request.
+- **Determinism (planned).** The same entry files will always compile to the same bytes, so a reviewer or operator can rebuild the index and compare digests before trusting a signature.
+- **Badges are derived (planned).** Once registry CI ships, it will write the `compatibilityBadge` block from check results, and a submitted badge value that disagrees with the derived value will fail the pull request. Until then, the shipped verifier works the other way: it requires every submitted entry to carry the `compatibilityBadge` fields and reports `missing_compatibility_badge` when any are omitted or inconsistent with the entry.
 - **Not a package host.** The registry holds metadata and digests. Artifacts stay in the publisher's OCI registry and are referenced by digest.
 
-The index file is signed, but `eshu-admin component index verify` does not verify that signature today; it validates entry metadata offline. Verify the release bundle signature with Cosign against a pinned key before you read the index.
+Once the registry ships, the compiled index file will be signed, but `eshu-admin component index verify` does not verify an index signature today; it validates entry metadata from a single local file offline. When a signed release bundle exists, verify its signature with Cosign against a pinned key before you read the index.
 
 ### Signing Key Rotation
 
-Two kinds of signing identity are in play, and neither is learned from the index itself.
+Two kinds of signing identity are in play, and neither is learned from the index itself. The index key rotation below is a planned procedure that takes effect once the registry signs a release bundle; no signed index exists today.
 
 | Identity | What it signs | How a verifier pins it |
 | --- | --- | --- |
 | Index signing key | The compiled `community-extension-index.yaml` release bundle. | The consumer pins the public key (or certificate identity and OIDC issuer) out of band. |
-| Publisher signing identity | Each digest-pinned artifact and its SLSA attestation. | The operator sets `--provenance-certificate-identity` and `--provenance-oidc-issuer` (or the `ESHU_COMPONENT_PROVENANCE_*` variables) in `strict` mode. This is separate from manifest `metadata.publisher`. |
+| Publisher signing identity | Each digest-pinned artifact and its SLSA attestation. | In `strict` mode the operator sets `--provenance-certificate-identity` and `--provenance-oidc-issuer` (flag-only on `eshu-admin`) or, for workers and other runtimes, the `ESHU_COMPONENT_PROVENANCE_*` variables. This is separate from manifest `metadata.publisher`. |
 
 **Planned rotation of the index key.**
 
@@ -84,7 +86,7 @@ A tombstone is a separate record added under `tombstones/<publisher>/<id>/`. Its
 | `revokedAt` | RFC 3339 time the revocation takes effect, set by the approving maintainer. |
 | `review.pr` | The maintainer review that approved the tombstone. |
 
-Registry CI enforces the append-only rule:
+Once registry CI ships, it will enforce the append-only rule:
 
 - A pull request cannot modify or delete a merged entry or tombstone file.
 - A tombstone cannot be lifted. To restore service, the publisher ships a new version under a new entry.
@@ -95,7 +97,7 @@ Registry CI enforces the append-only rule:
 
 ### Compatibility Badges
 
-Badges are machine-derived from entry metadata and registry CI results, never hand-authored from README prose. A submission cannot set or override a badge.
+Badges are designed to be machine-derived from entry metadata and registry CI results, never hand-authored from README prose. Automatic derivation, including the `blocked` and `unsupported_runtime` badges, takes effect only once `eshu-registry` CI ships. Today the shipped `eshu-admin component index verify` requires every submitted entry to carry `compatibilityBadge` fields and reports `missing_compatibility_badge` when they are omitted, so badges are submitted metadata the verifier checks, not values it computes.
 
 | Badge | Derived when | Shipped signal it maps to |
 | --- | --- | --- |
@@ -108,7 +110,7 @@ Badges are machine-derived from entry metadata and registry CI results, never ha
 
 When more than one badge applies, CI reports the first that matches this order: `revoked`, `unsupported_runtime`, `incompatible`, `blocked`, `missing_proof`, `installable`.
 
-Only `installable` and `missing_proof` exist as `policyResult` values in the verifier today. The other four are derived by registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
+Only `installable` and `missing_proof` exist as `policyResult` values in the verifier today. The other four are planned derivations for registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
 
 ### Discovery Versus Runtime Trust
 
