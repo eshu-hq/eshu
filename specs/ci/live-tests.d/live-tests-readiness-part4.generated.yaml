@@ -272,7 +272,7 @@ tests:
   - file: go/internal/storage/postgres/facts/store/identity_page_plan_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement"
+    reason: "#13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx or partitioned fact_records_*_active_fact_kind_idx (bounding scope_id and generation_id) with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/facts/store/manifest_dependency_read_parity_live_test.go
     tag: ~
@@ -312,7 +312,7 @@ tests:
   - file: go/internal/storage/postgres/facts/store/satisfied_by_read_index_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation indexes with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
+    reason: "#10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation or partitioned active fact_kind indexes (bounding fact_kind, scope_id, and generation_id) with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/facts/store/satisfied_by_redrive_base_leg_live_test.go
     tag: ~

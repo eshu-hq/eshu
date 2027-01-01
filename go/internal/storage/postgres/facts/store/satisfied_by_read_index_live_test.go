@@ -4,10 +4,11 @@
 package store
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation indexes with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in
+//eshu:readiness:reason #10005 and #13461 disposable PostgreSQL plan-shape guards: on a bootstrapped database with many non-XRD content entities, the active Crossplane XRD text and its derived delta-base text are both served by fact_records_crossplane_xrd_entity_idx (migration 280) with no sequential scan of fact_records, and on a scope with 50,000 noise content entities both CrossplaneComposition texts prune to fact_records_code and are served by the existing scope-generation or partitioned active fact_kind indexes (bounding fact_kind, scope_id, and generation_id) with no fact_records sequential scan under EXPLAIN (ANALYZE, BUFFERS) with default planner settings; reads ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN with its disposable opt-in
 //eshu:readiness:env ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DISPOSABLE ESHU_PACKAGE_CONSUMPTION_SCOPE_PROOF_DSN
 
 import (
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -84,15 +85,17 @@ FROM generate_series(1, 500) AS d`, scopeID)
 // TestCrossplaneCompositionReadsRideTheKeysetIndexLive is the plan-shape
 // guard for the composition reader's index posture (#13461). #12922 bars a
 // new selective payload-partial index on fact_records, so the reader rides
-// the existing scope-generation indexes: on one scope carrying 50,000
-// noise content entities beside a handful of CrossplaneComposition rows,
-// both the active Composition text and its derived delta-base text must
-// prune the partitioned parent to the fact_records_code leaf and be served
-// by an existing scope-generation index — never a fact_records
-// sequential scan — under EXPLAIN (ANALYZE, BUFFERS) with default planner
-// settings (no enable_seqscan=off anywhere). The text plans are logged
-// verbatim so the run output itself is the plan evidence, including the
-// accepted heap payload filter cost over the scope's generation.
+// the existing scope-generation or partitioned active fact_kind indexes: on
+// one scope carrying 50,000 noise content entities beside a handful of
+// CrossplaneComposition rows, both the active Composition text and its
+// derived delta-base text must prune the partitioned parent to the
+// fact_records_code leaf and be served by an existing scope-generation index
+// or fact_records_code_active_fact_kind_idx bounding fact_kind, scope_id, and
+// generation_id — never a fact_records sequential scan — under EXPLAIN
+// (ANALYZE, BUFFERS) with default planner settings (no enable_seqscan=off
+// anywhere). The text plans are logged verbatim so the run output itself is
+// the plan evidence, including the accepted heap payload filter cost over the
+// scope's generation.
 func TestCrossplaneCompositionReadsRideTheKeysetIndexLive(t *testing.T) {
 	f := openDeltaManifestFixtureWithin(t, 5*time.Minute)
 	scopeID := "comp-plan-scope"
@@ -183,16 +186,8 @@ FROM generate_series(1, 20000) AS d`, neighbour)
 		}
 		_ = rows.Close()
 		t.Logf("%s composition plan:\n%s", name, textPlan.String())
-		if !regexp.MustCompile(`"Index Name": "fact_records_(code_scope_id_generation_id|scope_generation)[^"]*"`).MatchString(plan) {
-			t.Fatalf("%s composition read does not use an existing scope-generation index:\n%s", name, textPlan.String())
-		}
-		if regexp.MustCompile(`"Node Type": "Seq Scan",[^}]*"Relation Name": "fact_records`).MatchString(plan) {
-			t.Fatalf("%s composition read sequentially scans a fact_records relation:\n%s", name, textPlan.String())
-		}
-		for _, rel := range regexp.MustCompile(`"Relation Name": "(fact_records[^"]*)"`).FindAllStringSubmatch(plan, -1) {
-			if rel[1] != "fact_records_code" {
-				t.Fatalf("%s composition read does not prune to fact_records_code; reached %s:\n%s", name, rel[1], textPlan.String())
-			}
+		if problem := crossplaneCompositionPlanProblem(t, plan); problem != "" {
+			t.Fatalf("%s composition read %s:\n%s", name, problem, textPlan.String())
 		}
 	}
 	prove("active", listActiveCrossplaneCompositionCandidateFactsQuery, []any{scopeID, nil, "", pgshared.ListFactsByKindPageSize})
@@ -201,4 +196,71 @@ FROM generate_series(1, 20000) AS d`, neighbour)
 	f.exec("analyze", "ANALYZE scope_generations")
 	f.exec("analyze", "ANALYZE ingestion_scopes")
 	prove("base", base, []any{scopeID, nil, "", pgshared.ListFactsByKindPageSize, []string{scopeID + "-full"}})
+}
+
+// crossplaneCompositionPlanProblem verifies an EXPLAIN (FORMAT JSON) plan for
+// the CrossplaneComposition candidate reader: it must prune strictly to
+// fact_records_code, avoid any Seq Scan of a fact_records relation, and seek
+// fact_records_code via either an existing scope-generation index or
+// fact_records_code_active_fact_kind_idx with fact_kind, scope_id, and
+// generation_id bounded in Index Cond.
+func crossplaneCompositionPlanProblem(t *testing.T, rawPlan string) string {
+	t.Helper()
+	var plans []struct {
+		Plan map[string]any `json:"Plan"`
+	}
+	if err := json.Unmarshal([]byte(rawPlan), &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("decode composition plan: %v (%d plans)\n%s", err, len(plans), rawPlan)
+	}
+	sawAcceptedIndex := false
+	var problem string
+	var walk func(node map[string]any, parentRelation string)
+	walk = func(node map[string]any, parentRelation string) {
+		if problem != "" {
+			return
+		}
+		nodeType, _ := node["Node Type"].(string)
+		relation, _ := node["Relation Name"].(string)
+		effectiveRelation := relation
+		if effectiveRelation == "" {
+			effectiveRelation = parentRelation
+		}
+		index, _ := node["Index Name"].(string)
+		indexCond, _ := node["Index Cond"].(string)
+		if nodeType == "Seq Scan" && strings.HasPrefix(relation, "fact_records") {
+			problem = "sequentially scans a fact_records relation"
+			return
+		}
+		if strings.HasPrefix(relation, "fact_records") && relation != "fact_records_code" {
+			problem = "does not prune to fact_records_code; reached " + relation
+			return
+		}
+		if (nodeType == "Index Scan" || nodeType == "Index Only Scan" || nodeType == "Bitmap Index Scan") &&
+			effectiveRelation == "fact_records_code" {
+			isScopeGen := strings.HasPrefix(index, "fact_records_code_scope_id_generation_id") ||
+				strings.HasPrefix(index, "fact_records_scope_generation")
+			isBoundedActiveFactKind := index == "fact_records_code_active_fact_kind_idx" &&
+				strings.Contains(indexCond, "fact_kind") &&
+				strings.Contains(indexCond, "scope_id") &&
+				strings.Contains(indexCond, "generation_id")
+			if isScopeGen || isBoundedActiveFactKind {
+				sawAcceptedIndex = true
+			}
+		}
+		if children, ok := node["Plans"].([]any); ok {
+			for _, child := range children {
+				if m, ok := child.(map[string]any); ok {
+					walk(m, effectiveRelation)
+				}
+			}
+		}
+	}
+	walk(plans[0].Plan, "")
+	if problem != "" {
+		return problem
+	}
+	if !sawAcceptedIndex {
+		return "does not use an existing scope-generation index or fact_kind/scope/generation-bounded fact_records_code_active_fact_kind_idx"
+	}
+	return ""
 }
