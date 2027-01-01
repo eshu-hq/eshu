@@ -39,6 +39,10 @@ func TestNormalizers(t *testing.T) {
 		{"coalesce with nothing present", pack.Expr{Coalesce: []pack.Expr{{Ref: "missing"}, {Ref: "also"}}}, env{}, "", false},
 		{"coalesce skips an empty string", pack.Expr{Coalesce: []pack.Expr{{Ref: "e"}, {Ref: "v"}}}, env{"e": "", "v": "x"}, "x", true},
 		{"literal", pack.Expr{Literal: lit("Allow")}, env{}, "Allow", true},
+		{"empty literal is proven empty", pack.Expr{Literal: lit("")}, env{}, "", true},
+		{"empty ref stays missing", pack.Expr{Ref: "e"}, env{"e": ""}, "", false},
+		{"concat keeps an empty literal part", pack.Expr{Concat: []pack.Expr{{Literal: lit("443")}, {Literal: lit("-")}, {Literal: lit("")}}}, env{}, "443-", true},
+		{"coalesce falls through to an empty literal", pack.Expr{Coalesce: []pack.Expr{{Ref: "missing"}, {Literal: lit("")}}}, env{}, "", true},
 		{"missing ref", pack.Expr{Ref: "a.b"}, env{"a": map[string]any{}}, "", false},
 		{"ref into a scalar", pack.Expr{Ref: "a.b"}, env{"a": "str"}, "", false},
 		{"bool scalar", pack.Expr{Ref: "v"}, env{"v": true}, "true", true},
@@ -49,6 +53,13 @@ func TestNormalizers(t *testing.T) {
 		{"Inf is not a scalar", pack.Expr{Ref: "v"}, env{"v": math.Inf(1)}, "", false},
 		{"list is not a scalar", pack.Expr{Ref: "v"}, env{"v": []any{"a"}}, "", false},
 		{"nil is not a scalar", pack.Expr{Ref: "v"}, env{"v": nil}, "", false},
+		{"cidr_canonical masks ipv4 host bits", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "10.1.2.3/8"}, "10.0.0.0/8", true},
+		{"cidr_canonical lowercases ipv6", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "2001:DB8::1/32"}, "2001:db8::/32", true},
+		{"cidr_canonical rejects garbage", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "not-a-cidr"}, "", false},
+		{"join_list sorts unique trimmed values", pack.Expr{JoinList: "v"}, env{"v": []any{"b", "a", "b", "  "}}, "a,b", true},
+		{"join_list empty is missing", pack.Expr{JoinList: "v"}, env{"v": []any{}}, "", false},
+		{"map_kv sorts key=value pairs", pack.Expr{MapKV: "v"}, env{"v": map[string]any{"tls": "1.2", "ssl": "1"}}, "ssl=1,tls=1.2", true},
+		{"map_kv absent is missing", pack.Expr{MapKV: "v"}, env{}, "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,6 +106,52 @@ func TestStableID(t *testing.T) {
 	missing := pack.Expr{StableID: &pack.StableID{Namespace: "ns", Parts: []pack.Expr{{Ref: "nope"}}}}
 	if _, ok := evalExpr(missing, env{}, regexCache{}); ok {
 		t.Error("stable_id with an unresolved part must not resolve")
+	}
+
+	emptyFieldRef := pack.Expr{StableID: &pack.StableID{
+		Namespace: "ns",
+		Fields: map[string]pack.Expr{
+			"account_id": {Ref: "account_id"},
+			"cidr":       {Literal: lit("10.0.0.0/8")},
+		},
+	}}
+	if got, ok := evalExpr(emptyFieldRef, env{"account_id": ""}, regexCache{}); ok {
+		t.Errorf("stable_id.fields with empty string ref resolved to %q, want unresolved", got)
+	}
+
+	provenEmptyField := pack.Expr{StableID: &pack.StableID{
+		Namespace: "ns",
+		Fields: map[string]pack.Expr{
+			"port": {Coalesce: []pack.Expr{{Ref: "port"}, {Literal: lit("")}}},
+			"cidr": {Literal: lit("10.0.0.0/8")},
+		},
+	}}
+	if got, ok := evalExpr(provenEmptyField, env{}, regexCache{}); !ok || got == "" {
+		t.Errorf("stable_id.fields with proven empty literal = (%q, %v), want resolved", got, ok)
+	}
+
+	r := &run{p: pack.Pack{TruthCeiling: pack.TruthLevelDerived}}
+	c := &candidate{
+		scope: env{"uid": "", "valid": "node-1"},
+		d:     &Decision{TruthLevel: pack.TruthLevelDerived},
+		match: matchRecord{left: record{fact: &Fact{}}},
+	}
+	nodeOut := pack.Output{
+		Kind:  pack.OutputNode,
+		Label: "CidrBlock",
+		ID:    &pack.Expr{Ref: "uid"},
+	}
+	if _, ok := r.render(c, nodeOut); ok {
+		t.Error("node output with empty string ref ID must not render")
+	}
+	edgeOut := pack.Output{
+		Kind:  pack.OutputEdge,
+		Label: "ALLOWS",
+		From:  &pack.Expr{Ref: "valid"},
+		To:    &pack.Expr{Ref: "uid"},
+	}
+	if _, ok := r.render(c, edgeOut); ok {
+		t.Error("edge output with empty string ref endpoint must not render")
 	}
 }
 

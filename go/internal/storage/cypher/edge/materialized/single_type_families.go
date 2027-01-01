@@ -197,9 +197,9 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 	// beside the query, not a graph relationship type -- the same #6181-shaped
 	// trap both entries above document at one level below the port name.
 	"iam_can_assume": {
-		EdgeTypes:      map[string]string{"CAN_ASSUME": "assuming-principal to role trust attachment (CanonicalIAMCanAssumeEdgeUpsertCypherFormat)"},
-		RetractCypher:  iam.RetractIAMCanAssumeEdgesCypher,
-		IdentityCypher: iam.CanonicalIAMCanAssumeEdgeUpsertCypherFormat,
+		EdgeTypes:      map[string]string{"CAN_ASSUME": "assuming-principal to role trust attachment (rule pack iam_can_assume via GenericEdgeWriter)"},
+		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "CAN_ASSUME", "iam_can_assume"),
+		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "CAN_ASSUME"),
 	},
 	// iam_can_perform follows the same single-vocabulary shape as the three
 	// entries above it, minus the %s: CanonicalIAMCanPerformEdgeUpsertCypher

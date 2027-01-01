@@ -60,12 +60,12 @@ twelve searched fields, and `IndexState` returns the state of
 (`go/internal/query/infra/fulltext` PR-2) probes `IndexState` and
 `CountUnkeyedSearchable` at API and MCP start and every 5 minutes, and uses
 the index only while it is `ONLINE` and every count is zero. The narrower count
-exists because the remaining MERGE-based posture and identity writers
-(`ec2_internet_exposure_node_writer.go`, `ec2_instance_identity_node_writer.go`,
-`s3_internet_exposure_node_writer.go`, `rds_posture_node_writer.go`) and the
+exists because the remaining MERGE-based posture writer
+(`ec2_internet_exposure_node_writer.go`) and the
 KustomizeOverlay `base_refs` write (`canonical_kustomize_edges.go`) MERGE infra
 nodes by uid without the clause; a node they create first holds no searched
-field, so no search can match it. (EC2 block-device KMS posture properties
+field, so no search can match it. (RDS posture, S3 internet exposure, EC2
+instance identity, and EC2 block-device KMS posture properties
 write through `GenericNodePropertyWriter`, which is `MATCH`-anchored and
 appends `Clause` when searched fields are written, so it never creates unkeyed
 nodes.) A write that bypasses the clause

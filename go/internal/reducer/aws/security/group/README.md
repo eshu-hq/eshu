@@ -3,42 +3,36 @@
 ## Purpose
 
 Projects `aws_security_group_rule` facts into the Option D network-reachability
-graph: CidrBlock/PrefixList endpoint nodes, port-precise `:SecurityGroupRule`
-nodes, the `SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges, and
-the `rule -[:TO]-> endpoint` edges. This is. This package moved out
-of the flat `internal/reducer` root.
+graph: the `SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges and the
+`rule -[:TO]-> endpoint` edges. CidrBlock/PrefixList endpoint nodes run as
+`aws/security_group_cidr.yaml`; port-precise `:SecurityGroupRule` nodes run as
+`aws/security_group_rule.yaml`. This package moved out of the flat
+`internal/reducer` root.
 
 ## Ownership boundary
 
-This package owns the security-group endpoint/rule-node/reachability-edge
-extraction (`ExtractSecurityGroupEndpointRows`, `ExtractSecurityGroupReachability`),
-the three additive domain definitions and their handlers, and the rule/CIDR/
-prefix-list uid derivations.
+This package owns the security-group rule-node/reachability-edge extraction
+(`ExtractSecurityGroupReachability`), the remaining additive domain
+definitions and their handlers, and the CIDR/prefix-list uid helpers in
+`endpoint_uid.go` that reachability and lateral slices still call.
 
 It does **not** own the `aws_security_group_rule` decoder (`schema`), the
 CloudResource join index or node uid (`join`), quarantine
 (`decode`), the scoped fact read (`load`), or readiness phases
 (`readiness`). Registration stays in the reducer root
-(`defaults_security_group_endpoint.go`), and the Cypher writers live in
-`internal/storage/cypher/cloud/aws/security/group/security_cidr_node_writer.go` and
+(`defaults_security_group_endpoint.go`), and the Cypher writer lives in
 `internal/storage/cypher/cloud/aws/security/group/security_reachability_edge_writer.go`.
+Endpoint nodes write through `storage/cypher/generic` via the CIDR rule pack.
 
 ## Exported surface
 
 | symbol | consumer |
 |---|---|
-| `CidrMaterializationDomainDefinition` | the root additive-domain registry (`defaults_security_group_endpoint.go`) |
-| `SecurityGroupCidrMaterializationHandler` | the root additive-domain registry |
-| `SecurityGroupEndpointNodeWriter` | `cmd/reducer` (implemented by `sourcecypher.SecurityGroupEndpointNodeWriter`); `defaults.go` declares `DefaultHandlers.SecurityGroupEndpointNodeWriter` with this type directly -- no root compat file |
-| `ExtractSecurityGroupEndpointRows` | no cross-package caller today; kept exported for symmetry with the sibling extraction seams (`ExtractSecurityGroupReachability`, `escalation.ExtractIAMEscalationEdges`) |
-| `RuleMaterializationDomainDefinition` | the root additive-domain registry |
-| `SecurityGroupRuleMaterializationHandler` | the root additive-domain registry |
-| `SecurityGroupRuleNodeWriter` | `cmd/reducer`; `defaults.go` declares the `DefaultHandlers` field with this type directly |
 | `ReachabilityMaterializationDomainDefinition` | the root additive-domain registry |
 | `SecurityGroupReachabilityMaterializationHandler` | the root additive-domain registry |
 | `SecurityGroupReachabilityWriter` | `cmd/reducer`; `defaults.go` declares the `DefaultHandlers` field with this type directly |
 | `SecurityGroupReachabilityResult` | no cross-package caller today; the bounded output type `ExtractSecurityGroupReachability` returns |
-| `ExtractSecurityGroupReachability` | no cross-package caller today; also the shared extractor `SecurityGroupRuleMaterializationHandler` calls for rule-node projection |
+| `ExtractSecurityGroupReachability` | the reachability edge handler; also the UID oracle for the security_group_rule pack parity test |
 | `SecurityGroupReachabilityEvidenceSource` | `cmd/reducer` (wires `ProjectedSourceEdgeBackfiller`) and `internal/reducer`'s own backfill-reader test call it directly -- no root compat forwarder |
 | `SecurityGroupReachabilityNodesNotReadyFailureClass` | `internal/storage/postgres`' readiness claim gate -- a storage contract literal, not just a Go identifier -- called directly, no root compat alias |
 | `VPCLateralReachabilityWriter` / `VPCLateralReachabilityResult` / `ExtractVPCLateralReachabilityRows` / `VPCLateralReachabilityEvidenceSource` | Phase 2 lateral VPC reachability (`CAN_REACH_LATERALLY` under `"reducer/vpc-lateral-reachability"`); wired on `SecurityGroupReachabilityMaterializationHandler.LateralWriter` |
@@ -57,7 +51,6 @@ See `doc.go` for the godoc-rendered contract.
 
 | signal | dimensions |
 |---|---|
-| `eshu_dp_security_group_endpoint_nodes_total` | `endpoint_kind` (`cidr_block`/`prefix_list`) |
 | `eshu_dp_security_group_reachability_rule_nodes_total` | -- |
 | `eshu_dp_security_group_reachability_edges_total` | `edge_type` (`sg_rule`/`rule_endpoint`) |
 | `eshu_dp_security_group_reachability_skipped_total` | `skip_reason` (`unresolved_anchor`/`unresolved_endpoint`/`unknown_source`) |

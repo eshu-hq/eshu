@@ -85,7 +85,7 @@ func TestWriteNodesCountedReportsOwnedRowsThroughSearchClause(t *testing.T) {
 	if !strings.Contains(stmt.Cypher, "infra_search_key") {
 		t.Fatalf("CloudResource under search.On must keep the search-key clause:\n%s", stmt.Cypher)
 	}
-	wantReturn := "RETURN count(CASE WHEN n.evidence_source = $owner_evidence_source AND coalesce(n.rule_pack, '') = $owner_rule_pack THEN 1 END) AS " + sourcecypher.MatchedCountColumn
+	wantReturn := "RETURN count(CASE WHEN n.evidence_source = $owner_evidence_source AND coalesce(n.rule_pack, $owner_rule_pack) = $owner_rule_pack THEN 1 END) AS " + sourcecypher.MatchedCountColumn
 	if !strings.HasSuffix(strings.TrimSpace(stmt.Cypher), wantReturn) {
 		t.Fatalf("counted statement must end with the owned-row count:\n%s", stmt.Cypher)
 	}

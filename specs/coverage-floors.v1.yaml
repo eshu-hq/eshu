@@ -349,7 +349,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/packages/source: 69
   github.com/eshu-hq/eshu/go/internal/reducer/facts/payload: 35
   github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture: 77
   github.com/eshu-hq/eshu/go/internal/reducer/retirement: 100
   github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration: 85
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom: 80
@@ -423,9 +422,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2: 80
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam: 51
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image: 81
-  github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds: 77
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship: 76
-  github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3: 75
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group: 31
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ssm: 71
   github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship: 81

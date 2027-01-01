@@ -293,6 +293,28 @@ func TestExtractSecurityGroupReachabilityReferencedSGEndpointUnresolvedSkips(t *
 	}
 }
 
+// TestExtractSecurityGroupReachabilityUnparseableCIDRSkips proves a CIDR rule
+// whose source_value is not a prefix materializes no node and no endpoint edge.
+func TestExtractSecurityGroupReachabilityUnparseableCIDRSkips(t *testing.T) {
+	t.Parallel()
+
+	anchor := securityGroupAnchorEnvelope("sg-0abc")
+	rule := sgReachabilityRuleEnvelope(sgReachabilityRulePayload(
+		"sg-0abc", "ingress", "tcp", int32(22), int32(22), "cidr_ipv4", "not-a-cidr",
+	))
+
+	result, err := ExtractSecurityGroupReachability([]facts.Envelope{anchor}, []facts.Envelope{rule})
+	if err != nil {
+		t.Fatalf("ExtractSecurityGroupReachability() error = %v, want nil", err)
+	}
+	if len(result.RuleNodes) != 0 || len(result.SGRuleEdges) != 0 || len(result.RuleEndpointEdges) != 0 {
+		t.Fatalf("unparseable CIDR must produce nothing: %+v", result)
+	}
+	if result.Tally.skippedUnresolvedEndpoint != 1 {
+		t.Fatalf("skippedUnresolvedEndpoint = %d, want 1", result.Tally.skippedUnresolvedEndpoint)
+	}
+}
+
 // TestExtractSecurityGroupReachabilityUnknownSourceSkips proves an unknown source
 // kind (no CIDR/prefix/group reported) materializes no node and no edge.
 func TestExtractSecurityGroupReachabilityUnknownSourceSkips(t *testing.T) {

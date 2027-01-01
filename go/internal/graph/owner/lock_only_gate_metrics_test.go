@@ -108,10 +108,10 @@ func TestLockOnlyGateWriteChunkRecordsLockedRowsAndWaitMetrics(t *testing.T) {
 	underlying := func(_ context.Context, _ []map[string]any, _, _, _ string) error {
 		return nil
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
 	rows := []map[string]any{{"uid": "a"}, {"uid": "b"}, {"uid": "c"}}
-	if err := w.WriteRDSPostureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("WriteRDSPostureNodes error = %v", err)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v", err)
 	}
 
 	var rm metricdata.ResourceMetrics
@@ -119,10 +119,10 @@ func TestLockOnlyGateWriteChunkRecordsLockedRowsAndWaitMetrics(t *testing.T) {
 		t.Fatalf("Collect() error = %v", err)
 	}
 
-	wantAttrs := map[string]string{"family": familyRDSPosture}
+	wantAttrs := map[string]string{"family": familyEC2InternetExposure}
 	gotRows, ok := lockOnlyCounterValue(t, rm, "eshu_dp_lock_only_gate_locked_rows_total", wantAttrs)
 	if !ok {
-		t.Fatal("eshu_dp_lock_only_gate_locked_rows_total: no data point with family=rds_posture found")
+		t.Fatal("eshu_dp_lock_only_gate_locked_rows_total: no data point with family=ec2_internet_exposure found")
 	}
 	if gotRows != int64(len(rows)) {
 		t.Fatalf("eshu_dp_lock_only_gate_locked_rows_total = %d, want %d", gotRows, len(rows))
@@ -130,7 +130,7 @@ func TestLockOnlyGateWriteChunkRecordsLockedRowsAndWaitMetrics(t *testing.T) {
 
 	gotCount, ok := lockOnlyHistogramCount(t, rm, "eshu_dp_lock_only_gate_lock_wait_seconds", wantAttrs)
 	if !ok {
-		t.Fatal("eshu_dp_lock_only_gate_lock_wait_seconds: no data point with family=rds_posture found")
+		t.Fatal("eshu_dp_lock_only_gate_lock_wait_seconds: no data point with family=ec2_internet_exposure found")
 	}
 	if gotCount != 1 {
 		t.Fatalf("eshu_dp_lock_only_gate_lock_wait_seconds count = %d, want 1 (one chunk, one lock acquisition)", gotCount)
@@ -163,10 +163,10 @@ func TestLockOnlyGateWriteChunkRolledBackChunkCountsNoRowsButRecordsWait(t *test
 	underlying := func(_ context.Context, _ []map[string]any, _, _, _ string) error {
 		return wantErr
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	err := w.WriteRDSPostureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/rds-posture")
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	err := w.WriteEC2InternetExposureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/ec2-internet-exposure")
 	if !errors.Is(err, wantErr) {
-		t.Fatalf("WriteRDSPostureNodes error = %v, want %v", err, wantErr)
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v, want %v", err, wantErr)
 	}
 	if len(beginner.txs) != 1 || beginner.txs[0].committed || !beginner.txs[0].rolledBack {
 		t.Fatalf("tx state = %+v, want rolled back and NOT committed", beginner.txs)
@@ -176,7 +176,7 @@ func TestLockOnlyGateWriteChunkRolledBackChunkCountsNoRowsButRecordsWait(t *test
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("Collect() error = %v", err)
 	}
-	wantAttrs := map[string]string{"family": familyRDSPosture}
+	wantAttrs := map[string]string{"family": familyEC2InternetExposure}
 
 	if got, ok := lockOnlyCounterValue(t, rm, "eshu_dp_lock_only_gate_locked_rows_total", wantAttrs); ok {
 		t.Fatalf(
@@ -211,9 +211,9 @@ func TestLockOnlyGateWriteChunkNilInstrumentsSkipsMetrics(t *testing.T) {
 	underlying := func(_ context.Context, _ []map[string]any, _, _, _ string) error {
 		return nil
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
 	rows := []map[string]any{{"uid": "a"}}
-	if err := w.WriteRDSPostureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("WriteRDSPostureNodes error = %v (nil Instruments must not panic or fail the write)", err)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v (nil Instruments must not panic or fail the write)", err)
 	}
 }

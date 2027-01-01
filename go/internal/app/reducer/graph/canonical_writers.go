@@ -26,9 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	iambroad "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam/broad"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/image"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
 	awsrelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/group"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
@@ -89,7 +87,6 @@ type CanonicalWriters struct {
 	KubernetesWorkloadNode          *graphowner.KubernetesWorkloadGatedWriter
 	KubernetesNamespaceNode         *k8snodewriter.NamespaceNodeWriter
 	KubernetesTopology              *k8stopology.GraphWriter
-	SecurityGroupEndpointNode       *group.SecurityGroupEndpointNodeWriter
 	SecurityGroupReachability       *group.SecurityGroupReachabilityWriter
 	VPCLateralReachability          *awslateral.VPCLateralReachabilityWriter
 	KubernetesCorrelationEdge       *cypherk8scorrwriter.KubernetesCorrelationEdgeWriter
@@ -106,7 +103,6 @@ type CanonicalWriters struct {
 	IncidentFinding                 *incidentfindingwriter.Writer
 	DocumentGraph                   *documentwriter.Writer
 	CodeInterprocEvidence           *cyphercodeevidencewriter.CodeInterprocEvidenceWriter
-	IAMCanAssumeEdge                *iam.IAMCanAssumeEdgeWriter
 	// GenericNode, GenericEdge, and GenericNodeProperty are the schema-driven
 	// writers declarative rule packs apply admitted intents through
 	// (rulepack.Handler). Node and property writers use the backend search
@@ -118,27 +114,18 @@ type CanonicalWriters struct {
 	GenericNode         *generic.GenericNodeWriter
 	GenericEdge         *generic.GenericEdgeWriter
 	GenericNodeProperty *graphowner.GenericNodePropertyLockedWriter
-	// RDSPostureNode / EC2InternetExposureNode / S3InternetExposureNode are
-	// wrapped in the #5062 lock-only gate (graphowner.LockOnlyGate) so their
-	// SET/REMOVE writes to shared CloudResource nodes serialize against the
-	// #5007/#5066 owner-ledger gate's base-property writes on the SAME uid,
-	// under the identical Postgres advisory-lock key. A nil-ledger gate writes
-	// through unchanged.
-	RDSPostureNode          *graphowner.RDSPostureLockedWriter
+	// EC2InternetExposureNode is wrapped in the #5062 lock-only gate
+	// (graphowner.LockOnlyGate) so SET/REMOVE writes to shared CloudResource
+	// nodes serialize against the #5007/#5066 owner-ledger gate's
+	// base-property writes on the SAME uid, under the identical Postgres
+	// advisory-lock key. A nil-ledger gate writes through unchanged.
 	EC2InternetExposureNode *graphowner.EC2InternetExposureLockedWriter
-	S3InternetExposureNode  *graphowner.S3InternetExposureLockedWriter
 	// ProvenanceEdge projects package-ownership/publication decisions to
 	// PUBLISHES edges and container-image-identity decisions to BUILT_FROM
 	// edges (issue #5457). One writer instance satisfies both the
 	// reducer.PackageProvenanceEdgeWriter and
 	// containerimage.ContainerImageProvenanceEdgeWriter interfaces.
 	ProvenanceEdge *cypherprovenancewriter.ProvenanceEdgeWriter
-	// EC2InstanceIdentityNode is wrapped in the SAME #5062 lock-only gate as
-	// the four writers above (#5448): it SETs the disjoint ami_id property on
-	// the same CloudResource nodes EC2InstanceNode's owner-ledger gate writes
-	// to, so it must serialize against that gate on the identical
-	// advisory-lock key.
-	EC2InstanceIdentityNode *graphowner.EC2InstanceIdentityLockedWriter
 	// SSMHostInventory writes admitted SSM host inventory observations
 	// (eshu-hq/eshu#9558). It is unwrapped by owner/lock gates: observation
 	// uids are content-stable and host-scoped, so no cross-scope ownership
@@ -195,10 +182,7 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 	rawCloudResourceNode, rawEC2InstanceNode := newSearchKeyedCloudNodeWriters(exec, batchSize, searchKey)
 	rawKubernetesWorkloadNode := k8snodewriter.NewWorkloadNodeWriter(exec, batchSize)
 	kubernetesNamespaceNode := k8snodewriter.NewNamespaceNodeWriter(exec, batchSize)
-	rawRDSPostureNode := rds.NewRDSPostureNodeWriter(exec, reader, batchSize)
 	rawEC2InternetExposureNode := ec2.NewEC2InternetExposureNodeWriter(exec, reader, batchSize)
-	rawS3InternetExposureNode := s3.NewS3InternetExposureNodeWriter(exec, reader, batchSize)
-	rawEC2InstanceIdentityNode := ec2.NewEC2InstanceIdentityNodeWriter(exec, reader, batchSize)
 	rawIndirectExposure := exposure.NewIndirectExposureWriter(exec, reader, batchSize)
 	rawCloudflare := cloudflarecypher.NewCloudflareGraphWriter(exec, batchSize)
 	return CanonicalWriters{
@@ -218,7 +202,6 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		KubernetesWorkloadNode:          graphowner.NewKubernetesWorkloadGatedWriter(ownerGate, rawKubernetesWorkloadNode.WriteKubernetesWorkloadNodes, rawKubernetesWorkloadNode.RetractStaleKubernetesWorkloadNodes),
 		KubernetesNamespaceNode:         kubernetesNamespaceNode,
 		KubernetesTopology:              k8stopology.NewClusterGraphWriter(exec, batchSize),
-		SecurityGroupEndpointNode:       group.NewSecurityGroupEndpointNodeWriter(exec, batchSize),
 		SecurityGroupReachability:       group.NewSecurityGroupReachabilityWriter(exec, batchSize),
 		VPCLateralReachability:          awslateral.NewVPCLateralReachabilityWriter(exec, batchSize),
 		KubernetesCorrelationEdge:       cypherk8scorrwriter.NewKubernetesCorrelationEdgeWriter(exec, batchSize),
@@ -235,25 +218,15 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		IncidentFinding:                 incidentfindingwriter.NewIncidentFindingGraphWriter(exec, batchSize),
 		DocumentGraph:                   documentwriter.NewDocumentGraphWriter(exec, batchSize),
 		CodeInterprocEvidence:           cyphercodeevidencewriter.NewCodeInterprocEvidenceWriter(exec, batchSize),
-		IAMCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		GenericNode:                     generic.NewGenericNodeWriterWithDialect(exec, batchSize, searchKey),
 		GenericEdge:                     generic.NewGenericEdgeWriter(exec, batchSize),
 		GenericNodeProperty: graphowner.NewGenericNodePropertyLockedWriter(
 			lockGate, generic.NewGenericNodePropertyWriterWithDialect(exec, batchSize, searchKey),
 		),
-		RDSPostureNode: graphowner.NewRDSPostureLockedWriter(
-			lockGate, rawRDSPostureNode.WriteRDSPostureNodes, rawRDSPostureNode.RetractRDSPostureNodes,
-		),
 		EC2InternetExposureNode: graphowner.NewEC2InternetExposureLockedWriter(
 			lockGate, rawEC2InternetExposureNode.WriteEC2InternetExposureNodes, rawEC2InternetExposureNode.RetractEC2InternetExposureNodes,
 		),
-		S3InternetExposureNode: graphowner.NewS3InternetExposureLockedWriter(
-			lockGate, rawS3InternetExposureNode.WriteS3InternetExposureNodes, rawS3InternetExposureNode.RetractS3InternetExposureNodes,
-		),
-		ProvenanceEdge: cypherprovenancewriter.NewProvenanceEdgeWriter(exec, batchSize),
-		EC2InstanceIdentityNode: graphowner.NewEC2InstanceIdentityLockedWriter(
-			lockGate, rawEC2InstanceIdentityNode.WriteEC2InstanceIdentityNodes, rawEC2InstanceIdentityNode.RetractEC2InstanceIdentityNodes,
-		),
+		ProvenanceEdge:   cypherprovenancewriter.NewProvenanceEdgeWriter(exec, batchSize),
 		SSMHostInventory: ssm.NewHostNodeWriter(exec, reader, batchSize),
 		IndirectExposure: graphowner.NewIndirectExposureLockedWriter(
 			lockGate,

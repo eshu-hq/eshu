@@ -71,6 +71,11 @@ func (v *validator) run() error {
 	default:
 		return fmt.Errorf("unknown tie_policy %q", p.TiePolicy)
 	}
+	switch p.DuplicatePolicy {
+	case "", DuplicateFirstWriterWins, DuplicateLastWriterWins, DuplicateMaxSourceOrderKey:
+	default:
+		return fmt.Errorf("unknown duplicate_policy %q", p.DuplicatePolicy)
+	}
 	if !p.TruthCeiling.Valid() {
 		return fmt.Errorf("unknown truth_ceiling %q", p.TruthCeiling)
 	}
@@ -505,7 +510,7 @@ func (v *validator) output(o Output, allowed roots) error {
 			}
 		}
 	}
-	if wantProps && len(o.Properties) == 0 {
+	if wantProps && len(o.Properties) == 0 && len(o.OptionalProperties) == 0 {
 		return fmt.Errorf("%s kind requires properties", o.Kind)
 	}
 	if err := v.exprMap("property", o.Properties, allowed); err != nil {

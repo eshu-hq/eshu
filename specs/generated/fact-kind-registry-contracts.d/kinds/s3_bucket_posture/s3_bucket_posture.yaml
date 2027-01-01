@@ -7,8 +7,7 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.
 payload_schema_registered: true
 producers:
     - collector-aws-cloud
-reducer_bindings:
-    - exposure/internetexposure_handle_s3_bucket_posture
 pack_bindings:
+    - pack/s3_internet_exposure_s3_bucket_posture
     - pack/s3_logs_to_s3_bucket_posture
 declaration: go/internal/facts/cloud/s3_bucket_posture.go:68

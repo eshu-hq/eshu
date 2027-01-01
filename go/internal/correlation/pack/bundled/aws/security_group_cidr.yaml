@@ -1,0 +1,205 @@
+api_version: correlation-pack/v1
+metadata:
+  name: security_group_cidr
+  version: 1.0.0
+  domain: security_group_cidr_materialization
+  description: Materializes aws_security_group_rule CIDR and prefix-list endpoints as CidrBlock and PrefixList nodes.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 24
+  max_matches: 2
+  max_for_each: 8
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: rules
+    fact_kind: aws_security_group_rule
+    schema_version: 1.0.0
+    scope: same_scope
+rules:
+  - name: extract-cidr-ipv4
+    kind: extract_key
+    input: rules
+    when:
+      op: equals
+      left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}
+      right: {literal: cidr_ipv4}
+    key: {ref: fact.attributes.source_value, normalize: [{op: trim}, {op: cidr_canonical}]}
+  - name: extract-cidr-ipv6
+    kind: extract_key
+    input: rules
+    when:
+      op: equals
+      left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}
+      right: {literal: cidr_ipv6}
+    key: {ref: fact.attributes.source_value, normalize: [{op: trim}, {op: cidr_canonical}]}
+  - name: extract-prefix-list
+    kind: extract_key
+    input: rules
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}, right: {literal: prefix_list}}
+        - {op: exists, left: {ref: fact.attributes.source_value, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.source_value, normalize: [{op: trim}]}
+  - name: match-cidr-ipv4
+    kind: match
+    left: extract-cidr-ipv4
+    max_matches: 1
+  - name: match-cidr-ipv6
+    kind: match
+    left: extract-cidr-ipv6
+    max_matches: 1
+  - name: match-prefix-list
+    kind: match
+    left: extract-prefix-list
+    max_matches: 1
+  - name: admit-internet-ipv4
+    kind: admit
+    match: match-cidr-ipv4
+    when:
+      op: in
+      left: {ref: key}
+      values: ["0.0.0.0/0", "::/0"]
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-private-ipv4
+    kind: admit
+    match: match-cidr-ipv4
+    when:
+      op: not
+      of:
+        - {op: in, left: {ref: key}, values: ["0.0.0.0/0", "::/0"]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-internet-ipv6
+    kind: admit
+    match: match-cidr-ipv6
+    when:
+      op: in
+      left: {ref: key}
+      values: ["0.0.0.0/0", "::/0"]
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-private-ipv6
+    kind: admit
+    match: match-cidr-ipv6
+    when:
+      op: not
+      of:
+        - {op: in, left: {ref: key}, values: ["0.0.0.0/0", "::/0"]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-prefix-list
+    kind: admit
+    match: match-prefix-list
+    when:
+      op: exists
+      left: {ref: key}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-internet-ipv4
+    kind: derive
+    from: admit-internet-ipv4
+    emit: [cidr-internet-ipv4]
+  - name: derive-private-ipv4
+    kind: derive
+    from: admit-private-ipv4
+    emit: [cidr-private-ipv4]
+  - name: derive-internet-ipv6
+    kind: derive
+    from: admit-internet-ipv6
+    emit: [cidr-internet-ipv6]
+  - name: derive-private-ipv6
+    kind: derive
+    from: admit-private-ipv6
+    emit: [cidr-private-ipv6]
+  - name: derive-prefix-list
+    kind: derive
+    from: admit-prefix-list
+    emit: [prefix-list-node]
+outputs:
+  - name: cidr-internet-ipv4
+    kind: node
+    label: CidrBlock
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: CidrBlock
+        fields:
+          address_family: {literal: ipv4}
+          cidr: {ref: key}
+    properties:
+      cidr: {ref: key}
+      address_family: {literal: ipv4}
+      is_internet: {literal: "true"}
+    truth_level: derived
+  - name: cidr-private-ipv4
+    kind: node
+    label: CidrBlock
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: CidrBlock
+        fields:
+          address_family: {literal: ipv4}
+          cidr: {ref: key}
+    properties:
+      cidr: {ref: key}
+      address_family: {literal: ipv4}
+      is_internet: {literal: "false"}
+    truth_level: derived
+  - name: cidr-internet-ipv6
+    kind: node
+    label: CidrBlock
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: CidrBlock
+        fields:
+          address_family: {literal: ipv6}
+          cidr: {ref: key}
+    properties:
+      cidr: {ref: key}
+      address_family: {literal: ipv6}
+      is_internet: {literal: "true"}
+    truth_level: derived
+  - name: cidr-private-ipv6
+    kind: node
+    label: CidrBlock
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: CidrBlock
+        fields:
+          address_family: {literal: ipv6}
+          cidr: {ref: key}
+    properties:
+      cidr: {ref: key}
+      address_family: {literal: ipv6}
+      is_internet: {literal: "false"}
+    truth_level: derived
+  - name: prefix-list-node
+    kind: node
+    label: PrefixList
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: PrefixList
+        fields:
+          account_id: {ref: left.attributes.account_id}
+          prefix_list_id: {ref: key}
+          region: {ref: left.attributes.region}
+    properties:
+      prefix_list_id: {ref: key}
+      account_id: {ref: left.attributes.account_id}
+      region: {ref: left.attributes.region}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: security_group_cidr
+      parts: [{ref: left.id}]

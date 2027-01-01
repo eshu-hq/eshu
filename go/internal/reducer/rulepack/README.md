@@ -32,6 +32,8 @@ flowchart LR
 | `grants` | `node_labels` are the only labels a node output may create; `labels` are labels edges and `node_properties` may reference but never create; `edge_types` are the edge types it may write. |
 | `edges` | Endpoint labels and identity keys per granted edge type. |
 | `property_types` | Optional map of graph property name to native Neo4j type (`string`, `bool`, `int`, `string_list`); validated against declared outputs at compile time and parsed fail-closed at write time. |
+| `publish_keyspace`, `publish_phase` | Both or neither. After a successful graph write the handler publishes this canonical-nodes phase so a downstream domain can gate on it. |
+| `retract_nodes` | Defaults to true. Set false for shared identity nodes (`CidrBlock`, `PrefixList`, `SecurityGroupRule`) so one scope cannot delete a node another scope still references. |
 
 ## Invariants
 

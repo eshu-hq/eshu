@@ -17,4 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `rds_instance_posture` | `collector-aws-cloud` | `posture/rdsposture_handle_rds` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/rds_instance_posture.v1.schema.json` |
+| `rds_instance_posture` | `collector-aws-cloud` | `none ()` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/rds_instance_posture.v1.schema.json` |
+
+## Correlation pack bindings
+
+| Kind | Pack bindings |
+| --- | --- |
+| `rds_instance_posture` | `pack/rds_posture_rds_posture` |

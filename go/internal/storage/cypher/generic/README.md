@@ -31,6 +31,7 @@ generic/
   node_writer.go     — GenericNodeWriter (batched UNWIND/MERGE/SET, identity/scope DETACH DELETE)
   edge_writer.go     — GenericEdgeWriter (two-MATCH MERGE, scope-fenced DELETE, anchored source-ID DELETE)
   property_writer.go — GenericNodePropertyWriter (never-create property SET, prefixed provenance, scope-fenced REMOVE)
+  legacy.go          — rule_pack IS NULL adoption fence used by retract and owned-node writes
 ```
 
 ## Exported surface

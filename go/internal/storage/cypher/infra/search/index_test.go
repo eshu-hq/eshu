@@ -6,6 +6,7 @@ package search
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -74,5 +75,37 @@ func TestCountUnkeyedSearchableCountsOnlyNodesTheSearchCanMatch(t *testing.T) {
 
 	if _, err := CountUnkeyedSearchable(context.Background(), &recordingRunner{err: errors.New("boom")}); err == nil {
 		t.Fatal("CountUnkeyedSearchable() error = nil, want probe error")
+	}
+}
+
+// TestCountUnkeyedSearchableStillCoversRemainingMergeWriter pins why
+// CountUnkeyedSearchable exists after Wave 0B: the remaining EC2 internet
+// exposure writer still MERGEs CloudResource by uid without the search-key
+// clause, while the retired posture/identity writers are gone.
+func TestCountUnkeyedSearchableStillCoversRemainingMergeWriter(t *testing.T) {
+	t.Parallel()
+
+	remaining := "../../cloud/aws/ec2/internet_exposure_node_writer.go"
+	body, err := os.ReadFile(remaining)
+	if err != nil {
+		t.Fatalf("read remaining MERGE writer %s: %v", remaining, err)
+	}
+	text := string(body)
+	if !strings.Contains(text, "MERGE (resource:CloudResource {uid: row.uid})") {
+		t.Fatalf("%s no longer MERGEs CloudResource by uid; CountUnkeyedSearchable's remaining-writer contract drifted", remaining)
+	}
+	if strings.Contains(text, "infra_search_key") || strings.Contains(text, "infra_search_ovf") {
+		t.Fatalf("%s now writes the search key; CountUnkeyedSearchable would no longer need to special-case this MERGE", remaining)
+	}
+
+	for _, retired := range []string{
+		"../../cloud/aws/rds",
+		"../../cloud/aws/s3",
+	} {
+		if _, err := os.Stat(retired); err == nil {
+			t.Errorf("retired Wave 0B writer directory %s still exists", retired)
+		} else if !os.IsNotExist(err) {
+			t.Errorf("stat %s: %v", retired, err)
+		}
 	}
 }

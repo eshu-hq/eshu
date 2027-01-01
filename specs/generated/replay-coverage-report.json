@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 549,
-    "covered": 509,
-    "uncovered": 2,
+    "total": 552,
+    "covered": 513,
+    "uncovered": 1,
     "unresolved": 0,
     "exempt": 38,
     "proof_off": 0,
-    "percent_satisfied": 99.64
+    "percent_satisfied": 99.82
   },
   "registry_summaries": [
     {
@@ -103,13 +103,13 @@
     },
     {
       "registry": "retractable_type",
-      "total": 118,
-      "covered": 116,
-      "uncovered": 1,
+      "total": 121,
+      "covered": 120,
+      "uncovered": 0,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.15
+      "percent_satisfied": 100
     },
     {
       "registry": "surface_inventory",
@@ -155,13 +155,13 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 211,
-      "covered": 208,
-      "uncovered": 2,
+      "total": 214,
+      "covered": 212,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.05
+      "percent_satisfied": 99.53
     },
     {
       "scenario_type": "fault",
@@ -4313,6 +4313,16 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:CidrBlock",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:Class",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -4585,8 +4595,11 @@
       "registry": "retractable_type",
       "key": "retractable_node:ExternalPrincipal",
       "scenario_type": "delta_tombstone",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5000,6 +5013,16 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:PrefixList",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:Property",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5067,6 +5090,16 @@
       "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
       "proof_gate": "replay-tier",
       "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
+    },
+    {
+      "registry": "retractable_type",
+      "key": "retractable_node:SecurityGroupRule",
+      "scenario_type": "delta_tombstone",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
+      "proof_gate": "live-backend-tests",
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5557,8 +5590,7 @@
     }
   ],
   "gaps": [
-    "retractable_edge:DERIVED_OWNED_BY|delta_tombstone",
-    "retractable_node:ExternalPrincipal|delta_tombstone"
+    "retractable_edge:DERIVED_OWNED_BY|delta_tombstone"
   ],
   "proof_off_surfaces": null,
   "stale_manifest_surfaces": null,

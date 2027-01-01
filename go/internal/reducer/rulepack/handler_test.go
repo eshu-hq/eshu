@@ -171,6 +171,33 @@ func TestEvaluateErrorTypesIntentCollision(t *testing.T) {
 	}
 }
 
+func TestHandlerPublishesDeclaredCanonicalNodesPhaseAfterWrite(t *testing.T) {
+	t.Parallel()
+	h := newHandler(t, &fakeReader{}, &fakeWriters{})
+	h.Pack.PublishKeyspace = phase.KeyspaceSecurityGroupEndpointUID
+	h.Pack.PublishPhase = phase.PhaseCanonicalNodesCommitted
+	var published []phase.PhaseState
+	h.PhasePublisher = phasePublisherFunc(func(_ context.Context, rows []phase.PhaseState) error {
+		published = append(published, rows...)
+		return nil
+	})
+	if _, err := h.Handle(context.Background(), testIntent(1)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if len(published) != 1 {
+		t.Fatalf("published = %d, want 1", len(published))
+	}
+	if published[0].Key.Keyspace != phase.KeyspaceSecurityGroupEndpointUID || published[0].Phase != phase.PhaseCanonicalNodesCommitted {
+		t.Fatalf("published = %+v", published[0])
+	}
+}
+
+type phasePublisherFunc func(context.Context, []phase.PhaseState) error
+
+func (f phasePublisherFunc) PublishGraphProjectionPhases(ctx context.Context, rows []phase.PhaseState) error {
+	return f(ctx, rows)
+}
+
 func TestAdmissionStateMapping(t *testing.T) {
 	t.Parallel()
 	want := map[model.CandidateState]decision.AdmissionState{

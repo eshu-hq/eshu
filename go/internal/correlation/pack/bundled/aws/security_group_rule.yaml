@@ -1,0 +1,352 @@
+api_version: correlation-pack/v1
+metadata:
+  name: security_group_rule
+  version: 1.0.0
+  domain: security_group_rule_materialization
+  description: Materializes aws_security_group_rule facts into port-precise SecurityGroupRule nodes for CIDR, prefix-list, and referenced-SG sources.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+duplicate_policy: first_writer_wins
+limits:
+  max_rules: 48
+  max_matches: 2
+  max_for_each: 8
+  max_intents: 10000
+  max_expression_depth: 8
+  max_input_facts: 100000
+inputs:
+  - name: rules
+    fact_kind: aws_security_group_rule
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: sg_by_group_id
+    rules: [extract-sg-resource]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-sg-resource
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_security_group}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: extract-cidr-ipv4
+    kind: extract_key
+    input: rules
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}, right: {literal: cidr_ipv4}}
+        - {op: exists, left: {ref: fact.attributes.source_value, normalize: [{op: trim}, {op: cidr_canonical}]}}
+        - {op: exists, left: {ref: fact.attributes.group_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.group_id, normalize: [{op: trim}]}
+  - name: extract-cidr-ipv6
+    kind: extract_key
+    input: rules
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}, right: {literal: cidr_ipv6}}
+        - {op: exists, left: {ref: fact.attributes.source_value, normalize: [{op: trim}, {op: cidr_canonical}]}}
+        - {op: exists, left: {ref: fact.attributes.group_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.group_id, normalize: [{op: trim}]}
+  - name: extract-prefix-list
+    kind: extract_key
+    input: rules
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}, right: {literal: prefix_list}}
+        - {op: exists, left: {ref: fact.attributes.source_value, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.group_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.group_id, normalize: [{op: trim}]}
+  - name: extract-referenced-sg
+    kind: extract_key
+    input: rules
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.source_kind, normalize: [{op: trim}]}, right: {literal: referenced_security_group}}
+        - {op: exists, left: {ref: fact.attributes.source_value, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.group_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.group_id, normalize: [{op: trim}]}
+  - name: match-cidr-ipv4
+    kind: match
+    left: extract-cidr-ipv4
+    index: sg_by_group_id
+    max_matches: 1
+  - name: match-cidr-ipv6
+    kind: match
+    left: extract-cidr-ipv6
+    index: sg_by_group_id
+    max_matches: 1
+  - name: match-prefix-list
+    kind: match
+    left: extract-prefix-list
+    index: sg_by_group_id
+    max_matches: 1
+  - name: match-referenced-sg
+    kind: match
+    left: extract-referenced-sg
+    index: sg_by_group_id
+    max_matches: 1
+    joins:
+      - as: referenced
+        key: {ref: left.attributes.source_value, normalize: [{op: trim}]}
+        index: sg_by_group_id
+        max_matches: 1
+  - name: admit-cidr-ipv4
+    kind: admit
+    match: match-cidr-ipv4
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.from_port}}
+            - {op: exists, left: {ref: left.attributes.to_port}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-cidr-ipv4-all-ports
+    kind: admit
+    match: match-cidr-ipv4
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.from_port}}]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.to_port}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-cidr-ipv6
+    kind: admit
+    match: match-cidr-ipv6
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.from_port}}
+            - {op: exists, left: {ref: left.attributes.to_port}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-cidr-ipv6-all-ports
+    kind: admit
+    match: match-cidr-ipv6
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.from_port}}]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.to_port}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-prefix-list
+    kind: admit
+    match: match-prefix-list
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.from_port}}
+            - {op: exists, left: {ref: left.attributes.to_port}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-prefix-list-all-ports
+    kind: admit
+    match: match-prefix-list
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.from_port}}]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.to_port}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-referenced-sg
+    kind: admit
+    match: match-referenced-sg
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.from_port}}
+            - {op: exists, left: {ref: left.attributes.to_port}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-referenced-sg-all-ports
+    kind: admit
+    match: match-referenced-sg
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: left.attributes.direction, normalize: [{op: trim}]}, values: [ingress, egress]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.from_port}}]}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.to_port}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-cidr-ipv4
+    kind: derive
+    from: admit-cidr-ipv4
+    emit: [rule-node]
+  - name: derive-cidr-ipv4-all-ports
+    kind: derive
+    from: admit-cidr-ipv4-all-ports
+    emit: [rule-node-all-ports]
+  - name: derive-cidr-ipv6
+    kind: derive
+    from: admit-cidr-ipv6
+    emit: [rule-node]
+  - name: derive-cidr-ipv6-all-ports
+    kind: derive
+    from: admit-cidr-ipv6-all-ports
+    emit: [rule-node-all-ports]
+  - name: derive-prefix-list
+    kind: derive
+    from: admit-prefix-list
+    emit: [rule-node]
+  - name: derive-prefix-list-all-ports
+    kind: derive
+    from: admit-prefix-list-all-ports
+    emit: [rule-node-all-ports]
+  - name: derive-referenced-sg
+    kind: derive
+    from: admit-referenced-sg
+    emit: [rule-node]
+  - name: derive-referenced-sg-all-ports
+    kind: derive
+    from: admit-referenced-sg-all-ports
+    emit: [rule-node-all-ports]
+outputs:
+  - name: rule-node
+    kind: node
+    label: SecurityGroupRule
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: SecurityGroupRule
+        fields:
+          direction: {ref: left.attributes.direction, normalize: [{op: trim}]}
+          from_port:
+            coalesce:
+              - {ref: left.attributes.from_port, normalize: [{op: port_token}]}
+              - {literal: ""}
+          ip_protocol: {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+          sg_uid:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: right.attributes.account_id}
+                region: {ref: right.attributes.region}
+                resource_id: {coalesce: [{ref: right.attributes.resource_id, normalize: [{op: trim}]}, {ref: right.attributes.arn, normalize: [{op: trim}]}]}
+                resource_type: {literal: aws_ec2_security_group}
+          source_kind: {ref: left.attributes.source_kind, normalize: [{op: trim}]}
+          source_value: {ref: left.attributes.source_value, normalize: [{op: trim}]}
+          to_port:
+            coalesce:
+              - {ref: left.attributes.to_port, normalize: [{op: port_token}]}
+              - {literal: ""}
+    properties:
+      sg_uid:
+        stable_id:
+          namespace: CloudResource
+          fields:
+            account_id: {ref: right.attributes.account_id}
+            region: {ref: right.attributes.region}
+            resource_id: {coalesce: [{ref: right.attributes.resource_id, normalize: [{op: trim}]}, {ref: right.attributes.arn, normalize: [{op: trim}]}]}
+            resource_type: {literal: aws_ec2_security_group}
+      direction: {ref: left.attributes.direction, normalize: [{op: trim}]}
+      ip_protocol: {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+      from_port:
+        coalesce:
+          - {ref: left.attributes.from_port, normalize: [{op: port_token}]}
+          - {literal: ""}
+      to_port:
+        coalesce:
+          - {ref: left.attributes.to_port, normalize: [{op: port_token}]}
+          - {literal: ""}
+      source_kind: {ref: left.attributes.source_kind, normalize: [{op: trim}]}
+      is_internet:
+        coalesce:
+          - {ref: left.attributes.is_internet}
+          - {literal: "false"}
+      name:
+        concat:
+          - {ref: left.attributes.direction, normalize: [{op: trim}]}
+          - {literal: "/"}
+          - {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+          - {literal: "/"}
+          - coalesce:
+              - {ref: left.attributes.from_port, normalize: [{op: port_token}]}
+              - {literal: ""}
+          - {literal: "-"}
+          - coalesce:
+              - {ref: left.attributes.to_port, normalize: [{op: port_token}]}
+              - {literal: ""}
+    truth_level: derived
+  - name: rule-node-all-ports
+    kind: node
+    label: SecurityGroupRule
+    identity_keys: [uid]
+    id:
+      stable_id:
+        namespace: SecurityGroupRule
+        fields:
+          direction: {ref: left.attributes.direction, normalize: [{op: trim}]}
+          from_port: {literal: ""}
+          ip_protocol: {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+          sg_uid:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: right.attributes.account_id}
+                region: {ref: right.attributes.region}
+                resource_id: {coalesce: [{ref: right.attributes.resource_id, normalize: [{op: trim}]}, {ref: right.attributes.arn, normalize: [{op: trim}]}]}
+                resource_type: {literal: aws_ec2_security_group}
+          source_kind: {ref: left.attributes.source_kind, normalize: [{op: trim}]}
+          source_value: {ref: left.attributes.source_value, normalize: [{op: trim}]}
+          to_port: {literal: ""}
+    properties:
+      sg_uid:
+        stable_id:
+          namespace: CloudResource
+          fields:
+            account_id: {ref: right.attributes.account_id}
+            region: {ref: right.attributes.region}
+            resource_id: {coalesce: [{ref: right.attributes.resource_id, normalize: [{op: trim}]}, {ref: right.attributes.arn, normalize: [{op: trim}]}]}
+            resource_type: {literal: aws_ec2_security_group}
+      direction: {ref: left.attributes.direction, normalize: [{op: trim}]}
+      ip_protocol: {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+      from_port: {literal: ""}
+      to_port: {literal: ""}
+      source_kind: {ref: left.attributes.source_kind, normalize: [{op: trim}]}
+      is_internet:
+        coalesce:
+          - {ref: left.attributes.is_internet}
+          - {literal: "false"}
+      name:
+        concat:
+          - {ref: left.attributes.direction, normalize: [{op: trim}]}
+          - {literal: "/"}
+          - {ref: left.attributes.ip_protocol, normalize: [{op: trim}]}
+          - {literal: "/all"}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: security_group_rule
+      parts: [{ref: left.id}]

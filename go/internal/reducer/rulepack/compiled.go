@@ -54,6 +54,9 @@ type CompiledPack struct {
 	EvidenceSource             string
 	Edges                      map[string]EdgeBinding
 	PropertyTypes              map[string]PropertyType
+	PublishKeyspace            phase.Keyspace
+	PublishPhase               phase.Phase
+	RetractNodes               bool
 }
 
 // Compile validates a decoded pack against its manifest entry and returns the
@@ -92,6 +95,15 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 	if e.ReadinessPhase != "" && phase.Phase(e.ReadinessPhase) != phase.PhaseCanonicalNodesCommitted {
 		return CompiledPack{}, fmt.Errorf("%w: pack %q readiness_phase %q is unsupported; only %q is", ErrManifest, p.Metadata.Name, e.ReadinessPhase, phase.PhaseCanonicalNodesCommitted)
 	}
+	if (e.PublishKeyspace == "") != (e.PublishPhase == "") {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q must set publish_keyspace and publish_phase together", ErrManifest, p.Metadata.Name)
+	}
+	if e.PublishKeyspace != "" && !phase.Keyspace(e.PublishKeyspace).Valid() {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q publish_keyspace %q is not a declared keyspace", ErrManifest, p.Metadata.Name, e.PublishKeyspace)
+	}
+	if e.PublishPhase != "" && phase.Phase(e.PublishPhase) != phase.PhaseCanonicalNodesCommitted {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q publish_phase %q is unsupported; only %q is", ErrManifest, p.Metadata.Name, e.PublishPhase, phase.PhaseCanonicalNodesCommitted)
+	}
 	var prefixes []string
 	if len(e.ReadinessEntityKeyPrefixes) > 0 {
 		if e.ReadinessPhase == "" {
@@ -115,6 +127,9 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 		ReadinessEntityKeyPrefixes: prefixes,
 		ProvenancePrefix:           strings.TrimSpace(e.ProvenancePrefix),
 		EvidenceSource:             strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
+		PublishKeyspace: phase.Keyspace(e.PublishKeyspace),
+		PublishPhase:    phase.Phase(e.PublishPhase),
+		RetractNodes:    e.RetractNodes == nil || *e.RetractNodes,
 	}
 	if cp.EvidenceSource == "" {
 		cp.EvidenceSource = "reducer/rule-pack/" + p.Metadata.Name
@@ -187,7 +202,9 @@ func checkGrants(p pack.Pack, e Entry, prefix string) error {
 					}
 				}
 			}
-			if !slices.ContainsFunc(slices.Collect(maps.Keys(o.Properties)), func(k string) bool { return !slices.Contains(keys, k) }) {
+			propNames := slices.Collect(maps.Keys(o.Properties))
+			propNames = append(propNames, slices.Collect(maps.Keys(o.OptionalProperties))...)
+			if !slices.ContainsFunc(propNames, func(k string) bool { return !slices.Contains(keys, k) }) {
 				return fmt.Errorf("%w: output %q node_properties must set at least one property beyond its identity keys", ErrGrant, o.Name)
 			}
 		case pack.OutputEdge:

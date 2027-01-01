@@ -24,6 +24,7 @@ type RuleKind string
 const (
 	RuleKindExtractKey RuleKind = "extract_key"
 	RuleKindMatch      RuleKind = "match"
+	RuleKindRollup     RuleKind = "rollup"
 	RuleKindAdmit      RuleKind = "admit"
 	RuleKindDerive     RuleKind = "derive"
 	RuleKindExplain    RuleKind = "explain"
@@ -76,7 +77,7 @@ type RulePack struct {
 
 func (k RuleKind) Validate() error {
 	switch k {
-	case RuleKindExtractKey, RuleKindMatch, RuleKindAdmit, RuleKindDerive, RuleKindExplain:
+	case RuleKindExtractKey, RuleKindMatch, RuleKindRollup, RuleKindAdmit, RuleKindDerive, RuleKindExplain:
 		return nil
 	default:
 		return fmt.Errorf("unknown rule kind %q", k)

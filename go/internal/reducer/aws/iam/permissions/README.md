@@ -1,18 +1,17 @@
 # internal/reducer/aws/iam/permissions
 
-Projects AWS IAM permission facts into the two canonical "what can this
-principal actually do" graph edges: `CAN_ASSUME` and `CAN_PERFORM`.
+Projects AWS IAM permission facts into the canonical `CAN_PERFORM` graph
+edges. `CAN_ASSUME` trust-graph edges now run as the bundled
+correlation-pack/v1 pack `aws/iam_can_assume.yaml`.
 
 This package moved out of the flat `internal/reducer` root. It
-is a domain family: it owns two handlers and the pipeline behind them, and
-nothing else in the reducer depends on its internals.
+is a domain family: it owns the CAN_PERFORM handler and the pipeline behind
+it, and nothing else in the reducer depends on its internals.
 
 ## What it owns
 
 | piece | file | what it does |
 |---|---|---|
-| `IAMCanAssumeMaterializationHandler` | `assume_materialization.go` | the CAN_ASSUME handler and its readiness gate |
-| CAN_ASSUME edge rows | `assume_edge_rows.go` | resolves trust statements to (principal, role) edge rows |
 | `IAMCanPerformMaterializationHandler` | `materialization.go` | the CAN_PERFORM handler (Phase 1) + Phase 2 `CAN_PERFORM_BROAD` hook |
 | broad/wildcard grants | `broad_grant.go`, `broad_grant_materialization.go` | `IAMBroadGrantWriter` port and `ExtractIAMBroadGrantRows` Phase 2 extractor (symmetric `Deny.NotResources`/`Deny.NotActions` overlap checks; `commitIAMBroadGrants` runs cross-generation write-then-retract and scope-wide retract-before-write on retries, reopens/replays, and same-generation recommits) |
 | CAN_PERFORM extraction | `perform.go` | folds identity policies into grants and grants into edge rows |
@@ -99,9 +98,8 @@ Imports point strictly downward. This package reaches `reducer/contract`,
 the parent `internal/reducer` package. The dependency runs the other way: the
 root keeps compatibility aliases in the iam-can stanza of `compat_projection.go` for the four wiring
 types the reducer command and the cypher writers name
-(`IAMCanAssumeEdgeWriter`, `IAMCanPerformEdgeWriter`, and the two handlers) plus
-the three readiness failure classes `internal/storage/postgres` classifies queue
-rows with.
+(`IAMCanPerformEdgeWriter` and the CAN_PERFORM handler) plus the readiness
+failure classes `internal/storage/postgres` classifies queue rows with.
 
 Two shared leaves were carved out for this move, because their symbols have
 consumers on both sides of the boundary and neither side may import the other:
@@ -124,7 +122,6 @@ cannot read different keys.
 
 | signal | where | dimensions |
 |---|---|---|
-| `eshu_dp_iam_can_assume_edges_total` | `assume_materialization.go` | `principal_kind`, `resolution_mode` |
 | `eshu_dp_iam_can_perform_edges_total` | `materialization.go` | `resolution_mode` |
 | `eshu_dp_iam_can_perform_skipped_total` | `materialization.go` | `skip_reason` |
 | `eshu_dp_iam_can_perform_conditioned_total` | `materialization.go` | `confidence` |

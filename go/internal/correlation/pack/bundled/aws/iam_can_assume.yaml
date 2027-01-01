@@ -1,0 +1,214 @@
+api_version: correlation-pack/v1
+metadata:
+  name: iam_can_assume
+  version: 1.0.0
+  domain: iam_can_assume_materialization
+  description: Projects unconditioned Allow trust statements into CAN_ASSUME edges between scanned IAM principals.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 32
+  max_matches: 4
+  max_for_each: 64
+  max_intents: 10000
+  max_expression_depth: 8
+  max_input_facts: 100000
+inputs:
+  - name: permissions
+    fact_kind: aws_iam_permission
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: principals_by_arn
+    rules: [extract-role-arn, extract-role-id, extract-user-arn, extract-user-id]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-assume-principal
+    kind: extract_key
+    input: permissions
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.policy_source}, right: {literal: trust}}
+        - {op: equals, left: {ref: fact.attributes.effect}, right: {literal: Allow}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.assume_principals}]}
+        - {op: exists, left: {ref: fact.attributes.principal_arn, normalize: [{op: trim}]}}
+    for_each: {path: fact.attributes.assume_principals, as: assume_principal, max: 64}
+    key:
+      ref: assume_principal
+      normalize:
+        - {op: trim}
+        - {op: regex_extract, pattern: "^(arn:[^*]+)$", group: 1}
+  - name: extract-role-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_role}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: extract-role-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_role}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: extract-user-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_user}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: extract-user-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_user}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: match-assume-principal
+    kind: match
+    left: extract-assume-principal
+    index: principals_by_arn
+    max_matches: 2
+    joins:
+      - as: role
+        key: {ref: left.attributes.principal_arn, normalize: [{op: trim}]}
+        index: principals_by_arn
+        max_matches: 2
+  - name: admit-role-principal
+    kind: admit
+    match: match-assume-principal
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: right.attributes.resource_type}, right: {literal: aws_iam_role}}
+        - {op: equals, left: {ref: role.attributes.resource_type}, right: {literal: aws_iam_role}}
+        - op: not_equals
+          left:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: right.attributes.account_id}
+                region: {ref: right.attributes.region}
+                resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+                resource_type: {ref: right.attributes.resource_type}
+          right:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: role.attributes.account_id}
+                region: {ref: role.attributes.region}
+                resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
+                resource_type: {literal: aws_iam_role}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-user-principal
+    kind: admit
+    match: match-assume-principal
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: right.attributes.resource_type}, right: {literal: aws_iam_user}}
+        - {op: equals, left: {ref: role.attributes.resource_type}, right: {literal: aws_iam_role}}
+        - op: not_equals
+          left:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: right.attributes.account_id}
+                region: {ref: right.attributes.region}
+                resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+                resource_type: {ref: right.attributes.resource_type}
+          right:
+            stable_id:
+              namespace: CloudResource
+              fields:
+                account_id: {ref: role.attributes.account_id}
+                region: {ref: role.attributes.region}
+                resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
+                resource_type: {literal: aws_iam_role}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-role-principal
+    kind: derive
+    from: admit-role-principal
+    emit: [can-assume-role-edge]
+  - name: derive-user-principal
+    kind: derive
+    from: admit-user-principal
+    emit: [can-assume-user-edge]
+  - name: explain-role-principal
+    kind: explain
+    for: admit-role-principal
+    message: trust Allow assume principal resolved to a scanned IAM role
+  - name: explain-user-principal
+    kind: explain
+    for: admit-user-principal
+    message: trust Allow assume principal resolved to a scanned IAM user
+outputs:
+  - name: can-assume-role-edge
+    kind: edge
+    label: CAN_ASSUME
+    from:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_iam_role}
+    to:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: role.attributes.account_id}
+          region: {ref: role.attributes.region}
+          resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
+          resource_type: {literal: aws_iam_role}
+    properties:
+      principal_kind: {literal: role}
+      resolution_mode: {literal: arn}
+    truth_level: derived
+  - name: can-assume-user-edge
+    kind: edge
+    label: CAN_ASSUME
+    from:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_iam_user}
+    to:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: role.attributes.account_id}
+          region: {ref: role.attributes.region}
+          resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
+          resource_type: {literal: aws_iam_role}
+    properties:
+      principal_kind: {literal: user}
+      resolution_mode: {literal: arn}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: iam_can_assume
+      parts: [{ref: left.id}, {ref: assume_principal}]

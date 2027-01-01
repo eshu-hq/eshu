@@ -128,6 +128,9 @@ func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) err
 		var err error
 		switch o.Kind {
 		case pack.OutputNode:
+			if !h.Pack.RetractNodes {
+				continue
+			}
 			if h.Nodes == nil {
 				return fmt.Errorf("rule pack domain %s writes nodes but has no node writer", h.Pack.Domain)
 			}
@@ -273,6 +276,10 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 		for _, in := range batch {
 			row := map[string]any{"source_" + b.SourceKey: in.From, "target_" + b.TargetKey: in.To}
 			for name, v := range in.Properties {
+				if items, ok := in.ListProperties[name]; ok {
+					row[name] = items
+					continue
+				}
 				coerced, err := coercePropertyValue(name, v, h.Pack.PropertyTypes)
 				if err != nil {
 					return 0, err
@@ -298,6 +305,10 @@ func nodeRows(batch []evaluator.Intent, keys []string, propTypes map[string]Prop
 	for _, in := range batch {
 		row := make(map[string]any, len(in.Properties))
 		for name, v := range in.Properties {
+			if items, ok := in.ListProperties[name]; ok {
+				row[name] = slices.Clone(items)
+				continue
+			}
 			coerced, err := coercePropertyValue(name, v, propTypes)
 			if err != nil {
 				return nil, err

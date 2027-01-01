@@ -1,0 +1,339 @@
+api_version: correlation-pack/v1
+metadata:
+  name: s3_internet_exposure
+  version: 1.0.0
+  domain: s3_internet_exposure_materialization
+  description: Derives conservative S3 internet-exposure state from bucket posture and writes properties on scanned S3 CloudResource nodes.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+duplicate_policy: first_writer_wins
+limits:
+  max_rules: 32
+  max_matches: 4
+  max_for_each: 32
+  max_intents: 10000
+  max_expression_depth: 8
+  max_input_facts: 100000
+inputs:
+  - name: postures
+    fact_kind: s3_bucket_posture
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: s3_buckets_by_name
+    rules: [extract-bucket-by-name-or-arn, extract-bucket-by-anchor]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-posture-bucket
+    kind: extract_key
+    input: postures
+    key:
+      coalesce:
+        - {ref: fact.attributes.bucket_name, normalize: [{op: trim}]}
+        - ref: fact.attributes.bucket_arn
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+  - name: extract-bucket-by-name-or-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: equals
+      left: {ref: fact.attributes.resource_type}
+      right: {literal: aws_s3_bucket}
+    key:
+      coalesce:
+        - {ref: fact.attributes.name, normalize: [{op: trim}]}
+        - ref: fact.attributes.arn
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+        - ref: fact.attributes.resource_id
+          normalize:
+            - {op: trim}
+            - {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}
+  - name: extract-bucket-by-anchor
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.correlation_anchors}]}
+    for_each: {path: fact.attributes.correlation_anchors, as: anchor, max: 32}
+    key:
+      ref: anchor
+      normalize:
+        - {op: trim}
+        - {op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}
+  - name: match-bucket
+    kind: match
+    left: extract-posture-bucket
+    index: s3_buckets_by_name
+    max_matches: 2
+  - name: admit-public-policy-bpa
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - {op: is_true, left: {ref: left.attributes.policy_grants_public}}
+        - op: any_of
+          of:
+            - {op: is_true, left: {ref: left.attributes.block_public_access_all}}
+            - {op: is_true, left: {ref: left.attributes.restrict_public_buckets}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-public-policy-restrict-unknown
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - {op: is_true, left: {ref: left.attributes.policy_grants_public}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.block_public_access_all}}]}
+            - {op: equals, left: {ref: left.attributes.block_public_access_all}, right: {literal: "false"}}
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.restrict_public_buckets}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-public-policy-open
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - {op: is_true, left: {ref: left.attributes.policy_grants_public}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.block_public_access_all}}]}
+            - {op: equals, left: {ref: left.attributes.block_public_access_all}, right: {literal: "false"}}
+        - {op: equals, left: {ref: left.attributes.restrict_public_buckets}, right: {literal: "false"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-policy-grant-unknown
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
+        - {op: is_true, left: {ref: left.attributes.policy_present}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-no-policy-acl-blocked
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
+            - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
+        - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: is_true, left: {ref: left.attributes.block_public_access_all}}
+            - {op: is_true, left: {ref: left.attributes.ignore_public_acls}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-no-public-grant-acl-blocked
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
+            - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.policy_grants_public}}
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "true"}}
+        - op: any_of
+          of:
+            - {op: is_true, left: {ref: left.attributes.block_public_access_all}}
+            - {op: is_true, left: {ref: left.attributes.ignore_public_acls}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-partial-bpa
+    kind: admit
+    match: match-bucket
+    when:
+      op: all_of
+      of:
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
+            - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.policy_grants_public}}
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.block_public_access_all}}]}
+            - {op: equals, left: {ref: left.attributes.block_public_access_all}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.ignore_public_acls}}]}
+            - {op: equals, left: {ref: left.attributes.ignore_public_acls}, right: {literal: "false"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-public-policy-bpa
+    kind: derive
+    from: admit-public-policy-bpa
+    emit: [s3-not-exposed-bpa]
+  - name: derive-public-policy-restrict-unknown
+    kind: derive
+    from: admit-public-policy-restrict-unknown
+    emit: [s3-unknown-restrict]
+  - name: derive-public-policy-open
+    kind: derive
+    from: admit-public-policy-open
+    emit: [s3-exposed]
+  - name: derive-policy-grant-unknown
+    kind: derive
+    from: admit-policy-grant-unknown
+    emit: [s3-unknown-grant]
+  - name: derive-no-policy-acl-blocked
+    kind: derive
+    from: admit-no-policy-acl-blocked
+    emit: [s3-not-exposed-no-policy]
+  - name: derive-no-public-grant-acl-blocked
+    kind: derive
+    from: admit-no-public-grant-acl-blocked
+    emit: [s3-not-exposed-no-grant]
+  - name: derive-partial-bpa
+    kind: derive
+    from: admit-partial-bpa
+    emit: [s3-unknown-partial]
+outputs:
+  - name: s3-not-exposed-bpa
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: not_exposed}
+      s3_internet_exposed: {literal: "false"}
+      s3_internet_exposure_reason: {literal: public_policy_restricted_by_block_public_access}
+    truth_level: derived
+  - name: s3-unknown-restrict
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: unknown}
+      s3_internet_exposure_reason: {literal: public_policy_restrict_public_buckets_unknown}
+    truth_level: derived
+  - name: s3-exposed
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: exposed}
+      s3_internet_exposed: {literal: "true"}
+      s3_internet_exposure_reason: {literal: public_policy_allows_public}
+    truth_level: derived
+  - name: s3-unknown-grant
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: unknown}
+      s3_internet_exposure_reason: {literal: policy_public_grant_unknown}
+    truth_level: derived
+  - name: s3-not-exposed-no-policy
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: not_exposed}
+      s3_internet_exposed: {literal: "false"}
+      s3_internet_exposure_reason: {literal: no_policy_acl_public_access_blocked}
+    truth_level: derived
+  - name: s3-not-exposed-no-grant
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: not_exposed}
+      s3_internet_exposed: {literal: "false"}
+      s3_internet_exposure_reason: {literal: no_public_policy_grant}
+    truth_level: derived
+  - name: s3-unknown-partial
+    kind: node_properties
+    label: CloudResource
+    id:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      s3_internet_exposure_state: {literal: unknown}
+      s3_internet_exposure_reason: {literal: partial_public_access_block}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: s3_internet_exposure
+      parts: [{ref: left.id}]

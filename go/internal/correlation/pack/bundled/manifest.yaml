@@ -1,4 +1,4 @@
-# First-party correlation-pack/v1 manifest (Wave 2B AWS pilot domains).
+# First-party correlation-pack/v1 manifest (AWS pilot and Wave 0B domains).
 api_version: rule-pack-manifest/v1
 packs:
   - file: aws/ec2_uses_profile.yaml
@@ -93,3 +93,88 @@ packs:
       ec2_block_device_kms_key_count: int
       ec2_block_device_volume_ids: string_list
       ec2_block_device_kms_key_ids: string_list
+
+  - file: aws/iam_can_assume.yaml
+    domain: iam_can_assume_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    evidence_source: reducer/iam-can-assume
+    grants:
+      labels: [CloudResource]
+      edge_types: [CAN_ASSUME]
+    edges:
+      CAN_ASSUME:
+        source_label: CloudResource
+        source_key: uid
+        target_label: CloudResource
+        target_key: uid
+
+  - file: aws/ec2_instance_identity.yaml
+    domain: ec2_instance_identity_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    provenance_prefix: ec2_identity_
+    evidence_source: reducer/ec2-instance-identity
+    grants:
+      labels: [CloudResource]
+
+  - file: aws/rds_posture.yaml
+    domain: rds_posture_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    provenance_prefix: rds_posture_
+    evidence_source: reducer/rds-posture
+    grants:
+      labels: [CloudResource]
+    property_types:
+      rds_publicly_accessible: bool
+      rds_storage_encrypted: bool
+      rds_iam_database_authentication_enabled: bool
+      rds_multi_az: bool
+      rds_deletion_protection: bool
+      rds_backup_retention_period: int
+      rds_performance_insights_enabled: bool
+      rds_performance_insights_retention_days: int
+      rds_parameter_groups: string_list
+      rds_option_groups: string_list
+      rds_security_parameters: string_list
+
+  - file: aws/s3_internet_exposure.yaml
+    domain: s3_internet_exposure_materialization
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    provenance_prefix: s3_internet_exposure_
+    evidence_source: reducer/s3-internet-exposure
+    grants:
+      labels: [CloudResource]
+    property_types:
+      s3_internet_exposed: bool
+
+  - file: aws/security_group_cidr.yaml
+    domain: security_group_cidr_materialization
+    worker_lane: reducer-cloud-infra
+    publish_keyspace: security_group_endpoint_uid
+    publish_phase: canonical_nodes_committed
+    evidence_source: reducer/security-group-endpoints
+    retract_nodes: false
+    grants:
+      node_labels: [CidrBlock, PrefixList]
+    property_types:
+      is_internet: bool
+
+  - file: aws/security_group_rule.yaml
+    domain: security_group_rule_materialization
+    worker_lane: reducer-cloud-infra
+    publish_keyspace: security_group_rule_uid
+    publish_phase: canonical_nodes_committed
+    evidence_source: reducer/security-group-reachability
+    retract_nodes: false
+    grants:
+      node_labels: [SecurityGroupRule]
+      labels: [CloudResource]
+    property_types:
+      is_internet: bool

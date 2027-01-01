@@ -97,11 +97,11 @@ forwards scope-targeted complete-snapshot absent-node retractions
 
 ## LockOnlyGate (P1): posture/exposure writers on the same shared nodes
 
-The RDS/EC2/S3 posture and internet-exposure property writers
-(`RDSPostureNodeWriter`, `EC2InternetExposureNodeWriter`,
-`S3InternetExposureNodeWriter` in `internal/storage/cypher`, plus
+The remaining EC2 internet-exposure property writer
+(`EC2InternetExposureNodeWriter` in `internal/storage/cypher`, plus
 `GenericNodePropertyWriter` for declarative rule-pack posture properties such as
-EC2 block-device KMS posture) `SET`/`REMOVE` reducer-owned properties on the SAME
+EC2 block-device KMS posture, RDS posture, S3 internet exposure, and EC2
+instance identity) `SET`/`REMOVE` reducer-owned properties on the SAME
 `CloudResource` nodes `Gate` resolves ownership for, but they are not
 order-resolved contributors themselves — every scope observes the same posture
 fact for the same underlying resource, so there is no "winner" to converge to,
@@ -123,8 +123,7 @@ write, not an unrelated lock:
 3. runs the posture writer's graph write while those locks are held;
 4. commits, releasing the locks.
 
-`RDSPostureLockedWriter`, `EC2InternetExposureLockedWriter`,
-`S3InternetExposureLockedWriter`, `EC2InstanceIdentityLockedWriter`,
+`EC2InternetExposureLockedWriter`,
 `IndirectExposureLockedWriter`, and `GenericNodePropertyLockedWriter` adapt
 `LockOnlyGate` to the writer consumer interfaces in `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
 uses the same gate for cross-pod safety: `GraphWriter`'s mutex only
@@ -148,7 +147,7 @@ graph delete, chunked at `lockChunkSize` exactly like `Gate.write`.
 **Measured proof (`lock_only_gate_prove_theory_live_test.go`,
 `lock_only_gate_perf_live_test.go`):** for this writer pair's actual Cypher
 shape — both sides are unconditional `MATCH`/`MERGE ... SET`, matching
-`cloud_resource_node_writer.go` and `rds_posture_node_writer.go` — 100 trials
+`cloud_resource_node_writer.go` and the generic node-property writer — 100 trials
 at a widened 5ms transaction gap did not reproduce silent property loss in
 either the ungated or the locked scenario (unlike
 `graph_guard_prove_theory_live_test.go`'s WHERE-conditional compare-and-swap
@@ -184,8 +183,7 @@ it, mirroring `Gate.Instruments`):
   distribution trending, not just alert-threshold breaches.
 
 Both are labeled `family`, the same closed writer-name enum
-`familyRDSPosture` / `familyEC2InternetExposure` /
-`familyS3InternetExposure` / `familyEC2InstanceIdentity` / `familyIndirectExposure` / `familyGenericNodeProperty` already use for the
+`familyEC2InternetExposure` / `familyIndirectExposure` / `familyGenericNodeProperty` already use for the
 structured log and error context (`posture_locked_writers.go`) — no scope id,
 uid, or other high-cardinality value is a label. A nil `Instruments` (a
 `LockOnlyGate` wired without telemetry) is a silent no-op for both metrics,

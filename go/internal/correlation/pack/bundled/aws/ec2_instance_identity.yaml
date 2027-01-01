@@ -1,0 +1,79 @@
+api_version: correlation-pack/v1
+metadata:
+  name: ec2_instance_identity
+  version: 1.0.0
+  domain: ec2_instance_identity_materialization
+  description: Augments existing EC2 CloudResource nodes with disjoint ami_id and identity properties.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+duplicate_policy: max_source_order_key
+limits:
+  max_rules: 16
+  max_matches: 2
+  max_for_each: 8
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+rules:
+  - name: extract-ec2-instance
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_instance}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}}
+    key:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: fact.attributes.account_id}
+          region: {ref: fact.attributes.region}
+          resource_id: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+          resource_type: {literal: aws_ec2_instance}
+  - name: match-ec2-instance
+    kind: match
+    left: extract-ec2-instance
+    max_matches: 1
+  - name: admit-ec2-identity
+    kind: admit
+    match: match-ec2-instance
+    when:
+      op: any_of
+      of:
+        - {op: exists, left: {ref: left.attributes.attributes.ami_id, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.attributes.display_name, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.attributes.launch_template_id, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: left.attributes.attributes.autoscaling_group_name, normalize: [{op: trim}]}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-ec2-identity
+    kind: derive
+    from: admit-ec2-identity
+    emit: [ec2-identity-props]
+  - name: explain-ec2-identity
+    kind: explain
+    for: admit-ec2-identity
+    message: aws_ec2_instance resource carried at least one identity augment field
+outputs:
+  - name: ec2-identity-props
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    optional_properties:
+      ami_id: {ref: left.attributes.attributes.ami_id, normalize: [{op: trim}]}
+      display_name: {ref: left.attributes.attributes.display_name, normalize: [{op: trim}]}
+      launch_template_id: {ref: left.attributes.attributes.launch_template_id, normalize: [{op: trim}]}
+      autoscaling_group_name: {ref: left.attributes.attributes.autoscaling_group_name, normalize: [{op: trim}]}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: ec2_instance_identity
+      parts: [{ref: left.id}]

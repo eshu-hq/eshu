@@ -130,7 +130,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "CloudResource",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      true,
-		Provenance:       "reducer/aws/iam/permissions/assume_edge_rows.go (principal -[:CAN_ASSUME]-> role/user :CloudResource)",
+		Provenance:       "reducer/rulepack/handler.go (principal -[:CAN_ASSUME]-> role/user :CloudResource)",
 	},
 	// Secret-reference sink: a node granted read on a secret metadata path.
 	{

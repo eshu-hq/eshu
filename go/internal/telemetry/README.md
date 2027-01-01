@@ -341,15 +341,12 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `GCPRelationshipEdges` | `eshu_dp_gcp_relationship_edges_total` |
 | `GCPMaterializationFacts` | `eshu_dp_gcp_materialization_facts_total` |
 | `GCPMaterializationGraphWrites` | `eshu_dp_gcp_materialization_graph_writes_total` |
-| `IAMCanAssumeEdges` | `eshu_dp_iam_can_assume_edges_total` |
 | `IAMCanPerformEdges` | `eshu_dp_iam_can_perform_edges_total` |
 | `IAMCanPerformSkipped` | `eshu_dp_iam_can_perform_skipped_total` |
 | `IAMCanPerformConditioned` | `eshu_dp_iam_can_perform_conditioned_total` |
 | `IAMCanPerformCrossScopeTargets` | `eshu_dp_iam_can_perform_cross_scope_targets_total` |
 | `EC2InternetExposureDecisions` | `eshu_dp_ec2_internet_exposure_decisions_total` |
 | `EC2InternetExposureSkipped` | `eshu_dp_ec2_internet_exposure_skipped_total` |
-| `S3InternetExposureDecisions` | `eshu_dp_s3_internet_exposure_decisions_total` |
-| `S3InternetExposureSkipped` | `eshu_dp_s3_internet_exposure_skipped_total` |
 | `DriftUnresolvedModuleCalls`, `DriftSchemaUnknownComposite` | `eshu_dp_drift_unresolved_module_calls_total`; `eshu_dp_drift_schema_unknown_composite_total` |
 | `WebhookRequests`, `WebhookTriggerDecisions` | `eshu_dp_webhook_requests_total`; `eshu_dp_webhook_trigger_decisions_total` |
 | `WebhookStoreOperations`, `WebhookTriggerClaimReaps`, `WebhookTriggerStaleClaims`, `WebhookTriggerIgnoredDecisions`, `WebhookTriggerClaimWait`, `CollectorSweepYields` | `eshu_dp_webhook_store_operations_total`; `eshu_dp_webhook_trigger_claim_reaps_total` (label: `outcome` = `requeued` \| `exhausted` \| `ignored_decision`) and `eshu_dp_webhook_trigger_stale_claims` (claim lease); `eshu_dp_webhook_trigger_ignored_decisions_total` (non-accepted terminal; counts rows actually terminated, not attempts); `eshu_dp_webhook_trigger_claim_wait_seconds` (no labels; accepted rows only, claimed_at − received_at at claim time) and `eshu_dp_collector_sweep_yields_total` (no labels) (sweep yield) |

@@ -23,10 +23,20 @@ func (r *run) emitAll(cands []*candidate) ([]Intent, error) {
 	add := func(in Intent) error {
 		id := string(in.Kind) + "\x00" + in.ID
 		if prev, dup := byIdentity[id]; dup {
-			if !sameContent(prev, in) {
-				return fmt.Errorf("%w: %s %q is produced twice with different content", ErrIntentCollision, in.Kind, in.ID)
+			if sameContent(prev, in) {
+				return nil
 			}
-			return nil
+			if winner, ok := r.collapseDuplicate(prev, in); ok {
+				byIdentity[id] = winner
+				for i := range intents {
+					if intents[i].Kind == winner.Kind && intents[i].ID == winner.ID {
+						intents[i] = winner
+						break
+					}
+				}
+				return nil
+			}
+			return fmt.Errorf("%w: %s %q is produced twice with different content", ErrIntentCollision, in.Kind, in.ID)
 		}
 		if len(intents) >= r.p.Limits.MaxIntents {
 			return fmt.Errorf("%w: pack allows %d intents", ErrIntentLimit, r.p.Limits.MaxIntents)
@@ -62,7 +72,35 @@ func sameContent(a, b Intent) bool {
 		return false
 	}
 	return a.Label == b.Label && a.From == b.From && a.To == b.To && a.TruthLevel == b.TruthLevel &&
-		maps.Equal(a.Properties, b.Properties)
+		maps.Equal(a.Properties, b.Properties) && maps.EqualFunc(a.ListProperties, b.ListProperties, slices.Equal)
+}
+
+func (r *run) collapseDuplicate(prev, next Intent) (Intent, bool) {
+	if prev.Kind != IntentNode && prev.Kind != IntentNodeProperties {
+		return Intent{}, false
+	}
+	switch r.p.DuplicatePolicy {
+	case pack.DuplicateFirstWriterWins:
+		if next.LeftFactID < prev.LeftFactID {
+			return next, true
+		}
+		return prev, true
+	case pack.DuplicateLastWriterWins:
+		if next.LeftFactID > prev.LeftFactID {
+			return next, true
+		}
+		return prev, true
+	case pack.DuplicateMaxSourceOrderKey:
+		if next.SourceOrderKey > prev.SourceOrderKey {
+			return next, true
+		}
+		if next.SourceOrderKey == prev.SourceOrderKey && next.LeftFactID > prev.LeftFactID {
+			return next, true
+		}
+		return prev, true
+	default:
+		return Intent{}, false
+	}
 }
 
 // explain attaches each explain rule's message and resolved fields to the
@@ -140,13 +178,15 @@ func (r *run) outputByName(name string) pack.Output {
 
 func (r *run) render(c *candidate, o pack.Output) (Intent, bool) {
 	in := Intent{
-		Label:         o.Label,
-		DecisionID:    c.d.ID,
-		State:         c.d.State,
-		PackName:      r.p.Metadata.Name,
-		PackVersion:   r.p.Metadata.Version,
-		PackDigest:    r.digest,
-		RetractionKey: c.d.RetractionKey,
+		Label:          o.Label,
+		DecisionID:     c.d.ID,
+		State:          c.d.State,
+		PackName:       r.p.Metadata.Name,
+		PackVersion:    r.p.Metadata.Version,
+		PackDigest:     r.digest,
+		RetractionKey:  c.d.RetractionKey,
+		SourceOrderKey: c.match.left.fact.SourceOrderKey,
+		LeftFactID:     c.d.LeftFactID,
 	}
 	declared := o.TruthLevel
 	if declared == "" {
@@ -181,23 +221,44 @@ func (r *run) render(c *candidate, o pack.Output) (Intent, bool) {
 	}
 	if len(o.Properties) > 0 || len(o.OptionalProperties) > 0 {
 		in.Properties = make(map[string]string, len(o.Properties)+len(o.OptionalProperties))
+		in.ListProperties = map[string][]string{}
 		for name, e := range o.Properties {
 			v, found := evalExpr(e, c.scope, r.rc)
 			if !found {
 				return Intent{}, false
 			}
 			in.Properties[name] = v
+			if items, ok := listItems(e, c.scope, r.rc); ok {
+				in.ListProperties[name] = items
+			}
 		}
 		for name, e := range o.OptionalProperties {
-			if v, found := evalExpr(e, c.scope, r.rc); found {
+			if v, found := evalExprAllowEmpty(e, c.scope, r.rc); found {
 				in.Properties[name] = v
+				if items, ok := listItems(e, c.scope, r.rc); ok {
+					in.ListProperties[name] = items
+				}
 			}
+		}
+		if len(in.ListProperties) == 0 {
+			in.ListProperties = nil
 		}
 		if len(in.Properties) == 0 {
 			in.Properties = nil
 		}
 	}
 	return in, true
+}
+
+func listItems(e pack.Expr, scope env, rc regexCache) ([]string, bool) {
+	switch {
+	case e.JoinList != "":
+		return evalJoinListItems(scope, e.JoinList)
+	case e.MapKV != "":
+		return evalMapKVItems(scope, e.MapKV)
+	default:
+		return nil, false
+	}
 }
 
 // decisionIntent is the admission_decision record every decision produces,

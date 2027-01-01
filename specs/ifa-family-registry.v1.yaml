@@ -412,14 +412,15 @@ families:
     expected_var: "iam_can_assume_expected_edges"
     retry_baseline_var: ""
     fault_shared_drive: "0"
-    handler_go_file: "go/internal/reducer/aws/iam/permissions/assume_materialization.go"
+    handler_go_file: "go/internal/reducer/rulepack/handler.go"
     fault_cells:
       - cell_baseline_iam_can_assume
       - cell_killworker_iam_can_assume
       - cell_failgraphwrite_iam_can_assume
     citations:
-      - go/internal/reducer/aws/iam/permissions/assume_materialization.go
-      - go/internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go
+      - go/internal/correlation/pack/bundled/aws/iam_can_assume.yaml
+      - go/internal/reducer/rulepack/handler.go
+      - go/internal/storage/cypher/generic/edge_writer.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go
       - go/tools/internal/conformance/runner/fault_injection.go

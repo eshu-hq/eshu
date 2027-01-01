@@ -6,6 +6,7 @@ package rules
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ func TestRulePackValidateAcceptsKnownRuleKinds(t *testing.T) {
 		Rules: []Rule{
 			{Name: "extract_service_name", Kind: RuleKindExtractKey},
 			{Name: "match_release_to_image", Kind: RuleKindMatch, MaxMatches: 4},
+			{Name: "rollup_attached_volumes", Kind: RuleKindRollup},
 			{Name: "admit_container_workload", Kind: RuleKindAdmit},
 			{Name: "derive_workload_name", Kind: RuleKindDerive},
 			{Name: "explain_join", Kind: RuleKindExplain},
@@ -178,5 +180,47 @@ func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T)
 	})
 	if len(got) != 1 || got[0].Field != EvidenceFieldEvidenceType || got[0].Value != "ecs" {
 		t.Fatalf("extractEvidenceSelectors(AllOf(ListEmpty, Equals)) = %+v, want [{evidence_type ecs}]", got)
+	}
+}
+
+func TestMapPackRuleKindAcceptsRollup(t *testing.T) {
+	t.Parallel()
+
+	got, err := mapPackRuleKind(corrpack.RuleKindRollup)
+	if err != nil {
+		t.Fatalf("mapPackRuleKind(rollup) error = %v, want nil", err)
+	}
+	if got != RuleKindRollup {
+		t.Fatalf("mapPackRuleKind(rollup) = %q, want %q", got, RuleKindRollup)
+	}
+	if err := RuleKindRollup.Validate(); err != nil {
+		t.Fatalf("RuleKindRollup.Validate() error = %v, want nil", err)
+	}
+}
+
+func TestPackToRulePackProjectsBundledRollupKind(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("../pack/bundled/aws/ec2_block_device_kms_posture.yaml")
+	if err != nil {
+		t.Fatalf("read bundled rollup pack: %v", err)
+	}
+	decoded, err := corrpack.Decode(data)
+	if err != nil {
+		t.Fatalf("Decode(ec2_block_device_kms_posture) error = %v", err)
+	}
+	rp, err := PackToRulePack(decoded)
+	if err != nil {
+		t.Fatalf("PackToRulePack() error = %v, want rollup packs to project", err)
+	}
+	found := false
+	for _, rule := range rp.Rules {
+		if rule.Kind == RuleKindRollup {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("projected rules = %+v, want at least one %q rule", rp.Rules, RuleKindRollup)
 	}
 }

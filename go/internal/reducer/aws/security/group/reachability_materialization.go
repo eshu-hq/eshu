@@ -63,7 +63,7 @@ const (
 func ReachabilityMaterializationDomainDefinition() reducercontract.DomainDefinition {
 	return reducercontract.DomainDefinition{
 		Domain:  reducercontract.DomainSecurityGroupReachabilityMaterialization,
-		Summary: "project aws_security_group_rule facts into the Option D network-reachability graph (SecurityGroupRule nodes + ALLOWS_INGRESS/EGRESS + TO edges)",
+		Summary: "project aws_security_group_rule facts into the Option D network-reachability graph (ALLOWS_INGRESS/EGRESS + TO edges against committed SecurityGroupRule nodes)",
 		Ownership: reducercontract.OwnershipShape{
 			CrossSource:    true,
 			CrossScope:     true,
@@ -79,12 +79,13 @@ func ReachabilityMaterializationDomainDefinition() reducercontract.DomainDefinit
 }
 
 // SecurityGroupReachabilityWriter persists and retracts the Option D
-// network-reachability graph: idempotent :SecurityGroupRule nodes, the
-// SecurityGroup -> rule direction edges, and the rule -> endpoint TO edges.
-// Implementations MUST be idempotent by node uid and by (source uid, rel type,
-// target uid) so reducer retries and duplicate facts converge, and MUST NOT
-// fabricate endpoint nodes: a row whose anchor or endpoint node is absent is a
-// no-op.
+// network-reachability graph: the SecurityGroup -> rule direction edges and
+// the rule -> endpoint TO edges. WriteSecurityGroupRuleNodes remains on the
+// writer so replay and tests can seed nodes; the production handler MATCHes
+// nodes the security_group_rule pack already committed. Implementations MUST
+// be idempotent by (source uid, rel type, target uid) so reducer retries and
+// duplicate facts converge, and MUST NOT fabricate endpoint nodes: a row
+// whose anchor or endpoint node is absent is a no-op.
 type SecurityGroupReachabilityWriter interface {
 	WriteSecurityGroupRuleNodes(ctx context.Context, rows []map[string]any, evidenceSource string) error
 	WriteSecurityGroupSGRuleEdges(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
@@ -114,8 +115,8 @@ var securityGroupReachabilityGateKeyspaces = []readiness.Keyspace{
 // canonical-nodes-committed phases (rule nodes, endpoint nodes, SG nodes), loads
 // the scope generation's aws_resource and aws_security_group_rule facts, resolves
 // each rule's SG anchor and source endpoint through a bounded in-memory join
-// index (no per-edge graph round trip), writes the rule nodes first and then the
-// edges so each edge has a committed node to MATCH, and counts unresolved/unknown
+// index (no per-edge graph round trip), writes the edges against rule nodes
+// the security_group_rule pack already committed, and counts unresolved/unknown
 // rules instead of dropping them silently.
 type SecurityGroupReachabilityMaterializationHandler struct {
 	FactLoader load.FactLoader
@@ -234,6 +235,7 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 	if err := h.writeReachability(ctx, intent, reach); err != nil {
 		return reducercontract.Result{}, err
 	}
+	h.recordRuleNodes(ctx, len(reach.RuleNodes))
 	writeDuration := time.Since(writeStart)
 
 	lateralStats, err := h.handleLateralReachability(ctx, intent, envelopes, skipRetract)
@@ -262,13 +264,13 @@ func (h SecurityGroupReachabilityMaterializationHandler) Handle(
 		totalDuration:      time.Since(totalStart),
 	})
 
-	canonicalWrites := len(reach.RuleNodes) + len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges) + lateralStats.edges
+	canonicalWrites := len(reach.SGRuleEdges) + len(reach.RuleEndpointEdges) + lateralStats.edges
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   reducercontract.DomainSecurityGroupReachabilityMaterialization,
 		Status:   reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"materialized %d security group rule node(s) + %d sg-rule edge(s) + %d rule-endpoint edge(s) + %d lateral edge(s) from %d rule fact(s); %d skipped (%d lateral), %d input_invalid fact(s) quarantined",
+			"matched %d security group rule node(s) + materialized %d sg-rule edge(s) + %d rule-endpoint edge(s) + %d lateral edge(s) from %d rule fact(s); %d skipped (%d lateral), %d input_invalid fact(s) quarantined",
 			len(reach.RuleNodes),
 			len(reach.SGRuleEdges),
 			len(reach.RuleEndpointEdges),
@@ -321,22 +323,17 @@ func (h SecurityGroupReachabilityMaterializationHandler) retractPriorGeneration(
 	return time.Since(retractStart), nil
 }
 
-// writeReachability writes the rule nodes before the edges so each edge has a
-// committed node to MATCH, recording the ledger's union source-uid set (the
-// SG->rule edge source keyed "sg_uid" plus the rule->endpoint edge source keyed
+// writeReachability records the ledger's union source-uid set (the SG->rule
+// edge source keyed "sg_uid" plus the rule->endpoint edge source keyed
 // "rule_uid") BEFORE the edge writes so the ledger stays a superset of graph
 // edges even if a write crashes partway through — the same union
 // RetractSecurityGroupReachabilityByUIDs anchors both retract statements on.
-// The node write and both edge writes are each idempotent by uid, so a retry
-// after a partial failure converges on the same graph.
+// Rule nodes are owned by the security_group_rule pack; both edge writes MATCH
+// those committed uids and are idempotent, so a retry after a partial failure
+// converges on the same graph.
 func (h SecurityGroupReachabilityMaterializationHandler) writeReachability(
 	ctx context.Context, intent reducercontract.Intent, reach SecurityGroupReachabilityResult,
 ) error {
-	if len(reach.RuleNodes) > 0 {
-		if err := h.Writer.WriteSecurityGroupRuleNodes(ctx, reach.RuleNodes, securityGroupReachabilityEvidenceSource); err != nil {
-			return fmt.Errorf("write canonical security group rule nodes: %w", err)
-		}
-	}
 	if h.Ledger != nil {
 		uids := append(
 			payload.SourceUIDsFromRowsByKey(reach.SGRuleEdges, "sg_uid"),
@@ -423,6 +420,18 @@ func (h SecurityGroupReachabilityMaterializationHandler) recordTally(ctx context
 		h.recordSkip(ctx, securityGroupSkipUnresolvedEndpoint, reach.Tally.skippedUnresolvedEndpoint)
 		h.recordSkip(ctx, securityGroupSkipUnknownSource, reach.Tally.skippedUnknownSource)
 	}
+}
+
+// recordRuleNodes emits the rule-nodes-materialized counter. The YAML pack
+// owns the node write; this edge slice still counts how many port-precise
+// rule nodes one generation resolved so operators can see the MATCH set.
+func (h SecurityGroupReachabilityMaterializationHandler) recordRuleNodes(ctx context.Context, count int) {
+	if h.Instruments == nil || h.Instruments.SecurityGroupReachabilityRuleNodes == nil {
+		return
+	}
+	h.Instruments.SecurityGroupReachabilityRuleNodes.Add(ctx, int64(count), metric.WithAttributes(
+		telemetry.AttrDomain(string(reducercontract.DomainSecurityGroupReachabilityMaterialization)),
+	))
 }
 
 // recordSkip emits one skip-reason data point. A zero count is still recorded so

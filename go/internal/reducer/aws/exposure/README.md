@@ -2,9 +2,11 @@
 
 ## Purpose
 
-Derives conservative internet-exposure state for EC2 instances, S3 buckets, and
+Derives conservative internet-exposure state for EC2 instances and
 indirect AWS/edge ingress paths, projecting properties and edges onto
-`:CloudResource` graph nodes. Three execution paths live in one family:
+`:CloudResource` graph nodes. Direct S3 internet exposure now runs as the
+bundled correlation-pack/v1 pack `aws/s3_internet_exposure.yaml`. Two
+execution paths remain in this family:
 
 - `DomainEC2InternetExposureMaterialization`: projects
   `ec2_instance_posture` facts joined against ENI `aws_relationship` facts
@@ -15,12 +17,6 @@ indirect AWS/edge ingress paths, projecting properties and edges onto
   means exposed — exposure requires an observed internet-ingress rule on an
   attached security group. Missing ENI/SG/rule evidence stays
   `state=unknown`; raw public IP addresses are never persisted.
-- `DomainS3InternetExposureMaterialization`: projects
-  `s3_bucket_posture` facts resolved through the same scoped `aws_resource`
-  S3 bucket join index `LOGS_TO` uses. Gates on the `cloud_resource_uid` /
-  `canonical_nodes_committed` phase. Posture whose source bucket did not scan
-  as an S3 node produces no row (`source_unresolved`); unknown or partial
-  posture stays `state=unknown` with a nil boolean.
 - Phase 2 indirect public exposure inside `DomainAWSRelationshipMaterialization`:
   projects `:CloudResource-[:EXPOSED_VIA]->:CloudResource` edges and
   disjoint `indirect_exposure_*` properties on `:CloudResource` nodes via
@@ -42,17 +38,18 @@ This package moved out of the flat `internal/reducer` root.
 
 ## Ownership boundary
 
-This package owns both standalone additive domain definitions and their
-handlers, all three row extractors (`ExtractEC2InternetExposureRows`,
-`ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows` /
+This package owns the EC2 standalone additive domain definition and its
+handler, the EC2 and Phase 2 row extractors (`ExtractEC2InternetExposureRows`,
+`ExtractIndirectExposureRows` /
 `ExtractIndirectExposureFromMixed` / `ExtractIndirectExposureWithCrossScope`)
 and Phase 2 `CommitIndirectExposure`, tallies and skip vocabularies, the
 conservative-exposure contract (unknown-not-false, no raw IP / policy / ACL /
-object persistence, retract-before-write for standalone EC2/S3 handlers, generation-scoped
+object persistence, retract-before-write for the standalone EC2 handler, generation-scoped
 write-then-retract for cross-generation Phase 2 `CommitIndirectExposure`, and
 scope-wide retract-before-write for retries, reopens/replays, and
 same-generation refresh (`sameGenRefresh`) in Phase 2 `CommitIndirectExposure`,
-never create a node), and both `...NodesNotReadyFailureClass` storage literals.
+never create a node), and the `EC2InternetExposureNodesNotReadyFailureClass`
+storage literal.
 
 It does **not** own the `aws_resource` / `ec2_instance_posture` /
 `s3_bucket_posture` / `aws_relationship` / `aws_security_group_rule`
@@ -80,19 +77,15 @@ Cypher node writers live under `internal/storage/cypher`.
   both component tiers are `null`). Phase 2 indirect exposure projects only
   `:CloudResource` nodes and never fabricates `aws_ecr_image` `:CloudResource`
   rows.
-- `EC2InternetExposureMaterializationDomainDefinition`,
-  `S3InternetExposureMaterializationDomainDefinition` — the root exposure
+- `EC2InternetExposureMaterializationDomainDefinition` — the root exposure
   registry (`defaults_additive_domains_cloud_posture.go`)
-- `EC2InternetExposureMaterializationHandler`,
-  `S3InternetExposureMaterializationHandler` — the root registry above
-- `EC2InternetExposureNodeWriter`, `S3InternetExposureNodeWriter`,
-  `IndirectExposureWriter` — `cmd/reducer`; `defaults.go` declares
-  `DefaultHandlers.EC2InternetExposureNodeWriter`,
-  `DefaultHandlers.S3InternetExposureNodeWriter`, and
+- `EC2InternetExposureMaterializationHandler` — the root registry above
+- `EC2InternetExposureNodeWriter`, `IndirectExposureWriter` — `cmd/reducer`;
+  `defaults.go` declares `DefaultHandlers.EC2InternetExposureNodeWriter` and
   `DefaultHandlers.IndirectExposureWriter` with these types directly — no root
   compat file
 - `CrossScopeIndirectExposureInput`, `ExtractEC2InternetExposureRows`,
-  `ExtractS3InternetExposureRows`, `ExtractIndirectExposureRows`,
+  `ExtractIndirectExposureRows`,
   `ExtractIndirectExposureFromMixed`, `ExtractIndirectExposureWithCrossScope`,
   `HasLiveEC2InstancePosture`, `CommitIndirectExposure` — extraction,
   explicitly typed cross-region CloudFront / Cloudflare WAF augmentation (backed
@@ -100,7 +93,7 @@ Cypher node writers live under `internal/storage/cypher`.
   Cloudflare scopes / `2000` `cloudflare_waf_ruleset` rows with a 30s per-store
   TTL cache, failing closed to `waf_posture=unknown` when rulesets or global
   targets truncate), EC2 posture gating, and graph-commit helpers for EC2 direct
-  exposure, S3 exposure, and Phase 2 indirect public exposure
+  exposure and Phase 2 indirect public exposure
   (`DomainAWSRelationshipMaterialization`)
 - `PostureExposureProjector`, `GraphPostureExposureProjector`,
   `PostureExposureStore`, `GraphQueryRunner`, `WithPostureExposureProjection`
@@ -115,10 +108,9 @@ Cypher node writers live under `internal/storage/cypher`.
   resolves only on exactly one in-region match by `resource_id` or ARN with an
   in-enum tier; anything else projects as unclassified (`""`), never
   `PRIVATE`, and a retracted graph tier clears the Postgres row.
-- `EC2InternetExposureNodesNotReadyFailureClass`,
-  `S3InternetExposureNodesNotReadyFailureClass` —
-  `internal/storage/postgres`'s readiness claim gate — storage contract
-  literals, not just Go identifiers — called directly, no root compat alias
+- `EC2InternetExposureNodesNotReadyFailureClass` —
+  `internal/storage/postgres`'s readiness claim gate — a storage contract
+  literal, not just a Go identifier — called directly, no root compat alias
 
 See `doc.go` for the godoc-rendered contract.
 
@@ -134,21 +126,20 @@ Never `internal/reducer`, never a sibling family package.
 
 ## Telemetry
 
-Four standalone package instruments cover EC2/S3 direct exposure:
+Two standalone package instruments cover EC2 direct exposure:
 `eshu_dp_ec2_internet_exposure_decisions_total` (dimensioned by `outcome` /
-`reason`), `eshu_dp_ec2_internet_exposure_skipped_total` (dimensioned by
-`skip_reason`), `eshu_dp_s3_internet_exposure_decisions_total`, and
-`eshu_dp_s3_internet_exposure_skipped_total`. Every name verified against
-`internal/telemetry/instruments.go`. Both tallies are map-driven and emit
-only observed keys (`missing_identity` / `tombstone` for EC2,
-`source_unresolved` for S3), so a quiet generation emits no per-reason
-series; neither handler records a zero count — the completion log is the
-always-present record. Each EC2/S3 run's completion log carries the fact counts,
-`row_count`, `decisions`, `reasons`, `exposure_tiers` (EC2 direct exposure
-tier tally), `skipped_by_reason`, and per-stage
-`load_facts` / `derive` / `retract` / `graph_write` /
+`reason`) and `eshu_dp_ec2_internet_exposure_skipped_total` (dimensioned by
+`skip_reason`). Every name verified against
+`internal/telemetry/instruments.go`. The skip tally is map-driven and emits
+only observed keys (`missing_identity` / `tombstone`), so a quiet
+generation emits no per-reason series; the handler does not record a zero
+count — the completion log is the always-present record. Each EC2 run's
+completion log carries the fact counts, `row_count`, `decisions`, `reasons`,
+`exposure_tiers` (EC2 direct exposure tier tally), `skipped_by_reason`, and
+per-stage `load_facts` / `derive` / `retract` / `graph_write` /
 `total_duration_seconds` fields — the same fields the pre-move root files
-logged. Phase 2 indirect exposure runs inside
+logged. S3 internet exposure now runs as a bundled rule pack covered by
+`eshu_dp_rule_pack_outputs_total`. Phase 2 indirect exposure runs inside
 `DomainAWSRelationshipMaterialization` (covered by
 `eshu_dp_aws_relationship_edges_total`, `eshu_dp_reducer_executions_total`,
 `eshu_dp_reducer_run_duration_seconds`, and `LockOnlyGate` metrics under

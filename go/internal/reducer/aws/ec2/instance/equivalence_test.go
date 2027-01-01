@@ -9,8 +9,6 @@ import (
 )
 
 var (
-	_ = IdentityMaterializationDomainDefinition
-	_ = ExtractEC2InstanceIdentityNodeRows
 	_ = NodeMaterializationDomainDefinition
 	_ = ExtractEC2InstanceNodeRows
 	_ = ExtractEC2InstanceNodeRowsWithSkips
@@ -21,8 +19,6 @@ func TestExportedTypeSurface(t *testing.T) {
 		name string
 		want reflect.Type
 	}{
-		{name: "EC2InstanceIdentityNodeWriter", want: reflect.TypeOf((*EC2InstanceIdentityNodeWriter)(nil)).Elem()},
-		{name: "EC2InstanceIdentityMaterializationHandler", want: reflect.TypeOf((*EC2InstanceIdentityMaterializationHandler)(nil)).Elem()},
 		{name: "EC2InstanceNodeWriter", want: reflect.TypeOf((*EC2InstanceNodeWriter)(nil)).Elem()},
 		{name: "EC2InstanceNodeMaterializationHandler", want: reflect.TypeOf((*EC2InstanceNodeMaterializationHandler)(nil)).Elem()},
 		{name: "EC2InstanceNodeRetracter", want: reflect.TypeOf((*EC2InstanceNodeRetracter)(nil)).Elem()},
@@ -36,8 +32,6 @@ func TestExportedTypeSurface(t *testing.T) {
 
 func TestExportedValueSurface(t *testing.T) {
 	values := []any{
-		EC2InstanceIdentityNodesNotReadyFailureClass,
-		AWSHandleBinding,
 		EC2InstancePostureHandleBinding,
 	}
 	for i, v := range values {

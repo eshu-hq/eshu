@@ -38,7 +38,7 @@ func TestEdgeUpsertAndRetractCypherHelpers(t *testing.T) {
 		t.Fatalf("EdgeRetractCypher: %v", err)
 	}
 	if !strings.Contains(retract, "MATCH (source:CloudResource)-[rel:GRANTS_ACCESS_TO]->(:ExternalPrincipal)") ||
-		!strings.Contains(retract, "AND rel.rule_pack = $rule_pack") {
+		!strings.Contains(retract, "coalesce(rel.rule_pack, $rule_pack) = $rule_pack") {
 		t.Fatalf("unexpected retract cypher:\n%s", retract)
 	}
 	if _, err := EdgeRetractCypher(EdgeRetractSpec{TargetLabel: "CloudResource", EdgeTypes: []string{"LOGS_TO"}}); err == nil {

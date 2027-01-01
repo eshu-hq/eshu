@@ -13,39 +13,16 @@ import (
 // without a node writer would silently drop every aws_security_group_rule
 // endpoint before it reached the graph — so the registration is gated on both
 // dependencies, mirroring the AWS resource and Kubernetes workload node domains.
-func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader == nil || handlers.SecurityGroupEndpointNodeWriter == nil {
-		return definitions
-	}
-	endpoints := group.CidrMaterializationDomainDefinition()
-	endpoints.Handler = group.SecurityGroupCidrMaterializationHandler{
-		FactLoader:     handlers.FactLoader,
-		NodeWriter:     handlers.SecurityGroupEndpointNodeWriter,
-		PhasePublisher: handlers.GraphProjectionPhasePublisher,
-		Instruments:    handlers.Instruments,
-	}
-	return append(definitions, endpoints)
+func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, _ DefaultHandlers) []DomainDefinition {
+	// security_group_cidr now registers through appendRulePackDomains.
+	return definitions
 }
 
-// appendSecurityGroupReachabilityDomains registers the additive :SecurityGroupRule
-// node materialization domain and the Option D reachability edge domain (issue
-// #1135 PR2b) when their writers and the fact loader are wired. Both are additive
-// for the same reason as the endpoint domain: registering either without its
-// writer would silently drop graph truth. The rule-node domain publishes the
-// security_group_rule_uid readiness phase; the edge domain gates on it (plus the
-// endpoint and cloud-resource node phases) through ReadinessLookup, mirroring the
-// AWS resource->relationship node/edge split (#805).
+// appendSecurityGroupReachabilityDomains registers the Option D reachability
+// edge domain (issue #1135 PR2b) when its writer and the fact loader are wired.
+// security_group_rule now registers through appendRulePackDomains and publishes
+// the security_group_rule_uid readiness phase the edge domain gates on.
 func appendSecurityGroupReachabilityDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader != nil && handlers.SecurityGroupRuleNodeWriter != nil {
-		ruleNodes := group.RuleMaterializationDomainDefinition()
-		ruleNodes.Handler = group.SecurityGroupRuleMaterializationHandler{
-			FactLoader:     handlers.FactLoader,
-			NodeWriter:     handlers.SecurityGroupRuleNodeWriter,
-			PhasePublisher: handlers.GraphProjectionPhasePublisher,
-			Instruments:    handlers.Instruments,
-		}
-		definitions = append(definitions, ruleNodes)
-	}
 	if handlers.FactLoader != nil && handlers.SecurityGroupReachabilityWriter != nil {
 		edges := group.ReachabilityMaterializationDomainDefinition()
 		edges.Handler = group.SecurityGroupReachabilityMaterializationHandler{

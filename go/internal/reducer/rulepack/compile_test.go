@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 
 	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -255,6 +256,51 @@ func TestRegisterDomainsRollsBackOnFailure(t *testing.T) {
 	undo()
 	if _, ok := contractdomain.RulePackLane(good.Domain); ok {
 		t.Fatal("undo left the domain registered")
+	}
+}
+
+// TestCompilePublishPhaseFailsClosed proves publish_keyspace and publish_phase
+// fail closed as ErrManifest: both or neither, a declared keyspace, and only
+// canonical_nodes_committed. errors.Is pins the wrapped sentinel.
+func TestCompilePublishPhaseFailsClosed(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	cases := map[string]func(*Entry){
+		"keyspace without phase": func(e *Entry) {
+			e.PublishKeyspace = string(phase.KeyspaceCloudResourceUID)
+		},
+		"phase without keyspace": func(e *Entry) {
+			e.PublishPhase = string(phase.PhaseCanonicalNodesCommitted)
+		},
+		"unknown publish keyspace": func(e *Entry) {
+			e.PublishKeyspace = "not_a_keyspace"
+			e.PublishPhase = string(phase.PhaseCanonicalNodesCommitted)
+		},
+		"unsupported publish phase": func(e *Entry) {
+			e.PublishKeyspace = string(phase.KeyspaceCloudResourceUID)
+			e.PublishPhase = "nodes_projected"
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := pilotEntry()
+			mutate(&e)
+			if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrManifest) {
+				t.Fatalf("%s: err = %v, want ErrManifest", name, err)
+			}
+		})
+	}
+
+	e := pilotEntry()
+	e.PublishKeyspace = string(phase.KeyspaceCloudResourceUID)
+	e.PublishPhase = string(phase.PhaseCanonicalNodesCommitted)
+	cp, err := Compile(p, e, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("valid publish pair: %v", err)
+	}
+	if cp.PublishKeyspace != phase.KeyspaceCloudResourceUID || cp.PublishPhase != phase.PhaseCanonicalNodesCommitted {
+		t.Fatalf("compiled publish = %s/%s", cp.PublishKeyspace, cp.PublishPhase)
 	}
 }
 

@@ -28,13 +28,6 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 	return f.envelopes, nil
 }
 
-// readyLookup returns a ReadinessLookup that always answers (ready, found).
-func readyLookup(ready, found bool) readiness.ReadinessLookup {
-	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
-		return ready, found
-	}
-}
-
 // recordingGraphProjectionPhasePublisher captures the readiness phases the
 // node handler publishes so tests can assert the canonical-nodes-committed
 // publication without a durable backend.

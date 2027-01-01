@@ -232,6 +232,12 @@ func TestExtensionsValidationRejectsInvalidForms(t *testing.T) {
 		"retraction key references rollup": clone(func(p *pack.Pack) {
 			p.Retraction.Key = &pack.Expr{Ref: "rollup.total"}
 		}),
+		"join_list with ref": clone(func(p *pack.Pack) {
+			p.Rules[0].Key = &pack.Expr{Ref: "fact.attributes.account", JoinList: "fact.attributes.items"}
+		}),
+		"unknown cidr_canonical args": clone(func(p *pack.Pack) {
+			p.Rules[0].Key = &pack.Expr{Ref: "fact.attributes.account", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical, Arg: "nope"}}}
+		}),
 	}
 	for name, p := range cases {
 		if err := p.Validate(); !errors.Is(err, pack.ErrInvalid) {

@@ -42,7 +42,7 @@ func TestFSEmbeddedPacksDecodeAndValidate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 5 {
-		t.Fatalf("bundled AWS packs = %d, want 5", count)
+	if count != 11 {
+		t.Fatalf("bundled AWS packs = %d, want 11", count)
 	}
 }

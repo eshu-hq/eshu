@@ -53,7 +53,7 @@ decode seam at its new path.
 
 ## Telemetry
 
-This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; the reducer handler retains the `reducer.iam_can_assume_materialization` span, the `eshu_dp_iam_can_assume_edges_total` counter, and the `iam_can_assume_nodes_not_ready` failure class. A permission fact that fails decode is skipped as a candidate with no operator-visible dead-letter.
+This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; CAN_ASSUME execution is covered by the shared rule-pack instruments `eshu_dp_rule_pack_outputs_total`, `eshu_dp_rule_pack_skipped_total`, and `eshu_dp_rule_pack_stage_duration_seconds`, and the `iam_can_assume_nodes_not_ready` failure class remains the readiness deferral. A permission fact that fails decode is skipped as a candidate with no operator-visible dead-letter.
 
 ## Gotchas / invariants
 

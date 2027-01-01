@@ -22,22 +22,26 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 func TestIAMCanAssumeEdgeWriterRetractNeverGroups(t *testing.T) {
 	t.Parallel()
 
 	executor := &sqlSequentialRecordingExecutor{}
-	writer := iam.NewIAMCanAssumeEdgeWriter(executor, 0)
-	if err := writer.RetractIAMCanAssumeEdges(
-		context.Background(), []string{"scope-1"}, "gen-1", "reducer/iam-can-assume",
-	); err != nil {
-		t.Fatalf("RetractIAMCanAssumeEdges returned error: %v", err)
+	writer := generic.NewGenericEdgeWriter(executor, 0)
+	if err := writer.RetractEdges(context.Background(), generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		EdgeTypes: []string{"CAN_ASSUME"}, ScopeIDs: []string{"scope-1"},
+		EvidenceSource: "reducer/iam-can-assume", RulePack: "iam_can_assume", GenerationID: "gen-1",
+	}); err != nil {
+		t.Fatalf("RetractEdges CAN_ASSUME returned error: %v", err)
 	}
 	assertSingleSequentialRetract(t, executor,
-		"MATCH (:CloudResource)-[rel:CAN_ASSUME]->(:CloudResource)",
+		"MATCH (source:CloudResource)-[rel:CAN_ASSUME]->(:CloudResource)",
 		"rel.scope_id IN $scope_ids",
 		"rel.evidence_source = $evidence_source",
+		"coalesce(rel.rule_pack, $rule_pack) = $rule_pack",
 		"DELETE rel",
 	)
 }

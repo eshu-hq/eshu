@@ -48,9 +48,8 @@
 // graph write, with no ledger upsert, so that write can never overlap a
 // concurrent Gate-resolved base-property write on the same uid. A nil or
 // db-less LockOnlyGate writes through unchanged, matching Gate.
-// RDSPostureLockedWriter, EC2InternetExposureLockedWriter,
-// S3InternetExposureLockedWriter, EC2InstanceIdentityLockedWriter,
-// CloudflareGraphLockedWriter, and GenericNodePropertyLockedWriter adapt it to
+// EC2InternetExposureLockedWriter, CloudflareGraphLockedWriter, and
+// GenericNodePropertyLockedWriter adapt it to
 // the reducer property/node-writer consumer interfaces; their scope-targeted
 // Retract* and edge writes are forwarded unwrapped (retraction targets a scope,
 // not an explicit uid list, so there is nothing to lock ahead of it).

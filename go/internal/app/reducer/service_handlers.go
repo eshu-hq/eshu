@@ -219,8 +219,6 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.ECSBindingDeclarationCensus = serviceevidence.NewECSBindingDeclarationCensusStore(in.database, 0)
 	h.ECSBindingTfstateLookup = handlers.ECSBindingTfstateLookupFor(in.database)
 	h.ECSBindingInstanceEnvironments = appgraph.Neo4jECSBindingInstanceLookup{Reader: in.graphReader}
-	h.SecurityGroupEndpointNodeWriter = gw.SecurityGroupEndpointNode
-	h.SecurityGroupRuleNodeWriter = gw.SecurityGroupReachability
 	h.SecurityGroupReachabilityWriter = gw.SecurityGroupReachability
 	h.VPCLateralReachabilityWriter = gw.VPCLateralReachability
 	h.IAMEscalationEdgeWriter = gw.IAMEscalationEdge
@@ -228,13 +226,9 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.IAMBroadGrantWriter = gw.IAMBroadGrant
 	h.ObservabilityCoverageEdgeWriter = gw.ObservabilityCoverageEdge
 	h.ProjectedSourceLedger = in.projectedSourceEdgeStore
-	h.IAMCanAssumeEdgeWriter = gw.IAMCanAssumeEdge
-	h.RDSPostureNodeWriter = gw.RDSPostureNode
-	h.EC2InstanceIdentityNodeWriter = gw.EC2InstanceIdentityNode
 	h.EC2InternetExposureNodeWriter = gw.EC2InternetExposureNode
 	h.IndirectExposureWriter = gw.IndirectExposure
 	h.ToxicCombinationWriter = appgraph.ToxicCombinationReducerAdapter{Writer: gw.ToxicCombination}
-	h.S3InternetExposureNodeWriter = gw.S3InternetExposureNode
 	h.SSMHostGraphWriter = handlers.SSMHostGraphWriterAdapter{Writer: gw.SSMHostInventory}
 	h.SSMHostBounds = handlers.LoadSSMHostBounds(in.getenv)
 	h.ContainerImageIdentityWriter = handlers.ContainerImageIdentityWriterFor(in.database)
@@ -290,6 +284,7 @@ func attachRulePackHandlers(h *registry.DefaultHandlers, in defaultHandlersInput
 	h.RulePackNodeWriter = in.graphWriters.GenericNode
 	h.RulePackEdgeWriter = in.graphWriters.GenericEdge
 	h.RulePackPropertyWriter = in.graphWriters.GenericNodeProperty
+	h.RulePackPhasePublisher = in.graphProjectionStateStore
 }
 
 // snapshotReader adapts *reader.Reader to rulepack.SnapshotReader. The bound

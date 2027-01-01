@@ -10,9 +10,6 @@ import (
 
 var (
 	_ = ExtractIAMBroadGrantRows
-	_ = ExtractIAMCanAssumeEdgeRows
-	_ = AssumeMaterializationDomainDefinition
-	_ = SplitIAMCanAssumeEnvelopes
 	_ = ExtractIAMCanPerformEdges
 	_ = CatalogByAction
 	_ = PerformMaterializationDomainDefinition
@@ -25,8 +22,6 @@ func TestExportedTypeSurface(t *testing.T) {
 		want reflect.Type
 	}{
 		{name: "IAMBroadGrantWriter", want: reflect.TypeOf((*IAMBroadGrantWriter)(nil)).Elem()},
-		{name: "IAMCanAssumeEdgeWriter", want: reflect.TypeOf((*IAMCanAssumeEdgeWriter)(nil)).Elem()},
-		{name: "IAMCanAssumeMaterializationHandler", want: reflect.TypeOf((*IAMCanAssumeMaterializationHandler)(nil)).Elem()},
 		{name: "IAMCanPerformResult", want: reflect.TypeOf((*IAMCanPerformResult)(nil)).Elem()},
 		{name: "Action", want: reflect.TypeOf((*Action)(nil)).Elem()},
 		{name: "IAMCanPerformEdgeWriter", want: reflect.TypeOf((*IAMCanPerformEdgeWriter)(nil)).Elem()},
@@ -47,7 +42,6 @@ func TestExportedTypeSurface(t *testing.T) {
 func TestExportedValueSurface(t *testing.T) {
 	values := []any{
 		IAMBroadGrantEvidenceSource,
-		IAMCanAssumeNodesNotReadyFailureClass,
 		IAMCanPerformNodesNotReadyFailureClass,
 		IAMCanPerformTargetNotReadyFailureClass,
 		AWSHandleBinding,

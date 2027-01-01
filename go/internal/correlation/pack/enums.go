@@ -40,6 +40,17 @@ const (
 	ConflictMarkAmbiguous   ConflictPolicy = "mark_ambiguous"
 )
 
+// DuplicatePolicy says how two graph intents with the same identity collapse
+// when valid duplicate facts would otherwise abort the scope.
+type DuplicatePolicy string
+
+// Duplicate policies. Empty keeps ErrIntentCollision.
+const (
+	DuplicateFirstWriterWins   DuplicatePolicy = "first_writer_wins"
+	DuplicateLastWriterWins    DuplicatePolicy = "last_writer_wins"
+	DuplicateMaxSourceOrderKey DuplicatePolicy = "max_source_order_key"
+)
+
 // TiePolicy says how competing admitted candidates for one subject resolve.
 type TiePolicy string
 
@@ -114,13 +125,15 @@ type NormalizerOp string
 // Normalizers applied after an expression source. coalesce and stable_id are
 // expression sources (see Expr), not chain steps.
 const (
-	NormTrim         NormalizerOp = "trim"
-	NormLower        NormalizerOp = "lower"
-	NormUpper        NormalizerOp = "upper"
-	NormARNTail      NormalizerOp = "arn_tail"
-	NormStripPrefix  NormalizerOp = "strip_prefix"
-	NormStripSuffix  NormalizerOp = "strip_suffix"
-	NormRegexExtract NormalizerOp = "regex_extract"
+	NormTrim          NormalizerOp = "trim"
+	NormLower         NormalizerOp = "lower"
+	NormUpper         NormalizerOp = "upper"
+	NormARNTail       NormalizerOp = "arn_tail"
+	NormStripPrefix   NormalizerOp = "strip_prefix"
+	NormStripSuffix   NormalizerOp = "strip_suffix"
+	NormRegexExtract  NormalizerOp = "regex_extract"
+	NormCIDRCanonical NormalizerOp = "cidr_canonical"
+	NormPortToken     NormalizerOp = "port_token"
 )
 
 // PredicateOp names one predicate operator.

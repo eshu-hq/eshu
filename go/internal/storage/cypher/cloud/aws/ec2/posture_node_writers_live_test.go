@@ -8,9 +8,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	rdsleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
-	s3leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 )
 
 // boltPostureExistenceReader adapts the bolt test runner to
@@ -39,6 +36,10 @@ func (r *boltPostureExistenceReader) Run(ctx context.Context, cypher string, par
 //     no phantom node is created (the never-create contract every posture
 //     writer's doc comment states).
 //
+// RDS posture and S3 internet-exposure now write through GenericNodeProperty
+// via declarative rule packs, so this live proof covers the remaining bespoke
+// EC2 internet-exposure writer.
+//
 // Gate: ESHU_CYPHER_BOLT_DSN must be set (e.g. bolt://127.0.0.1:48687, the
 // isolated NornicDB v1.1.11 Compose port used for this investigation). When
 // unset the test skips, so the default `go test` run needs no Docker.
@@ -66,40 +67,6 @@ func TestLivePostureNodeWritersPersistAndNeverCreate(t *testing.T) {
 					{"uid": missingUID, "state": "exposed", "internet_exposed": true, "reason": "sg-0.0.0.0/0", "source_fact_id": "fact-2"},
 				}
 				return w.WriteEC2InternetExposureNodes(ctx, rows, "scope-5652", "gen-5652", "reducer/ec2-internet-exposure")
-			},
-		},
-		{
-			name:             "rds_posture",
-			readBackProperty: "rds_public_exposure_state",
-			write: func(ctx context.Context, existingUID, missingUID string) error {
-				w := rdsleaf.NewRDSPostureNodeWriter(executor, reader, 0)
-				row := func(uid string) map[string]any {
-					return map[string]any{
-						"uid": uid, "rds_identifier": "db-1", "rds_resource_type": "instance",
-						"rds_engine": "postgres", "rds_publicly_accessible": true,
-						"rds_public_exposure_state": "exposed", "rds_storage_encrypted": false,
-						"rds_kms_key_id": nil, "rds_iam_database_authentication_enabled": false,
-						"rds_multi_az": false, "rds_deletion_protection": false,
-						"rds_backup_retention_period": int64(7), "rds_performance_insights_enabled": false,
-						"rds_performance_insights_retention_days": nil, "rds_performance_insights_kms_key_id": nil,
-						"rds_ca_certificate_identifier": "rds-ca-2019", "rds_parameter_groups": []string{"default"},
-						"rds_option_groups": []string{}, "rds_security_parameters": []string{},
-						"source_fact_id": "fact-1",
-					}
-				}
-				return w.WriteRDSPostureNodes(ctx, []map[string]any{row(existingUID), row(missingUID)}, "scope-5652", "gen-5652", "reducer/rds-posture")
-			},
-		},
-		{
-			name:             "s3_internet_exposure",
-			readBackProperty: "s3_internet_exposure_state",
-			write: func(ctx context.Context, existingUID, missingUID string) error {
-				w := s3leaf.NewS3InternetExposureNodeWriter(executor, reader, 0)
-				rows := []map[string]any{
-					{"uid": existingUID, "state": "exposed", "internet_exposed": true, "reason": "bucket-policy-public", "source_fact_id": "fact-1"},
-					{"uid": missingUID, "state": "exposed", "internet_exposed": true, "reason": "bucket-policy-public", "source_fact_id": "fact-2"},
-				}
-				return w.WriteS3InternetExposureNodes(ctx, rows, "scope-5652", "gen-5652", "reducer/s3-internet-exposure")
 			},
 		},
 	}

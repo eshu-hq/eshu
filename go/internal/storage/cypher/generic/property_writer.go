@@ -580,10 +580,8 @@ func (w *GenericNodePropertyWriter) RetractNodeProperties(ctx context.Context, s
 	b.WriteString(PropEvidenceSource)
 	b.WriteString(" = $evidence_source")
 	if rulePack != "" {
-		b.WriteString("\n  AND n.")
-		b.WriteString(spec.ProvenancePrefix)
-		b.WriteString(PropRulePack)
-		b.WriteString(" = $rule_pack")
+		b.WriteString("\n  AND ")
+		b.WriteString(rulePackAdoptPredicate("n." + spec.ProvenancePrefix + PropRulePack))
 	}
 	b.WriteString("\nREMOVE ")
 	for i, prop := range removeProps {
@@ -663,10 +661,8 @@ func (w *GenericNodePropertyWriter) RetractNodePropertiesByIDs(
 	b.WriteString(PropEvidenceSource)
 	b.WriteString(" = $evidence_source")
 	if rulePack != "" {
-		b.WriteString("\n  AND n.")
-		b.WriteString(spec.ProvenancePrefix)
-		b.WriteString(PropRulePack)
-		b.WriteString(" = $rule_pack")
+		b.WriteString("\n  AND ")
+		b.WriteString(rulePackAdoptPredicate("n." + spec.ProvenancePrefix + PropRulePack))
 	}
 	b.WriteString("\nREMOVE ")
 	for i, prop := range removeProps {
