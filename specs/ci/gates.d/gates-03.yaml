@@ -224,7 +224,9 @@ gates:
       - "go/go.sum"
       - "go/internal/facts/**"
       - "go/internal/collector/conformance/contract/**"
+      - "go/tools/cmd/fact-kind-registry/**"
       - "specs/fact-kind-registry.v1.yaml"
+      - "specs/generated/fact-kind-registry-contracts.d/**"
       - "specs/collector_fact_contract.v1.yaml"
       - "scripts/generate/collector-fact-contract.sh"
       - "scripts/generate/contracttest.sh"
@@ -234,6 +236,7 @@ gates:
       - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
       - "go/internal/collector/conformance/contract/**"
+      - "go/tools/cmd/fact-kind-registry/**"
       - "scripts/generate/collector-fact-contract.sh"
       - "scripts/generate/contracttest.sh"
       - "scripts/tests/test-verify-contracttest.sh"

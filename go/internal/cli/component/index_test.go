@@ -5,7 +5,10 @@ package component
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -57,15 +60,50 @@ func TestRunIndexVerifyRejectsReservedReducer(t *testing.T) {
 }
 
 func TestRunIndexVerifyDoesNotTreatMembershipAsTrustGrant(t *testing.T) {
-	t.Parallel()
+	componentHome := t.TempDir()
+	t.Setenv("ESHU_COMPONENT_HOME", componentHome)
 
 	out := &bytes.Buffer{}
 	path := writeIndexFixture(t, validRulePackIndexYAML())
 	if err := RunIndexVerify(out, true, path); err != nil {
 		t.Fatalf("RunIndexVerify() error = %v, want nil", err)
 	}
-	if strings.Contains(out.String(), `"allowed":true`) {
-		t.Fatalf("index verify JSON treated membership as a runtime trust grant: %s", out.String())
+
+	var payload map[string]any
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("json.Unmarshal(index verify output) error = %v", err)
+	}
+	topKeys := make([]string, 0, len(payload))
+	for k := range payload {
+		topKeys = append(topKeys, k)
+	}
+	sort.Strings(topKeys)
+	wantTopKeys := []string{"command", "index_verification", "schema_version", "status"}
+	if !reflect.DeepEqual(topKeys, wantTopKeys) {
+		t.Fatalf("index verify JSON top-level keys = %v, want exact discovery-only set %v", topKeys, wantTopKeys)
+	}
+	if got := payload["status"]; got != "verified" {
+		t.Fatalf("index verify status = %v, want %q", got, "verified")
+	}
+	reportMap, ok := payload["index_verification"].(map[string]any)
+	if !ok {
+		t.Fatalf("index_verification type = %T, want object", payload["index_verification"])
+	}
+	if valid, _ := reportMap["valid"].(bool); !valid {
+		t.Fatalf("index_verification.valid = %v, want true", reportMap["valid"])
+	}
+	for k := range reportMap {
+		if k != "valid" && k != "issues" {
+			t.Fatalf("index_verification contains unexpected key %q (must remain discovery-only): %v", k, reportMap)
+		}
+	}
+
+	entries, err := os.ReadDir(componentHome)
+	if err != nil {
+		t.Fatalf("os.ReadDir(ESHU_COMPONENT_HOME) error = %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("RunIndexVerify wrote %d entries into ESHU_COMPONENT_HOME, want 0 (discovery-only)", len(entries))
 	}
 }
 
