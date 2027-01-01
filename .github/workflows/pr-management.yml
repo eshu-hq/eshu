@@ -37,6 +37,10 @@ jobs:
               core.info('No pull request payload; nothing to do.');
               return;
             }
+            if (pr.state !== 'open') {
+              core.info(`Skipping non-open pull request state: ${pr.state}.`);
+              return;
+            }
 
             const author = pr.user || {};
             const login = author.login || '';
