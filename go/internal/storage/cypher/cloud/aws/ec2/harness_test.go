@@ -105,26 +105,6 @@ func (noopGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement)
 	return nil
 }
 
-// dispatchRouteRecorder is a GroupExecutor-capable fake that records which
-// dispatch route each statement took: Execute (single, autocommit) versus
-// ExecuteGroup (batched, session.ExecuteWrite).
-type dispatchRouteRecorder struct {
-	executeCyphers []string
-	groupCyphers   []string
-}
-
-func (r *dispatchRouteRecorder) Execute(_ context.Context, statement sourcecypher.Statement) error {
-	r.executeCyphers = append(r.executeCyphers, statement.Cypher)
-	return nil
-}
-
-func (r *dispatchRouteRecorder) ExecuteGroup(_ context.Context, statements []sourcecypher.Statement) error {
-	for _, statement := range statements {
-		r.groupCyphers = append(r.groupCyphers, statement.Cypher)
-	}
-	return nil
-}
-
 // echoingPostureExistenceReader is the default PostureExistenceReader test
 // double for the posture node writers. With ExistingUIDs left nil it
 // answers every candidate uid in the read as existing, so most writer tests

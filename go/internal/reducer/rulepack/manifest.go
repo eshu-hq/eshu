@@ -30,6 +30,18 @@ const (
 // ErrManifest wraps every manifest decode or validation failure.
 var ErrManifest = errors.New("rule-pack manifest")
 
+// PropertyType names the native Neo4j value type a rule-pack manifest coerces
+// a string-encoded intent property into before writing to the graph.
+type PropertyType string
+
+// Supported manifest property_types values.
+const (
+	PropertyTypeString     PropertyType = "string"
+	PropertyTypeBool       PropertyType = "bool"
+	PropertyTypeInt        PropertyType = "int"
+	PropertyTypeStringList PropertyType = "string_list"
+)
+
 // Manifest lists the packs one directory (embedded or operator-supplied)
 // contributes and the host-side wiring and grants each pack runs under. A pack
 // document says what to correlate; the manifest says where it runs (domain,
@@ -58,6 +70,13 @@ type Entry struct {
 	// waiting-phase deferral can wake on.
 	ReadinessKeyspace string `yaml:"readiness_keyspace,omitempty"`
 	ReadinessPhase    string `yaml:"readiness_phase,omitempty"`
+	// ReadinessEntityKeyPrefixes optionally lists one or more acceptance-unit
+	// prefixes (such as "aws_resource_materialization:" and
+	// "ec2_instance_node_materialization:") that must ALL be published for
+	// <prefix><scope_id> before the pack runs. Requires ReadinessKeyspace and
+	// ReadinessPhase. When omitted, checkReadiness checks the intent's own
+	// EntityKeys via gpphase.StateForIntentValue.
+	ReadinessEntityKeyPrefixes []string `yaml:"readiness_entity_key_prefixes,omitempty"`
 	// ProvenancePrefix namespaces node_properties provenance so the pack never
 	// touches a node's primary provenance. Required with node_properties.
 	ProvenancePrefix string `yaml:"provenance_prefix,omitempty"`
@@ -67,6 +86,11 @@ type Entry struct {
 	Grants Grants `yaml:"grants"`
 	// Edges binds each edge output's type to its endpoint labels and keys.
 	Edges map[string]EdgeBinding `yaml:"edges,omitempty"`
+	// PropertyTypes optionally declares native Neo4j property types
+	// ("string", "bool", "int", "string_list") keyed by graph property name.
+	// Every key must name a property declared by at least one graph output;
+	// values are strictly parsed at write time and fail closed on invalid text.
+	PropertyTypes map[string]PropertyType `yaml:"property_types,omitempty"`
 }
 
 // Grants is the closed set of graph vocabulary a pack may write.

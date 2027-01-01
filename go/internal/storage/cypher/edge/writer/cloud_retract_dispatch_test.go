@@ -22,9 +22,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	k8scorr "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 // assertSingleSequentialRetract asserts the executor saw zero ExecuteGroup
@@ -64,56 +64,61 @@ func TestKubernetesCorrelationEdgeWriterRetractNeverGroups(t *testing.T) {
 	)
 }
 
-func TestS3LogsToEdgeWriterRetractNeverGroups(t *testing.T) {
+func TestGenericEdgeWriterCloudRetractNeverGroups(t *testing.T) {
 	t.Parallel()
 
-	executor := &sqlSequentialRecordingExecutor{}
-	writer := s3.NewS3LogsToEdgeWriter(executor, 0)
-	if err := writer.RetractS3LogsToEdges(
-		context.Background(), []string{"scope-1"}, "gen-1", "reducer/s3-logs-to",
-	); err != nil {
-		t.Fatalf("RetractS3LogsToEdges returned error: %v", err)
+	cases := []struct {
+		name           string
+		edgeType       string
+		targetLabel    string
+		evidenceSource string
+		wantMatch      string
+	}{
+		{
+			name:           "s3_logs_to",
+			edgeType:       string(edgetype.LogsTo),
+			targetLabel:    "CloudResource",
+			evidenceSource: "reducer/s3-logs-to",
+			wantMatch:      "MATCH (source:CloudResource)-[rel:LOGS_TO]->(:CloudResource)",
+		},
+		{
+			name:           "s3_external_principal_grant",
+			edgeType:       string(edgetype.GrantsAccessTo),
+			targetLabel:    "ExternalPrincipal",
+			evidenceSource: "reducer/s3-external-principal-grant",
+			wantMatch:      "MATCH (source:CloudResource)-[rel:GRANTS_ACCESS_TO]->(:ExternalPrincipal)",
+		},
+		{
+			name:           "iam_instance_profile_role",
+			edgeType:       string(edgetype.HasRole),
+			targetLabel:    "CloudResource",
+			evidenceSource: "reducer/iam-instance-profile-role",
+			wantMatch:      "MATCH (source:CloudResource)-[rel:HAS_ROLE]->(:CloudResource)",
+		},
 	}
-	assertSingleSequentialRetract(t, executor,
-		"MATCH (:CloudResource)-[rel:LOGS_TO]->(:CloudResource)",
-		"rel.scope_id IN $scope_ids",
-		"rel.evidence_source = $evidence_source",
-		"DELETE rel",
-	)
-}
 
-func TestS3ExternalPrincipalGrantWriterRetractNeverGroups(t *testing.T) {
-	t.Parallel()
-
-	executor := &sqlSequentialRecordingExecutor{}
-	writer := s3.NewS3ExternalPrincipalGrantWriter(executor, 0)
-	if err := writer.RetractS3ExternalPrincipalGrants(
-		context.Background(), []string{"scope-1"}, "gen-1", "reducer/s3-external-principal-grant",
-	); err != nil {
-		t.Fatalf("RetractS3ExternalPrincipalGrants returned error: %v", err)
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			executor := &sqlSequentialRecordingExecutor{}
+			writer := generic.NewGenericEdgeWriter(executor, 0)
+			if err := writer.RetractEdges(context.Background(), generic.EdgeRetractSpec{
+				SourceLabel:    "CloudResource",
+				TargetLabel:    tc.targetLabel,
+				EdgeTypes:      []string{tc.edgeType},
+				ScopeIDs:       []string{"scope-1"},
+				GenerationID:   "gen-1",
+				EvidenceSource: tc.evidenceSource,
+			}); err != nil {
+				t.Fatalf("RetractEdges(%s) returned error: %v", tc.name, err)
+			}
+			assertSingleSequentialRetract(t, executor,
+				tc.wantMatch,
+				"rel.scope_id IN $scope_ids",
+				"rel.evidence_source = $evidence_source",
+				"DELETE rel",
+			)
+		})
 	}
-	assertSingleSequentialRetract(t, executor,
-		"MATCH (:CloudResource)-[rel:GRANTS_ACCESS_TO]->(:ExternalPrincipal)",
-		"rel.scope_id IN $scope_ids",
-		"rel.evidence_source = $evidence_source",
-		"DELETE rel",
-	)
-}
-
-func TestIAMInstanceProfileRoleEdgeWriterRetractNeverGroups(t *testing.T) {
-	t.Parallel()
-
-	executor := &sqlSequentialRecordingExecutor{}
-	writer := iam.NewIAMInstanceProfileRoleEdgeWriter(executor, 0)
-	if err := writer.RetractIAMInstanceProfileRoleEdges(
-		context.Background(), []string{"scope-1"}, "gen-1", "reducer/iam-instance-profile-role",
-	); err != nil {
-		t.Fatalf("RetractIAMInstanceProfileRoleEdges returned error: %v", err)
-	}
-	assertSingleSequentialRetract(t, executor,
-		"MATCH (:CloudResource)-[rel:HAS_ROLE]->(:CloudResource)",
-		"rel.scope_id IN $scope_ids",
-		"rel.evidence_source = $evidence_source",
-		"DELETE rel",
-	)
 }

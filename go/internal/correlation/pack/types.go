@@ -38,12 +38,40 @@ type Input struct {
 	Scope         ScopeMode `json:"scope,omitempty" yaml:"scope,omitempty"`
 }
 
-// Index buckets the keyed records of one extract_key rule so match rules can
-// look them up. Scope behaviour comes from the source rule's input.
+// Index buckets the keyed records of one or more extract_key rules so match
+// rules can look them up. Exactly one of Rule or Rules must be set; all source
+// rules must share one input scope mode.
 type Index struct {
 	Name           string         `json:"name" yaml:"name"`
-	Rule           string         `json:"rule" yaml:"rule"`
+	Rule           string         `json:"rule,omitempty" yaml:"rule,omitempty"`
+	Rules          []string       `json:"rules,omitempty" yaml:"rules,omitempty"`
 	ConflictPolicy ConflictPolicy `json:"conflict_policy,omitempty" yaml:"conflict_policy,omitempty"`
+}
+
+// JoinSpec describes one bounded hop inside a match rule's Joins chain.
+// Each hop evaluates Key in the scope of left, key, any for_each alias, right
+// (when set), and earlier hops, and binds the matched fact to As.
+type JoinSpec struct {
+	As         string `json:"as" yaml:"as"`
+	Key        *Expr  `json:"key" yaml:"key"`
+	Index      string `json:"index" yaml:"index"`
+	MaxMatches *int   `json:"max_matches" yaml:"max_matches"`
+	Optional   bool   `json:"optional,omitempty" yaml:"optional,omitempty"`
+}
+
+// RollupClass is one ordered classification clause inside a rollup rule. The
+// first clause whose When evaluates to true claims the item.
+type RollupClass struct {
+	Name   string     `json:"name" yaml:"name"`
+	Reason string     `json:"reason,omitempty" yaml:"reason,omitempty"`
+	When   *Predicate `json:"when" yaml:"when"`
+}
+
+// RollupCollect gathers sorted unique resolved string values across rollup
+// items, optionally filtered to one classified bucket name.
+type RollupCollect struct {
+	Class string `json:"class,omitempty" yaml:"class,omitempty"`
+	Expr  *Expr  `json:"expr" yaml:"expr"`
 }
 
 // Rule is one pipeline step. Only the fields of its Kind may be set; the
@@ -61,9 +89,18 @@ type Rule struct {
 	ForEach *ForEach `json:"for_each,omitempty" yaml:"for_each,omitempty"`
 
 	// match
-	Left       string `json:"left,omitempty" yaml:"left,omitempty"`
-	Index      string `json:"index,omitempty" yaml:"index,omitempty"`
-	MaxMatches *int   `json:"max_matches,omitempty" yaml:"max_matches,omitempty"`
+	Left       string     `json:"left,omitempty" yaml:"left,omitempty"`
+	Index      string     `json:"index,omitempty" yaml:"index,omitempty"`
+	MaxMatches *int       `json:"max_matches,omitempty" yaml:"max_matches,omitempty"`
+	Joins      []JoinSpec `json:"joins,omitempty" yaml:"joins,omitempty"`
+
+	// rollup
+	Items         string                   `json:"items,omitempty" yaml:"items,omitempty"`
+	DedupKey      *Expr                    `json:"dedup_key,omitempty" yaml:"dedup_key,omitempty"`
+	Classes       []RollupClass            `json:"classes,omitempty" yaml:"classes,omitempty"`
+	DefaultClass  string                   `json:"default_class,omitempty" yaml:"default_class,omitempty"`
+	DefaultReason string                   `json:"default_reason,omitempty" yaml:"default_reason,omitempty"`
+	Collect       map[string]RollupCollect `json:"collect,omitempty" yaml:"collect,omitempty"`
 
 	// admit
 	Match                    string     `json:"match,omitempty" yaml:"match,omitempty"`
@@ -90,20 +127,24 @@ type ForEach struct {
 	Max  int    `json:"max" yaml:"max"`
 }
 
-// Expr yields one string. Exactly one source (ref, literal, coalesce,
+// Expr yields one string. Exactly one source (ref, literal, coalesce, concat,
 // stable_id) must be set; Normalize then runs left to right.
 type Expr struct {
 	Ref       string       `json:"ref,omitempty" yaml:"ref,omitempty"`
 	Literal   *string      `json:"literal,omitempty" yaml:"literal,omitempty"`
 	Coalesce  []Expr       `json:"coalesce,omitempty" yaml:"coalesce,omitempty"`
+	Concat    []Expr       `json:"concat,omitempty" yaml:"concat,omitempty"`
 	StableID  *StableID    `json:"stable_id,omitempty" yaml:"stable_id,omitempty"`
 	Normalize []Normalizer `json:"normalize,omitempty" yaml:"normalize,omitempty"`
 }
 
-// StableID hashes its parts into a deterministic identifier.
+// StableID hashes its parts or named fields into a deterministic identifier.
+// Exactly one of Parts or Fields must be set: Parts produces a namespaced
+// digest while Fields matches facts.StableID(Namespace, fields).
 type StableID struct {
-	Namespace string `json:"namespace" yaml:"namespace"`
-	Parts     []Expr `json:"parts" yaml:"parts"`
+	Namespace string          `json:"namespace" yaml:"namespace"`
+	Parts     []Expr          `json:"parts,omitempty" yaml:"parts,omitempty"`
+	Fields    map[string]Expr `json:"fields,omitempty" yaml:"fields,omitempty"`
 }
 
 // Normalizer is one step of the closed normalizer set.
@@ -132,15 +173,16 @@ type Predicate struct {
 // a labelled node/node_properties output it defaults to ["uid"] for static
 // graph identity-key validation against graph.IdentityKeyGroupsForLabel.
 type Output struct {
-	Name         string          `json:"name" yaml:"name"`
-	Kind         OutputKind      `json:"kind" yaml:"kind"`
-	Label        string          `json:"label,omitempty" yaml:"label,omitempty"`
-	IdentityKeys []string        `json:"identity_keys,omitempty" yaml:"identity_keys,omitempty"`
-	ID           *Expr           `json:"id,omitempty" yaml:"id,omitempty"`
-	From         *Expr           `json:"from,omitempty" yaml:"from,omitempty"`
-	To           *Expr           `json:"to,omitempty" yaml:"to,omitempty"`
-	Properties   map[string]Expr `json:"properties,omitempty" yaml:"properties,omitempty"`
-	TruthLevel   TruthLevel      `json:"truth_level,omitempty" yaml:"truth_level,omitempty"`
+	Name               string          `json:"name" yaml:"name"`
+	Kind               OutputKind      `json:"kind" yaml:"kind"`
+	Label              string          `json:"label,omitempty" yaml:"label,omitempty"`
+	IdentityKeys       []string        `json:"identity_keys,omitempty" yaml:"identity_keys,omitempty"`
+	ID                 *Expr           `json:"id,omitempty" yaml:"id,omitempty"`
+	From               *Expr           `json:"from,omitempty" yaml:"from,omitempty"`
+	To                 *Expr           `json:"to,omitempty" yaml:"to,omitempty"`
+	Properties         map[string]Expr `json:"properties,omitempty" yaml:"properties,omitempty"`
+	OptionalProperties map[string]Expr `json:"optional_properties,omitempty" yaml:"optional_properties,omitempty"`
+	TruthLevel         TruthLevel      `json:"truth_level,omitempty" yaml:"truth_level,omitempty"`
 }
 
 // Retraction names the key that lets a later run retract what this run wrote.

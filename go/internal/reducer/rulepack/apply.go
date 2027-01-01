@@ -4,6 +4,7 @@
 package rulepack
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -58,6 +59,9 @@ func (h Handler) outputProps(kind pack.OutputKind, label string) []string {
 			for name := range o.Properties {
 				set[name] = struct{}{}
 			}
+			for name := range o.OptionalProperties {
+				set[name] = struct{}{}
+			}
 		}
 	}
 	var keys []string
@@ -76,16 +80,46 @@ func (h Handler) outputIdentityKeys(kind pack.OutputKind, label string) []string
 	return []string{"uid"}
 }
 
+func retractKindOrder(k pack.OutputKind) int {
+	switch k {
+	case pack.OutputEdge:
+		return 0
+	case pack.OutputNodeProperties:
+		return 1
+	case pack.OutputNode:
+		return 2
+	default:
+		return 3
+	}
+}
+
+func writeKindOrder(k evaluator.IntentKind) int {
+	switch k {
+	case evaluator.IntentNode:
+		return 0
+	case evaluator.IntentNodeProperties:
+		return 1
+	default:
+		return 2
+	}
+}
+
 // retract removes this pack's earlier outputs for the scope before the write,
 // fenced by scope, evidence source, and rule_pack so foreign writers and other
-// packs are untouched. node_properties retracts under the mandatory prefix, so
-// a node's primary provenance is never erased. It runs even when this
-// generation admits nothing, which is how stale outputs disappear.
+// packs are untouched. Edges retract before node_properties and nodes so a
+// pack that owns both never deletes a node before its edges. node_properties
+// retracts under the mandatory prefix, so a node's primary provenance is never
+// erased. It runs even when this generation admits nothing, which is how stale
+// outputs disappear.
 func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) error {
 	scopes := []string{intent.ScopeID}
 	name := h.Pack.Pack.Metadata.Name
+	ordered := slices.Clone(h.Pack.Pack.Outputs)
+	slices.SortStableFunc(ordered, func(a, b pack.Output) int {
+		return retractKindOrder(a.Kind) - retractKindOrder(b.Kind)
+	})
 	done := map[string]struct{}{}
-	for _, o := range h.Pack.Pack.Outputs {
+	for _, o := range ordered {
 		id := string(o.Kind) + "\x00" + o.Label
 		if _, ok := done[id]; ok {
 			continue
@@ -100,6 +134,9 @@ func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) err
 			err = h.Nodes.RetractNodesByScope(ctx, generic.NodeRetractSpec{
 				Label: o.Label, IdentityKeys: identityKeys(o), ScopeIDs: scopes,
 				EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
+				// Edges retract first; OrphanOnly ensures a shared node still
+				// referenced by another scope or writer is never DETACH DELETEd.
+				OrphanOnly: true,
 			})
 		case pack.OutputEdge:
 			if h.Edges == nil {
@@ -150,7 +187,11 @@ func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res e
 		}
 	}
 	keys := slices.SortedFunc(maps.Keys(groups), func(a, b groupKey) int {
-		return slices.Compare([]string{string(a.kind), a.label, string(a.truth)}, []string{string(b.kind), b.label, string(b.truth)})
+		return cmp.Or(
+			cmp.Compare(writeKindOrder(a.kind), writeKindOrder(b.kind)),
+			cmp.Compare(a.label, b.label),
+			cmp.Compare(a.truth, b.truth),
+		)
 	})
 	for _, k := range keys {
 		batch := groups[k]
@@ -201,20 +242,28 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 			return 0, fmt.Errorf("no node writer")
 		}
 		keys := h.outputIdentityKeys(pack.OutputNode, k.label)
+		rows, err := nodeRows(batch, keys, h.Pack.PropertyTypes)
+		if err != nil {
+			return 0, err
+		}
 		return h.Nodes.WriteNodesCounted(ctx, generic.NodeWriteSpec{
 			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNode, k.label),
 			// A node another writer owns keeps its properties and provenance.
 			PreserveForeignOwner: true,
-		}, nodeRows(batch, keys), prov)
+		}, rows, prov)
 	case evaluator.IntentNodeProperties:
 		if h.Properties == nil {
 			return 0, fmt.Errorf("no property writer")
 		}
 		keys := h.outputIdentityKeys(pack.OutputNodeProperties, k.label)
+		rows, err := nodeRows(batch, keys, h.Pack.PropertyTypes)
+		if err != nil {
+			return 0, err
+		}
 		return h.Properties.WriteNodePropertiesCounted(ctx, generic.NodePropertyWriteSpec{
 			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNodeProperties, k.label),
 			ProvenancePrefix: h.Pack.ProvenancePrefix,
-		}, nodeRows(batch, keys), prov)
+		}, rows, prov)
 	default:
 		if h.Edges == nil {
 			return 0, fmt.Errorf("no edge writer")
@@ -224,7 +273,11 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 		for _, in := range batch {
 			row := map[string]any{"source_" + b.SourceKey: in.From, "target_" + b.TargetKey: in.To}
 			for name, v := range in.Properties {
-				row[name] = v
+				coerced, err := coercePropertyValue(name, v, h.Pack.PropertyTypes)
+				if err != nil {
+					return 0, err
+				}
+				row[name] = coerced
 			}
 			rows = append(rows, row)
 		}
@@ -236,22 +289,27 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 	}
 }
 
-// nodeRows builds one row per intent. A single identity key takes the intent
+// nodeRows builds one row per intent, coercing properties declared in
+// propTypes to their native Neo4j types. A single identity key takes the intent
 // id; composite keys come from the intent's own properties (the pack validator
 // requires them there).
-func nodeRows(batch []evaluator.Intent, keys []string) []map[string]any {
+func nodeRows(batch []evaluator.Intent, keys []string, propTypes map[string]PropertyType) ([]map[string]any, error) {
 	rows := make([]map[string]any, 0, len(batch))
 	for _, in := range batch {
 		row := make(map[string]any, len(in.Properties))
 		for name, v := range in.Properties {
-			row[name] = v
+			coerced, err := coercePropertyValue(name, v, propTypes)
+			if err != nil {
+				return nil, err
+			}
+			row[name] = coerced
 		}
 		if len(keys) == 1 {
 			row[keys[0]] = in.ID
 		}
 		rows = append(rows, row)
 	}
-	return rows
+	return rows, nil
 }
 
 // recordSkips counts every decision and intent that did not become a graph

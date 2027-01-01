@@ -4,11 +4,8 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
-	iaminstprofile "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
@@ -16,51 +13,14 @@ import (
 
 // appendCloudPostureEdgeAdditiveDomains registers the remaining cloud posture
 // and IAM-action edge/node domains that read back committed graph state through
-// the readiness lookup and prior-generation check: EC2 uses-profile edges, IAM
-// instance-profile-role edges, EC2 block-device KMS posture nodes, S3 and EC2
-// internet-exposure nodes, kubernetes correlation edges, IAM escalation edges,
-// and IAM CAN_PERFORM edges. Each registration is gated on the fact loader plus
-// its edge/node writer so the runtime never registers a domain without a durable
-// publication path. Append order matches the original monolithic
-// appendAdditiveDomainDefinitions; registration is keyed by Domain so order is
-// not runtime-observable.
+// the readiness lookup and prior-generation check: S3 and EC2 internet-exposure
+// nodes, kubernetes correlation edges, kubernetes topology, IAM escalation
+// edges, and IAM CAN_PERFORM edges. (The EC2 uses-profile, IAM
+// instance-profile-role, and EC2 block-device KMS posture domains now register
+// through appendRulePackDomains via embedded correlation-pack/v1 YAML packs.)
+// Each registration is gated on the fact loader plus its edge/node writer so
+// the runtime never registers a domain without a durable publication path.
 func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader != nil && handlers.EC2UsesProfileEdgeWriter != nil {
-		ec2UsesProfile := profile.MaterializationDomainDefinition()
-		ec2UsesProfile.Handler = profile.EC2UsesProfileMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.EC2UsesProfileEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, ec2UsesProfile)
-	}
-	if handlers.FactLoader != nil && handlers.IAMInstanceProfileRoleEdgeWriter != nil {
-		profileRole := iaminstprofile.MaterializationDomainDefinition()
-		profileRole.Handler = iaminstprofile.IAMInstanceProfileRoleMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.IAMInstanceProfileRoleEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, profileRole)
-	}
-	if handlers.FactLoader != nil && handlers.EC2BlockDeviceKMSPostureNodeWriter != nil {
-		ec2BlockDeviceKMS := encryption.MaterializationDomainDefinition()
-		ec2BlockDeviceKMS.Handler = encryption.EC2BlockDeviceKMSPostureMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			NodeWriter:           handlers.EC2BlockDeviceKMSPostureNodeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, ec2BlockDeviceKMS)
-	}
 	if handlers.FactLoader != nil && handlers.S3InternetExposureNodeWriter != nil {
 		s3Exposure := exposure.S3InternetExposureMaterializationDomainDefinition()
 		s3Exposure.Handler = exposure.S3InternetExposureMaterializationHandler{

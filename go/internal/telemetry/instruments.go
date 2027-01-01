@@ -1859,7 +1859,7 @@ type Instruments struct {
 	// written under the per-uid advisory-lock critical section (RDS/EC2/S3
 	// posture and internet-exposure property writers, and the EC2 instance
 	// identity writer). Labels: family (rds_posture / ec2_internet_exposure /
-	// ec2_block_device_kms_posture / s3_internet_exposure /
+	// generic_node_property / s3_internet_exposure /
 	// ec2_instance_identity / indirect_exposure / cloudflare_node_properties). This is the operator-facing volume signal
 	// LockOnlyGate had no metric for before #5101 — how much lock-only gating
 	// traffic each posture/exposure writer is doing, alongside the pre-existing
@@ -2309,25 +2309,6 @@ type Instruments struct {
 	// the query read cache (#12490). Registered by
 	// registerQueryReadCacheInstruments.
 	QueryReadCacheBytes metric.Int64Gauge
-	// S3LogsToEdges counts S3 LOGS_TO server-access-log edge projection outcomes
-	// (issue #1144 PR2). Label: resolution_mode (name — the only resolution path,
-	// bucket-name equality against the in-memory join index). It counts only
-	// materialized edges; cross-account, out-of-scope, and unscanned log targets
-	// never produce an edge and are surfaced by S3LogsToSkipped and the "s3
-	// logs-to materialization completed" completion log instead. Lets an operator
-	// answer "are LOGS_TO edges landing, and did a generation produce zero?" at
-	// 3 AM.
-	S3LogsToEdges metric.Int64Counter
-	// S3LogsToSkipped counts s3_bucket_posture facts that named a log target but
-	// produced no LOGS_TO edge. Label: skip_reason (source_unresolved — the
-	// posture fact's own bucket did not scan as a node; target_unresolved — the
-	// named log bucket was not scanned in this scope, e.g. a cross-account central
-	// log account). It is the bounded, honest graceful-degradation surface: a
-	// rising target_unresolved rate means LOGS_TO edges are missing because the
-	// central log bucket has not been scanned, not because the reducer silently
-	// dropped facts. A blank logging_target_bucket (logging disabled) is NOT
-	// counted here — it is the normal no-edge state.
-	S3LogsToSkipped metric.Int64Counter
 	// RulePackOutputs counts declarative rule-pack outputs by domain, outcome,
 	// and resolution_mode. Registered by registerRulePackInstruments (#13746).
 	RulePackOutputs metric.Int64Counter
@@ -2337,38 +2318,6 @@ type Instruments struct {
 	// RulePackStageDuration records one rule-pack handler stage duration by
 	// domain and stage. Registered by registerRulePackInstruments (#13746).
 	RulePackStageDuration metric.Float64Histogram
-	// EC2UsesProfileEdges counts EC2 USES_PROFILE instance-profile edge projection
-	// outcomes (issue #1146 PR-B). Label: resolution_mode (arn — the only
-	// resolution path, exact instance-profile ARN equality against the in-memory
-	// join index). It counts only materialized edges; cross-account, out-of-scope,
-	// and unscanned profiles never produce an edge and are surfaced by
-	// EC2UsesProfileSkipped and the "ec2 uses-profile materialization completed"
-	// completion log instead. Lets an operator answer "are USES_PROFILE edges
-	// landing, and did a generation produce zero?" at 3 AM.
-	EC2UsesProfileEdges metric.Int64Counter
-	// EC2UsesProfileSkipped counts ec2_instance_posture facts that named an
-	// instance profile but produced no USES_PROFILE edge. Label: skip_reason
-	// (source_unresolved — the posture fact carried no instance identity;
-	// target_unresolved — the named instance profile was not scanned in this scope,
-	// e.g. a cross-account profile). It is the bounded, honest graceful-degradation
-	// surface: a rising target_unresolved rate means USES_PROFILE edges are missing
-	// because the profile's account has not been scanned, not because the reducer
-	// silently dropped facts. A blank instance_profile_arn (no attached profile) is
-	// NOT counted here — it is the normal no-edge state.
-	EC2UsesProfileSkipped metric.Int64Counter
-	// IAMInstanceProfileRoleEdges counts IAM instance-profile HAS_ROLE edge
-	// projection outcomes (issue #1299). Label: resolution_mode (arn — the only
-	// resolution path, exact role ARN equality against the in-memory join index).
-	// It counts only materialized edges; cross-account, out-of-scope, and
-	// unscanned roles never produce an edge and are surfaced by
-	// IAMInstanceProfileRoleSkipped and the completion log instead.
-	IAMInstanceProfileRoleEdges metric.Int64Counter
-	// IAMInstanceProfileRoleSkipped counts profile role_arns that produced no
-	// HAS_ROLE edge. Label: skip_reason (source_unresolved — the instance-profile
-	// fact carried no stable profile identity; target_unresolved — the named role
-	// was not scanned in this scope, e.g. a cross-account role). Profiles with no
-	// roles are not counted here because they are the normal no-edge state.
-	IAMInstanceProfileRoleSkipped metric.Int64Counter
 	// EC2InternetExposureDecisions counts EC2 internet-exposure node-property
 	// decisions derived from ec2_instance_posture plus ENI/security-group/rule
 	// evidence (issue #1301). Labels: outcome (exposed / not_exposed / unknown)
@@ -2380,18 +2329,6 @@ type Instruments struct {
 	// (missing_identity / tombstone). Missing identities are counted and logged,
 	// never fabricated.
 	EC2InternetExposureSkipped metric.Int64Counter
-	// EC2BlockDeviceKMSPostureDecisions counts EC2 block-device KMS posture
-	// decisions derived from ec2_instance_posture joined to EBS volume and KMS
-	// facts (issue #1304). Labels: outcome (encrypted / not_encrypted / mixed /
-	// unknown) and reason. Unknown preserves missing volume facts, missing KMS key
-	// facts, AWS-managed/default keys, detached volumes, and absent evidence
-	// instead of converting them into a safe encrypted value.
-	EC2BlockDeviceKMSPostureDecisions metric.Int64Counter
-	// EC2BlockDeviceKMSPostureSkipped counts ec2_instance_posture facts that
-	// could not attach to an existing EC2 CloudResource identity for posture
-	// projection. Label: skip_reason (source_unresolved / tombstone). Missing EC2
-	// identity is counted and logged, never fabricated.
-	EC2BlockDeviceKMSPostureSkipped metric.Int64Counter
 	// S3InternetExposureDecisions counts S3 internet-exposure node-property
 	// decisions derived from s3_bucket_posture (issue #1232). Labels: outcome
 	// (exposed / not_exposed / unknown) and reason. Unknown preserves partial or
@@ -6838,54 +6775,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register CloudflareOriginBypassFindings counter: %w", err)
 	}
 
-	inst.S3LogsToEdges, err = meter.Int64Counter(
-		"eshu_dp_s3_logs_to_edges_total",
-		metric.WithDescription("Total S3 LOGS_TO server-access-log edge projection outcomes by resolution_mode (name)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register S3LogsToEdges counter: %w", err)
-	}
-
-	inst.S3LogsToSkipped, err = meter.Int64Counter(
-		"eshu_dp_s3_logs_to_skipped_total",
-		metric.WithDescription("Total s3_bucket_posture facts that named a log target but produced no LOGS_TO edge, by skip_reason (source_unresolved/target_unresolved)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register S3LogsToSkipped counter: %w", err)
-	}
-
-	inst.EC2UsesProfileEdges, err = meter.Int64Counter(
-		"eshu_dp_ec2_uses_profile_edges_total",
-		metric.WithDescription("Total EC2 USES_PROFILE instance-profile edge projection outcomes by resolution_mode (arn)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register EC2UsesProfileEdges counter: %w", err)
-	}
-
-	inst.EC2UsesProfileSkipped, err = meter.Int64Counter(
-		"eshu_dp_ec2_uses_profile_skipped_total",
-		metric.WithDescription("Total ec2_instance_posture facts that named an instance profile but produced no USES_PROFILE edge, by skip_reason (source_unresolved/target_unresolved)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register EC2UsesProfileSkipped counter: %w", err)
-	}
-
-	inst.IAMInstanceProfileRoleEdges, err = meter.Int64Counter(
-		"eshu_dp_iam_instance_profile_role_edges_total",
-		metric.WithDescription("Total IAM instance-profile HAS_ROLE edge projection outcomes by resolution_mode (arn)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register IAMInstanceProfileRoleEdges counter: %w", err)
-	}
-
-	inst.IAMInstanceProfileRoleSkipped, err = meter.Int64Counter(
-		"eshu_dp_iam_instance_profile_role_skipped_total",
-		metric.WithDescription("Total IAM instance-profile role_arns that produced no HAS_ROLE edge, by skip_reason (source_unresolved/target_unresolved)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register IAMInstanceProfileRoleSkipped counter: %w", err)
-	}
-
 	inst.EC2InternetExposureDecisions, err = meter.Int64Counter(
 		"eshu_dp_ec2_internet_exposure_decisions_total",
 		metric.WithDescription("Total EC2 internet-exposure posture decisions by outcome and reason"),
@@ -6900,22 +6789,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register EC2InternetExposureSkipped counter: %w", err)
-	}
-
-	inst.EC2BlockDeviceKMSPostureDecisions, err = meter.Int64Counter(
-		"eshu_dp_ec2_block_device_kms_posture_decisions_total",
-		metric.WithDescription("Total EC2 block-device KMS posture decisions by outcome and reason"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register EC2BlockDeviceKMSPostureDecisions counter: %w", err)
-	}
-
-	inst.EC2BlockDeviceKMSPostureSkipped, err = meter.Int64Counter(
-		"eshu_dp_ec2_block_device_kms_posture_skipped_total",
-		metric.WithDescription("Total ec2_instance_posture facts skipped by the EC2 block-device KMS posture projection by skip_reason (source_unresolved/tombstone)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register EC2BlockDeviceKMSPostureSkipped counter: %w", err)
 	}
 
 	inst.S3InternetExposureDecisions, err = meter.Int64Counter(
@@ -9940,7 +9813,7 @@ func AttrJoinMode(v string) attribute.KeyValue {
 // signal groups: the #5007 cross-scope ownership contention counter
 // (cloud_resource / ec2_instance / kubernetes_workload) and the #5101
 // lock-only gate locked-rows counter and lock-wait histogram (rds_posture /
-// ec2_internet_exposure / ec2_block_device_kms_posture / s3_internet_exposure
+// ec2_internet_exposure / generic_node_property / s3_internet_exposure
 // / ec2_instance_identity / indirect_exposure / cloudflare_node_properties). See MetricDimensionOwnershipFamily.
 func AttrOwnershipFamily(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionOwnershipFamily, v)

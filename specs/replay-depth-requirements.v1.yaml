@@ -160,6 +160,8 @@ retractable_node_types:
   - ToxicCombinationFinding
   # normalized cloud security findings (eshu-hq/eshu#12405)
   - CloudSecurityFinding
+  # external principal nodes materialized by declarative rule pack (eshu-hq/eshu#13750)
+  - ExternalPrincipal
   # jira work items and documentation documents (eshu-hq/eshu#12263)
   - DocumentationDocument
   - WorkItem

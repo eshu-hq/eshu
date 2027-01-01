@@ -229,17 +229,11 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.ObservabilityCoverageEdgeWriter = gw.ObservabilityCoverageEdge
 	h.ProjectedSourceLedger = in.projectedSourceEdgeStore
 	h.IAMCanAssumeEdgeWriter = gw.IAMCanAssumeEdge
-	h.S3LogsToEdgeWriter = gw.S3LogsToEdge
-	h.UnifiedLogsToWriter = gw.UnifiedLogsTo
-	h.S3ExternalPrincipalGrantWriter = gw.S3ExternalPrincipalGrant
 	h.RDSPostureNodeWriter = gw.RDSPostureNode
 	h.EC2InstanceIdentityNodeWriter = gw.EC2InstanceIdentityNode
-	h.EC2UsesProfileEdgeWriter = gw.EC2UsesProfileEdge
-	h.IAMInstanceProfileRoleEdgeWriter = gw.IAMInstanceProfileRoleEdge
 	h.EC2InternetExposureNodeWriter = gw.EC2InternetExposureNode
 	h.IndirectExposureWriter = gw.IndirectExposure
 	h.ToxicCombinationWriter = appgraph.ToxicCombinationReducerAdapter{Writer: gw.ToxicCombination}
-	h.EC2BlockDeviceKMSPostureNodeWriter = gw.EC2BlockDeviceKMSPostureNode
 	h.S3InternetExposureNodeWriter = gw.S3InternetExposureNode
 	h.SSMHostGraphWriter = handlers.SSMHostGraphWriterAdapter{Writer: gw.SSMHostInventory}
 	h.SSMHostBounds = handlers.LoadSSMHostBounds(in.getenv)

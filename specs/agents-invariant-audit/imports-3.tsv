@@ -119,8 +119,8 @@ d4c7e4b74d	not-a-ban	A source repo that resolves to no edges emits retraction in
 98e7459f30	not-a-ban	Adding a third cross-scope consumer: add its entry to `dependencyCatalog` in `dependencies.go`, wire its handler to call `CheckProducerReadinessBeforeLoad` / `UnreadyProducers` / `LogProducerNotReadyD
 fb7daa3e48	not-a-ban	- Splitting the readiness floor from the dependency catalog into separate root/leaf halves recreates an import cycle: `CheckProducerReadinessBeforeLoad` calls `DependenciesForRegistration` directly, a
 a8f4934cc9	not-a-ban	- **`PhaseStates` deduplicates and sorts** — `evaluator.go:108–149`; the output order is deterministic by `(AcceptanceUnitID, Keyspace, Phase)`; callers must not depend on insertion order.
-dcd7436ac5	ban	from:internal/reducer/aws/ec2/encryption transitive internal/reducer
-bbd06ff6c2	ban	from:internal/reducer/aws/s3/logging transitive internal/reducer ; from:internal/reducer/aws/s3/logging transitive internal/reducer/... !@shared !internal/reducer/aws/s3/logging/...
+dcd7436ac5	ban	transitive internal/reducer
+bbd06ff6c2	ban	transitive internal/reducer ; transitive internal/reducer/... !@shared !internal/reducer/aws/s3/logging/...
 c172065e44	not-a-ban	The node domain publishes the `cloud_resource_uid` / `canonical_nodes_committed` phase the identity domain gates on, and the USES_PROFILE edge slice (`reducer/ec2usesprofile`), the block-device KMS po
 929429b640	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way `cloudjoin`, `factdecode`, and `gpphase` were hoisted — do not export it for lateral import, and
 c765c3cdaf	not-a-ban	It was extracted from the `internal/reducer` root (issue #6061, epic #6053) because the root owns domain registration and handler wiring for every family, so a family living in the root could never be
@@ -138,7 +138,7 @@ e7d47948c1	ban	from:internal/reducer/intents/readiness transitive internal/reduc
 a654525ae9	ban	from:internal/reducer/intents/readiness nonstd !internal/reducer/contract !internal/reducer/intents/shared/model !internal/reducer/facts/payload !internal/contract/phase
 0bc658dc91	ban	from:internal/reducer/aws/iam/permissions transitive internal/reducer
 fd5944cb8d	ban	from:internal/reducer/aws/iam/escalation transitive internal/reducer
-f8c59882c2	ban	from:internal/reducer/aws/iam/instance/profile transitive internal/reducer ; from:internal/reducer/aws/iam/instance/profile internal/reducer/... !@shared !internal/reducer/aws/iam/policy !internal/reducer/aws/iam/instance/profile/...
+f8c59882c2	ban	transitive internal/reducer ; internal/reducer/... !@shared !internal/reducer/aws/iam/policy !internal/reducer/aws/iam/instance/profile/...
 aa1ae0fb97	not-a-ban	If a new symbol here gains a second consumer outside this package, hoist it to the owning leaf the way `cloudjoin`, `factdecode`, and `gpphase` were hoisted — do not export it for lateral import, and
 7d2231d1ca	ban	from:internal/reducer/aws/iam/policy nonstd !ext:github.com/eshu-hq/eshu-sdk/factschema
 121d35898b	ban	internal/reducer

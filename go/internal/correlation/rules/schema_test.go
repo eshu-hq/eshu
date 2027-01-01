@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	corrpack "github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
 
 func TestRulePackValidateAcceptsKnownRuleKinds(t *testing.T) {
@@ -157,5 +159,24 @@ func TestRulePackValidateEnforcesHardBounds(t *testing.T) {
 				t.Fatalf("Validate() error = %v, want containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T) {
+	t.Parallel()
+	ecs := "ecs"
+	got := extractEvidenceSelectors(corrpack.Predicate{
+		Op: corrpack.PredAllOf,
+		Of: []corrpack.Predicate{
+			{Op: corrpack.PredListEmpty, Over: "left.attributes.attachments"},
+			{
+				Op:    corrpack.PredEquals,
+				Left:  &corrpack.Expr{Ref: "left.attributes.evidence_type"},
+				Right: &corrpack.Expr{Literal: &ecs},
+			},
+		},
+	})
+	if len(got) != 1 || got[0].Field != EvidenceFieldEvidenceType || got[0].Value != "ecs" {
+		t.Fatalf("extractEvidenceSelectors(AllOf(ListEmpty, Equals)) = %+v, want [{evidence_type ecs}]", got)
 	}
 }

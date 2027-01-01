@@ -9,7 +9,6 @@ producers:
     - collector-aws-cloud
 reducer_bindings:
     - exposure/internetexposure_handle_s3_bucket_posture
-    - logging/s3logsto_handle_s3_bucket_posture
 pack_bindings:
-    - pack/s3_logs_to
+    - pack/s3_logs_to_s3_bucket_posture
 declaration: go/internal/facts/cloud/s3_bucket_posture.go:68

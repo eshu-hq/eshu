@@ -4,6 +4,10 @@
 package rulepack
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -49,4 +53,37 @@ func toSources(envs []facts.Envelope) []evaluatorSource {
 		})
 	}
 	return out
+}
+
+// coercePropertyValue converts an evaluator string property into the native
+// Neo4j value type declared in property_types, failing closed on invalid text.
+func coercePropertyValue(name, raw string, types map[string]PropertyType) (any, error) {
+	typ, ok := types[name]
+	if !ok || typ == PropertyTypeString {
+		return raw, nil
+	}
+	switch typ {
+	case PropertyTypeBool:
+		switch raw {
+		case "true":
+			return true, nil
+		case "false":
+			return false, nil
+		default:
+			return nil, fmt.Errorf("property %q expects bool (true/false), got %q", name, raw)
+		}
+	case PropertyTypeInt:
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("property %q expects int64, got %q: %w", name, raw, err)
+		}
+		return n, nil
+	case PropertyTypeStringList:
+		if raw == "" {
+			return []string{}, nil
+		}
+		return strings.Split(raw, ","), nil
+	default:
+		return nil, fmt.Errorf("property %q has unsupported property type %q", name, typ)
+	}
 }

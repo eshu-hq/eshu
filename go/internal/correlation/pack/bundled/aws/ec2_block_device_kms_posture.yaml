@@ -1,0 +1,380 @@
+api_version: correlation-pack/v1
+metadata:
+  name: ec2_block_device_kms_posture
+  version: 1.0.0
+  domain: ec2_block_device_kms_posture_materialization
+  description: Three-way EC2-EBS-KMS join and conservative fail-closed encryption posture rollup on existing EC2 CloudResource nodes.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 32
+  max_matches: 4
+  max_for_each: 64
+  max_intents: 10000
+  max_expression_depth: 8
+  max_input_facts: 100000
+inputs:
+  - name: postures
+    fact_kind: ec2_instance_posture
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: relationships
+    fact_kind: aws_relationship
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: volumes_by_id
+    rules: [extract-volume-id, extract-volume-arn]
+    conflict_policy: mark_ambiguous
+  - name: kms_rels_by_volume
+    rules: [extract-kms-rel-source-id, extract-kms-rel-source-arn-tail, extract-kms-rel-source-arn]
+    conflict_policy: mark_ambiguous
+  - name: kms_keys_by_identity
+    rules: [extract-kms-key-id, extract-kms-key-arn, extract-kms-key-anchor]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-instances
+    kind: extract_key
+    input: postures
+    key:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: fact.attributes.account_id}
+          region: {ref: fact.attributes.region}
+          resource_id: {coalesce: [{ref: fact.attributes.instance_id}, {ref: fact.attributes.arn}]}
+          resource_type: {coalesce: [{ref: fact.attributes.resource_type}, {literal: aws_ec2_instance}]}
+  - name: extract-block-devices
+    kind: extract_key
+    input: postures
+    when:
+      op: not
+      of: [{op: list_empty, over: fact.attributes.block_devices}]
+    for_each: {path: fact.attributes.block_devices, as: bd, max: 64}
+    key: {ref: bd.volume_id, normalize: [{op: trim}]}
+  - name: extract-volume-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_volume}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: extract-volume-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_volume}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: extract-kms-rel-source-id
+    kind: extract_key
+    input: relationships
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.relationship_type}, right: {literal: ec2_volume_uses_kms_key}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.target_arn}, {ref: fact.attributes.target_resource_id}]}}
+    key: {ref: fact.attributes.source_resource_id, normalize: [{op: trim}]}
+  - name: extract-kms-rel-source-arn-tail
+    kind: extract_key
+    input: relationships
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.relationship_type}, right: {literal: ec2_volume_uses_kms_key}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.target_arn}, {ref: fact.attributes.target_resource_id}]}}
+        - {op: exists, left: {ref: fact.attributes.source_arn, normalize: [{op: trim}, {op: arn_tail}]}}
+    key: {ref: fact.attributes.source_arn, normalize: [{op: trim}, {op: arn_tail}]}
+  - name: extract-kms-rel-source-arn
+    kind: extract_key
+    input: relationships
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.relationship_type}, right: {literal: ec2_volume_uses_kms_key}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.target_arn}, {ref: fact.attributes.target_resource_id}]}}
+        - {op: exists, left: {ref: fact.attributes.source_arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.source_arn, normalize: [{op: trim}]}
+  - name: extract-kms-key-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_kms_key}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: extract-kms-key-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_kms_key}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: extract-kms-key-anchor
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_kms_key}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.correlation_anchors}]}
+    for_each: {path: fact.attributes.correlation_anchors, as: anchor, max: 32}
+    key: {ref: anchor, normalize: [{op: trim}]}
+  - name: match-volume-kms
+    kind: match
+    left: extract-block-devices
+    max_matches: 4
+    joins:
+      - as: volume
+        key: {ref: key}
+        index: volumes_by_id
+        max_matches: 4
+        optional: true
+      - as: kms_rel
+        key: {coalesce: [{ref: volume.attributes.resource_id, normalize: [{op: trim}]}, {ref: volume.attributes.arn, normalize: [{op: trim}]}, {ref: key}]}
+        index: kms_rels_by_volume
+        max_matches: 4
+        optional: true
+      - as: kms_key
+        key: {coalesce: [{ref: kms_rel.attributes.target_arn, normalize: [{op: trim}]}, {ref: kms_rel.attributes.target_resource_id, normalize: [{op: trim}]}]}
+        index: kms_keys_by_identity
+        max_matches: 4
+        optional: true
+  - name: rollup-ec2-kms
+    kind: rollup
+    left: extract-instances
+    items: match-volume-kms
+    dedup_key: {ref: key}
+    default_class: unresolved
+    default_reason: volume_encryption_unknown
+    classes:
+      - name: unresolved
+        reason: ambiguous_volume_fact
+        when: {op: equals, left: {ref: join_status.volume}, right: {literal: index_ambiguous}}
+      - name: unresolved
+        reason: missing_volume_fact
+        when: {op: not_equals, left: {ref: join_status.volume}, right: {literal: matched}}
+      - name: unresolved
+        reason: volume_detached
+        when: {op: list_empty, over: volume.attributes.attributes.attachments}
+      - name: unresolved
+        reason: volume_detached
+        when:
+          op: aggregate
+          over: volume.attributes.attributes.attachments
+          as: att
+          mode: any
+          max: 32
+          of:
+            - op: all_of
+              of:
+                - {op: equals, left: {ref: att.instance_id}, right: {ref: left.attributes.instance_id}}
+                - {op: exists, left: {ref: att.state}}
+                - {op: not_equals, left: {ref: att.state, normalize: [{op: trim}, {op: lower}]}, right: {literal: attached}}
+      - name: unresolved
+        reason: attachment_mismatch
+        when:
+          op: not
+          of:
+            - op: aggregate
+              over: volume.attributes.attributes.attachments
+              as: att
+              mode: any
+              max: 32
+              of:
+                - {op: equals, left: {ref: att.instance_id}, right: {ref: left.attributes.instance_id}}
+      - name: unresolved
+        reason: volume_encryption_unknown
+        when:
+          op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: volume.attributes.attributes.encrypted}}]}
+            - {op: not, of: [{op: in, left: {ref: volume.attributes.attributes.encrypted}, values: ["true", "false"]}]}
+      - name: unencrypted
+        when: {op: equals, left: {ref: volume.attributes.attributes.encrypted}, right: {literal: "false"}}
+      - name: unresolved
+        reason: ambiguous_kms_relationship
+        when: {op: equals, left: {ref: join_status.kms_rel}, right: {literal: index_ambiguous}}
+      - name: unresolved
+        reason: missing_kms_relationship
+        when: {op: not_equals, left: {ref: join_status.kms_rel}, right: {literal: matched}}
+      - name: unresolved
+        reason: missing_kms_key_fact
+        when: {op: not_equals, left: {ref: join_status.kms_key}, right: {literal: matched}}
+      - name: unresolved
+        reason: aws_managed_or_default_key
+        when:
+          op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: kms_key.attributes.attributes.key_manager, normalize: [{op: trim}]}}]}
+            - {op: not_equals, left: {ref: kms_key.attributes.attributes.key_manager, normalize: [{op: trim}, {op: upper}]}, right: {literal: CUSTOMER}}
+      - name: encrypted
+        when: {op: is_true, left: {ref: volume.attributes.attributes.encrypted}}
+    collect:
+      volume_ids: {expr: {ref: key}}
+      kms_key_ids:
+        class: encrypted
+        expr: {coalesce: [{ref: kms_key.attributes.arn, normalize: [{op: trim}]}, {ref: kms_key.attributes.resource_id, normalize: [{op: trim}]}]}
+  - name: admit-no-block-devices
+    kind: admit
+    match: rollup-ec2-kms
+    when: {op: equals, left: {ref: rollup.total}, right: {literal: "0"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-unresolved
+    kind: admit
+    match: rollup-ec2-kms
+    when: {op: not_equals, left: {ref: rollup.count.unresolved}, right: {literal: "0"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-mixed
+    kind: admit
+    match: rollup-ec2-kms
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: rollup.count.unresolved}, right: {literal: "0"}}
+        - {op: not_equals, left: {ref: rollup.count.encrypted}, right: {literal: "0"}}
+        - {op: not_equals, left: {ref: rollup.count.unencrypted}, right: {literal: "0"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-not-encrypted
+    kind: admit
+    match: rollup-ec2-kms
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: rollup.count.unresolved}, right: {literal: "0"}}
+        - {op: equals, left: {ref: rollup.count.encrypted}, right: {literal: "0"}}
+        - {op: not_equals, left: {ref: rollup.count.unencrypted}, right: {literal: "0"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-encrypted
+    kind: admit
+    match: rollup-ec2-kms
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: rollup.count.unresolved}, right: {literal: "0"}}
+        - {op: equals, left: {ref: rollup.count.unencrypted}, right: {literal: "0"}}
+        - {op: not_equals, left: {ref: rollup.count.encrypted}, right: {literal: "0"}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-no-block-devices
+    kind: derive
+    from: admit-no-block-devices
+    emit: [posture-no-block-devices]
+  - name: derive-unresolved
+    kind: derive
+    from: admit-unresolved
+    emit: [posture-unresolved]
+  - name: derive-mixed
+    kind: derive
+    from: admit-mixed
+    emit: [posture-mixed]
+  - name: derive-not-encrypted
+    kind: derive
+    from: admit-not-encrypted
+    emit: [posture-not-encrypted]
+  - name: derive-encrypted
+    kind: derive
+    from: admit-encrypted
+    emit: [posture-encrypted]
+outputs:
+  - name: posture-no-block-devices
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      ec2_block_device_kms_state: {literal: unknown}
+      ec2_block_device_kms_reason: {literal: no_block_devices}
+      ec2_block_device_volume_count: {ref: rollup.total}
+      ec2_block_device_encrypted_volume_count: {ref: rollup.count.encrypted}
+      ec2_block_device_unencrypted_volume_count: {ref: rollup.count.unencrypted}
+      ec2_block_device_unresolved_volume_count: {ref: rollup.count.unresolved}
+      ec2_block_device_kms_key_count: {ref: rollup.value_count.kms_key_ids}
+    optional_properties:
+      ec2_block_device_volume_ids: {ref: rollup.values.volume_ids}
+      ec2_block_device_kms_key_ids: {ref: rollup.values.kms_key_ids}
+    truth_level: derived
+  - name: posture-unresolved
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      ec2_block_device_kms_state: {literal: unknown}
+      ec2_block_device_kms_reason: {coalesce: [{ref: rollup.first_reason}, {literal: missing_volume_fact}]}
+      ec2_block_device_volume_count: {ref: rollup.total}
+      ec2_block_device_encrypted_volume_count: {ref: rollup.count.encrypted}
+      ec2_block_device_unencrypted_volume_count: {ref: rollup.count.unencrypted}
+      ec2_block_device_unresolved_volume_count: {ref: rollup.count.unresolved}
+      ec2_block_device_kms_key_count: {ref: rollup.value_count.kms_key_ids}
+    optional_properties:
+      ec2_block_device_volume_ids: {ref: rollup.values.volume_ids}
+      ec2_block_device_kms_key_ids: {ref: rollup.values.kms_key_ids}
+    truth_level: derived
+  - name: posture-mixed
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      ec2_block_device_kms_state: {literal: mixed}
+      ec2_block_device_kms_reason: {literal: mixed_encryption}
+      ec2_block_device_volume_count: {ref: rollup.total}
+      ec2_block_device_encrypted_volume_count: {ref: rollup.count.encrypted}
+      ec2_block_device_unencrypted_volume_count: {ref: rollup.count.unencrypted}
+      ec2_block_device_unresolved_volume_count: {ref: rollup.count.unresolved}
+      ec2_block_device_kms_key_count: {ref: rollup.value_count.kms_key_ids}
+    optional_properties:
+      ec2_block_device_volume_ids: {ref: rollup.values.volume_ids}
+      ec2_block_device_kms_key_ids: {ref: rollup.values.kms_key_ids}
+    truth_level: derived
+  - name: posture-not-encrypted
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      ec2_block_device_kms_state: {literal: not_encrypted}
+      ec2_block_device_kms_reason: {literal: all_volumes_unencrypted}
+      ec2_block_device_volume_count: {ref: rollup.total}
+      ec2_block_device_encrypted_volume_count: {ref: rollup.count.encrypted}
+      ec2_block_device_unencrypted_volume_count: {ref: rollup.count.unencrypted}
+      ec2_block_device_unresolved_volume_count: {ref: rollup.count.unresolved}
+      ec2_block_device_kms_key_count: {ref: rollup.value_count.kms_key_ids}
+    optional_properties:
+      ec2_block_device_volume_ids: {ref: rollup.values.volume_ids}
+      ec2_block_device_kms_key_ids: {ref: rollup.values.kms_key_ids}
+    truth_level: derived
+  - name: posture-encrypted
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      ec2_block_device_kms_state: {literal: encrypted}
+      ec2_block_device_kms_reason: {literal: all_volumes_customer_managed_kms}
+      ec2_block_device_volume_count: {ref: rollup.total}
+      ec2_block_device_encrypted_volume_count: {ref: rollup.count.encrypted}
+      ec2_block_device_unencrypted_volume_count: {ref: rollup.count.unencrypted}
+      ec2_block_device_unresolved_volume_count: {ref: rollup.count.unresolved}
+      ec2_block_device_kms_key_count: {ref: rollup.value_count.kms_key_ids}
+    optional_properties:
+      ec2_block_device_volume_ids: {ref: rollup.values.volume_ids}
+      ec2_block_device_kms_key_ids: {ref: rollup.values.kms_key_ids}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: ec2_block_device_kms_posture
+      parts: [{ref: left.id}]

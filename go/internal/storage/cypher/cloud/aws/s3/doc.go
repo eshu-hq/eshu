@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package s3 owns the AWS S3 graph writers: the external-principal grant
-// writer, the internet-exposure posture node writer, and the logs-to edge
-// writer (S3LogsToEdgeWriter).
+// Package s3 owns the AWS S3 internet-exposure posture node writer.
+// (S3 external-principal grants and S3 LOGS_TO edges now write through
+// storage/cypher/generic via declarative rule packs.)
 //
 // The parent cypher package owns the shared Executor, Statement, Operation,
 // retry, and posture-existence contracts; this leaf imports them as

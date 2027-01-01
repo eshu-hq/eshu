@@ -70,3 +70,27 @@ func TestEC2InstanceIdentityLockedWriterSatisfiesReducerInterface(t *testing.T) 
 		RetractEC2InstanceIdentityNodes(ctx context.Context, scopeIDs []string, generationID string, evidenceSource string) error
 	} = NewEC2InstanceIdentityLockedWriter(nil, nil, nil)
 }
+
+func TestActivePostureLockedWritersPassThroughWithNilGate(t *testing.T) {
+	t.Parallel()
+
+	var called int
+	writeFn := func(_ context.Context, rows []map[string]any, _, _, _ string) error {
+		called += len(rows)
+		return nil
+	}
+	retractFn := func(_ context.Context, _ []string, _, _ string) error { return nil }
+	rows := []map[string]any{{"uid": "u1"}}
+	if err := NewRDSPostureLockedWriter(nil, writeFn, retractFn).WriteRDSPostureNodes(context.Background(), rows, "s", "g", "src"); err != nil {
+		t.Fatalf("RDSPostureLockedWriter: %v", err)
+	}
+	if err := NewEC2InternetExposureLockedWriter(nil, writeFn, retractFn).WriteEC2InternetExposureNodes(context.Background(), rows, "s", "g", "src"); err != nil {
+		t.Fatalf("EC2InternetExposureLockedWriter: %v", err)
+	}
+	if err := NewS3InternetExposureLockedWriter(nil, writeFn, retractFn).WriteS3InternetExposureNodes(context.Background(), rows, "s", "g", "src"); err != nil {
+		t.Fatalf("S3InternetExposureLockedWriter: %v", err)
+	}
+	if called != 3 {
+		t.Fatalf("write pass-through count = %d, want 3", called)
+	}
+}

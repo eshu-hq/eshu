@@ -595,3 +595,63 @@ func TestGenericNodeWriterDefaultUpsertKeepsUnconditionalSet(t *testing.T) {
 		t.Fatalf("default spec must keep the unconditional SET form:\n%s", cypher)
 	}
 }
+
+func TestGenericNodeWriterOrphanOnlyRetractEmitsDeleteWithoutDetach(t *testing.T) {
+	t.Parallel()
+
+	spec := NodeRetractSpec{
+		Label:          "ExternalPrincipal",
+		IdentityKeys:   []string{"uid"},
+		ScopeIDs:       []string{"scope-a"},
+		EvidenceSource: "reducer/s3-external-principal-grant",
+		RulePack:       "s3_external_principal_grant",
+		OrphanOnly:     true,
+	}
+
+	execScope := &recordingGroupExecutor{}
+	writerScope := NewGenericNodeWriter(execScope, 500)
+	if err := writerScope.RetractNodesByScope(context.Background(), spec); err != nil {
+		t.Fatalf("RetractNodesByScope(OrphanOnly) error = %v", err)
+	}
+	if len(execScope.executeCalls) != 1 {
+		t.Fatalf("executeCalls = %d, want 1", len(execScope.executeCalls))
+	}
+	scopeCypher := execScope.executeCalls[0].Cypher
+	if strings.Contains(scopeCypher, "DETACH DELETE") {
+		t.Fatalf("OrphanOnly scope retract must not emit DETACH DELETE:\n%s", scopeCypher)
+	}
+	for _, want := range []string{
+		"MATCH (n:ExternalPrincipal)",
+		"n.scope_id IN $scope_ids",
+		"n.evidence_source = $evidence_source",
+		"n.rule_pack = $rule_pack",
+		"AND NOT EXISTS { (n)--() }",
+		"\nDELETE n",
+	} {
+		if !strings.Contains(scopeCypher, want) {
+			t.Fatalf("OrphanOnly scope retract missing %q:\n%s", want, scopeCypher)
+		}
+	}
+
+	execID := &recordingGroupExecutor{}
+	writerID := NewGenericNodeWriter(execID, 500)
+	if err := writerID.RetractNodes(context.Background(), spec, []map[string]any{{"uid": "p-public"}}); err != nil {
+		t.Fatalf("RetractNodes(OrphanOnly) error = %v", err)
+	}
+	if len(execID.executeCalls) != 1 {
+		t.Fatalf("executeCalls = %d, want 1", len(execID.executeCalls))
+	}
+	idCypher := execID.executeCalls[0].Cypher
+	if strings.Contains(idCypher, "DETACH DELETE") {
+		t.Fatalf("OrphanOnly identity retract must not emit DETACH DELETE:\n%s", idCypher)
+	}
+	for _, want := range []string{
+		"MATCH (n:ExternalPrincipal {uid: row.uid})",
+		"NOT EXISTS { (n)--() }",
+		"\nDELETE n",
+	} {
+		if !strings.Contains(idCypher, want) {
+			t.Fatalf("OrphanOnly identity retract missing %q:\n%s", want, idCypher)
+		}
+	}
+}

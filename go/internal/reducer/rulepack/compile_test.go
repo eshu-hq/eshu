@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -265,5 +267,104 @@ func TestCompileRejectsBlankDomainAsManifestError(t *testing.T) {
 	e.Domain = "  "
 	if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrManifest) {
 		t.Fatalf("blank domain: err = %v, want ErrManifest", err)
+	}
+}
+
+func TestCompileAndCoercePropertyTypesFailClosed(t *testing.T) {
+	t.Parallel()
+
+	p, _ := pilotPack(t)
+	litMode := "name"
+	p.Outputs[0].Properties = map[string]pack.Expr{
+		"resolution_mode": {Literal: &litMode},
+	}
+	for name, types := range map[string]map[string]PropertyType{
+		"unsupported type":    {"resolution_mode": PropertyType("float")},
+		"undeclared property": {"does_not_exist": PropertyTypeBool},
+	} {
+		t.Run("compile/"+name, func(t *testing.T) {
+			t.Parallel()
+			e := pilotEntry()
+			e.PropertyTypes = types
+			if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrManifest) {
+				t.Fatalf("Compile(%s) err = %v, want ErrManifest", name, err)
+			}
+		})
+	}
+
+	e := pilotEntry()
+	e.PropertyTypes = map[string]PropertyType{"resolution_mode": PropertyTypeString}
+	cp, err := Compile(p, e, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("Compile valid property_types: %v", err)
+	}
+	if cp.PropertyTypes["resolution_mode"] != PropertyTypeString {
+		t.Fatalf("PropertyTypes = %v, want resolution_mode=string", cp.PropertyTypes)
+	}
+
+	// Verify strict coercion for every supported type and fail-closed on bad text.
+	types := map[string]PropertyType{
+		"flag":   PropertyTypeBool,
+		"count":  PropertyTypeInt,
+		"items":  PropertyTypeStringList,
+		"label":  PropertyTypeString,
+		"broken": PropertyType("float"),
+	}
+	if got, err := coercePropertyValue("flag", "true", types); err != nil || got != true {
+		t.Fatalf("bool true: got=%#v err=%v", got, err)
+	}
+	if got, err := coercePropertyValue("flag", "false", types); err != nil || got != false {
+		t.Fatalf("bool false: got=%#v err=%v", got, err)
+	}
+	for _, bad := range []string{"1", "yes", "TRUE", ""} {
+		if _, err := coercePropertyValue("flag", bad, types); err == nil {
+			t.Errorf("bool(%q) succeeded, want error", bad)
+		}
+	}
+	if got, err := coercePropertyValue("count", "42", types); err != nil || got != int64(42) {
+		t.Fatalf("int 42: got=%#v (%T) err=%v", got, got, err)
+	}
+	if _, err := coercePropertyValue("count", "not-an-int", types); !errors.Is(err, strconv.ErrSyntax) {
+		t.Fatalf("int(not-an-int) err = %v, want wrapped strconv.ErrSyntax", err)
+	}
+	if got, err := coercePropertyValue("items", "vol-1,vol-2", types); err != nil {
+		t.Fatalf("string_list: err=%v", err)
+	} else if list, ok := got.([]string); !ok || len(list) != 2 || list[0] != "vol-1" || list[1] != "vol-2" {
+		t.Fatalf("string_list = %#v (%T)", got, got)
+	}
+	if got, err := coercePropertyValue("items", "", types); err != nil {
+		t.Fatalf("empty string_list: err=%v", err)
+	} else if list, ok := got.([]string); !ok || len(list) != 0 {
+		t.Fatalf("empty string_list = %#v (%T)", got, got)
+	}
+	if got, err := coercePropertyValue("label", "abc", types); err != nil || got != "abc" {
+		t.Fatalf("string: got=%#v err=%v", got, err)
+	}
+	if got, err := coercePropertyValue("untyped", "raw", types); err != nil || got != "raw" {
+		t.Fatalf("untyped: got=%#v err=%v", got, err)
+	}
+	if _, err := coercePropertyValue("broken", "1.5", types); err == nil {
+		t.Fatal("unsupported type succeeded, want error")
+	}
+
+	// Prove Handler fails closed when an edge or node property fails coercion.
+	eBad := pilotEntry()
+	eBad.PropertyTypes = map[string]PropertyType{"resolution_mode": PropertyTypeBool}
+	cpBad, err := Compile(p, eBad, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	w := &fakeWriters{}
+	r := &fakeReader{envs: []facts.Envelope{
+		bucket("f-a", "a", "arn:a", "b"),
+		bucket("f-b", "b", "arn:b", ""),
+	}}
+	h := newHandler(t, r, w)
+	h.Pack = cpBad
+	if _, err := h.Handle(context.Background(), testIntent(1)); err == nil {
+		t.Fatal("Handler succeeded with non-bool value for bool property, want error")
+	}
+	if len(w.edgeRows) != 0 {
+		t.Fatalf("wrote %d edge batches despite coercion failure", len(w.edgeRows))
 	}
 }

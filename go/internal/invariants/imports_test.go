@@ -44,7 +44,12 @@ const repoRoot = "../../.."
 // and retired 5 violated stub-era ban-any rows (code 80ceca1a48,
 // incident/package/service/workload cde9a46e5f) via not-a-ban annotations
 // (606 enforced bans remain).
-const minBans = 606
+// Lowered from 606 -> 595 in #13750 Wave 2B after the 5 AWS pilot reducer
+// packages (aws/ec2/profile, aws/iam/instance/profile, aws/s3/grant,
+// aws/s3/logging, aws/ec2/encryption) migrated to bundled correlation-pack/v1
+// YAML packs and were deleted (11 bans transitioned to gone; 595 enforced
+// bans remain).
+const minBans = 595
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

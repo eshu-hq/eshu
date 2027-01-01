@@ -7,12 +7,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/facts/encode"
 )
 
 // env holds the named roots an expression may reference. Values are the plain
@@ -101,6 +104,34 @@ func refState(e env, ref string) refStatus {
 	return refPresent
 }
 
+// resolveListRef walks a dotted reference for list_empty, distinguishing proven
+// absence from an unreadable path (mirroring refState):
+//   - refAbsent: the parent object is readable and lacks the key, or the leaf
+//     value is nil (proven empty/absent list).
+//   - refUnreadable: an intermediate segment is not a map, so the path cannot
+//     be read and must fail closed as triUnknown.
+//   - refPresent: the leaf value was found and is non-nil (caller checks list).
+func resolveListRef(e env, ref string) (any, refStatus) {
+	segments := strings.Split(ref, ".")
+	cur, ok := e[segments[0]]
+	if !ok {
+		return nil, refAbsent
+	}
+	for _, s := range segments[1:] {
+		m, isMap := cur.(map[string]any)
+		if !isMap {
+			return nil, refUnreadable
+		}
+		if cur, ok = m[s]; !ok {
+			return nil, refAbsent
+		}
+	}
+	if cur == nil {
+		return nil, refAbsent
+	}
+	return cur, refPresent
+}
+
 // scalar converts a scalar attribute to its string form. Non-scalars, nil, NaN,
 // and infinities are not scalars for this purpose and report ok=false.
 func scalar(v any) (string, bool) {
@@ -185,16 +216,39 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 				break
 			}
 		}
-	case x.StableID != nil:
-		parts := make([]string, 0, len(x.StableID.Parts))
-		for _, part := range x.StableID.Parts {
+	case len(x.Concat) > 0:
+		var b strings.Builder
+		ok = true
+		for _, part := range x.Concat {
 			s, found := evalExpr(part, e, rc)
 			if !found {
 				return "", false
 			}
-			parts = append(parts, s)
+			b.WriteString(s)
 		}
-		value, ok = stableID(x.StableID.Namespace, parts), true
+		value = b.String()
+	case x.StableID != nil:
+		if len(x.StableID.Fields) > 0 {
+			fields := make(map[string]any, len(x.StableID.Fields))
+			for _, name := range slices.Sorted(maps.Keys(x.StableID.Fields)) {
+				s, found := evalExpr(x.StableID.Fields[name], e, rc)
+				if !found {
+					return "", false
+				}
+				fields[name] = s
+			}
+			value, ok = encode.StableID(x.StableID.Namespace, fields), true
+		} else {
+			parts := make([]string, 0, len(x.StableID.Parts))
+			for _, part := range x.StableID.Parts {
+				s, found := evalExpr(part, e, rc)
+				if !found {
+					return "", false
+				}
+				parts = append(parts, s)
+			}
+			value, ok = stableID(x.StableID.Namespace, parts), true
+		}
 	}
 	if !ok {
 		return "", false
@@ -243,18 +297,44 @@ func evalPresence(x pack.Expr, e env, rc regexCache) (string, tri) {
 		if out != triTrue {
 			return "", out
 		}
-	case x.StableID != nil:
-		parts := make([]string, 0, len(x.StableID.Parts))
+	case len(x.Concat) > 0:
+		var b strings.Builder
 		out := triTrue
-		for _, part := range x.StableID.Parts {
+		for _, part := range x.Concat {
 			v, state := evalPresence(part, e, rc)
-			parts = append(parts, v)
+			b.WriteString(v)
 			out = allOf([]tri{out, state})
 		}
 		if out != triTrue {
 			return "", out
 		}
-		value = stableID(x.StableID.Namespace, parts)
+		value = b.String()
+	case x.StableID != nil:
+		if len(x.StableID.Fields) > 0 {
+			fields := make(map[string]any, len(x.StableID.Fields))
+			out := triTrue
+			for _, name := range slices.Sorted(maps.Keys(x.StableID.Fields)) {
+				v, state := evalPresence(x.StableID.Fields[name], e, rc)
+				fields[name] = v
+				out = allOf([]tri{out, state})
+			}
+			if out != triTrue {
+				return "", out
+			}
+			value = encode.StableID(x.StableID.Namespace, fields)
+		} else {
+			parts := make([]string, 0, len(x.StableID.Parts))
+			out := triTrue
+			for _, part := range x.StableID.Parts {
+				v, state := evalPresence(part, e, rc)
+				parts = append(parts, v)
+				out = allOf([]tri{out, state})
+			}
+			if out != triTrue {
+				return "", out
+			}
+			value = stableID(x.StableID.Namespace, parts)
+		}
 	}
 	if value == "" {
 		return "", triFalse
@@ -281,6 +361,8 @@ func applyNormalizer(n pack.Normalizer, value string, rc regexCache) (string, bo
 		return strings.ToUpper(value), true
 	case pack.NormStripPrefix:
 		return strings.TrimPrefix(value, n.Arg), true
+	case pack.NormStripSuffix:
+		return strings.TrimSuffix(value, n.Arg), true
 	case pack.NormARNTail:
 		return arnTail(value)
 	case pack.NormRegexExtract:

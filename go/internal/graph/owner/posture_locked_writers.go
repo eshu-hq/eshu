@@ -13,7 +13,6 @@ import (
 const (
 	familyRDSPosture             = "rds_posture"
 	familyEC2InternetExposure    = "ec2_internet_exposure"
-	familyEC2BlockDeviceKMS      = "ec2_block_device_kms_posture"
 	familyS3InternetExposure     = "s3_internet_exposure"
 	familyEC2InstanceIdentity    = "ec2_instance_identity"
 	familyIndirectExposure       = "indirect_exposure"
@@ -74,34 +73,6 @@ func (w *EC2InternetExposureLockedWriter) WriteEC2InternetExposureNodes(ctx cont
 // RetractEC2InternetExposureNodes forwards to the underlying writer's retract
 // unchanged; see the LockOnlyGate doc comment.
 func (w *EC2InternetExposureLockedWriter) RetractEC2InternetExposureNodes(ctx context.Context, scopeIDs []string, generationID string, evidenceSource string) error {
-	return w.retract(ctx, scopeIDs, generationID, evidenceSource)
-}
-
-// EC2BlockDeviceKMSPostureLockedWriter wraps the EC2 block-device KMS posture
-// CloudResource property writer with the #5062 lock-only gate. It satisfies the
-// reducer's EC2BlockDeviceKMSPostureNodeWriter consumer interface.
-type EC2BlockDeviceKMSPostureLockedWriter struct {
-	gate    *LockOnlyGate
-	write   postureNodeWriteFunc
-	retract postureNodeRetractFunc
-}
-
-// NewEC2BlockDeviceKMSPostureLockedWriter gates write (the raw cypher writer's
-// WriteEC2BlockDeviceKMSPostureNodes method) on gate's per-uid advisory lock.
-// retract is forwarded unchanged; see the LockOnlyGate doc comment.
-func NewEC2BlockDeviceKMSPostureLockedWriter(gate *LockOnlyGate, write postureNodeWriteFunc, retract postureNodeRetractFunc) *EC2BlockDeviceKMSPostureLockedWriter {
-	return &EC2BlockDeviceKMSPostureLockedWriter{gate: gate, write: write, retract: retract}
-}
-
-// WriteEC2BlockDeviceKMSPostureNodes locks the batch's uids, then writes the
-// EC2 block-device KMS posture rows to the graph while those locks are held.
-func (w *EC2BlockDeviceKMSPostureLockedWriter) WriteEC2BlockDeviceKMSPostureNodes(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error {
-	return w.gate.write(ctx, familyEC2BlockDeviceKMS, rows, scopeID, generationID, evidenceSource, w.write)
-}
-
-// RetractEC2BlockDeviceKMSPostureNodes forwards to the underlying writer's
-// retract unchanged; see the LockOnlyGate doc comment.
-func (w *EC2BlockDeviceKMSPostureLockedWriter) RetractEC2BlockDeviceKMSPostureNodes(ctx context.Context, scopeIDs []string, generationID string, evidenceSource string) error {
 	return w.retract(ctx, scopeIDs, generationID, evidenceSource)
 }
 

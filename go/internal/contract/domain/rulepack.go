@@ -87,6 +87,32 @@ func RegisterRulePackDomain(domain Domain, lane string) (func(), error) {
 	}, nil
 }
 
+// RegisterEmbeddedRulePackDomain registers a first-party embedded rule-pack
+// domain. Unlike RegisterRulePackDomain (which rejects any collision with
+// built-in domains so external packs cannot hijack them), an embedded pack may
+// bind to an already-declared built-in domain whose worker lane lives in
+// reducer.CanonicalWorkerLanes(). Malformed identifiers, unknown lanes,
+// reserved domains, and projection domains still fail closed.
+func RegisterEmbeddedRulePackDomain(domain Domain, lane string) (func(), error) {
+	if !rulePackDomainRE.MatchString(string(domain)) {
+		return nil, fmt.Errorf("rule-pack domain %q must match %s", domain, rulePackDomainRE)
+	}
+	if !IsCanonicalWorkerLane(lane) {
+		return nil, fmt.Errorf("rule-pack domain %q names unknown worker lane %q", domain, lane)
+	}
+	if _, static := knownDomains[domain]; static {
+		existing, ok := staticWorkerLane(domain)
+		if !ok {
+			return nil, fmt.Errorf("built-in reducer domain %q has no static worker lane", domain)
+		}
+		if existing != lane {
+			return nil, fmt.Errorf("embedded rule-pack domain %q declares worker_lane %q, want built-in lane %q", domain, lane, existing)
+		}
+		return func() {}, nil
+	}
+	return RegisterRulePackDomain(domain, lane)
+}
+
 // RulePackLane returns the worker lane a rule-pack-registered domain is
 // assigned to.
 func RulePackLane(domain Domain) (string, bool) {

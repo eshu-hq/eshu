@@ -32,7 +32,7 @@ gen_doc="go/internal/facts/FACT_KIND_REGISTRIES.md"
 gen_yaml="specs/fact-kind-registry.v1.yaml"
 gen_retract="go/internal/storage/cypher/retractable_pack_surfaces.generated.go"
 shard="specs/generated/fact-kind-registry-contracts.d/kinds/aws/resource.yaml"
-pack_shard="specs/generated/fact-kind-registry-contracts.d/bindings/pack/s3_logs_to.yaml"
+pack_shard="specs/generated/fact-kind-registry-contracts.d/bindings/pack/s3_logs_to_aws.yaml"
 for path in "$gen_go" "$gen_doc" "$gen_yaml" "$gen_retract" "$shard" "$pack_shard"; do
   if [ ! -f "$path" ]; then
     printf 'fact-kind-registry: expected generated file %s not found\n' "$path" >&2

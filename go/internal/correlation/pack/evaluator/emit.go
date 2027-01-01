@@ -58,8 +58,11 @@ func (r *run) emitAll(cands []*candidate) ([]Intent, error) {
 }
 
 func sameContent(a, b Intent) bool {
+	if a.Kind != IntentNode && a.Kind != IntentEdge && a.RetractionKey != b.RetractionKey {
+		return false
+	}
 	return a.Label == b.Label && a.From == b.From && a.To == b.To && a.TruthLevel == b.TruthLevel &&
-		a.RetractionKey == b.RetractionKey && maps.Equal(a.Properties, b.Properties)
+		maps.Equal(a.Properties, b.Properties)
 }
 
 // explain attaches each explain rule's message and resolved fields to the
@@ -176,14 +179,22 @@ func (r *run) render(c *candidate, o pack.Output) (Intent, bool) {
 	if !ok {
 		return Intent{}, false
 	}
-	if len(o.Properties) > 0 {
-		in.Properties = make(map[string]string, len(o.Properties))
+	if len(o.Properties) > 0 || len(o.OptionalProperties) > 0 {
+		in.Properties = make(map[string]string, len(o.Properties)+len(o.OptionalProperties))
 		for name, e := range o.Properties {
 			v, found := evalExpr(e, c.scope, r.rc)
 			if !found {
 				return Intent{}, false
 			}
 			in.Properties[name] = v
+		}
+		for name, e := range o.OptionalProperties {
+			if v, found := evalExpr(e, c.scope, r.rc); found {
+				in.Properties[name] = v
+			}
+		}
+		if len(in.Properties) == 0 {
+			in.Properties = nil
 		}
 	}
 	return in, true

@@ -17,4 +17,10 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `s3_external_principal_grant` | `collector-aws-cloud` | `grant/s3grant_handle_s3_external_principal` | `GET /api/v0/secrets-iam/posture-summary` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_principal_grant.v1.schema.json` |
+| `s3_external_principal_grant` | `collector-aws-cloud` | `none ()` | `GET /api/v0/secrets-iam/posture-summary` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_principal_grant.v1.schema.json` |
+
+## Correlation pack bindings
+
+| Kind | Pack bindings |
+| --- | --- |
+| `s3_external_principal_grant` | `pack/s3_external_principal_grant_s3_external_principal_grant` |

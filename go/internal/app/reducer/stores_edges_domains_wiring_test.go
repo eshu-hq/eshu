@@ -34,15 +34,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
 	awslateral "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/lateral"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -648,25 +647,24 @@ func (f *readyLateralAndLogsWiringDB) QueryContext(ctx context.Context, query st
 	return f.fakeReducerDB.QueryContext(ctx, query, args...)
 }
 
-func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
+func TestBuildReducerServiceWiresLateralAndBundledRulePackWriters(t *testing.T) {
 	t.Parallel()
 
-	// Structural check: canonicalGraphWriters constructs both Phase 2 writers
-	// and NewDefaultRegistry attaches them onto the wired handlers.
+	// Structural check: canonicalGraphWriters constructs the Phase 2 lateral
+	// writer and the generic rule-pack writers, and NewDefaultRegistry attaches
+	// them onto the wired handlers.
 	writers := appgraph.NewCanonicalWritersWithGates(stubGraphExecutor{}, stubCypherReader{}, 0, (*graphowner.Gate)(nil), (*graphowner.LockOnlyGate)(nil), search.On)
 	if writers.VPCLateralReachability == nil {
-		t.Fatal("appgraph.NewCanonicalWritersWithGates().vpcLateralReachability = nil, want non-nil")
+		t.Fatal("appgraph.NewCanonicalWritersWithGates().VPCLateralReachability = nil, want non-nil")
 	}
-	if writers.UnifiedLogsTo == nil {
-		t.Fatal("appgraph.NewCanonicalWritersWithGates().unifiedLogsTo = nil, want non-nil")
+	if writers.GenericNode == nil || writers.GenericEdge == nil || writers.GenericNodeProperty == nil {
+		t.Fatal("appgraph.NewCanonicalWritersWithGates() generic rule-pack writers must be non-nil")
 	}
 
 	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
 		FactLoader:                      factstore.NewFactStore(nil),
 		SecurityGroupReachabilityWriter: writers.SecurityGroupReachability,
 		VPCLateralReachabilityWriter:    writers.VPCLateralReachability,
-		S3LogsToEdgeWriter:              writers.S3LogsToEdge,
-		UnifiedLogsToWriter:             writers.UnifiedLogsTo,
 	})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry() error = %v", err)
@@ -684,21 +682,9 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 		t.Fatal("SecurityGroupReachabilityMaterializationHandler.LateralWriter = nil, want non-nil")
 	}
 
-	logsDef, ok := reg.Definition(reducer.DomainS3LogsToMaterialization)
-	if !ok {
-		t.Fatalf("missing domain %s", reducer.DomainS3LogsToMaterialization)
-	}
-	logsHandler, ok := logsDef.Handler.(logging.S3LogsToMaterializationHandler)
-	if !ok {
-		t.Fatalf("handler type = %T, want s3logsto.S3LogsToMaterializationHandler", logsDef.Handler)
-	}
-	if logsHandler.UnifiedWriter == nil {
-		t.Fatal("S3LogsToMaterializationHandler.UnifiedWriter = nil, want non-nil")
-	}
-
-	// Production wiring proof: drive buildReducerService's wired Executor for
-	// both domains with AttemptCount=2 (forcing retract on Phase 2 writers) and
-	// confirm both Phase 2 retract statements reach the graph executor.
+	// Production wiring proof: buildReducerService loads the embedded AWS pilot
+	// rule packs and wires them onto rulepack.Handler backed by Generic* writers,
+	// and drives LateralWriter retract on SecurityGroupReachabilityMaterializationHandler.
 	database := &readyLateralAndLogsWiringDB{}
 	recorder := &recordingLateralAndLogsCypherExecutor{}
 	service, err := buildReducerService(
@@ -716,35 +702,59 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
 
-	now := time.Date(2026, time.December, 7, 21, 0, 0, 0, time.UTC)
+	packs, err := loadRulePacks(func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("loadRulePacks() error = %v", err)
+	}
+	defaultH := buildDefaultHandlers(defaultHandlersInput{
+		database:                 database,
+		factStore:                factstore.NewFactStore(database),
+		graphWriters:             writers,
+		projectedSourceEdgeStore: valueflow.NewProjectedSourceEdgeStore(database),
+		rulePacks:                packs,
+		getenv:                   func(string) string { return "" },
+	})
+	fullReg, err := registry.NewDefaultRegistry(defaultH)
+	if err != nil {
+		t.Fatalf("NewDefaultRegistry(with bundled rule packs) error = %v", err)
+	}
 	for _, domain := range []reducercontract.Domain{
-		reducer.DomainSecurityGroupReachabilityMaterialization,
+		reducer.DomainEC2UsesProfileMaterialization,
+		reducer.DomainIAMInstanceProfileRoleMaterialization,
+		reducer.DomainS3ExternalPrincipalGrantMaterialization,
 		reducer.DomainS3LogsToMaterialization,
+		reducer.DomainEC2BlockDeviceKMSPostureMaterialization,
 	} {
-		intent := reducercontract.Intent{
-			IntentID:        "intent-wiring-" + string(domain),
-			ScopeID:         "scope-123",
-			GenerationID:    "generation-456",
-			SourceSystem:    "aws_cloud",
-			Domain:          domain,
-			Cause:           "wiring verification",
-			EntityKeys:      []string{"scope-123"},
-			RelatedScopeIDs: []string{"scope-123"},
-			AttemptCount:    2,
-			EnqueuedAt:      now,
-			AvailableAt:     now,
-			Status:          reducer.IntentStatusPending,
+		def, ok := fullReg.Definition(domain)
+		if !ok {
+			t.Fatalf("bundled rule-pack domain %s not registered", domain)
 		}
-		if _, execErr := service.Executor.Execute(context.Background(), intent); execErr != nil {
-			t.Fatalf("service.Executor.Execute(%s) error = %v", domain, execErr)
+		if _, ok := def.Handler.(rulepack.Handler); !ok {
+			t.Fatalf("domain %s handler type = %T, want rulepack.Handler", domain, def.Handler)
 		}
+	}
+
+	now := time.Date(2026, time.December, 7, 21, 0, 0, 0, time.UTC)
+	intent := reducercontract.Intent{
+		IntentID:        "intent-wiring-" + string(reducer.DomainSecurityGroupReachabilityMaterialization),
+		ScopeID:         "scope-123",
+		GenerationID:    "generation-456",
+		SourceSystem:    "aws_cloud",
+		Domain:          reducer.DomainSecurityGroupReachabilityMaterialization,
+		Cause:           "wiring verification",
+		EntityKeys:      []string{"scope-123"},
+		RelatedScopeIDs: []string{"scope-123"},
+		AttemptCount:    2,
+		EnqueuedAt:      now,
+		AvailableAt:     now,
+		Status:          reducer.IntentStatusPending,
+	}
+	if _, execErr := service.Executor.Execute(context.Background(), intent); execErr != nil {
+		t.Fatalf("service.Executor.Execute(%s) error = %v", intent.Domain, execErr)
 	}
 
 	if !recorder.hasStatement(awslateral.RetractVPCLateralReachabilityEdgesCypher, "reducer/vpc-lateral-reachability") {
 		t.Fatal("production buildReducerService wiring did not invoke LateralWriter retract on SecurityGroupReachabilityMaterializationHandler")
-	}
-	if !recorder.hasStatement(awslogs.RetractUnifiedLogsToEdgesCypher, logging.UnifiedLogsToEvidenceSource()) {
-		t.Fatal("production buildReducerService wiring did not invoke UnifiedWriter retract on S3LogsToMaterializationHandler")
 	}
 }
 

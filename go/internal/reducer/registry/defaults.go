@@ -30,18 +30,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
-	iaminstprofile "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
 	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
@@ -437,30 +432,6 @@ type DefaultHandlers struct {
 	// nodes.
 	IAMCanAssumeEdgeWriter permissions.IAMCanAssumeEdgeWriter
 
-	// S3LogsToEdgeWriter projects s3_bucket_posture logging_target_bucket fields
-	// into canonical LOGS_TO edges between S3 bucket CloudResource nodes (issue
-	// #1144 PR2). It must be non-nil alongside factload.FactLoader for the registry to
-	// register reducercontract.DomainS3LogsToMaterialization; missing either one would drop every
-	// LOGS_TO materialization intent before it reaches the graph. The handler
-	// also gates on ReadinessLookup so edges never resolve against uncommitted
-	// nodes.
-	S3LogsToEdgeWriter logging.S3LogsToEdgeWriter
-
-	// UnifiedLogsToWriter persists Phase 2 metadata-only LOGS_TO edges across
-	// ELBv2, WAFv2, VPC Flow Logs, and CloudTrail (Cloudflare Logpush is
-	// deferred to #12303). Optional; nil keeps Phase 1-only behavior.
-	UnifiedLogsToWriter logging.UnifiedLogsToWriter
-
-	// S3ExternalPrincipalGrantWriter projects metadata-only
-	// s3_external_principal_grant facts into canonical ExternalPrincipal nodes
-	// and GRANTS_ACCESS_TO edges (issue #1231). It must be non-nil alongside
-	// factload.FactLoader for the registry to register
-	// reducercontract.DomainS3ExternalPrincipalGrantMaterialization; missing either one would
-	// drop every external-principal grant intent before it reaches graph truth.
-	// The handler also gates on ReadinessLookup so source S3 buckets resolve only
-	// after CloudResource nodes commit.
-	S3ExternalPrincipalGrantWriter grant.S3ExternalPrincipalGrantWriter
-
 	// RDSPostureNodeWriter projects rds_instance_posture facts onto existing RDS
 	// CloudResource nodes (issue #1233). It must be non-nil alongside factload.FactLoader
 	// for the registry to register reducercontract.DomainRDSPostureMaterialization; missing either
@@ -479,36 +450,6 @@ type DefaultHandlers struct {
 	// uncommitted EC2 instance CloudResource node, and it never creates a
 	// node — a missing uid is always a no-op.
 	EC2InstanceIdentityNodeWriter instance.EC2InstanceIdentityNodeWriter
-	// EC2UsesProfileEdgeWriter projects ec2_instance_posture instance_profile_arn
-	// into canonical USES_PROFILE edges between an EC2 instance CloudResource node
-	// and the IAM instance-profile CloudResource node it uses (issue #1146 PR-B). It
-	// must be non-nil alongside factload.FactLoader for the registry to register
-	// reducercontract.DomainEC2UsesProfileMaterialization; missing either one would drop every
-	// USES_PROFILE materialization intent before it reaches the graph. The handler
-	// gates on a DUAL readiness lookup — both the EC2 instance node phase and the
-	// IAM instance-profile node phase — so edges never resolve against an endpoint
-	// that has not committed.
-	EC2UsesProfileEdgeWriter profile.EC2UsesProfileEdgeWriter
-
-	// IAMInstanceProfileRoleEdgeWriter projects IAM instance-profile role_arns
-	// into canonical HAS_ROLE edges between IAM instance-profile and role
-	// CloudResource nodes (issue #1299). It must be non-nil alongside factload.FactLoader
-	// for the registry to register reducercontract.DomainIAMInstanceProfileRoleMaterialization;
-	// missing either one would drop every HAS_ROLE materialization intent before it
-	// reaches graph truth. The handler also gates on ReadinessLookup so edges never
-	// resolve against uncommitted IAM nodes.
-	IAMInstanceProfileRoleEdgeWriter iaminstprofile.IAMInstanceProfileRoleEdgeWriter
-
-	// EC2BlockDeviceKMSPostureNodeWriter derives EC2 block-device KMS posture
-	// from ec2_instance_posture block devices joined to EBS volume and KMS facts,
-	// then writes reducer-owned properties onto existing EC2 CloudResource nodes
-	// (issue #1304). It must be non-nil alongside factload.FactLoader for the registry to
-	// register reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization; missing either one
-	// would drop every posture intent before it reaches graph truth. The handler
-	// gates on a DUAL readiness lookup — the EC2 instance node phase plus the
-	// EBS/KMS CloudResource node phase — so properties never write against
-	// uncommitted node truth.
-	EC2BlockDeviceKMSPostureNodeWriter encryption.EC2BlockDeviceKMSPostureNodeWriter
 
 	// S3InternetExposureNodeWriter derives s3_bucket_posture internet exposure
 	// state and writes reducer-owned properties onto existing S3 CloudResource

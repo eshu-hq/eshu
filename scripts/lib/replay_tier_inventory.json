@@ -35,7 +35,7 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go": {
-      "sha256": "837be70fc588a6543edfc9654ce34e02186628851227ba80e19c40dd140a3259",
+      "sha256": "4e7405d78739b7c2874da2cf8c88a464cf14e8aa97270569231d85d65b23a6fa",
       "tests": [
         "TestReducerCloudEdgeRetractGraphTruth"
       ]
@@ -138,7 +138,7 @@
       ]
     },
     "go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go": {
-      "sha256": "6c12205595b375b026ff91f47e3414f1991ead797f46c7f84650147f1822abd7",
+      "sha256": "1b16a94831c404d7b3680fb462cefd7811c858445dfbabec56fa89ee1318cb48",
       "tests": [
         "TestReducerWorkloadUsesEdgeRetractGraphTruth"
       ]

@@ -125,19 +125,15 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 
 	// IAM materialization. iam_can_perform / iam_can_assume are two of the
 	// five families #6181 named by inspection.
-	"WriteIAMCanPerformEdges":          "iam_can_perform",
-	"WriteIAMBroadGrants":              "iam_broad_grant",
-	"WriteIAMCanAssumeEdges":           "iam_can_assume",
-	"WriteIAMEscalationEdges":          "iam_escalation",
-	"WriteIAMInstanceProfileRoleEdges": "iam_instance_profile_role",
+	"WriteIAMCanPerformEdges": "iam_can_perform",
+	"WriteIAMBroadGrants":     "iam_broad_grant",
+	"WriteIAMCanAssumeEdges":  "iam_can_assume",
+	"WriteIAMEscalationEdges": "iam_escalation",
 
 	// AWS resource / relationship materialization.
 	"WriteCloudResourceEdges":               "cloud_resource",
 	"WriteCloudResourceContainerImageEdges": "cloud_resource_container_image",
 	"WriteDerivedOwnershipEdges":            "cloud_resource_derived_ownership",
-	"WriteEC2UsesProfileEdges":              "ec2_uses_profile",
-	"WriteS3LogsToEdges":                    "s3_logs_to",
-	"WriteUnifiedLogsToEdges":               "unified_logs_to",
 	"WriteVPCLateralReachabilityEdges":      "vpc_lateral_reachability",
 	"WriteWorkloadCloudRelationshipEdges":   "workload_cloud_relationship",
 
@@ -219,15 +215,26 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteDocumentGraph":                    "documentation_document_graph",
 	"WriteCloudAuthenticatesVaultRoleEdges": "cloud_authenticates_vault_role",
 
-	// The six ports whose names do not carry their family. Each is a real
+	// The five ports whose names do not carry their family. Each is a real
 	// production write site, not a dead port; each MERGEs the relationship
 	// named beside it.
-	"WriteCodeInterprocEvidence":     "code_interproc_evidence",          // TAINT_FLOWS_TO
-	"WriteCodeTaintEvidence":         "code_taint_evidence",              // HAS_TAINT_EVIDENCE
-	"WriteIncidentRoutingEvidence":   "incident_routing_evidence",        // incident -> routing
-	"WriteS3ExternalPrincipalGrants": "s3_external_principal_grant",      // bucket -> external principal
-	"WriteKubernetesNamespaceNodes":  "kubernetes_namespace_environment", // TARGETS_ENVIRONMENT
-	"WriteSemanticEntities":          "semantic_entity_containment",      // CONTAINS
+	"WriteCodeInterprocEvidence":    "code_interproc_evidence",          // TAINT_FLOWS_TO
+	"WriteCodeTaintEvidence":        "code_taint_evidence",              // HAS_TAINT_EVIDENCE
+	"WriteIncidentRoutingEvidence":  "incident_routing_evidence",        // incident -> routing
+	"WriteKubernetesNamespaceNodes": "kubernetes_namespace_environment", // TARGETS_ENVIRONMENT
+	"WriteSemanticEntities":         "semantic_entity_containment",      // CONTAINS
+}
+
+// rulePackDirectMaterializedEdgeFamilies lists direct materialized-edge
+// families migrated from bespoke Go writers onto DeclarativeRulePackHandler +
+// GenericEdgeWriter (#13750). They carry no dedicated per-family Go write port
+// anymore, so DirectMaterializedEdgeFamilies includes them explicitly so Ifá
+// coverage and family-registry lockstep continue covering them end to end.
+var rulePackDirectMaterializedEdgeFamilies = []string{
+	"ec2_uses_profile",
+	"iam_instance_profile_role",
+	"s3_external_principal_grant",
+	"s3_logs_to",
 }
 
 // directMaterializedEdgeNodeOnlyPorts are the reducer graph-write ports that
@@ -279,7 +286,6 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteEC2InstanceNodes":                   "EC2Instance",
 	"WriteEC2InstanceIdentityNodes":           "EC2InstanceIdentity",
 	"WriteEC2InternetExposureNodes":           "EC2InternetExposure",
-	"WriteEC2BlockDeviceKMSPostureNodes":      "EC2BlockDeviceKMSPosture",
 	"WriteRDSPostureNodes":                    "RDSPosture",
 	"WriteS3InternetExposureNodes":            "S3InternetExposure",
 	"WriteIndirectExposureNodes":              "IndirectExposure",
@@ -332,9 +338,16 @@ func SharedProjectionEdgeWritePort() string {
 // the cross-half misplacement the split exists to prevent — reached, this
 // time, by a maintainer doing what the comment said.
 func DirectMaterializedEdgeFamilies() []string {
-	seen := make(map[string]struct{}, len(directMaterializedEdgeFamilyByPort))
-	out := make([]string, 0, len(directMaterializedEdgeFamilyByPort))
+	seen := make(map[string]struct{})
+	var out []string
 	for _, family := range directMaterializedEdgeFamilyByPort {
+		if _, dup := seen[family]; dup {
+			continue
+		}
+		seen[family] = struct{}{}
+		out = append(out, family)
+	}
+	for _, family := range rulePackDirectMaterializedEdgeFamilies {
 		if _, dup := seen[family]; dup {
 			continue
 		}

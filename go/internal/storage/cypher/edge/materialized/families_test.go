@@ -438,7 +438,7 @@ func TestSingleTypeMaterializedEdgeTypesIncludesTerraformStateCloud(t *testing.T
 	}
 }
 
-func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndUnifiedLogs(t *testing.T) {
+func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndRulePackPilots(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -446,7 +446,10 @@ func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndUnifiedLogs(t *testing
 		edgeType string
 	}{
 		{family: "vpc_lateral_reachability", edgeType: "CAN_REACH_LATERALLY"},
-		{family: "unified_logs_to", edgeType: "LOGS_TO"},
+		{family: "ec2_uses_profile", edgeType: "USES_PROFILE"},
+		{family: "iam_instance_profile_role", edgeType: "HAS_ROLE"},
+		{family: "s3_external_principal_grant", edgeType: "GRANTS_ACCESS_TO"},
+		{family: "s3_logs_to", edgeType: "LOGS_TO"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.family, func(t *testing.T) {
@@ -463,5 +466,8 @@ func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndUnifiedLogs(t *testing
 				t.Fatalf("family %q missing RetractCypher or IdentityCypher", tc.family)
 			}
 		})
+	}
+	if _, ok := SingleTypeMaterializedEdgeTypes("unified_logs_to"); ok {
+		t.Fatal("SingleTypeMaterializedEdgeTypes(\"unified_logs_to\") reported ok=true, want false after migration into s3_logs_to")
 	}
 }

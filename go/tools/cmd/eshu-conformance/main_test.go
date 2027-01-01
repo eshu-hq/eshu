@@ -86,8 +86,8 @@ func TestCLICorrelationDSLListCellsJSONAndShards(t *testing.T) {
 	if !report.Passed() || report.Suite != "correlation-dsl" || len(report.Checks) != 6 {
 		t.Fatalf("unexpected report: %+v", report)
 	}
-	if !strings.Contains(report.Checks[0].Detail, "validated 21 pack(s)") {
-		t.Fatalf("schema-validation detail = %q, want 21 packs validated", report.Checks[0].Detail)
+	if !strings.Contains(report.Checks[0].Detail, "validated 26 pack(s)") {
+		t.Fatalf("schema-validation detail = %q, want 26 packs validated", report.Checks[0].Detail)
 	}
 
 	stdout.Reset()

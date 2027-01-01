@@ -57,3 +57,32 @@ func TestRegisterRulePackDomainMakesDomainKnown(t *testing.T) {
 		t.Fatal("domain still known after undo")
 	}
 }
+
+func TestRegisterEmbeddedRulePackDomainAllowsBuiltinAndRejectsInvalid(t *testing.T) {
+	undo, err := RegisterEmbeddedRulePackDomain(DomainS3LogsToMaterialization, WorkerLaneCloudInfra)
+	if err != nil {
+		t.Fatalf("embedded built-in domain rejected: %v", err)
+	}
+	undo()
+	if _, err := RegisterEmbeddedRulePackDomain("Bad-Domain", WorkerLaneCloudInfra); err == nil {
+		t.Fatal("bad identifier accepted")
+	}
+	if _, err := RegisterEmbeddedRulePackDomain(DomainS3LogsToMaterialization, "reducer-unknown"); err == nil {
+		t.Fatal("unknown lane accepted")
+	}
+	if _, err := RegisterEmbeddedRulePackDomain(DomainS3LogsToMaterialization, WorkerLaneCorrelation); err == nil {
+		t.Fatal("mismatched static lane accepted for built-in domain")
+	}
+	if _, err := RegisterEmbeddedRulePackDomain(DomainCodeCalls, WorkerLaneCloudInfra); err == nil {
+		t.Fatal("projection domain accepted")
+	}
+	const novel Domain = "rp_embedded_novel"
+	undoNovel, err := RegisterEmbeddedRulePackDomain(novel, WorkerLaneCloudInfra)
+	if err != nil {
+		t.Fatalf("novel embedded domain rejected: %v", err)
+	}
+	defer undoNovel()
+	if err := novel.Validate(); err != nil {
+		t.Fatalf("novel embedded domain did not validate: %v", err)
+	}
+}

@@ -1,0 +1,106 @@
+api_version: correlation-pack/v1
+metadata:
+  name: ec2_uses_profile
+  version: 1.0.0
+  domain: ec2_uses_profile_materialization
+  description: Joins EC2 instance posture facts to scanned IAM instance-profile resources to emit USES_PROFILE edges.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: postures
+    fact_kind: ec2_instance_posture
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: profiles_by_arn
+    rules: [extract-profile-arn, extract-profile-resource-id]
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-instance-profile-ref
+    kind: extract_key
+    input: postures
+    when:
+      op: exists
+      left: {ref: fact.attributes.instance_profile_arn, normalize: [{op: trim}]}
+    key: {ref: fact.attributes.instance_profile_arn, normalize: [{op: trim}]}
+  - name: extract-profile-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_instance_profile}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: extract-profile-resource-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_iam_instance_profile}}
+        - {op: exists, left: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: match-profile
+    kind: match
+    left: extract-instance-profile-ref
+    index: profiles_by_arn
+    max_matches: 2
+  - name: admit-uses-profile
+    kind: admit
+    match: match-profile
+    when:
+      op: all_of
+      of:
+        - {op: exists, left: {coalesce: [{ref: left.attributes.instance_id}, {ref: left.attributes.arn}]}}
+        - {op: exists, left: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-uses-profile
+    kind: derive
+    from: admit-uses-profile
+    emit: [uses-profile-edge]
+  - name: explain-uses-profile
+    kind: explain
+    for: admit-uses-profile
+    message: ec2 instance posture instance_profile_arn matched scanned IAM instance profile
+outputs:
+  - name: uses-profile-edge
+    kind: edge
+    label: USES_PROFILE
+    from:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: left.attributes.account_id}
+          region: {ref: left.attributes.region}
+          resource_id: {coalesce: [{ref: left.attributes.instance_id}, {ref: left.attributes.arn}]}
+          resource_type: {coalesce: [{ref: left.attributes.resource_type}, {literal: aws_ec2_instance}]}
+    to:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.arn}]}
+          resource_type: {literal: aws_iam_instance_profile}
+    properties:
+      resolution_mode: {literal: arn}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: ec2_uses_profile
+      parts: [{ref: left.id}]

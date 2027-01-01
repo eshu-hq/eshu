@@ -27,10 +27,10 @@ func (r *boltPostureExistenceReader) Run(ctx context.Context, cypher string, par
 // TestLivePostureNodeWritersPersistAndNeverCreate is the committed live
 // discriminating regression for issue #5652: on the pinned production
 // NornicDB image (nornicdb-cpu-bge:v1.1.11), a bare-MATCH-anchored UNWIND SET
-// silently drops its write. It drives each of the four production posture
-// node writers (EC2 internet exposure, EC2 block-device KMS posture, RDS
-// posture, S3 internet exposure) through the real Bolt driver and proves, by
-// read-back in a separate transaction:
+// silently drops its write. It drives each of the three remaining bespoke
+// posture node writers (EC2 internet exposure, RDS posture, S3 internet
+// exposure) through the real Bolt driver and proves, by read-back in a
+// separate transaction:
 //
 //  1. The write persists for a CloudResource uid the reader confirms exists
 //     (the fix: MERGE-anchored SET, filtered by a prior existence read).
@@ -66,23 +66,6 @@ func TestLivePostureNodeWritersPersistAndNeverCreate(t *testing.T) {
 					{"uid": missingUID, "state": "exposed", "internet_exposed": true, "reason": "sg-0.0.0.0/0", "source_fact_id": "fact-2"},
 				}
 				return w.WriteEC2InternetExposureNodes(ctx, rows, "scope-5652", "gen-5652", "reducer/ec2-internet-exposure")
-			},
-		},
-		{
-			name:             "ec2_block_device_kms_posture",
-			readBackProperty: "ec2_block_device_kms_state",
-			write: func(ctx context.Context, existingUID, missingUID string) error {
-				w := NewEC2BlockDeviceKMSPostureNodeWriter(executor, reader, 0)
-				row := func(uid string) map[string]any {
-					return map[string]any{
-						"uid": uid, "state": "unencrypted", "reason": "volume-not-encrypted",
-						"volume_count": int64(1), "encrypted_volume_count": int64(0),
-						"unencrypted_volume_count": int64(1), "unresolved_volume_count": int64(0),
-						"kms_key_count": int64(0), "volume_ids": []string{"vol-1"}, "kms_key_ids": []string{},
-						"source_fact_id": "fact-1",
-					}
-				}
-				return w.WriteEC2BlockDeviceKMSPostureNodes(ctx, []map[string]any{row(existingUID), row(missingUID)}, "scope-5652", "gen-5652", "reducer/ec2-block-device-kms-posture")
 			},
 		},
 		{

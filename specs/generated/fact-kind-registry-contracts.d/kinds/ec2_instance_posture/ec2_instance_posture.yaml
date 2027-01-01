@@ -8,10 +8,11 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - encryption/ec2blockkms_handle_ec2_instance_posture
     - exposure/internetexposure_handle_ec2_instance_posture
     - group/secgroup_handle_ec2_instance_posture
     - instance/ec2instance_handle_ec2_posture
-    - profile/ec2usesprofile_handle_ec2_instance_posture
     - tfstate/handle_ec2_instance_posture
+pack_bindings:
+    - pack/ec2_block_device_kms_posture_ec2_instance_posture
+    - pack/ec2_uses_profile_ec2_instance_posture
 declaration: go/internal/facts/cloud/ec2_instance_posture.go:73

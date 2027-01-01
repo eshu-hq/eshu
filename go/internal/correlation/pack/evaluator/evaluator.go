@@ -120,7 +120,7 @@ func (r *run) admitFanoutByLeft() map[string]int {
 	}
 	byLeft := make(map[string]int)
 	for _, rule := range r.p.Rules {
-		if rule.Kind == pack.RuleKindMatch {
+		if rule.Kind == pack.RuleKindMatch || rule.Kind == pack.RuleKindRollup {
 			if n := byMatch[rule.Name]; n > 0 {
 				byLeft[rule.Left] += n
 			}
@@ -168,6 +168,11 @@ func (r *run) execute() (Result, error) {
 	for _, rule := range r.p.Rules {
 		if rule.Kind == pack.RuleKindMatch {
 			r.matches[rule.Name] = r.match(rule)
+		}
+	}
+	for _, rule := range r.p.Rules {
+		if rule.Kind == pack.RuleKindRollup {
+			r.matches[rule.Name] = r.rollup(rule)
 		}
 	}
 	if err := r.checkDecisionLimit(); err != nil {

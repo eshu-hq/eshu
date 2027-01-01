@@ -21,7 +21,7 @@ graph writer:
 | `aws_cloud_runtime_drift` | `aws_cloud_runtime_drift_cost_test.go` | `awscloud.PostgresAWSCloudRuntimeDriftWriter` | `eshu_dp_postgres_query_duration_seconds` (observation count) |
 | `ec2_instance_node_materialization` | `ec2_instance_node_cost_test.go` | `storage/cypher.EC2InstanceNodeWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `rds_posture_materialization` | `rds_posture_cost_test.go` | `storage/cypher.RDSPostureNodeWriter` | `eshu_dp_neo4j_batches_executed_total` |
-| `s3_external_principal_grant_materialization` | `s3_external_principal_grant_cost_test.go` | `storage/cypher.S3ExternalPrincipalGrantWriter` | `eshu_dp_neo4j_batches_executed_total` |
+| `s3_external_principal_grant_materialization` | `s3_external_principal_grant_cost_test.go` | `storage/cypher/generic.GenericNodeWriter` + `GenericEdgeWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `s3_internet_exposure_materialization` | `s3_internet_exposure_cost_test.go` | `storage/cypher.S3InternetExposureNodeWriter` | `eshu_dp_neo4j_batches_executed_total` |
 | `secrets_iam_trust_chain` | `secrets_iam_graph_cost_test.go` | `storage/cypher.SecretsIAMGraphWriter` (writer-level only, ADR governance-gated) | `eshu_dp_neo4j_batches_executed_total` |
 | `azure_resource_materialization` | `azure_resource_materialization_cost_test.go` | `graphowner.CloudResourceGatedWriter` (shared `cypher.CloudResourceNodeWriter`) | `eshu_dp_neo4j_batches_executed_total` |
@@ -87,7 +87,7 @@ drift from what production records.
 materialization
 (`testdata/cassettes/replayoffline/nested-directory-tree.json`). Every other
 domain's writer (`SemanticEntityWriter`, `EdgeWriter`, `EC2InstanceNodeWriter`,
-`RDSPostureNodeWriter`, `S3ExternalPrincipalGrantWriter`,
+`RDSPostureNodeWriter`, `GenericNodeWriter`/`GenericEdgeWriter`,
 `S3InternetExposureNodeWriter`, `SecretsIAMGraphWriter`,
 `PostgresAWSCloudRuntimeDriftWriter`) operates over flat rows or candidates,
 not a `CanonicalMaterialization`, so their deterministic input is an
@@ -106,7 +106,7 @@ counts**:
 - `aws-cloud-runtime-drift.cost-budget.json`: `eshu_dp_postgres_query_duration_seconds: 2`, `statements_executed: 2`.
 - `ec2-instance-node-materialization.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 1`, `statements_executed: 1`.
 - `rds-posture-materialization.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 1`, `statements_executed: 1`.
-- `s3-external-principal-grant-materialization.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 1`, `statements_executed: 1`.
+- `s3-external-principal-grant-materialization.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 2`, `statements_executed: 2`.
 - `s3-internet-exposure-materialization.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 1`, `statements_executed: 1`.
 - `secrets-iam-trust-chain.cost-budget.json`: `eshu_dp_neo4j_batches_executed_total: 1`, `statements_executed: 1`.
 

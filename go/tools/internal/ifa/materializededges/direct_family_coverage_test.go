@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	obswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
@@ -515,6 +517,37 @@ func TestGuardedDirectFamiliesStillCarryTheirWaivers(t *testing.T) {
 		}
 		if got := waived[entry.Family]; got != 0 {
 			t.Errorf("family %q is marked live-proven but still carries %d waiver row(s); a proven family claims no exemption", entry.Family, got)
+		}
+	}
+}
+
+func TestEvaluateBundledRulePackEdgesErrorsAndOduResolvers(t *testing.T) {
+	t.Parallel()
+
+	if _, _, err := evaluateBundledRulePackEdges(reducercontract.Domain("unknown_rulepack_domain"), nil); err == nil {
+		t.Fatal("evaluateBundledRulePackEdges(unknown domain) = nil error, want error")
+	}
+	// Empty / unmatched fact list yields zero edges cleanly across all 4 migrated direct packs.
+	for _, domain := range []reducercontract.Domain{
+		reducer.DomainEC2UsesProfileMaterialization,
+		reducer.DomainIAMInstanceProfileRoleMaterialization,
+		reducer.DomainS3ExternalPrincipalGrantMaterialization,
+		reducer.DomainS3LogsToMaterialization,
+	} {
+		cp, intents, err := evaluateBundledRulePackEdges(domain, []facts.Envelope{{
+			ScopeID:       "scope-1",
+			FactKind:      "aws_resource",
+			StableFactKey: "fallback-key-1",
+			Payload:       map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_s3_bucket", "resource_id": "b1"},
+		}})
+		if err != nil {
+			t.Fatalf("evaluateBundledRulePackEdges(%s) error = %v", domain, err)
+		}
+		if cp.EvidenceSource == "" {
+			t.Fatalf("evaluateBundledRulePackEdges(%s) returned empty evidence_source", domain)
+		}
+		if len(intents) != 0 {
+			t.Fatalf("evaluateBundledRulePackEdges(%s) = %d intents, want 0", domain, len(intents))
 		}
 	}
 }

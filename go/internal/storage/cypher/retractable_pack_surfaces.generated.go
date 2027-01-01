@@ -10,10 +10,15 @@ import "github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 
 // correlationPackRetractNodeLabels lists graph node labels emitted by
 // bundled correlation-pack/v1 packs, folded into RetractableNodeEntityLabels().
-var correlationPackRetractNodeLabels []string
+var correlationPackRetractNodeLabels = []string{
+	"ExternalPrincipal",
+}
 
 // correlationPackRetractEdgeTypes lists graph edge types emitted by
 // bundled correlation-pack/v1 packs, folded into RetractableEdgeTypes().
 var correlationPackRetractEdgeTypes = []edgetype.EdgeType{
+	edgetype.EdgeType("GRANTS_ACCESS_TO"),
+	edgetype.EdgeType("HAS_ROLE"),
 	edgetype.EdgeType("LOGS_TO"),
+	edgetype.EdgeType("USES_PROFILE"),
 }

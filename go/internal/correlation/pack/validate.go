@@ -6,7 +6,6 @@ package pack
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -191,13 +190,46 @@ func (v *validator) rulesStructure() error {
 		if _, dup := v.indexes[ix.Name]; dup {
 			return fmt.Errorf("duplicate index name %q", ix.Name)
 		}
-		if src, ok := v.rules[ix.Rule]; !ok || src.Kind != RuleKindExtractKey {
-			return fmt.Errorf("index %q must name an extract_key rule, got %q", ix.Name, ix.Rule)
+		if err := v.indexSources(ix); err != nil {
+			return err
 		}
 		if ix.ConflictPolicy != ConflictFirstWriterWins && ix.ConflictPolicy != ConflictMarkAmbiguous {
 			return fmt.Errorf("index %q has unknown conflict_policy %q", ix.Name, ix.ConflictPolicy)
 		}
 		v.indexes[ix.Name] = ix
+	}
+	return nil
+}
+
+func (v *validator) indexSources(ix Index) error {
+	hasRule, hasRules := ix.Rule != "", len(ix.Rules) > 0
+	if hasRule == hasRules {
+		return fmt.Errorf("index %q must set exactly one of rule or rules", ix.Name)
+	}
+	names := []string{ix.Rule}
+	if hasRules {
+		if len(ix.Rules) > HardMaxFanIn {
+			return fmt.Errorf("index %q has more than %d source rules", ix.Name, HardMaxFanIn)
+		}
+		names = ix.Rules
+	}
+	seen := make(map[string]struct{}, len(names))
+	var scope ScopeMode
+	for _, name := range names {
+		if _, dup := seen[name]; dup {
+			return fmt.Errorf("index %q lists duplicate rule %q", ix.Name, name)
+		}
+		seen[name] = struct{}{}
+		src, ok := v.rules[name]
+		if !ok || src.Kind != RuleKindExtractKey {
+			return fmt.Errorf("index %q must name an extract_key rule, got %q", ix.Name, name)
+		}
+		inScope := v.inputs[src.Input].Scope
+		if scope == "" {
+			scope = inScope
+		} else if scope != inScope {
+			return fmt.Errorf("index %q source rules must share one input scope mode", ix.Name)
+		}
 	}
 	return nil
 }
@@ -232,11 +264,9 @@ func (v *validator) contexts() error {
 		if r.Kind != RuleKindAdmit {
 			continue
 		}
-		// right is excluded: a decision with no usable right side must still
-		// carry a key, or a write admitted by an earlier run could never be
-		// retracted once the join stops matching.
-		scope := maps.Clone(v.admitRoots(r))
-		delete(scope, "right")
+		// Only left, key, and any for_each alias are permitted: a decision with
+		// no usable joined side must still carry a retraction key.
+		scope := v.retractionRoots(r)
 		if err := validateExpr(*p.Retraction.Key, scope, 1, lim.MaxExpressionDepth); err != nil {
 			return fmt.Errorf("retraction.key in the scope of admit rule %q (left refs only): %w", r.Name, err)
 		}
@@ -244,14 +274,43 @@ func (v *validator) contexts() error {
 	return nil
 }
 
-// admitRoots returns the reference roots visible downstream of an admit rule.
-func (v *validator) admitRoots(admit Rule) roots {
-	match := v.rules[admit.Match]
+// matchRoots returns the reference roots visible downstream of a match rule.
+func (v *validator) matchRoots(match Rule) roots {
 	left := v.rules[match.Left]
 	r := roots{"left": {}, "key": {}}
 	if match.Index != "" {
 		r["right"] = struct{}{}
 	}
+	if left.ForEach != nil {
+		r[left.ForEach.As] = struct{}{}
+	}
+	if len(match.Joins) > 0 {
+		r["join_status"] = struct{}{}
+		for _, j := range match.Joins {
+			r[j.As] = struct{}{}
+		}
+	}
+	return r
+}
+
+// admitRoots returns the reference roots visible downstream of an admit rule.
+func (v *validator) admitRoots(admit Rule) roots {
+	src := v.rules[admit.Match]
+	if src.Kind == RuleKindRollup {
+		left := v.rules[src.Left]
+		r := roots{"left": {}, "key": {}, "rollup": {}}
+		if left.ForEach != nil {
+			r[left.ForEach.As] = struct{}{}
+		}
+		return r
+	}
+	return v.matchRoots(src)
+}
+
+func (v *validator) retractionRoots(admit Rule) roots {
+	src := v.rules[admit.Match]
+	left := v.rules[src.Left]
+	r := roots{"left": {}, "key": {}}
 	if left.ForEach != nil {
 		r[left.ForEach.As] = struct{}{}
 	}
@@ -262,13 +321,18 @@ func (v *validator) rule(r Rule, emitted map[string]struct{}) error {
 	lim := v.p.Limits
 	switch r.Kind {
 	case RuleKindExtractKey:
-		if err := onlyFields(r, "input", "key", "for_each"); err != nil {
+		if err := onlyFields(r, "input", "key", "for_each", "when"); err != nil {
 			return err
 		}
 		if _, ok := v.inputs[r.Input]; !ok {
 			return fmt.Errorf("unknown input %q", r.Input)
 		}
 		scope := roots{"fact": {}}
+		if r.When != nil {
+			if err := validatePredicate(*r.When, scope, 1, lim); err != nil {
+				return fmt.Errorf("when: %w", err)
+			}
+		}
 		if fe := r.ForEach; fe != nil {
 			if err := checkRef(fe.Path, scope); err != nil {
 				return err
@@ -276,7 +340,7 @@ func (v *validator) rule(r Rule, emitted map[string]struct{}) error {
 			if err := checkIdent("for_each as", fe.As); err != nil {
 				return err
 			}
-			if slices.Contains([]string{"fact", "left", "right", "key"}, fe.As) {
+			if slices.Contains([]string{"fact", "left", "right", "key", "join_status", "rollup"}, fe.As) {
 				return fmt.Errorf("for_each as %q shadows a reserved name", fe.As)
 			}
 			if fe.Max < 1 || fe.Max > lim.MaxForEach {
@@ -289,24 +353,9 @@ func (v *validator) rule(r Rule, emitted map[string]struct{}) error {
 		}
 		return validateExpr(*r.Key, scope, 1, lim.MaxExpressionDepth)
 	case RuleKindMatch:
-		if err := onlyFields(r, "left", "index", "max_matches"); err != nil {
-			return err
-		}
-		if l, ok := v.rules[r.Left]; !ok || l.Kind != RuleKindExtractKey {
-			return fmt.Errorf("left must name an extract_key rule, got %q", r.Left)
-		}
-		if r.Index != "" {
-			if _, ok := v.indexes[r.Index]; !ok {
-				return fmt.Errorf("unknown index %q", r.Index)
-			}
-		}
-		if r.MaxMatches == nil {
-			return errors.New("max_matches is required")
-		}
-		if bound := min(lim.MaxMatches, HardMaxMatches); *r.MaxMatches < 1 || *r.MaxMatches > bound {
-			return fmt.Errorf("max_matches must be within [1,%d], got %d", bound, *r.MaxMatches)
-		}
-		return nil
+		return v.matchRule(r)
+	case RuleKindRollup:
+		return v.rollup(r)
 	case RuleKindAdmit:
 		return v.admit(r)
 	case RuleKindDerive:
@@ -323,8 +372,8 @@ func (v *validator) admit(r Rule) error {
 	if err := onlyFields(r, "match", "when", "confidence", "min_confidence", "provisional_min_confidence", "group_by"); err != nil {
 		return err
 	}
-	if m, ok := v.rules[r.Match]; !ok || m.Kind != RuleKindMatch {
-		return fmt.Errorf("match must name a match rule, got %q", r.Match)
+	if m, ok := v.rules[r.Match]; !ok || (m.Kind != RuleKindMatch && m.Kind != RuleKindRollup) {
+		return fmt.Errorf("match must name a match or rollup rule, got %q", r.Match)
 	}
 	// Both confidences are required: an omitted one must never read as 0, which
 	// would admit at zero confidence.
@@ -462,6 +511,14 @@ func (v *validator) output(o Output, allowed roots) error {
 	if err := v.exprMap("property", o.Properties, allowed); err != nil {
 		return err
 	}
+	if err := v.exprMap("optional_property", o.OptionalProperties, allowed); err != nil {
+		return err
+	}
+	for name := range o.OptionalProperties {
+		if _, dup := o.Properties[name]; dup {
+			return fmt.Errorf("optional_property %q duplicates a required property", name)
+		}
+	}
 	if o.TruthLevel != "" {
 		if !o.TruthLevel.Valid() {
 			return fmt.Errorf("unknown truth_level %q", o.TruthLevel)
@@ -511,7 +568,9 @@ func onlyFields(r Rule, allowed ...string) error {
 	}
 	present := map[string]bool{
 		"input": r.Input != "", "key": r.Key != nil, "for_each": r.ForEach != nil,
-		"left": r.Left != "", "index": r.Index != "", "max_matches": r.MaxMatches != nil,
+		"left": r.Left != "", "index": r.Index != "", "max_matches": r.MaxMatches != nil, "joins": len(r.Joins) > 0,
+		"items": r.Items != "", "dedup_key": r.DedupKey != nil, "classes": len(r.Classes) > 0,
+		"default_class": r.DefaultClass != "", "default_reason": r.DefaultReason != "", "collect": len(r.Collect) > 0,
 		"match": r.Match != "", "when": r.When != nil, "confidence": r.Confidence != nil,
 		"min_confidence": r.MinConfidence != nil, "provisional_min_confidence": r.ProvisionalMinConfidence != nil,
 		"group_by": r.GroupBy != nil, "from": r.From != "", "emit": len(r.Emit) > 0,

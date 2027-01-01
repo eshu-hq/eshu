@@ -564,10 +564,10 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	}
 }
 
-// TestParityWithEC2BlockDeviceKMSPostureWriter verifies that
+// TestParityWithEC2InternetExposureWriter verifies that
 // GenericNodePropertyWriter matches the never-create existence-gated upsert
-// and scope-fenced REMOVE retract contract of EC2BlockDeviceKMSPostureNodeWriter.
-func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
+// and scope-fenced REMOVE retract contract of EC2InternetExposureNodeWriter.
+func TestParityWithEC2InternetExposureWriter(t *testing.T) {
 	t.Parallel()
 
 	refExec := &recordingGroupExecutor{}
@@ -575,33 +575,33 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 	refReader := &echoingPostureBridge{existing: map[string]bool{"i-1": true}}
 	genReader := &echoingExistenceReader{existing: map[any]bool{"i-1": true}}
 
-	refWriter := ec2.NewEC2BlockDeviceKMSPostureNodeWriter(refExec, refReader, 500)
+	refWriter := ec2.NewEC2InternetExposureNodeWriter(refExec, refReader, 500)
 	genWriter := NewGenericNodePropertyWriterWithExistenceReader(genExec, genReader, 500, search.On)
 
 	rows := []map[string]any{
-		{"uid": "i-1", "state": "encrypted", "reason": "all_cmk", "volume_count": 2, "attributes": map[string]any{"drop": true}},
-		{"uid": "i-missing", "state": "unencrypted", "reason": "no_kms", "volume_count": 1},
+		{"uid": "i-1", "state": "exposed", "internet_exposed": true, "reason": "public_ip", "attributes": map[string]any{"drop": true}},
+		{"uid": "i-missing", "state": "not_exposed", "internet_exposed": false, "reason": "private_subnet"},
 	}
 	spec := NodePropertyWriteSpec{
 		Label:        "CloudResource",
 		IdentityKeys: []string{"uid"},
-		Properties:   []string{"ec2_block_device_kms_state", "ec2_block_device_kms_reason", "ec2_block_device_volume_count"},
+		Properties:   []string{"ec2_internet_exposure_state", "ec2_internet_exposed", "ec2_internet_exposure_reason"},
 		PropertyRowKeys: map[string]string{
-			"ec2_block_device_kms_state":    "state",
-			"ec2_block_device_kms_reason":   "reason",
-			"ec2_block_device_volume_count": "volume_count",
+			"ec2_internet_exposure_state":  "state",
+			"ec2_internet_exposed":         "internet_exposed",
+			"ec2_internet_exposure_reason": "reason",
 		},
-		ProvenancePrefix: "ec2_block_device_kms_",
+		ProvenancePrefix: "ec2_internet_exposure_",
 	}
 	prov := Provenance{
 		ScopeID:        "scope-ec2",
 		GenerationID:   "gen-1",
-		EvidenceSource: "reducer/ec2-block-device-kms-posture",
+		EvidenceSource: "reducer/ec2-internet-exposure",
 		TruthLevel:     TruthLevelDerived,
 	}
 
-	if err := refWriter.WriteEC2BlockDeviceKMSPostureNodes(context.Background(), rows, "scope-ec2", "gen-1", "reducer/ec2-block-device-kms-posture"); err != nil {
-		t.Fatalf("ref WriteEC2BlockDeviceKMSPostureNodes() error = %v", err)
+	if err := refWriter.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-ec2", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("ref WriteEC2InternetExposureNodes() error = %v", err)
 	}
 	if err := genWriter.WriteNodeProperties(context.Background(), spec, rows, prov); err != nil {
 		t.Fatalf("generic WriteNodeProperties() error = %v", err)
@@ -616,16 +616,16 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 	for _, want := range []string{
 		"UNWIND $rows AS row",
 		"MERGE (n:CloudResource {uid: row.uid})",
-		"SET n.ec2_block_device_kms_state = row.state",
-		"n.ec2_block_device_kms_reason = row.reason",
-		"n.ec2_block_device_volume_count = row.volume_count",
-		"n.ec2_block_device_kms_scope_id = row.scope_id",
-		"n.ec2_block_device_kms_generation_id = row.generation_id",
-		"n.ec2_block_device_kms_evidence_source = row.evidence_source",
-		"n.ec2_block_device_kms_truth_level = row.truth_level",
-		"n.ec2_block_device_kms_source_fact_id = row.source_fact_id",
-		"n.ec2_block_device_kms_rule_pack = row.rule_pack",
-		"n.ec2_block_device_kms_rule_pack_version = row.rule_pack_version",
+		"SET n.ec2_internet_exposure_state = row.state",
+		"n.ec2_internet_exposed = row.internet_exposed",
+		"n.ec2_internet_exposure_reason = row.reason",
+		"n.ec2_internet_exposure_scope_id = row.scope_id",
+		"n.ec2_internet_exposure_generation_id = row.generation_id",
+		"n.ec2_internet_exposure_evidence_source = row.evidence_source",
+		"n.ec2_internet_exposure_truth_level = row.truth_level",
+		"n.ec2_internet_exposure_source_fact_id = row.source_fact_id",
+		"n.ec2_internet_exposure_rule_pack = row.rule_pack",
+		"n.ec2_internet_exposure_rule_pack_version = row.rule_pack_version",
 	} {
 		if !strings.Contains(genPropUpsert.Cypher, want) {
 			t.Fatalf("GenericNodePropertyWriter upsert cypher missing %q:\n%s", want, genPropUpsert.Cypher)
@@ -634,9 +634,9 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 	if _, leaked := genRows[0]["attributes"]; leaked {
 		t.Fatal("GenericNodePropertyWriter leaked nested attributes map into emitted row parameters")
 	}
-	if genRows[0]["state"] != "encrypted" || genRows[0]["reason"] != "all_cmk" || genRows[0]["volume_count"] != 2 ||
+	if genRows[0]["state"] != "exposed" || genRows[0]["internet_exposed"] != true || genRows[0]["reason"] != "public_ip" ||
 		genRows[0][PropScopeID] != "scope-ec2" || genRows[0][PropGenerationID] != "gen-1" ||
-		genRows[0][PropEvidenceSource] != "reducer/ec2-block-device-kms-posture" ||
+		genRows[0][PropEvidenceSource] != "reducer/ec2-internet-exposure" ||
 		genRows[0][PropTruthLevel] != string(TruthLevelDerived) {
 		t.Fatalf("GenericNodePropertyWriter row0 params mismatch: %+v", genRows[0])
 	}
@@ -646,15 +646,15 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 		}
 	}
 
-	if err := refWriter.RetractEC2BlockDeviceKMSPostureNodes(context.Background(), []string{"scope-ec2"}, "gen-1", "reducer/ec2-block-device-kms-posture"); err != nil {
-		t.Fatalf("ref RetractEC2BlockDeviceKMSPostureNodes() error = %v", err)
+	if err := refWriter.RetractEC2InternetExposureNodes(context.Background(), []string{"scope-ec2"}, "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("ref RetractEC2InternetExposureNodes() error = %v", err)
 	}
 	if err := genWriter.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
 		Label:            "CloudResource",
 		Properties:       spec.Properties,
 		ProvenancePrefix: spec.ProvenancePrefix,
 		ScopeIDs:         []string{"scope-ec2"},
-		EvidenceSource:   "reducer/ec2-block-device-kms-posture",
+		EvidenceSource:   "reducer/ec2-internet-exposure",
 		GenerationID:     "gen-1",
 	}); err != nil {
 		t.Fatalf("generic RetractNodeProperties() error = %v", err)
@@ -669,18 +669,18 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 	genPropRetract := genExec.executeCalls[0]
 	for _, want := range []string{
 		"MATCH (n:CloudResource)",
-		"WHERE n.ec2_block_device_kms_scope_id IN $scope_ids",
-		"AND n.ec2_block_device_kms_evidence_source = $evidence_source",
-		"REMOVE n.ec2_block_device_kms_state",
-		"n.ec2_block_device_kms_reason",
-		"n.ec2_block_device_volume_count",
-		"n.ec2_block_device_kms_scope_id",
-		"n.ec2_block_device_kms_generation_id",
-		"n.ec2_block_device_kms_evidence_source",
-		"n.ec2_block_device_kms_truth_level",
-		"n.ec2_block_device_kms_source_fact_id",
-		"n.ec2_block_device_kms_rule_pack",
-		"n.ec2_block_device_kms_rule_pack_version",
+		"WHERE n.ec2_internet_exposure_scope_id IN $scope_ids",
+		"AND n.ec2_internet_exposure_evidence_source = $evidence_source",
+		"REMOVE n.ec2_internet_exposure_state",
+		"n.ec2_internet_exposed",
+		"n.ec2_internet_exposure_reason",
+		"n.ec2_internet_exposure_scope_id",
+		"n.ec2_internet_exposure_generation_id",
+		"n.ec2_internet_exposure_evidence_source",
+		"n.ec2_internet_exposure_truth_level",
+		"n.ec2_internet_exposure_source_fact_id",
+		"n.ec2_internet_exposure_rule_pack",
+		"n.ec2_internet_exposure_rule_pack_version",
 	} {
 		if !strings.Contains(genPropRetract.Cypher, want) {
 			t.Fatalf("GenericNodePropertyWriter retract cypher missing %q:\n%s", want, genPropRetract.Cypher)
@@ -693,7 +693,7 @@ func TestParityWithEC2BlockDeviceKMSPostureWriter(t *testing.T) {
 		t.Fatalf("GenericNodePropertyWriter retract must never touch unprefixed primary provenance:\n%s", genPropRetract.Cypher)
 	}
 	if !reflect.DeepEqual(genPropRetract.Parameters["scope_ids"], []string{"scope-ec2"}) ||
-		genPropRetract.Parameters["evidence_source"] != "reducer/ec2-block-device-kms-posture" {
+		genPropRetract.Parameters["evidence_source"] != "reducer/ec2-internet-exposure" {
 		t.Fatalf("GenericNodePropertyWriter retract params mismatch: %+v", genPropRetract.Parameters)
 	}
 }

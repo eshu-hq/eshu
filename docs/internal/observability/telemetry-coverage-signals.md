@@ -40,13 +40,13 @@ the right name when adding a new stage.
 | reducer.kubernetes_correlation_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_correlation_edges_total` | span reducer |
 | reducer.kubernetes_topology_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_topology_writes_total` | span reducer |
 | reducer.crossplane_satisfied_by_materialization | go/internal/telemetry/contract.go | `eshu_dp_crossplane_satisfied_by_edges_total` | span reducer |
-| reducer.s3_logs_to_materialization | go/internal/telemetry/contract.go | `eshu_dp_s3_logs_to_edges_total` | span reducer |
+| reducer.s3_logs_to_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.rds_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
 | reducer.ec2_instance_identity_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
-| reducer.ec2_uses_profile_materialization | go/internal/telemetry/contract.go | `eshu_dp_ec2_uses_profile_edges_total` | span reducer |
-| reducer.iam_instance_profile_role_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_instance_profile_role_edges_total` | span reducer |
+| reducer.ec2_uses_profile_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
+| reducer.iam_instance_profile_role_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.ec2_internet_exposure_materialization | go/internal/telemetry/contract.go | `eshu_dp_ec2_internet_exposure_decisions_total` | span reducer |
-| reducer.ec2_block_device_kms_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_ec2_block_device_kms_posture_decisions_total` | span reducer |
+| reducer.ec2_block_device_kms_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.s3_internet_exposure_materialization | go/internal/telemetry/contract.go | `eshu_dp_s3_internet_exposure_decisions_total` | span reducer |
 | reducer.security_group_reachability_materialization | go/internal/telemetry/contract.go | `eshu_dp_security_group_reachability_edges_total` | span reducer |
 | reducer.iam_escalation_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_escalation_edges_total` | span reducer |

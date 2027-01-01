@@ -56,16 +56,22 @@ func checkText(what, value string) error {
 	return nil
 }
 
-// exprCost counts the nodes one expression evaluates: itself, its coalesce
-// branches, its stable_id parts, and its normalizer steps.
+// exprCost counts the nodes one expression evaluates: itself, its coalesce or
+// concat branches, its stable_id parts/fields, and its normalizer steps.
 func exprCost(e Expr) int {
 	cost := 1 + len(e.Normalize)
 	for _, c := range e.Coalesce {
 		cost += exprCost(c)
 	}
+	for _, c := range e.Concat {
+		cost += exprCost(c)
+	}
 	if e.StableID != nil {
 		for _, part := range e.StableID.Parts {
 			cost += exprCost(part)
+		}
+		for _, field := range e.StableID.Fields {
+			cost += exprCost(field)
 		}
 	}
 	return cost
@@ -127,22 +133,51 @@ func validateExpr(e Expr, allowed roots, depth, maxDepth int) error {
 			}
 		}
 	}
+	if len(e.Concat) > 0 {
+		sources++
+		if len(e.Concat) > HardMaxFanIn {
+			return fmt.Errorf("concat has more than %d parts", HardMaxFanIn)
+		}
+		for _, c := range e.Concat {
+			if err := validateExpr(c, allowed, depth+1, maxDepth); err != nil {
+				return err
+			}
+		}
+	}
 	if e.StableID != nil {
 		sources++
 		if err := checkText("stable_id namespace", e.StableID.Namespace); err != nil {
 			return err
 		}
-		if n := len(e.StableID.Parts); n == 0 || n > HardMaxFanIn {
-			return fmt.Errorf("stable_id needs 1..%d parts, has %d", HardMaxFanIn, n)
+		hasParts, hasFields := len(e.StableID.Parts) > 0, len(e.StableID.Fields) > 0
+		if hasParts == hasFields {
+			return fmt.Errorf("stable_id must set exactly one of parts or fields")
 		}
-		for _, part := range e.StableID.Parts {
-			if err := validateExpr(part, allowed, depth+1, maxDepth); err != nil {
-				return err
+		if hasParts {
+			if len(e.StableID.Parts) > HardMaxFanIn {
+				return fmt.Errorf("stable_id needs 1..%d parts, has %d", HardMaxFanIn, len(e.StableID.Parts))
+			}
+			for _, part := range e.StableID.Parts {
+				if err := validateExpr(part, allowed, depth+1, maxDepth); err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(e.StableID.Fields) > HardMaxFanIn {
+				return fmt.Errorf("stable_id needs 1..%d fields, has %d", HardMaxFanIn, len(e.StableID.Fields))
+			}
+			for name, field := range e.StableID.Fields {
+				if err := checkIdent("stable_id field", name); err != nil {
+					return err
+				}
+				if err := validateExpr(field, allowed, depth+1, maxDepth); err != nil {
+					return fmt.Errorf("stable_id field %q: %w", name, err)
+				}
 			}
 		}
 	}
 	if sources != 1 {
-		return fmt.Errorf("expression must set exactly one of ref, literal, coalesce, stable_id (set %d)", sources)
+		return fmt.Errorf("expression must set exactly one of ref, literal, coalesce, concat, stable_id (set %d)", sources)
 	}
 	if len(e.Normalize) > HardMaxFanIn {
 		return fmt.Errorf("normalize chain is longer than %d steps", HardMaxFanIn)
@@ -161,11 +196,11 @@ func validateNormalizer(n Normalizer) error {
 		if n.Arg != "" || n.Pattern != "" || n.Group != 0 {
 			return fmt.Errorf("normalizer %q takes no arguments", n.Op)
 		}
-	case NormStripPrefix:
+	case NormStripPrefix, NormStripSuffix:
 		if n.Pattern != "" || n.Group != 0 {
 			return fmt.Errorf("normalizer %q takes only arg", n.Op)
 		}
-		return checkText("strip_prefix arg", n.Arg)
+		return checkText(string(n.Op)+" arg", n.Arg)
 	case NormRegexExtract:
 		if n.Arg != "" {
 			return fmt.Errorf("normalizer %q takes pattern and group, not arg", n.Op)
@@ -293,6 +328,14 @@ func validatePredicate(pr Predicate, allowed roots, depth int, lim Limits) error
 			return fmt.Errorf("aggregate needs exactly one element predicate in of")
 		}
 		return validatePredicate(pr.Of[0], allowed.with(pr.As), depth+1, lim)
+	case PredListEmpty:
+		if !noLeaf || len(pr.Of) > 0 || pr.As != "" || pr.Mode != "" || pr.Max != 0 {
+			return fmt.Errorf("predicate %q takes only over", pr.Op)
+		}
+		if pr.Over == "" {
+			return fmt.Errorf("predicate %q requires over", pr.Op)
+		}
+		return checkRef(pr.Over, allowed)
 	default:
 		return fmt.Errorf("unknown predicate op %q", pr.Op)
 	}

@@ -266,13 +266,12 @@ reducer-intent value. The root `internal/projector` package validates
 scope-generation boundaries, constructs and owns the immutable fact lookup,
 preserves family order, and owns projection lifecycle, queue writes, retries,
 and telemetry. The reducer's `DomainIAMInstanceProfileRoleMaterialization`
-handler (`IAMInstanceProfileRoleMaterializationHandler`, wired in
-`go/internal/reducer/registry/defaults_additive_domains_cloud_posture.go`) owns the
-profile/role join, the retract-first edge lifecycle, the readiness check
-against the `CloudResource`-keyspace canonical-nodes-committed phase, and the
-backend-neutral edge write and retract through
-`IAMInstanceProfileRoleEdgeWriter`
-(`go/internal/storage/cypher/cloud/aws/iam/instance_profile_role_edge_writer.go`).
+domain executes via the bundled declarative rule pack
+(`go/internal/correlation/pack/bundled/aws/iam_instance_profile_role.yaml`)
+through `rulepack.Handler` (`go/internal/reducer/rulepack/handler.go`) and
+`GenericEdgeWriter` (`go/internal/storage/cypher/generic/edge_writer.go`),
+which own the profile/role join, retract-first edge lifecycle, and readiness
+check against the `CloudResource`-keyspace canonical-nodes-committed phase.
 
 ## Exported surface
 
@@ -295,7 +294,7 @@ builders rather than importing root's classified wrapper.
 
 ## Telemetry
 
-This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; the reducer handler retains the `reducer.iam_instance_profile_role_materialization` span and the `eshu_dp_iam_instance_profile_role_edges_total` / `eshu_dp_iam_instance_profile_role_skipped_total` counters.
+This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total`; the declarative rule-pack reducer handler emits `eshu_dp_rule_pack_outputs_total`, `eshu_dp_rule_pack_skipped_total`, and `eshu_dp_rule_pack_stage_duration_seconds`.
 
 ## Gotchas / invariants
 

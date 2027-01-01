@@ -40,17 +40,17 @@ flowchart LR
 | --- | --- |
 | `metadata` | `name`, `version` (MAJOR.MINOR.PATCH), `domain`, optional `description` and `owner`. |
 | `inputs` | Fact kinds the pack reads, each with an optional `schema_version` (`MAJOR.MINOR.PATCH`) and scope mode: `same_scope` (default) joins only facts that share a `ScopeID`, `cross_scope` joins across scopes. |
-| `indexes` | Bucket the keys of one `extract_key` rule. `conflict_policy` is `first_writer_wins` (first fact in sorted scope/ID order) or `mark_ambiguous` (default; the match abstains). |
-| `rules` | `extract_key` computes a key (optionally per list element with `for_each`), `match` looks it up, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
+| `indexes` | Bucket the keys of one `extract_key` rule (or multiple via `rules`). `conflict_policy` is `first_writer_wins` (first fact in sorted scope/ID order) or `mark_ambiguous` (default; the match abstains). |
+| `rules` | `extract_key` computes a key (optionally gated by `when` and/or per list element with `for_each`), `match` looks it up (with optional `joins` for multi-hop/3-way lookups), `rollup` classifies grouped items into a deterministic fail-closed summary, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
 | `tie_policy` | `abstain_ambiguous` (default) or `abstain_on_conflict`. Neither breaks a tie by identifier order. |
 | `truth_ceiling` | `derived` (default), `partial`, or `fallback`. `exact` is rejected. |
 | `limits` | `max_rules`, `max_matches`, `max_for_each`, `max_intents`, `max_expression_depth`, `max_input_facts`. All required. |
 | `outputs` | `node`, `edge`, `node_properties`, or `finding` templates a `derive` rule emits. |
 | `retraction` | The key a later run uses to retract what this run wrote. |
 
-Expressions pick one source (`ref`, `literal`, `coalesce`, `stable_id`) and then
+Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`) and then
 apply a chain from the closed normalizer set: `trim`, `lower`, `upper`,
-`arn_tail`, `strip_prefix`, `regex_extract`. Regexes must be valid RE2 and
+`arn_tail`, `strip_prefix`, `strip_suffix`, `regex_extract`. Regexes must be valid RE2 and
 anchored with `^` and `$` around the whole pattern.
 
 ## Exported surface

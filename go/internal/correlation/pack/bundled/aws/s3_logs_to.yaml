@@ -3,67 +3,1120 @@ metadata:
   name: s3_logs_to
   version: 1.0.0
   domain: s3_logs_to_materialization
-  description: Joins an S3 bucket posture fact to the target bucket that receives its server access logs.
+  description: Materializes Phase 1 S3 access-log and Phase 2 unified ELBv2, WAFv2, VPC Flow Log, and CloudTrail LOGS_TO edges.
   owner: eshu-core
 tie_policy: abstain_ambiguous
 truth_ceiling: derived
 limits:
-  max_rules: 16
+  max_rules: 64
   max_matches: 4
-  max_for_each: 16
-  max_intents: 1000
-  max_expression_depth: 6
-  max_input_facts: 10000
+  max_for_each: 64
+  max_intents: 10000
+  max_expression_depth: 8
+  max_input_facts: 100000
 inputs:
-  - name: sources
+  - name: s3_postures
     fact_kind: s3_bucket_posture
     schema_version: 1.0.0
-  - name: targets
-    fact_kind: s3_bucket_posture
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
     schema_version: 1.0.0
+    scope: same_scope
+  - name: relationships
+    fact_kind: aws_relationship
+    schema_version: 1.0.0
+    scope: same_scope
 indexes:
-  - name: buckets_by_name
-    rule: extract-target-bucket-name
-    conflict_policy: first_writer_wins
+  - name: s3_by_name
+    rules: [idx-s3-name, idx-s3-anchor]
+    conflict_policy: mark_ambiguous
+  - name: s3_by_arn
+    rule: idx-s3-arn
+    conflict_policy: mark_ambiguous
+  - name: cw_by_arn
+    rule: idx-cw-arn
+    conflict_policy: mark_ambiguous
+  - name: cw_by_scoped_name
+    rule: idx-cw-scoped
+    conflict_policy: mark_ambiguous
+  - name: cw_by_name
+    rule: idx-cw-name
+    conflict_policy: mark_ambiguous
+  - name: vpc_by_scoped_id
+    rule: idx-vpc-scoped
+    conflict_policy: mark_ambiguous
+  - name: vpc_by_id
+    rule: idx-vpc-id
+    conflict_policy: mark_ambiguous
+  - name: active_trails
+    rules: [idx-trail-arn, idx-trail-id]
+    conflict_policy: mark_ambiguous
 rules:
-  - name: extract-logging-target-name
+  # --- Target and anchor indexes ---
+  - name: idx-s3-name
     kind: extract_key
-    input: sources
-    key: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}, {op: lower}]}
-  - name: extract-target-bucket-name
+    input: resources
+    when: {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+    key:
+      coalesce:
+        - {ref: fact.attributes.name, normalize: [{op: trim}]}
+        - ref: fact.attributes.arn
+          normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]
+        - ref: fact.attributes.resource_id
+          normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]
+        - {ref: fact.attributes.resource_id, normalize: [{op: trim}, {op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+  - name: idx-s3-anchor
     kind: extract_key
-    input: targets
-    key: {ref: fact.attributes.bucket_name, normalize: [{op: trim}, {op: lower}]}
-  - name: match-logging-target
-    kind: match
-    left: extract-logging-target-name
-    index: buckets_by_name
-    max_matches: 2
-  - name: admit-logs-to
-    kind: admit
-    match: match-logging-target
+    input: resources
     when:
-      op: exists
-      left: {ref: right.attributes.bucket_arn}
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.correlation_anchors}]}
+    for_each: {path: fact.attributes.correlation_anchors, as: anchor, max: 32}
+    key: {ref: anchor, normalize: [{op: trim}, {op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+  - name: idx-s3-arn
+    kind: extract_key
+    input: resources
+    when: {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+    key:
+      coalesce:
+        - concat:
+            - {literal: "arn:"}
+            - {ref: fact.attributes.arn, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: fact.attributes.arn, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        - concat:
+            - {literal: "arn:aws:s3:::"}
+            - coalesce:
+                - {ref: fact.attributes.name, normalize: [{op: trim}]}
+                - {ref: fact.attributes.resource_id, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+                - {ref: fact.attributes.resource_id, normalize: [{op: trim}, {op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+  - name: idx-cw-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: fact.attributes.resource_type}, values: [aws_cloudwatch_logs_log_group, aws_cloudwatch_log_group]}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}]}
+  - name: idx-cw-scoped
+    kind: extract_key
+    input: resources
+    when: {op: in, left: {ref: fact.attributes.resource_type}, values: [aws_cloudwatch_logs_log_group, aws_cloudwatch_log_group]}
+    key:
+      concat:
+        - {ref: fact.attributes.account_id}
+        - {literal: "|"}
+        - {ref: fact.attributes.region}
+        - {literal: "|"}
+        - coalesce:
+            - {ref: fact.attributes.name, normalize: [{op: trim}]}
+            - {ref: fact.attributes.arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: fact.attributes.resource_id, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: idx-cw-name
+    kind: extract_key
+    input: resources
+    when: {op: in, left: {ref: fact.attributes.resource_type}, values: [aws_cloudwatch_logs_log_group, aws_cloudwatch_log_group]}
+    key:
+      coalesce:
+        - {ref: fact.attributes.name, normalize: [{op: trim}]}
+        - {ref: fact.attributes.arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+        - {ref: fact.attributes.resource_id, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+        - {ref: fact.attributes.resource_id, normalize: [{op: trim}]}
+  - name: idx-vpc-scoped
+    kind: extract_key
+    input: resources
+    when: {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_vpc}}
+    key:
+      concat:
+        - {ref: fact.attributes.account_id}
+        - {literal: "|"}
+        - {ref: fact.attributes.region}
+        - {literal: "|"}
+        - {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+  - name: idx-vpc-id
+    kind: extract_key
+    input: resources
+    when: {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_ec2_vpc}}
+    key: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+  - name: idx-trail-arn
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_cloudtrail_trail}}
+        - {op: exists, left: {ref: fact.attributes.arn, normalize: [{op: trim}]}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.is_logging}}]}, {op: is_true, left: {ref: fact.attributes.attributes.is_logging}}]}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.state, normalize: [{op: trim}]}}]}, {op: not, of: [{op: in, left: {ref: fact.attributes.state, normalize: [{op: trim}, {op: lower}]}, values: [inactive, stopped]}]}]}
+    key: {ref: fact.attributes.arn, normalize: [{op: trim}]}
+  - name: idx-trail-id
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_cloudtrail_trail}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.is_logging}}]}, {op: is_true, left: {ref: fact.attributes.attributes.is_logging}}]}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.state, normalize: [{op: trim}]}}]}, {op: not, of: [{op: in, left: {ref: fact.attributes.state, normalize: [{op: trim}, {op: lower}]}, values: [inactive, stopped]}]}]}
+    key: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+
+  # --- Phase 1: S3 bucket server access logs ---
+  - name: ext-s3-posture
+    kind: extract_key
+    input: s3_postures
+    when: {op: exists, left: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}]}
+  - name: match-s3-posture
+    kind: match
+    left: ext-s3-posture
+    max_matches: 2
+    joins:
+      - as: src_bucket
+        key:
+          coalesce:
+            - {ref: left.attributes.bucket_name, normalize: [{op: trim}]}
+            - {ref: left.attributes.bucket_arn, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:[^:]+:s3:::([^/]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+      - as: dst_bucket
+        key: {ref: key}
+        index: s3_by_name
+        max_matches: 2
+  - name: admit-s3-posture
+    kind: admit
+    match: match-s3-posture
+    when:
+      op: all_of
+      of:
+        - {op: exists, left: {coalesce: [{ref: src_bucket.attributes.resource_id}, {ref: src_bucket.attributes.arn}]}}
+        - {op: exists, left: {coalesce: [{ref: dst_bucket.attributes.resource_id}, {ref: dst_bucket.attributes.arn}]}}
+    confidence: 0.96
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id:
+            namespace: CloudResource
+            fields:
+              account_id: {ref: src_bucket.attributes.account_id}
+              region: {ref: src_bucket.attributes.region}
+              resource_id: {coalesce: [{ref: src_bucket.attributes.resource_id}, {ref: src_bucket.attributes.arn}]}
+              resource_type: {literal: aws_s3_bucket}
+        - {literal: "->"}
+        - stable_id:
+            namespace: CloudResource
+            fields:
+              account_id: {ref: dst_bucket.attributes.account_id}
+              region: {ref: dst_bucket.attributes.region}
+              resource_id: {coalesce: [{ref: dst_bucket.attributes.resource_id}, {ref: dst_bucket.attributes.arn}]}
+              resource_type: {literal: aws_s3_bucket}
+  - name: derive-s3-posture
+    kind: derive
+    from: admit-s3-posture
+    emit: [edge-s3-posture]
+
+  # --- Phase 2: ELBv2 (ALB / NLB) access logs -> S3 ---
+  - name: ext-elbv2
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_elbv2_load_balancer}}
+        - {op: is_true, left: {ref: fact.attributes.attributes.access_logs_s3_enabled}}
+        - {op: exists, left: {ref: fact.attributes.attributes.access_logs_s3_bucket, normalize: [{op: trim}]}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.type, normalize: [{op: trim}]}}]}
+            - {op: in, left: {ref: fact.attributes.attributes.type, normalize: [{op: trim}, {op: lower}]}, values: [application, network]}
+    key: {ref: fact.attributes.attributes.access_logs_s3_bucket, normalize: [{op: trim}]}
+  - name: match-elbv2
+    kind: match
+    left: ext-elbv2
+    max_matches: 2
+    joins:
+      - as: s3_arn
+        key:
+          concat:
+            - {literal: "arn:"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        index: s3_by_arn
+        max_matches: 2
+        optional: true
+      - as: s3_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+        optional: true
+  - name: admit-elbv2-alb-arn
+    kind: admit
+    match: match-elbv2
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}]}}]}, {op: equals, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}, {op: lower}]}, right: {literal: application}}]}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-elbv2-alb-name
+    kind: admit
+    match: match-elbv2
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}]}}]}, {op: equals, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}, {op: lower}]}, right: {literal: application}}]}
+    confidence: 0.91
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-elbv2-nlb-arn
+    kind: admit
+    match: match-elbv2
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+        - {op: equals, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}, {op: lower}]}, right: {literal: network}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-elbv2-nlb-name
+    kind: admit
+    match: match-elbv2
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+        - {op: equals, left: {ref: left.attributes.attributes.type, normalize: [{op: trim}, {op: lower}]}, right: {literal: network}}
+    confidence: 0.91
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: derive-elbv2-alb-arn
+    kind: derive
+    from: admit-elbv2-alb-arn
+    emit: [edge-elbv2-alb-s3-arn]
+  - name: derive-elbv2-alb-name
+    kind: derive
+    from: admit-elbv2-alb-name
+    emit: [edge-elbv2-alb-s3-name]
+  - name: derive-elbv2-nlb-arn
+    kind: derive
+    from: admit-elbv2-nlb-arn
+    emit: [edge-elbv2-nlb-s3-arn]
+  - name: derive-elbv2-nlb-name
+    kind: derive
+    from: admit-elbv2-nlb-name
+    emit: [edge-elbv2-nlb-s3-name]
+
+  # --- Phase 2: WAFv2 WebACL -> S3 / CloudWatch ---
+  - name: ext-wafv2
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_wafv2_web_acl}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.logging_enabled}}]}, {op: is_true, left: {ref: fact.attributes.attributes.logging_enabled}}]}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.attributes.log_destination_arns}]}
+    for_each: {path: fact.attributes.attributes.log_destination_arns, as: dest, max: 64}
+    key: {ref: dest, normalize: [{op: trim}]}
+  - name: match-wafv2
+    kind: match
+    left: ext-wafv2
+    max_matches: 2
+    joins:
+      - as: s3_arn
+        key:
+          concat:
+            - {literal: "arn:"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        index: s3_by_arn
+        max_matches: 2
+        optional: true
+      - as: s3_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+        optional: true
+      - as: cw_arn
+        key: {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^(arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:.+)$", group: 1}]}
+        index: cw_by_arn
+        max_matches: 2
+        optional: true
+      - as: cw_scoped
+        key:
+          coalesce:
+            - concat:
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 2}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 1}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 3}]}
+            - concat:
+                - {ref: left.attributes.account_id}
+                - {literal: "|"}
+                - {ref: left.attributes.region}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_scoped_name
+        max_matches: 2
+        optional: true
+      - as: cw_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_name
+        max_matches: 2
+        optional: true
+  - name: admit-wafv2-s3-arn
+    kind: admit
+    match: match-wafv2
+    when: {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-wafv2-s3-name
+    kind: admit
+    match: match-wafv2
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+        - {op: not, of: [{op: exists, left: {ref: key, normalize: [{op: regex_extract, pattern: "^(/.*|arn:[^:]+:logs:.*)$", group: 1}]}}]}
+    confidence: 0.91
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-wafv2-cw-arn
+    kind: admit
+    match: match-wafv2
+    when: {op: equals, left: {ref: join_status.cw_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}
+  - name: admit-wafv2-cw-name
+    kind: admit
+    match: match-wafv2
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.cw_arn}, right: {literal: index_ambiguous}}
+        - {op: not_equals, left: {ref: join_status.cw_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.cw_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.cw_name}, right: {literal: matched}}]}
+    confidence: 0.93
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}
+        - {literal: "->"}
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+  - name: derive-wafv2-s3-arn
+    kind: derive
+    from: admit-wafv2-s3-arn
+    emit: [edge-wafv2-s3-arn]
+  - name: derive-wafv2-s3-name
+    kind: derive
+    from: admit-wafv2-s3-name
+    emit: [edge-wafv2-s3-name]
+  - name: derive-wafv2-cw-arn
+    kind: derive
+    from: admit-wafv2-cw-arn
+    emit: [edge-wafv2-cw-arn]
+  - name: derive-wafv2-cw-name
+    kind: derive
+    from: admit-wafv2-cw-name
+    emit: [edge-wafv2-cw-name]
+
+  # --- Phase 2: VPC Flow Logs (VPC -> S3 / CloudWatch) ---
+  - name: ext-vpc-flow
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_vpc_flow_log}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.flow_log_status, normalize: [{op: trim}]}}]}, {op: not, of: [{op: in, left: {ref: fact.attributes.attributes.flow_log_status, normalize: [{op: trim}, {op: upper}]}, values: [INACTIVE, DISABLED]}]}]}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.attributes.log_destination, normalize: [{op: trim}]}, {ref: fact.attributes.attributes.log_group_name, normalize: [{op: trim}]}]}}
+    key: {coalesce: [{ref: fact.attributes.attributes.log_destination, normalize: [{op: trim}]}, {ref: fact.attributes.attributes.log_group_name, normalize: [{op: trim}]}]}
+  - name: match-vpc-flow
+    kind: match
+    left: ext-vpc-flow
+    max_matches: 2
+    joins:
+      - as: vpc_scoped
+        key:
+          concat:
+            - {ref: left.attributes.account_id}
+            - {literal: "|"}
+            - {ref: left.attributes.region}
+            - {literal: "|"}
+            - {ref: left.attributes.attributes.resource_id, normalize: [{op: trim}]}
+        index: vpc_by_scoped_id
+        max_matches: 2
+        optional: true
+      - as: vpc_id
+        key: {ref: left.attributes.attributes.resource_id, normalize: [{op: trim}]}
+        index: vpc_by_id
+        max_matches: 2
+        optional: true
+      - as: s3_arn
+        key:
+          concat:
+            - {literal: "arn:"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        index: s3_by_arn
+        max_matches: 2
+        optional: true
+      - as: s3_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+        optional: true
+      - as: cw_arn
+        key: {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^(arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:.+)$", group: 1}]}
+        index: cw_by_arn
+        max_matches: 2
+        optional: true
+      - as: cw_scoped
+        key:
+          coalesce:
+            - concat:
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 2}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 1}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 3}]}
+            - concat:
+                - {ref: left.attributes.account_id}
+                - {literal: "|"}
+                - {ref: left.attributes.region}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_scoped_name
+        max_matches: 2
+        optional: true
+      - as: cw_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_name
+        max_matches: 2
+        optional: true
+  - name: admit-vpc-flow-s3-arn
+    kind: admit
+    match: match-vpc-flow
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.vpc_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.vpc_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.vpc_id}, right: {literal: matched}}]}
+        - {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-vpc-flow-s3-name
+    kind: admit
+    match: match-vpc-flow
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.vpc_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.vpc_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.vpc_id}, right: {literal: matched}}]}
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+        - {op: not, of: [{op: exists, left: {ref: key, normalize: [{op: regex_extract, pattern: "^(/.*|arn:[^:]+:logs:.*)$", group: 1}]}}]}
+    confidence: 0.91
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-vpc-flow-cw-arn
+    kind: admit
+    match: match-vpc-flow
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.vpc_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.vpc_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.vpc_id}, right: {literal: matched}}]}
+        - {op: equals, left: {ref: join_status.cw_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}
+  - name: admit-vpc-flow-cw-name
+    kind: admit
+    match: match-vpc-flow
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.vpc_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.vpc_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.vpc_id}, right: {literal: matched}}]}
+        - {op: not_equals, left: {ref: join_status.cw_arn}, right: {literal: index_ambiguous}}
+        - {op: not_equals, left: {ref: join_status.cw_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.cw_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.cw_name}, right: {literal: matched}}]}
+    confidence: 0.93
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - {literal: "->"}
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+  - name: derive-vpc-flow-s3-arn
+    kind: derive
+    from: admit-vpc-flow-s3-arn
+    emit: [edge-vpc-flow-s3-arn]
+  - name: derive-vpc-flow-s3-name
+    kind: derive
+    from: admit-vpc-flow-s3-name
+    emit: [edge-vpc-flow-s3-name]
+  - name: derive-vpc-flow-cw-arn
+    kind: derive
+    from: admit-vpc-flow-cw-arn
+    emit: [edge-vpc-flow-cw-arn]
+  - name: derive-vpc-flow-cw-name
+    kind: derive
+    from: admit-vpc-flow-cw-name
+    emit: [edge-vpc-flow-cw-name]
+
+  # --- Phase 2: CloudTrail direct resource attributes (S3 + CloudWatch) ---
+  - name: ext-ct-direct
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_cloudtrail_trail}}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.attributes.is_logging}}]}, {op: is_true, left: {ref: fact.attributes.attributes.is_logging}}]}
+        - {op: any_of, of: [{op: not, of: [{op: exists, left: {ref: fact.attributes.state, normalize: [{op: trim}]}}]}, {op: not, of: [{op: in, left: {ref: fact.attributes.state, normalize: [{op: trim}, {op: lower}]}, values: [inactive, stopped]}]}]}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: fact.attributes.attributes.s3_bucket_name, normalize: [{op: trim}]}}
+            - {op: exists, left: {ref: fact.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}]}}
+    key: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+  - name: match-ct-direct
+    kind: match
+    left: ext-ct-direct
+    max_matches: 2
+    joins:
+      - as: s3_arn
+        key:
+          concat:
+            - {literal: "arn:"}
+            - {ref: left.attributes.attributes.s3_bucket_name, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: left.attributes.attributes.s3_bucket_name, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        index: s3_by_arn
+        max_matches: 2
+        optional: true
+      - as: s3_name
+        key:
+          coalesce:
+            - {ref: left.attributes.attributes.s3_bucket_name, normalize: [{op: trim}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: left.attributes.attributes.s3_bucket_name, normalize: [{op: trim}, {op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: left.attributes.attributes.s3_bucket_name, normalize: [{op: trim}, {op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+        optional: true
+      - as: cw_arn
+        key: {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^(arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:.+)$", group: 1}]}
+        index: cw_by_arn
+        max_matches: 2
+        optional: true
+      - as: cw_scoped
+        key:
+          coalesce:
+            - concat:
+                - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 2}]}
+                - {literal: "|"}
+                - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 1}]}
+                - {literal: "|"}
+                - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 3}]}
+            - concat:
+                - {ref: left.attributes.account_id}
+                - {literal: "|"}
+                - {ref: left.attributes.region}
+                - {literal: "|"}
+                - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_scoped_name
+        max_matches: 2
+        optional: true
+      - as: cw_name
+        key:
+          coalesce:
+            - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: left.attributes.attributes.cloudwatch_logs_log_group_arn, normalize: [{op: trim}, {op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_name
+        max_matches: 2
+        optional: true
+  - name: admit-ct-direct-s3-arn
+    kind: admit
+    match: match-ct-direct
+    when: {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-ct-direct-s3-name
+    kind: admit
+    match: match-ct-direct
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+    confidence: 0.91
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-ct-direct-cw-arn
+    kind: admit
+    match: match-ct-direct
+    when: {op: equals, left: {ref: join_status.cw_arn}, right: {literal: matched}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}
+  - name: admit-ct-direct-cw-name
+    kind: admit
+    match: match-ct-direct
+    when:
+      op: all_of
+      of:
+        - {op: not_equals, left: {ref: join_status.cw_arn}, right: {literal: index_ambiguous}}
+        - {op: not_equals, left: {ref: join_status.cw_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.cw_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.cw_name}, right: {literal: matched}}]}
+    confidence: 0.93
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+  - name: derive-ct-direct-s3-arn
+    kind: derive
+    from: admit-ct-direct-s3-arn
+    emit: [edge-ct-direct-s3-arn]
+  - name: derive-ct-direct-s3-name
+    kind: derive
+    from: admit-ct-direct-s3-name
+    emit: [edge-ct-direct-s3-name]
+  - name: derive-ct-direct-cw-arn
+    kind: derive
+    from: admit-ct-direct-cw-arn
+    emit: [edge-ct-direct-cw-arn]
+  - name: derive-ct-direct-cw-name
+    kind: derive
+    from: admit-ct-direct-cw-name
+    emit: [edge-ct-direct-cw-name]
+
+  # --- Phase 2: CloudTrail aws_relationship (S3 + CloudWatch) ---
+  - name: ext-ct-rel
+    kind: extract_key
+    input: relationships
+    when: {op: in, left: {ref: fact.attributes.relationship_type}, values: [cloudtrail_trail_logs_to_s3_bucket, cloudtrail_trail_logs_to_cloudwatch_logs]}
+    key: {coalesce: [{ref: fact.attributes.target_arn, normalize: [{op: trim}]}, {ref: fact.attributes.target_resource_id, normalize: [{op: trim}]}]}
+  - name: match-ct-rel
+    kind: match
+    left: ext-ct-rel
+    max_matches: 2
+    joins:
+      - as: trail
+        key: {coalesce: [{ref: left.attributes.source_arn, normalize: [{op: trim}]}, {ref: left.attributes.source_resource_id, normalize: [{op: trim}]}]}
+        index: active_trails
+        max_matches: 2
+      - as: s3_arn
+        key:
+          concat:
+            - {literal: "arn:"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {literal: ":s3:::"}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 2}]}
+        index: s3_by_arn
+        max_matches: 2
+        optional: true
+      - as: s3_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):s3:::([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^s3://([^/]+)(?:/.*)?$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^/:]+)(?:/.*)?$", group: 1}]}
+        index: s3_by_name
+        max_matches: 2
+        optional: true
+      - as: cw_arn
+        key: {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^(arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:.+)$", group: 1}]}
+        index: cw_by_arn
+        max_matches: 2
+        optional: true
+      - as: cw_scoped
+        key:
+          coalesce:
+            - concat:
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 2}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 1}]}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:([^:]+):([^:]+):log-group:(.+)$", group: 3}]}
+            - concat:
+                - {ref: left.attributes.account_id}
+                - {literal: "|"}
+                - {ref: left.attributes.region}
+                - {literal: "|"}
+                - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_scoped_name
+        max_matches: 2
+        optional: true
+      - as: cw_name
+        key:
+          coalesce:
+            - {ref: key, normalize: [{op: strip_suffix, arg: ":*"}, {op: regex_extract, pattern: "^arn:(?:aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):logs:[^:]+:[^:]+:log-group:(.+)$", group: 1}]}
+            - {ref: key, normalize: [{op: regex_extract, pattern: "^([^:]+)$", group: 1}]}
+        index: cw_by_name
+        max_matches: 2
+        optional: true
+  - name: admit-ct-rel-s3-arn
+    kind: admit
+    match: match-ct-rel
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.relationship_type}, right: {literal: cloudtrail_trail_logs_to_s3_bucket}}
+        - {op: equals, left: {ref: join_status.s3_arn}, right: {literal: matched}}
+    confidence: 0.94
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-ct-rel-s3-name
+    kind: admit
+    match: match-ct-rel
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.relationship_type}, right: {literal: cloudtrail_trail_logs_to_s3_bucket}}
+        - {op: not_equals, left: {ref: join_status.s3_arn}, right: {literal: index_ambiguous}}
+        - {op: equals, left: {ref: join_status.s3_name}, right: {literal: matched}}
+    confidence: 0.90
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}
+  - name: admit-ct-rel-cw-arn
+    kind: admit
+    match: match-ct-rel
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.relationship_type}, right: {literal: cloudtrail_trail_logs_to_cloudwatch_logs}}
+        - {op: equals, left: {ref: join_status.cw_arn}, right: {literal: matched}}
+    confidence: 0.94
+    min_confidence: 0.9
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}
+  - name: admit-ct-rel-cw-name
+    kind: admit
+    match: match-ct-rel
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.relationship_type}, right: {literal: cloudtrail_trail_logs_to_cloudwatch_logs}}
+        - {op: not_equals, left: {ref: join_status.cw_arn}, right: {literal: index_ambiguous}}
+        - {op: not_equals, left: {ref: join_status.cw_scoped}, right: {literal: index_ambiguous}}
+        - {op: any_of, of: [{op: equals, left: {ref: join_status.cw_scoped}, right: {literal: matched}}, {op: equals, left: {ref: join_status.cw_name}, right: {literal: matched}}]}
     confidence: 0.92
     min_confidence: 0.9
-  - name: derive-logs-to
+    group_by:
+      concat:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}
+        - {literal: "->"}
+        - coalesce:
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+            - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+  - name: derive-ct-rel-s3-arn
     kind: derive
-    from: admit-logs-to
-    emit: [logs-to-edge]
-  - name: explain-logs-to
-    kind: explain
-    for: admit-logs-to
-    message: bucket posture logging configuration names the target bucket
+    from: admit-ct-rel-s3-arn
+    emit: [edge-ct-rel-s3-arn]
+  - name: derive-ct-rel-s3-name
+    kind: derive
+    from: admit-ct-rel-s3-name
+    emit: [edge-ct-rel-s3-name]
+  - name: derive-ct-rel-cw-arn
+    kind: derive
+    from: admit-ct-rel-cw-arn
+    emit: [edge-ct-rel-cw-arn]
+  - name: derive-ct-rel-cw-name
+    kind: derive
+    from: admit-ct-rel-cw-name
+    emit: [edge-ct-rel-cw-name]
+
 outputs:
-  - name: logs-to-edge
+  - name: edge-s3-posture
     kind: edge
     label: LOGS_TO
-    from: {ref: left.attributes.bucket_arn}
-    to: {ref: right.attributes.bucket_arn}
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: src_bucket.attributes.account_id}, region: {ref: src_bucket.attributes.region}, resource_id: {coalesce: [{ref: src_bucket.attributes.resource_id}, {ref: src_bucket.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: dst_bucket.attributes.account_id}, region: {ref: dst_bucket.attributes.region}, resource_id: {coalesce: [{ref: dst_bucket.attributes.resource_id}, {ref: dst_bucket.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-elbv2-alb-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: alb_access_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-elbv2-alb-s3-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: alb_access_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-elbv2-nlb-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: nlb_access_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-elbv2-nlb-s3-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_elbv2_load_balancer}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: nlb_access_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-wafv2-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: waf_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-wafv2-s3-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: waf_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-wafv2-cw-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}}
+    properties: {log_source_type: {literal: waf_logs}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-wafv2-cw-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_wafv2_web_acl}}}}
+    to:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+    properties: {log_source_type: {literal: waf_logs}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: log_group_name}}
+    truth_level: derived
+  - name: edge-vpc-flow-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: vpc_flow_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-vpc-flow-s3-name
+    kind: edge
+    label: LOGS_TO
+    from:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: vpc_flow_logs}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-vpc-flow-cw-arn
+    kind: edge
+    label: LOGS_TO
+    from:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}}
+    properties: {log_source_type: {literal: vpc_flow_logs}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-vpc-flow-cw-name
+    kind: edge
+    label: LOGS_TO
+    from:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_scoped.attributes.account_id}, region: {ref: vpc_scoped.attributes.region}, resource_id: {coalesce: [{ref: vpc_scoped.attributes.resource_id}, {ref: vpc_scoped.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: vpc_id.attributes.account_id}, region: {ref: vpc_id.attributes.region}, resource_id: {coalesce: [{ref: vpc_id.attributes.resource_id}, {ref: vpc_id.attributes.arn}]}, resource_type: {literal: aws_ec2_vpc}}}
+    to:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+    properties: {log_source_type: {literal: vpc_flow_logs}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: log_group_name}}
+    truth_level: derived
+  - name: edge-ct-direct-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-ct-direct-s3-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-ct-direct-cw-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-ct-direct-cw-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: left.attributes.account_id}, region: {ref: left.attributes.region}, resource_id: {coalesce: [{ref: left.attributes.resource_id}, {ref: left.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: log_group_name}}
+    truth_level: derived
+  - name: edge-ct-rel-s3-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_arn.attributes.account_id}, region: {ref: s3_arn.attributes.region}, resource_id: {coalesce: [{ref: s3_arn.attributes.resource_id}, {ref: s3_arn.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-ct-rel-s3-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: s3_name.attributes.account_id}, region: {ref: s3_name.attributes.region}, resource_id: {coalesce: [{ref: s3_name.attributes.resource_id}, {ref: s3_name.attributes.arn}]}, resource_type: {literal: aws_s3_bucket}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_s3_bucket}, resolution_mode: {literal: name}}
+    truth_level: derived
+  - name: edge-ct-rel-cw-arn
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_arn.attributes.account_id}, region: {ref: cw_arn.attributes.region}, resource_id: {coalesce: [{ref: cw_arn.attributes.resource_id}, {ref: cw_arn.attributes.arn}]}, resource_type: {ref: cw_arn.attributes.resource_type}}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: arn_exact}}
+    truth_level: derived
+  - name: edge-ct-rel-cw-name
+    kind: edge
+    label: LOGS_TO
+    from: {stable_id: {namespace: CloudResource, fields: {account_id: {ref: trail.attributes.account_id}, region: {ref: trail.attributes.region}, resource_id: {coalesce: [{ref: trail.attributes.resource_id}, {ref: trail.attributes.arn}]}, resource_type: {literal: aws_cloudtrail_trail}}}}
+    to:
+      coalesce:
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_scoped.attributes.account_id}, region: {ref: cw_scoped.attributes.region}, resource_id: {coalesce: [{ref: cw_scoped.attributes.resource_id}, {ref: cw_scoped.attributes.arn}]}, resource_type: {ref: cw_scoped.attributes.resource_type}}}
+        - stable_id: {namespace: CloudResource, fields: {account_id: {ref: cw_name.attributes.account_id}, region: {ref: cw_name.attributes.region}, resource_id: {coalesce: [{ref: cw_name.attributes.resource_id}, {ref: cw_name.attributes.arn}]}, resource_type: {ref: cw_name.attributes.resource_type}}}
+    properties: {log_source_type: {literal: cloudtrail}, target_service_type: {literal: aws_cloudwatch_logs_log_group}, resolution_mode: {literal: log_group_name}}
     truth_level: derived
 retraction:
   key:
     stable_id:
       namespace: s3_logs_to
-      parts: [{ref: left.attributes.bucket_arn}]
+      parts: [{ref: left.id}, {ref: key}]

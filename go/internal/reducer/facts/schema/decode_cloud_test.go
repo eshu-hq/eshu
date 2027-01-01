@@ -69,12 +69,6 @@ func cloudDecodeCases() []decodeCase {
 			spotFields:    map[string]any{"account_id": "123456789012", "region": "us-east-1", "backup_retention_period": 7},
 		},
 		{
-			name: "S3ExternalPrincipalGrant", kind: "s3_external_principal_grant", target: &awsv1.S3ExternalPrincipalGrant{},
-			decode:        func(env facts.Envelope) (any, error) { return DecodeS3ExternalPrincipalGrant(env) },
-			requiredField: "principal_value",
-			spotFields:    map[string]any{"principal_kind": "CanonicalUser", "principal_value": "canonical-user-id", "grant_outcome": "allowed"},
-		},
-		{
 			name: "AWSIAMPermission", kind: "aws_iam_permission", target: &iamv1.Permission{},
 			decode:        func(env facts.Envelope) (any, error) { return DecodeAWSIAMPermission(env) },
 			requiredField: "principal_arn",

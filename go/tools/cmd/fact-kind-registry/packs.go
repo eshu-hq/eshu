@@ -7,9 +7,12 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/contract"
@@ -56,6 +59,8 @@ func discoverAndValidatePacks(
 		diags.addf(sourcePos{file: v.PackPath, line: 1}, "correlation-pack/v1 (%s) [%s]: %s; ACTION: align the pack with the registered fact-kind, JSON Schema, and graph contracts", v.Location, v.Kind, v.Message)
 	}
 
+	activeManifestPaths := loadActiveRulePackManifestPaths(repoRoot, packsDir, diags)
+
 	var packBindings []discoveredBinding
 	for _, dp := range packs {
 		byFamily := map[string][]string{}
@@ -72,6 +77,7 @@ func discoverAndValidatePacks(
 		}
 		sort.Strings(familyIDs)
 		packName := sanitizePackBindingName(dp.Pack.Metadata.Name)
+		isActive := activeManifestPaths[filepath.ToSlash(dp.RelPath)]
 		for _, famID := range familyIDs {
 			kinds := sortedUnique(byFamily[famID])
 			bindName := packName
@@ -84,15 +90,71 @@ func discoverAndValidatePacks(
 					FamilyID: famID,
 					Kinds:    kinds,
 				},
-				pos:      sourcePos{file: dp.RelPath, line: 1},
-				isPack:   true,
-				packPath: dp.RelPath,
-				packName: dp.Pack.Metadata.Name,
+				pos:            sourcePos{file: dp.RelPath, line: 1},
+				isPack:         true,
+				manifestActive: isActive,
+				packPath:       dp.RelPath,
+				packName:       dp.Pack.Metadata.Name,
 			})
 		}
 	}
 	sort.Slice(packBindings, func(i, j int) bool { return packBindings[i].binding.ID < packBindings[j].binding.ID })
 	return packs, packBindings
+}
+
+// loadActiveRulePackManifestPaths reads <packsDir>/manifest.yaml (when present)
+// and returns the set of repo-relative pack paths actively registered to run
+// on DeclarativeRulePackHandler. A missing manifest.yaml returns an empty map
+// so un-manifested packs do not count as active reducer consumers.
+func loadActiveRulePackManifestPaths(repoRoot, packsDir string, diags *diagnostics) map[string]bool {
+	relDir := strings.TrimSpace(packsDir)
+	if relDir == "" {
+		relDir = packcontract.DefaultPacksRelDir
+	}
+	absDir := relDir
+	if !filepath.IsAbs(absDir) {
+		absDir = filepath.Join(repoRoot, filepath.FromSlash(relDir))
+	}
+	root, err := os.OpenRoot(absDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		diags.addf(sourcePos{file: filepath.ToSlash(filepath.Join(relDir, "manifest.yaml")), line: 1}, "open rule-pack manifest directory: %v; ACTION: fix manifest.yaml", err)
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	raw, err := root.ReadFile("manifest.yaml")
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		diags.addf(sourcePos{file: filepath.ToSlash(filepath.Join(relDir, "manifest.yaml")), line: 1}, "read rule-pack manifest: %v; ACTION: fix manifest.yaml", err)
+		return nil
+	}
+	var doc struct {
+		Packs []struct {
+			File   string `yaml:"file"`
+			Domain string `yaml:"domain"`
+		} `yaml:"packs"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		diags.addf(sourcePos{file: filepath.ToSlash(filepath.Join(relDir, "manifest.yaml")), line: 1}, "parse rule-pack manifest: %v; ACTION: fix manifest.yaml syntax", err)
+		return nil
+	}
+	active := make(map[string]bool, len(doc.Packs))
+	for _, entry := range doc.Packs {
+		f := strings.TrimSpace(entry.File)
+		d := strings.TrimSpace(entry.Domain)
+		if f == "" || d == "" {
+			continue
+		}
+		full := filepath.Join(absDir, filepath.FromSlash(f))
+		if rel, relErr := filepath.Rel(repoRoot, full); relErr == nil {
+			active[filepath.ToSlash(rel)] = true
+		}
+	}
+	return active
 }
 
 func buildFactKindInfoMap(families []discoveredFamily) map[string]packcontract.FactKindInfo {

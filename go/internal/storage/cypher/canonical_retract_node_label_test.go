@@ -4,9 +4,11 @@
 package cypher
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
@@ -75,4 +77,24 @@ func sourceLabelFromRetract(cypher string) string {
 		return ""
 	}
 	return rest[:end]
+}
+
+func TestRetractablePackSurfacesIncludeBundledAWSPilots(t *testing.T) {
+	t.Parallel()
+
+	nodeLabels := RetractableNodeEntityLabels()
+	if !slices.Contains(nodeLabels, "ExternalPrincipal") {
+		t.Fatalf("RetractableNodeEntityLabels() missing ExternalPrincipal: %v", nodeLabels)
+	}
+	edgeTypes := RetractableEdgeTypes()
+	for _, want := range []edgetype.EdgeType{
+		edgetype.UsesProfile,
+		edgetype.HasRole,
+		edgetype.GrantsAccessTo,
+		edgetype.LogsTo,
+	} {
+		if !slices.Contains(edgeTypes, string(want)) {
+			t.Errorf("RetractableEdgeTypes() missing %q", want)
+		}
+	}
 }

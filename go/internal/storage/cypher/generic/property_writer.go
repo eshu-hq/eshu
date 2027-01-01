@@ -127,7 +127,7 @@ func NewGenericNodePropertyWriterWithDialect(executor sourcecypher.Executor, bat
 // NewGenericNodePropertyWriterWithExistenceReader returns a
 // GenericNodePropertyWriter that pre-filters candidate rows via reader before
 // running MERGE-anchored property SET statements, matching the never-create
-// contract of EC2BlockDeviceKMSPostureNodeWriter.
+// contract of the posture node writers.
 func NewGenericNodePropertyWriterWithExistenceReader(
 	executor sourcecypher.Executor,
 	reader sourcecypher.PostureExistenceReader,

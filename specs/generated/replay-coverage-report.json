@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 548,
+    "total": 549,
     "covered": 509,
-    "uncovered": 1,
+    "uncovered": 2,
     "unresolved": 0,
     "exempt": 38,
     "proof_off": 0,
-    "percent_satisfied": 99.82
+    "percent_satisfied": 99.64
   },
   "registry_summaries": [
     {
@@ -103,13 +103,13 @@
     },
     {
       "registry": "retractable_type",
-      "total": 117,
+      "total": 118,
       "covered": 116,
-      "uncovered": 0,
+      "uncovered": 1,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 99.15
     },
     {
       "registry": "surface_inventory",
@@ -155,13 +155,13 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 210,
+      "total": 211,
       "covered": 208,
-      "uncovered": 1,
+      "uncovered": 2,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.52
+      "percent_satisfied": 99.05
     },
     {
       "scenario_type": "fault",
@@ -4583,6 +4583,13 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:ExternalPrincipal",
+      "scenario_type": "delta_tombstone",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:File",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5550,7 +5557,8 @@
     }
   ],
   "gaps": [
-    "retractable_edge:DERIVED_OWNED_BY|delta_tombstone"
+    "retractable_edge:DERIVED_OWNED_BY|delta_tombstone",
+    "retractable_node:ExternalPrincipal|delta_tombstone"
   ],
   "proof_off_surfaces": null,
   "stale_manifest_surfaces": null,

@@ -5,6 +5,7 @@ package telemetry
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -43,6 +44,26 @@ func TestRulePackInstrumentsRegisterAndRecord(t *testing.T) {
 	} {
 		if !seen[name] {
 			t.Errorf("metric %s not recorded", name)
+		}
+	}
+}
+
+func TestInstrumentsStructExcludesRetiredAWSPilotCounters(t *testing.T) {
+	t.Parallel()
+
+	typ := reflect.TypeOf(Instruments{})
+	for _, retired := range []string{
+		"S3LogsToEdges",
+		"S3LogsToSkipped",
+		"EC2UsesProfileEdges",
+		"EC2UsesProfileSkipped",
+		"IAMInstanceProfileRoleEdges",
+		"IAMInstanceProfileRoleSkipped",
+		"EC2BlockDeviceKMSPostureDecisions",
+		"EC2BlockDeviceKMSPostureSkipped",
+	} {
+		if _, exists := typ.FieldByName(retired); exists {
+			t.Errorf("Instruments still declares retired counter %q", retired)
 		}
 	}
 }

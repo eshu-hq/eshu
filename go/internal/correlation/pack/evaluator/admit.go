@@ -20,8 +20,8 @@ type candidate struct {
 	scope env
 }
 
-// decisionEnv is the reference scope downstream of a match: left, key, the
-// for_each element, and right when the match joined one.
+// decisionEnv is the reference scope downstream of a match or rollup: left,
+// key, the for_each element, right, chained joins, join_status, and rollup.
 func decisionEnv(m matchRecord) env {
 	e := env{"left": factEnvValue(m.left.fact), "key": m.left.key}
 	if m.left.varName != "" {
@@ -29,6 +29,21 @@ func decisionEnv(m matchRecord) env {
 	}
 	if m.right != nil {
 		e["right"] = factEnvValue(m.right)
+	}
+	for name, f := range m.joins {
+		if f != nil {
+			e[name] = factEnvValue(f)
+		}
+	}
+	if len(m.joinStatus) > 0 {
+		js := make(map[string]any, len(m.joinStatus))
+		for k, v := range m.joinStatus {
+			js[k] = v
+		}
+		e["join_status"] = js
+	}
+	if m.rollup != nil {
+		e["rollup"] = m.rollup
 	}
 	return e
 }
@@ -89,8 +104,15 @@ func (r *run) judge(rule pack.Rule, m matchRecord) *candidate {
 		strconv.Itoa(m.left.ord), d.RightFactID,
 	})
 	d.MatchedRules = []string{left.Name}
-	if match.Index != "" {
-		d.MatchedRules = append(d.MatchedRules, r.indexes[match.Index].source)
+	if match.Kind == pack.RuleKindMatch {
+		if match.Index != "" {
+			d.MatchedRules = append(d.MatchedRules, r.indexes[match.Index].sources...)
+		}
+		for _, j := range match.Joins {
+			d.MatchedRules = append(d.MatchedRules, r.indexes[j.Index].sources...)
+		}
+	} else {
+		d.MatchedRules = append(d.MatchedRules, match.Items)
 	}
 	d.MatchedRules = append(d.MatchedRules, match.Name, rule.Name)
 	c := &candidate{d: d, rule: rule, match: m, scope: decisionEnv(m)}
@@ -99,12 +121,29 @@ func (r *run) judge(rule pack.Rule, m matchRecord) *candidate {
 	case !m.matched():
 		d.State, d.Reason = m.state, m.reason
 		d.Confidence = 0
-	case m.left.fact.Stale || (m.right != nil && m.right.Stale):
+	case hasStaleFact(m):
 		d.State, d.Reason = model.CandidateStateStale, ReasonStaleEvidence
 	default:
 		r.judgePredicate(c)
 	}
 	return c
+}
+
+func hasStaleFact(m matchRecord) bool {
+	if m.left.fact.Stale || (m.right != nil && m.right.Stale) {
+		return true
+	}
+	for _, f := range m.joins {
+		if f != nil && f.Stale {
+			return true
+		}
+	}
+	for _, f := range m.extras {
+		if f != nil && f.Stale {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *run) judgePredicate(c *candidate) {
@@ -149,6 +188,16 @@ func (r *run) decisionTruth(m matchRecord) pack.TruthLevel {
 	level = pack.WeakerOf(level, factTier(m.left.fact))
 	if m.right != nil {
 		level = pack.WeakerOf(level, factTier(m.right))
+	}
+	for _, f := range m.joins {
+		if f != nil {
+			level = pack.WeakerOf(level, factTier(f))
+		}
+	}
+	for _, f := range m.extras {
+		if f != nil {
+			level = pack.WeakerOf(level, factTier(f))
+		}
 	}
 	return level
 }

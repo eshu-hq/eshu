@@ -71,19 +71,22 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 		node map[string]any
 		typ  reflect.Type
 	}{
-		"Pack":       {schema, reflect.TypeOf(pack.Pack{})},
-		"Metadata":   {defs["metadata"].(map[string]any), reflect.TypeOf(pack.Metadata{})},
-		"Input":      {defs["input"].(map[string]any), reflect.TypeOf(pack.Input{})},
-		"Index":      {defs["index"].(map[string]any), reflect.TypeOf(pack.Index{})},
-		"Rule":       {defs["rule"].(map[string]any), reflect.TypeOf(pack.Rule{})},
-		"ForEach":    {defs["for_each"].(map[string]any), reflect.TypeOf(pack.ForEach{})},
-		"Expr":       {defs["expr"].(map[string]any), reflect.TypeOf(pack.Expr{})},
-		"StableID":   {defs["stable_id"].(map[string]any), reflect.TypeOf(pack.StableID{})},
-		"Normalizer": {defs["normalizer"].(map[string]any), reflect.TypeOf(pack.Normalizer{})},
-		"Predicate":  {defs["predicate"].(map[string]any), reflect.TypeOf(pack.Predicate{})},
-		"Output":     {defs["output"].(map[string]any), reflect.TypeOf(pack.Output{})},
-		"Retraction": {defs["retraction"].(map[string]any), reflect.TypeOf(pack.Retraction{})},
-		"Limits":     {defs["limits"].(map[string]any), reflect.TypeOf(pack.Limits{})},
+		"Pack":          {schema, reflect.TypeOf(pack.Pack{})},
+		"Metadata":      {defs["metadata"].(map[string]any), reflect.TypeOf(pack.Metadata{})},
+		"Input":         {defs["input"].(map[string]any), reflect.TypeOf(pack.Input{})},
+		"Index":         {defs["index"].(map[string]any), reflect.TypeOf(pack.Index{})},
+		"JoinSpec":      {defs["join_spec"].(map[string]any), reflect.TypeOf(pack.JoinSpec{})},
+		"RollupClass":   {defs["rollup_class"].(map[string]any), reflect.TypeOf(pack.RollupClass{})},
+		"RollupCollect": {defs["rollup_collect"].(map[string]any), reflect.TypeOf(pack.RollupCollect{})},
+		"Rule":          {defs["rule"].(map[string]any), reflect.TypeOf(pack.Rule{})},
+		"ForEach":       {defs["for_each"].(map[string]any), reflect.TypeOf(pack.ForEach{})},
+		"Expr":          {defs["expr"].(map[string]any), reflect.TypeOf(pack.Expr{})},
+		"StableID":      {defs["stable_id"].(map[string]any), reflect.TypeOf(pack.StableID{})},
+		"Normalizer":    {defs["normalizer"].(map[string]any), reflect.TypeOf(pack.Normalizer{})},
+		"Predicate":     {defs["predicate"].(map[string]any), reflect.TypeOf(pack.Predicate{})},
+		"Output":        {defs["output"].(map[string]any), reflect.TypeOf(pack.Output{})},
+		"Retraction":    {defs["retraction"].(map[string]any), reflect.TypeOf(pack.Retraction{})},
+		"Limits":        {defs["limits"].(map[string]any), reflect.TypeOf(pack.Limits{})},
 	}
 	for name, tc := range cases {
 		all, required := jsonTags(tc.typ)
@@ -140,20 +143,21 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 	}{
 		{
 			"rule kind", defs["rule"].(map[string]any)["properties"].(map[string]any)["kind"],
-			[]string{"extract_key", "match", "admit", "derive", "explain"},
+			[]string{"extract_key", "match", "rollup", "admit", "derive", "explain"},
 		},
 		{
 			"predicate op", defs["predicate"].(map[string]any)["properties"].(map[string]any)["op"],
 			[]string{
 				string(pack.PredEquals), string(pack.PredNotEquals), string(pack.PredIn), string(pack.PredExists),
-				string(pack.PredIsTrue), string(pack.PredAllOf), string(pack.PredAnyOf), string(pack.PredNot), string(pack.PredAggregate),
+				string(pack.PredIsTrue), string(pack.PredAllOf), string(pack.PredAnyOf), string(pack.PredNot),
+				string(pack.PredAggregate), string(pack.PredListEmpty),
 			},
 		},
 		{
 			"normalizer op", defs["normalizer"].(map[string]any)["properties"].(map[string]any)["op"],
 			[]string{
 				string(pack.NormTrim), string(pack.NormLower), string(pack.NormUpper), string(pack.NormARNTail),
-				string(pack.NormStripPrefix), string(pack.NormRegexExtract),
+				string(pack.NormStripPrefix), string(pack.NormStripSuffix), string(pack.NormRegexExtract),
 			},
 		},
 		{
