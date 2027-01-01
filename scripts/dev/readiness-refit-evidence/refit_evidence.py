@@ -147,6 +147,8 @@ def cmd_poolcheck(args: argparse.Namespace) -> int:
         run = json.loads(run_file.read_text())
         jobs = list(shard_jobs(run_dir).values())
         count = len(jobs)
+        # Older eval_ref checkouts replayed by reproduce.sh predate
+        # provenance.ALLOWED_EVENTS and accepted push runs only.
         allowed_events = getattr(r2.provenance, "ALLOWED_EVENTS", frozenset({"push"}))
         green = (run["conclusion"] == "success" and run["event"] in allowed_events
                  and run["head_branch"] == "main"

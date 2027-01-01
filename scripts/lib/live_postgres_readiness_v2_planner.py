@@ -97,6 +97,7 @@ def _floor_bounds(count: int, shards: int, cap: int,
                   ) -> tuple[int, int, list[int] | None]:
     """Compute min-max, max-sum, and optimal spread cut for segments >= lower.
 
+    Assumes non-negative integer interval costs (tenths of a second).
     Returns ``(upper, max_total, spread_bounds)`` where ``upper`` is the
     minimum achievable largest shard and ``max_total`` is the maximum total
     cost among cuts with every segment in ``[lower, cap]``. When ``upper *

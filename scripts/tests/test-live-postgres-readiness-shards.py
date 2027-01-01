@@ -34,6 +34,8 @@ from live_postgres_readiness_balance_cases import (  # noqa: E402,F401
     BalanceContractTest, RefreshTest, synthetic_v1_document)
 from live_postgres_readiness_v2_cases import (  # noqa: E402,F401
     ActiveDefaultTest, V2ModelTest, V2ReportTest)
+from live_postgres_readiness_v2_planner_cases import (  # noqa: E402,F401
+    V2PlannerEquivalenceTest)
 from live_postgres_readiness_weights_budget_cases import (  # noqa: E402,F401
     ActiveBudgetContractTest)
 from live_postgres_readiness_row_clock_cases import (  # noqa: E402,F401
