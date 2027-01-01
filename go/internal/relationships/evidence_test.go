@@ -2635,9 +2635,9 @@ spec:
 		},
 	}
 
-	idx := buildEvidenceContentIndex([]facts.Envelope{tombstonedConfigFile})
+	idx, _, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
 	if len(idx) != 0 {
-		t.Fatalf("buildEvidenceContentIndex(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
+		t.Fatalf("buildEvidenceIndexes(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
 	}
 
 	got := DiscoverEvidence([]facts.Envelope{liveAppSet, tombstonedConfigFile}, catalog)
@@ -3229,9 +3229,11 @@ func TestChartYAMLFreeTextEmitsNoEvidence(t *testing.T) {
 	}
 }
 
-// TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence is the structured
-// leg: content plus the real parser's helm_charts bucket must not add a bogus
-// target either.
+// TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence is the combined
+// structured + content leg: content plus the real eshu-parser v0.4.0
+// helm_charts bucket (dependencies/dependency_repositories only) must emit
+// zero bogus short-repo targets while preserving all four true positives
+// (home, sources, dependency name, dependency repository) with zero duplicates.
 func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
@@ -3247,6 +3249,15 @@ func TestChartYAMLFreeTextWithRealParsedDataEmitsNoEvidence(t *testing.T) {
 	}}, shortNamedCatalog())
 
 	requireNoBogusShortRepoEvidence(t, evidence)
+	requirePairs(t, evidence,
+		"HELM_CHART_REFERENCE->repo-billing",
+		"HELM_CHART_REFERENCE->repo-orders",
+		"HELM_CHART_REFERENCE->repo-inventory",
+		"HELM_CHART_REFERENCE->repo-shipping",
+	)
+	if deduped := DedupeEvidenceFacts(evidence); len(deduped) != len(evidence) {
+		t.Fatalf("duplicate evidence emitted: len=%d deduped=%d (%+v)", len(evidence), len(deduped), evidence)
+	}
 }
 
 // TestChartYAMLStructuredLegOnlyPreservesTruePositives isolates the

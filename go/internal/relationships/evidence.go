@@ -66,18 +66,64 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 	var evidence []EvidenceFact
 	var stats DiscoveryStats
 	seen := make(map[evidenceKey]struct{})
-	contentIndex := buildEvidenceContentIndex(envelopes)
+	contentIndex, structuredCoverage, cfnExports, decodedByIndex := buildEvidenceIndexes(envelopes)
 	matcher := newCatalogMatcher(catalog)
 
 	for i := range envelopes {
 		if envelopes[i].IsTombstone {
 			continue
 		}
-		discovered := discoverFromEnvelopeWithIndex(envelopes[i], matcher, seen, contentIndex, &stats)
+		var decoded *decodedStructuredBuckets
+		if d, ok := decodedByIndex[i]; ok {
+			decoded = &d
+		}
+		discovered := discoverFromEnvelopeWithIndex(
+			envelopes[i], matcher, seen, contentIndex, structuredCoverage, cfnExports, decoded, &stats,
+		)
 		evidence = append(evidence, discovered...)
 	}
 
 	return evidence, stats
+}
+
+// discoverStructuredParsedFileEvidence runs all structured parsed_file_data
+// extractors for one file envelope, reusing pre-decoded Helm/Argo CD slices.
+func discoverStructuredParsedFileEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	helmKustomizeBlocked bool,
+	parsedFileData map[string]any,
+	cfnExports cloudFormationExportIndex,
+	decoded *decodedStructuredBuckets,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) ([]EvidenceFact, bool) {
+	evidence, terraformResourcesParsed := discoverStructuredTerraformEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+	)
+	evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen,
+	)...)
+	if !helmKustomizeBlocked && decoded != nil && (len(decoded.helmCharts) > 0 || len(decoded.helmValues) > 0) {
+		evidence = append(evidence, discoverStructuredHelmEvidence(
+			sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
+		)...)
+	}
+	if decoded != nil && (len(decoded.argoApplications) > 0 || len(decoded.argoAppSets) > 0) {
+		evidence = append(evidence, discoverStructuredArgoCDEvidence(
+			sourceRepoID, filePath, parsedFileData, decoded, matcher, seen, stats,
+		)...)
+	}
+	evidence = append(evidence, discoverStructuredFluxEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+	)...)
+	evidence = append(evidence, discoverStructuredAnsibleEvidence(
+		sourceRepoID, filePath, content, parsedFileData, matcher, seen,
+	)...)
+	evidence = append(evidence, discoverStructuredCloudFormationEvidence(
+		sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen, stats,
+	)...)
+	return evidence, terraformResourcesParsed
 }
 
 // evidenceKey deduplicates evidence within a single discovery pass.
@@ -108,6 +154,9 @@ func discoverFromEnvelopeWithIndex(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	contentIndex evidenceContentIndex,
+	structuredCoverage structuredFileCoverage,
+	cfnExports cloudFormationExportIndex,
+	decoded *decodedStructuredBuckets,
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	if envelope.IsTombstone {
@@ -133,7 +182,7 @@ func discoverFromEnvelopeWithIndex(
 	// discoverStructuredHelmEvidence, discoverStructuredArgoCDEvidence, and
 	// discoverStructuredFluxEvidence below each decode their own bucket
 	// through a factschema.DecodeParsedFileData* accessor.
-	parsedFileData, _ := envelope.Payload["parsed_file_data"].(map[string]any)
+	parsedFileData := envelopeParsedFileData(envelope)
 	sourceRepoID, filePath, content := envelopeContentIdentity(envelope)
 	commitSHA := envelopeCommitSHA(envelope.Payload)
 
@@ -157,24 +206,11 @@ func discoverFromEnvelopeWithIndex(
 	terraformResourcesParsed := false
 	if len(parsedFileData) > 0 {
 		var structured []EvidenceFact
-		structured, terraformResourcesParsed = discoverStructuredTerraformEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		structured, terraformResourcesParsed = discoverStructuredParsedFileEvidence(
+			sourceRepoID, filePath, content, commitSHA, helmKustomizeBlocked,
+			parsedFileData, cfnExports, decoded, matcher, seen, stats,
 		)
 		evidence = append(evidence, structured...)
-		evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen,
-		)...)
-		if !helmKustomizeBlocked {
-			evidence = append(evidence, discoverStructuredHelmEvidence(
-				sourceRepoID, filePath, parsedFileData, matcher, seen,
-			)...)
-		}
-		evidence = append(evidence, discoverStructuredArgoCDEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
-		)...)
-		evidence = append(evidence, discoverStructuredFluxEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
-		)...)
 	}
 
 	// Crossplane package references (issue #12641) run outside the
@@ -200,37 +236,40 @@ func discoverFromEnvelopeWithIndex(
 		// #12708: no Helm or Kustomize DEPLOYS_FROM under a banned segment,
 		// and no fall-through into another extractor for that file.
 	case isHelmArtifact(artifactType, filePath):
+		if structuredCoverage.coversHelm(sourceRepoID, filePath) {
+			break
+		}
+		if structuredCoverage.coversHelmDependencies(sourceRepoID, filePath) {
+			evidence = append(evidence, discoverHelmChartHomeAndSourcesEvidence(
+				sourceRepoID, filePath, content, commitSHA, matcher, seen,
+			)...)
+			break
+		}
 		evidence = append(evidence, discoverHelmEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
-	// Kustomize reads the parser's kustomize_overlays bucket when the file was
-	// parsed, and re-parses raw content only when it was not.
-	//
-	// Both reads draw from the same fields (resources, components, bases,
-	// helmCharts, images) and apply the same local-manifest guard, so they
-	// agree on what reaches the catalog matcher. Neither runs a whole-file
-	// scalar scan (issue #12696). TestStructuredKustomizeCoversEveryRawValue
-	// asserts that everything the structured read produces, the raw read also
-	// produces.
-	//
-	// Preferring the bucket here is about not parsing one file twice for one
-	// fact. It does NOT remove the second parse overall: the collector emits a
-	// content fact and a file fact per file, and only the file fact carries
-	// parsed_file_data, so the content fact still arrives here and takes the
-	// raw branch. That is why the two paths have to agree rather than one
-	// suppressing the other: they both run, on different facts, and their
-	// evidence unions through `seen` (#5609).
+	// Kustomize reads the parser's kustomize_overlays bucket when a file fact
+	// carries structured data for this (repo, path), and skips the raw YAML
+	// fallback on both the file fact and any sibling content fact (#13751).
 	case isKustomizeArtifact(filePath):
 		if len(parsedFileData) > 0 {
-			evidence = append(evidence, discoverStructuredKustomizeEvidence(
-				sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
-			)...)
+			if decoded != nil && len(decoded.kustomizeOverlays) > 0 {
+				evidence = append(evidence, discoverStructuredKustomizeEvidence(
+					sourceRepoID, filePath, commitSHA, parsedFileData, decoded, matcher, seen,
+				)...)
+			}
+			break
+		}
+		if structuredCoverage.coversKustomize(sourceRepoID, filePath) {
 			break
 		}
 		evidence = append(evidence, discoverKustomizeEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
 	case isArgoCDArtifact(artifactType, content):
+		if structuredCoverage.coversArgoCD(sourceRepoID, filePath) {
+			break
+		}
 		evidence = append(evidence, discoverArgoCDEvidence(
 			sourceRepoID, filePath, content, matcher, seen, contentIndex, stats,
 		)...)
@@ -259,6 +298,9 @@ func discoverFromEnvelopeWithIndex(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	case isAnsibleArtifact(artifactType, filePath):
+		if structuredCoverage.coversAnsible(sourceRepoID, filePath) {
+			break
+		}
 		evidence = append(evidence, discoverAnsibleEvidence(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
@@ -273,6 +315,11 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	return evidence
+}
+
+func envelopeParsedFileData(envelope facts.Envelope) map[string]any {
+	parsedFileData, _ := envelope.Payload["parsed_file_data"].(map[string]any)
+	return parsedFileData
 }
 
 func sourceRepositoryIDFromEnvelope(envelope facts.Envelope) string {
@@ -317,6 +364,27 @@ func discoverHelmEvidence(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
+	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, true, matcher, seen)
+}
+
+// discoverHelmChartHomeAndSourcesEvidence extracts only URL-shaped `home` and
+// `sources` from Chart.yaml when a sibling file fact already covered
+// `dependencies` via structured helm_charts (eshu-parser v0.4.0 emits
+// dependencies/dependency_repositories only, not home/sources).
+func discoverHelmChartHomeAndSourcesEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+) []EvidenceFact {
+	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, false, matcher, seen)
+}
+
+func discoverHelmChartEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	includeDependencies bool,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+) []EvidenceFact {
 	lowerName := strings.ToLower(fileBaseName(filePath))
 	if _, ok := helmChartFilenames[lowerName]; !ok {
 		return nil
@@ -332,7 +400,13 @@ func discoverHelmEvidence(
 
 	var evidence []EvidenceFact
 	for _, document := range parseYAMLDocuments(content) {
-		for _, candidate := range helmChartReferenceStrings(document) {
+		var candidates []string
+		if includeDependencies {
+			candidates = helmChartReferenceStrings(document)
+		} else {
+			candidates = helmChartHomeAndSourcesStrings(document)
+		}
+		for _, candidate := range candidates {
 			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, candidate, filePath,
 				evidenceKind, RelDeploysFrom, confidence, rationale,
@@ -342,6 +416,19 @@ func discoverHelmEvidence(
 	}
 
 	return evidence
+}
+
+func helmChartHomeAndSourcesStrings(document map[string]any) []string {
+	var result []string
+	for _, source := range gatherStrings(document, "sources") {
+		if isURLShapedRef(source) {
+			result = append(result, source)
+		}
+	}
+	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
+		result = append(result, home)
+	}
+	return uniqueStrings(result)
 }
 
 // helmChartReferenceStrings returns the Chart.yaml values that name a
@@ -356,15 +443,7 @@ func discoverHelmEvidence(
 // `file://../checkout` dependency matches the same value on both paths and
 // dedupes through `seen`.
 func helmChartReferenceStrings(document map[string]any) []string {
-	var result []string
-	for _, source := range gatherStrings(document, "sources") {
-		if isURLShapedRef(source) {
-			result = append(result, source)
-		}
-	}
-	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
-		result = append(result, home)
-	}
+	result := helmChartHomeAndSourcesStrings(document)
 	result = append(result, gatherObjectStrings(document, "dependencies", "name")...)
 	for _, repository := range gatherObjectStrings(document, "dependencies", "repository") {
 		if normalized := normalizeHelmRefValue(repository); normalized != "" {

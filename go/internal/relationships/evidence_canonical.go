@@ -67,6 +67,8 @@ const (
 	EvidenceKindKustomizeHelmChart                   = relcontract.EvidenceKindKustomizeHelmChart
 	EvidenceKindKustomizeImage                       = relcontract.EvidenceKindKustomizeImage
 	EvidenceKindAnsibleRoleReference                 = relcontract.EvidenceKindAnsibleRoleReference
+	EvidenceKindCloudFormationTemplateURL            = relcontract.EvidenceKindCloudFormationTemplateURL
+	EvidenceKindCloudFormationCrossStackImport       = relcontract.EvidenceKindCloudFormationCrossStackImport
 	EvidenceKindPackerAnsiblePlaybook                = relcontract.EvidenceKindPackerAnsiblePlaybook
 	EvidenceKindPackerBaseAMI                        = relcontract.EvidenceKindPackerBaseAMI
 	EvidenceKindPuppetModuleReference                = relcontract.EvidenceKindPuppetModuleReference

@@ -294,10 +294,9 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 		Rationale: "a Salt gitfs_remotes formula source names the formula-owning repository",
 	}
 	// Crossplane package references match a package path to a repository by
-	// name (issue #12641), the same kind of signal as the Compose and
-	// Kustomize image references, so they share the REFERENCE band. They sit
-	// at the top of it because the match is exact (owner/name slug or whole
-	// repository name) and fails closed on ambiguity, never a token match.
+	// name (issue #12641), the same kind of signal as Compose and Kustomize
+	// image references, sitting at the top of REFERENCE because exact slug or
+	// repository-name matches fail closed on ambiguity.
 	entries[EvidenceKindCrossplanePackageInstall] = ConfidenceEntry{
 		Confidence: 0.89, Tier: TierReference,
 		Rationale: "a Crossplane package spec.package path exactly names one package-building repository",
@@ -306,6 +305,7 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 		Confidence: 0.88, Tier: TierReference,
 		Rationale: "a Crossplane package dependsOn path exactly names one depended-on package repository",
 	}
+	addCloudFormationConfidenceEntries(entries)
 	// First-party in-tree package manifest dependencies (issue #12707) match
 	// a normalized package coordinate declared in one repository's manifest to
 	// a unique indexed repository declaring ownership of that same coordinate,
@@ -433,4 +433,15 @@ func sortedOverrideKeys(overrides map[EvidenceKind]float64) []EvidenceKind {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	return keys
+}
+
+func addCloudFormationConfidenceEntries(entries map[EvidenceKind]ConfidenceEntry) {
+	entries[EvidenceKindCloudFormationTemplateURL] = ConfidenceEntry{
+		Confidence: 0.90, Tier: TierStrongReference,
+		Rationale: "a CloudFormation resource TemplateURL references a nested stack or template-owning repository",
+	}
+	entries[EvidenceKindCloudFormationCrossStackImport] = ConfidenceEntry{
+		Confidence: 0.93, Tier: TierStrongReference,
+		Rationale: "a CloudFormation Fn::ImportValue name matches a literal export owned by exactly one other repository",
+	}
 }

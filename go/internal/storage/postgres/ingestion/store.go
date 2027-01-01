@@ -355,6 +355,7 @@ func (s IngestionStore) commitScopeGeneration(
 			recordFluxCrossRepoURLResolutionStats(ctx, s.Instruments, discoveryStats.FluxCrossRepoURLResolution)
 			recordArgoCDApplicationSetTemplateSourceStats(ctx, s.Instruments, discoveryStats.ApplicationSetTemplateSource)
 			recordCrossplanePackageResolutionStats(ctx, s.Instruments, discoveryStats.CrossplanePackageResolution)
+			logCloudFormationCrossStackStats(ctx, scopeValue.ScopeID, generation.GenerationID, discoveryStats.CloudFormationCrossStack)
 			if len(evidence) == 0 {
 				return nil
 			}

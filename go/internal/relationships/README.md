@@ -3,20 +3,17 @@
 ## Purpose
 
 `relationships` extracts IaC and provider relationship evidence from fact
-envelopes and resolves that evidence into typed cross-repository relationships
-before reducer admission. It covers Terraform, Terraform provider schemas,
-Terragrunt, Helm, Kustomize, Argo CD, Flux (cross-repo GitRepository url
-resolution), Crossplane packages (package installs and dependsOn entries),
-GitHub Actions, Jenkins, Ansible (playbooks, roles, vars, and
-inventories), Packer (`.pkr.hcl` and `.pkr.json` base AMI and Ansible playbook
-links), Dockerfile, Docker Compose, and
-supported GCP cloud relationship signals.
+envelopes and resolves it into typed cross-repository relationships before
+reducer admission. It covers Terraform, Terraform provider schemas, Terragrunt,
+CloudFormation (structured `TemplateURL` and cross-stack `Fn::ImportValue`),
+Helm, Kustomize, Argo CD, Flux, Crossplane packages, GitHub Actions, Jenkins,
+Ansible (structured buckets preferred, raw YAML fallback until parser emits
+them), Packer, Dockerfile, Docker Compose, and supported GCP cloud signals.
 
-The package describes evidence rather than inventing deployment truth.
-Extractors emit `EvidenceFact` values; the `Resolve` function promotes them to
-`ResolvedRelationship` values only when confidence meets the threshold and no
-rejection assertion exists. Ambiguous signals stay ambiguous until a stronger
-contract — such as an explicit `Assertion` — admits them.
+The package describes evidence rather than inventing deployment truth:
+extractors emit `EvidenceFact` values, and `Resolve` promotes them to
+`ResolvedRelationship` only when confidence meets the threshold and no
+rejection assertion exists. Ambiguous signals stay ambiguous until admitted.
 
 ## Where this fits in the pipeline
 
@@ -36,20 +33,19 @@ relationship evidence domain pass, not from the projector.
 
 ```mermaid
 flowchart TB
-  A["DiscoverEvidence\nenvelopes + catalog"] --> B["buildEvidenceContentIndex\nrepo→files map"]
+  A["DiscoverEvidence\nenvelopes + catalog"] --> B["buildEvidenceIndexes\ncontent + structured coverage + CFN exports"]
   B --> C["discoverFromEnvelopeWithIndex\nper envelope"]
   C --> GCP["discoverGCPCloudRelationshipEvidence\nsupported cloud relationships"]
   C --> D{"artifact_type\nor path"}
   D -- terraform/hcl --> E["discoverTerraformEvidence\n+ discoverTerraformSchemaEvidence"]
-  D -- "helm (Chart.yaml)" --> F["discoverHelmEvidence\n(Chart.yaml fields; values: structured-only)"]
-  D -- kustomize --> G["discoverKustomizeEvidence\n(named fields only)"]
-  D -- argocd --> H["discoverArgoCDEvidence"]
+  D -- "kustomize / argocd / helm" --> F["structured parsed_file_data preferred\n(raw YAML skipped when covered; Helm home/sources & templated AppSets retained)"]
+  D -- cloudformation --> K["structured parsed_file_data only\n(cloudformation_*)"]
+  D -- ansible --> AN["structured preferred\n(raw YAML fallback until parser emits role buckets)"]
   D -- github_actions --> I["discoverGitHubActionsEvidence"]
   D -- jenkins --> J["discoverJenkinsEvidence"]
-  D -- ansible --> K["discoverAnsibleEvidence"]
   D -- dockerfile --> L["discoverDockerfileEvidence"]
   D -- docker_compose --> M["discoverDockerComposeEvidence"]
-  GCP & E & F & G & H & I & J & K & L & M --> N["matchCatalog\nCatalogEntry.Aliases"]
+  GCP & E & F & K & AN & I & J & L & M --> N["matchCatalog\nCatalogEntry.Aliases"]
   N --> O["EvidenceFact slice"]
   O --> P["Resolve\nbuildCandidates → groupAssertions → filter"]
   P --> Q["[]Candidate\n[]ResolvedRelationship"]
@@ -57,18 +53,21 @@ flowchart TB
 
 ## Lifecycle / workflow
 
-`DiscoverEvidence` receives a slice of `facts.Envelope` values and a
-`CatalogEntry` slice that maps repository IDs to known aliases. It calls
-`buildEvidenceContentIndex` to build a `map[repoID][]file` index used by
-template-driven ArgoCD extractors. It then routes each envelope to one or more
-extractors based on `artifact_type` and file path heuristics. Every extractor
-calls `matchCatalog`, which uses a per-`DiscoverEvidence` alias index to match
-candidate strings against `CatalogEntry.Aliases`. Matching is case-insensitive
-and boundary-aware: exact aliases, URL path segments, image path segments before
-tag delimiters, and known config-file suffixes match; short aliases do not match
-inside larger hyphenated repository slugs. The private Terraform registry
-provider alias rule is preserved. A per-call `seen` map deduplicates facts
-within a single pass.
+`DiscoverEvidence` receives `facts.Envelope` and `CatalogEntry` slices.
+`buildEvidenceIndexes` builds `contentIndex` (templated Argo CD ApplicationSets),
+`structuredFileCoverage` (suppressing covered raw YAML on sibling `content` facts),
+and batch-scoped `cloudFormationExportIndex` (cross-repo `Fn::ImportValue` via
+multi-repo backfill; single-repo streaming logs `no_exporter`). CloudFormation is
+structured-only (`eshu-parser v0.4.0`). Kustomize and Argo CD suppress raw YAML
+when covered by structured `file` facts (preserving templated ApplicationSets).
+Helm suppresses raw `Chart.yaml` `dependencies` when `helm_charts` is present,
+retaining raw `home`/`sources` until `eshu-parser` emits them (`v0.4.0` emits
+`name`, `dependencies`, `dependency_repositories` only). Ansible prefers
+structured `ansible_*` buckets and retains raw `yaml.NewDecoder` fallback until
+`eshu-parser` emits them (`v0.4.0` emits `variables`/`iac_runtime_evidence`
+only). See `doc.go` and `docs/internal/design/iac-fact-schema-cutover-contract.md`.
+Catalog-based extractors use `matchCatalog` with boundary-aware matching and
+deduplication through `seen`.
 
 Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
 `helm_kustomize_precision.go` (backed by the shared scoped-path helpers in
@@ -410,14 +409,14 @@ matching.
 
 ## Extension points
 
-- **Add a new extractor** — add a new `discover*Evidence` function following
-  the existing pattern, wire it into `discoverFromEnvelopeWithIndex` in
-  `evidence.go`, add a corresponding `EvidenceKind` constant to `evidence_canonical.go`,
-  and add a test file. The extractor must call `matchCatalog` and respect the
-  `seen` deduplication map.
+- **New IaC/CI formats belong in `eshu-parser`** — `boundary_guard_test.go`
+  freezes the exact allowlist of all non-test `.go` files and raw `yaml.v3` /
+  `hcl/v2` imports in this package. Add format parsing in `eshu-parser` and
+  consume structured `parsed_file_data` / `iac.*` facts per
+  `docs/internal/design/iac-fact-schema-cutover-contract.md`.
 - **Add a new relationship type** — add a `RelationshipType` constant to
-  `evidence_canonical.go` and use it in the appropriate extractor. Document the admission
-  semantics if the reducer needs a new domain for this edge kind.
+  `evidence_canonical.go` and document admission semantics if the reducer needs
+  a new domain for this edge kind.
 - **Add a new Terraform provider or major** — add the bundle in `eshu-sdk`
   (`terraformschema`) and bump its pin in `go/go.mod`.
 
@@ -443,6 +442,7 @@ matching.
 
 - `docs/public/architecture.md` — ownership table and pipeline overview
 - `docs/public/reference/local-testing.md` — verification gates
+- `docs/internal/design/iac-fact-schema-cutover-contract.md` — canonical `iac.*` schema and parser retirement gates
 - `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
 - `go/internal/contract/iac/reachability/README.md` — complement: reachability analysis
 

@@ -18,105 +18,191 @@ import (
 func TestDiscoverAnsibleRoleReferenceEvidence(t *testing.T) {
 	t.Parallel()
 
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"artifact_type": "ansible_playbook",
-				"relative_path": "playbooks/site.yml",
-				"content": `- hosts: all
-  roles:
-    - role: payments-service
-      src: git+https://github.com/myorg/payments-service.git
-`,
-			},
-		},
-	}
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
-	if len(evidence) != 1 {
-		t.Fatalf("len = %d, want 1", len(evidence))
+	cases := []struct {
+		name      string
+		envelopes []facts.Envelope
+	}{
+		{
+			name: "raw content fallback",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_playbook",
+						"relative_path": "playbooks/site.yml",
+						"content": `- hosts: all
+  roles:
+    - role: payments-service
+      src: git+https://github.com/myorg/payments-service.git
+`,
+					},
+				},
+			},
+		},
+		{
+			name: "structured parsed_file_data",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_playbook",
+						"relative_path": "playbooks/site.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_role_references": []any{
+								map[string]any{
+									"reference_key": "roles",
+									"role_name":     "payments-service",
+									"source_ref":    "git+https://github.com/myorg/payments-service.git",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
 	}
-	if evidence[0].EvidenceKind != EvidenceKindAnsibleRoleReference {
-		t.Fatalf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindAnsibleRoleReference)
-	}
-	if evidence[0].RelationshipType != RelDependsOn {
-		t.Fatalf("type = %q, want %q", evidence[0].RelationshipType, RelDependsOn)
-	}
-	if evidence[0].TargetRepoID != "repo-payments" {
-		t.Fatalf("target = %q, want repo-payments", evidence[0].TargetRepoID)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			if len(evidence) != 1 {
+				t.Fatalf("len = %d, want 1", len(evidence))
+			}
+			if evidence[0].EvidenceKind != EvidenceKindAnsibleRoleReference {
+				t.Fatalf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindAnsibleRoleReference)
+			}
+			if evidence[0].RelationshipType != RelDependsOn {
+				t.Fatalf("type = %q, want %q", evidence[0].RelationshipType, RelDependsOn)
+			}
+			if evidence[0].TargetRepoID != "repo-payments" {
+				t.Fatalf("target = %q, want repo-payments", evidence[0].TargetRepoID)
+			}
+		})
 	}
 }
 
 func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 	t.Parallel()
 
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"artifact_type": "ansible_playbook",
-				"relative_path": "playbooks/site.yml",
-				"content": `- hosts: all
-  import_playbook: payments-service.yml
-`,
-			},
-		},
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"artifact_type": "ansible_inventory",
-				"relative_path": "inventories/prod.yml",
-				"content": `all:
-  vars:
-    import_playbook: payments-service.yml
-`,
-			},
-		},
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"artifact_type": "ansible_vars",
-				"relative_path": "group_vars/all.yml",
-				"content": `import_playbook: payments-service.yml
-`,
-			},
-		},
-	}
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
-	if len(evidence) != 1 {
-		t.Fatalf("len = %d, want 1", len(evidence))
+	cases := []struct {
+		name      string
+		envelopes []facts.Envelope
+	}{
+		{
+			name: "raw content fallback",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_playbook",
+						"relative_path": "playbooks/site.yml",
+						"content": `- hosts: all
+  import_playbook: payments-service.yml
+`,
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_inventory",
+						"relative_path": "inventories/prod.yml",
+						"content": `all:
+  vars:
+    import_playbook: payments-service.yml
+`,
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_vars",
+						"relative_path": "group_vars/all.yml",
+						"content": `import_playbook: payments-service.yml
+`,
+					},
+				},
+			},
+		},
+		{
+			name: "structured parsed_file_data",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_playbook",
+						"relative_path": "playbooks/site.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_playbook_imports": []any{"payments-service.yml"},
+						},
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_inventory",
+						"relative_path": "inventories/prod.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_playbook_imports": []any{"payments-service.yml"},
+						},
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"artifact_type": "ansible_vars",
+						"relative_path": "group_vars/all.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_playbook_imports": []any{"payments-service.yml"},
+						},
+					},
+				},
+			},
+		},
 	}
-	if evidence[0].EvidenceKind != EvidenceKindAnsibleRoleReference {
-		t.Fatalf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindAnsibleRoleReference)
-	}
-	if evidence[0].RelationshipType != RelDependsOn {
-		t.Fatalf("type = %q, want %q", evidence[0].RelationshipType, RelDependsOn)
-	}
-	if evidence[0].TargetRepoID != "repo-payments" {
-		t.Fatalf("target = %q, want repo-payments", evidence[0].TargetRepoID)
-	}
-	if got, want := evidence[0].Details["reference_key"], "import_playbook"; got != want {
-		t.Fatalf("reference_key = %#v, want %#v", got, want)
-	}
-	if got, want := evidence[0].Details["source_ref"], "payments-service.yml"; got != want {
-		t.Fatalf("source_ref = %#v, want %#v", got, want)
-	}
-	if got, want := evidence[0].Details["path"], "playbooks/site.yml"; got != want {
-		t.Fatalf("path = %#v, want %#v", got, want)
-	}
-	if got, want := evidence[0].Details["first_party_ref_kind"], "ansible_import_playbook"; got != want {
-		t.Fatalf("first_party_ref_kind = %#v, want %#v", got, want)
-	}
-	if got, want := evidence[0].Details["first_party_ref_name"], "payments-service"; got != want {
-		t.Fatalf("first_party_ref_name = %#v, want %#v", got, want)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			if len(evidence) != 1 {
+				t.Fatalf("len = %d, want 1", len(evidence))
+			}
+			if evidence[0].EvidenceKind != EvidenceKindAnsibleRoleReference {
+				t.Fatalf("kind = %q, want %q", evidence[0].EvidenceKind, EvidenceKindAnsibleRoleReference)
+			}
+			if evidence[0].RelationshipType != RelDependsOn {
+				t.Fatalf("type = %q, want %q", evidence[0].RelationshipType, RelDependsOn)
+			}
+			if evidence[0].TargetRepoID != "repo-payments" {
+				t.Fatalf("target = %q, want repo-payments", evidence[0].TargetRepoID)
+			}
+			if got, want := evidence[0].Details["reference_key"], "import_playbook"; got != want {
+				t.Fatalf("reference_key = %#v, want %#v", got, want)
+			}
+			if got, want := evidence[0].Details["source_ref"], "payments-service.yml"; got != want {
+				t.Fatalf("source_ref = %#v, want %#v", got, want)
+			}
+			if got, want := evidence[0].Details["path"], "playbooks/site.yml"; got != want {
+				t.Fatalf("path = %#v, want %#v", got, want)
+			}
+			if got, want := evidence[0].Details["first_party_ref_kind"], "ansible_import_playbook"; got != want {
+				t.Fatalf("first_party_ref_kind = %#v, want %#v", got, want)
+			}
+			if got, want := evidence[0].Details["first_party_ref_name"], "payments-service"; got != want {
+				t.Fatalf("first_party_ref_name = %#v, want %#v", got, want)
+			}
+		})
 	}
 }
 
@@ -150,15 +236,67 @@ func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
 	}
 }
 
+func TestDiscoverAnsibleStructuredPreferredSuppressesRawFallback(t *testing.T) {
+	t.Parallel()
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
+		{RepoID: "repo-decoy", Aliases: []string{"decoy-raw-role"}},
+	}
+
+	envelopes := []facts.Envelope{
+		{
+			FactKind: "file",
+			ScopeID:  "repo-ops",
+			Payload: map[string]any{
+				"artifact_type": "ansible_playbook",
+				"relative_path": "playbooks/site.yml",
+				"parsed_file_data": map[string]any{
+					"ansible_role_references": []any{
+						map[string]any{
+							"reference_key": "roles",
+							"role_name":     "payments-service",
+							"source_ref":    "git+https://github.com/myorg/payments-service.git",
+						},
+					},
+				},
+			},
+		},
+		{
+			FactKind: "content",
+			ScopeID:  "repo-ops",
+			Payload: map[string]any{
+				"artifact_type": "ansible_playbook",
+				"relative_path": "playbooks/site.yml",
+				"content": `- hosts: all
+  roles:
+    - role: payments-service
+      src: git+https://github.com/myorg/payments-service.git
+    - role: decoy-raw-role
+      src: git+https://github.com/myorg/decoy-raw-role.git
+`,
+			},
+		},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("expected exactly 1 structured Ansible evidence fact (raw fallback suppressed), got %d: %+v", len(evidence), evidence)
+	}
+	if evidence[0].TargetRepoID != "repo-payments" {
+		t.Fatalf("target = %q, want repo-payments", evidence[0].TargetRepoID)
+	}
+}
+
 // TestAnsiblePlatformPlaybooksB7FixtureResolves guards the B-7 corpus fixtures
 // tests/fixtures/ecosystems/ansible-platform-playbooks and ansible-shared-roles
-// against drift. It reads the committed playbook, runs the same
-// discovery+resolution the pipeline runs, and asserts the role reference
-// resolves to the in-corpus ansible-shared-roles repository as a DEPENDS_ON edge
-// carrying ANSIBLE_ROLE_REFERENCE evidence. The golden-corpus gate asserts the
-// same edge on the real graph backend, filtered by that evidence kind; this test
-// is the fast, Docker-free proof that the fixture content produces the edge the
-// gate requires.
+// against drift. It reads the committed playbook and exercises both:
+//   - real eshu-parser v0.4.0-shaped file fact (variables + iac_runtime_evidence
+//     only, no structured ansible_role_references) plus sibling content fact, and
+//   - content-only fact,
+//
+// asserting the role reference resolves to the in-corpus ansible-shared-roles
+// repository as a DEPENDS_ON edge carrying ANSIBLE_ROLE_REFERENCE evidence.
 func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 	t.Parallel()
 
@@ -169,48 +307,94 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 		t.Fatalf("read B-7 ansible fixture: %v", err)
 	}
 
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "ansible-platform-playbooks",
-			Payload: map[string]any{
-				"relative_path": "playbooks/site.yml",
-				"content":       string(content),
-			},
-		},
-	}
 	catalog := []CatalogEntry{
 		{RepoID: "ansible-shared-roles", Aliases: []string{"ansible-shared-roles"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
+	cases := []struct {
+		name      string
+		envelopes []facts.Envelope
+	}{
+		{
+			name: "eshu-parser v0.4.0 file fact plus sibling content fact",
+			envelopes: []facts.Envelope{
+				{
+					FactKind: "file",
+					ScopeID:  "ansible-platform-playbooks",
+					Payload: map[string]any{
+						"relative_path": "playbooks/site.yml",
+						"parsed_file_data": map[string]any{
+							"lang":         "yaml",
+							"iac_relevant": true,
+							"variables": []any{
+								map[string]any{"name": "hosts", "value": "platform"},
+							},
+							"iac_runtime_evidence": map[string]any{
+								"State": "parsed_empty",
+							},
+						},
+					},
+				},
+				{
+					FactKind: "content",
+					ScopeID:  "ansible-platform-playbooks",
+					Payload: map[string]any{
+						"relative_path": "playbooks/site.yml",
+						"content":       string(content),
+					},
+				},
+			},
+		},
+		{
+			name: "content-only fact",
+			envelopes: []facts.Envelope{
+				{
+					FactKind: "content",
+					ScopeID:  "ansible-platform-playbooks",
+					Payload: map[string]any{
+						"relative_path": "playbooks/site.yml",
+						"content":       string(content),
+					},
+				},
+			},
+		},
+	}
 
-	var roleEvidence *EvidenceFact
-	for i := range evidence {
-		if evidence[i].EvidenceKind == EvidenceKindAnsibleRoleReference &&
-			evidence[i].TargetRepoID == "ansible-shared-roles" {
-			roleEvidence = &evidence[i]
-			break
-		}
-	}
-	if roleEvidence == nil {
-		t.Fatalf("fixture produced no ANSIBLE_ROLE_REFERENCE evidence resolving to ansible-shared-roles; got %+v", evidence)
-	}
-	if roleEvidence.RelationshipType != RelDependsOn {
-		t.Fatalf("evidence relationship = %q, want %q", roleEvidence.RelationshipType, RelDependsOn)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	_, resolved := Resolve(evidence, nil, 0)
-	found := false
-	for _, r := range resolved {
-		if r.RelationshipType == RelDependsOn &&
-			r.SourceRepoID == "ansible-platform-playbooks" &&
-			r.TargetRepoID == "ansible-shared-roles" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("fixture did not resolve a DEPENDS_ON ansible-platform-playbooks -> ansible-shared-roles; resolved=%+v", resolved)
+			evidence := DiscoverEvidence(tc.envelopes, catalog)
+
+			var roleEvidence *EvidenceFact
+			for i := range evidence {
+				if evidence[i].EvidenceKind == EvidenceKindAnsibleRoleReference &&
+					evidence[i].TargetRepoID == "ansible-shared-roles" {
+					roleEvidence = &evidence[i]
+					break
+				}
+			}
+			if roleEvidence == nil {
+				t.Fatalf("fixture produced no ANSIBLE_ROLE_REFERENCE evidence resolving to ansible-shared-roles; got %+v", evidence)
+			}
+			if roleEvidence.RelationshipType != RelDependsOn {
+				t.Fatalf("evidence relationship = %q, want %q", roleEvidence.RelationshipType, RelDependsOn)
+			}
+
+			_, resolved := Resolve(evidence, nil, 0)
+			found := false
+			for _, r := range resolved {
+				if r.RelationshipType == RelDependsOn &&
+					r.SourceRepoID == "ansible-platform-playbooks" &&
+					r.TargetRepoID == "ansible-shared-roles" {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("fixture did not resolve a DEPENDS_ON ansible-platform-playbooks -> ansible-shared-roles; resolved=%+v", resolved)
+			}
+		})
 	}
 }
 
@@ -763,53 +947,113 @@ func TestIsPackerArtifactPredicates(t *testing.T) {
 func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T) {
 	t.Parallel()
 
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"relative_path": "roles/app/tasks/main.yml",
-				"content": `- name: Include shared runtime role
-  ansible.builtin.include_role:
-    name: shared-java-role
-`,
-			},
-		},
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"relative_path": "roles/app/meta/main.yml",
-				"content": `dependencies:
-  - role: shared-tomcat-role
-    src: git+https://github.com/myorg/shared-tomcat-role.git
-`,
-			},
-		},
-		{
-			ScopeID: "repo-ops",
-			Payload: map[string]any{
-				"relative_path": "group_vars/prod.yml",
-				"content":       "$ANSIBLE_VAULT;1.1;AES256\n3132333435363738\n",
-			},
-		},
-	}
-
 	catalog := []CatalogEntry{
 		{RepoID: "repo-java-role", Aliases: []string{"shared-java-role"}},
 		{RepoID: "repo-tomcat-role", Aliases: []string{"shared-tomcat-role"}},
 	}
 
-	evidence := DiscoverEvidence(envelopes, catalog)
-	var gotJava, gotTomcat bool
-	for _, ev := range evidence {
-		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-java-role" {
-			gotJava = true
-		}
-		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-tomcat-role" {
-			gotTomcat = true
-		}
+	cases := []struct {
+		name      string
+		envelopes []facts.Envelope
+	}{
+		{
+			name: "raw content fallback",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "roles/app/tasks/main.yml",
+						"content": `- name: Include shared runtime role
+  ansible.builtin.include_role:
+    name: shared-java-role
+`,
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "roles/app/meta/main.yml",
+						"content": `dependencies:
+  - role: shared-tomcat-role
+    src: git+https://github.com/myorg/shared-tomcat-role.git
+`,
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "group_vars/prod.yml",
+						"content":       "$ANSIBLE_VAULT;1.1;AES256\n3132333435363738\n",
+					},
+				},
+			},
+		},
+		{
+			name: "structured parsed_file_data",
+			envelopes: []facts.Envelope{
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "roles/app/tasks/main.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_role_references": []any{
+								map[string]any{
+									"reference_key": "ansible.builtin.include_role",
+									"role_name":     "shared-java-role",
+									"source_ref":    "shared-java-role",
+								},
+							},
+						},
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "roles/app/meta/main.yml",
+						"parsed_file_data": map[string]any{
+							"ansible_metadata": map[string]any{
+								"dependencies": []any{
+									map[string]any{
+										"role": "shared-tomcat-role",
+										"src":  "git+https://github.com/myorg/shared-tomcat-role.git",
+									},
+								},
+							},
+						},
+					},
+				},
+				{
+					ScopeID: "repo-ops",
+					Payload: map[string]any{
+						"relative_path": "group_vars/prod.yml",
+						"content":       "$ANSIBLE_VAULT;1.1;AES256\n3132333435363738\n",
+						"parsed_file_data": map[string]any{
+							"ansible_vault": true,
+						},
+					},
+				},
+			},
+		},
 	}
-	if !gotJava || !gotTomcat {
-		t.Fatalf("missing role evidence java=%v tomcat=%v; got=%+v", gotJava, gotTomcat, evidence)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			evidence := DiscoverEvidence(tc.envelopes, catalog)
+			var gotJava, gotTomcat bool
+			for _, ev := range evidence {
+				if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-java-role" {
+					gotJava = true
+				}
+				if ev.EvidenceKind == EvidenceKindAnsibleRoleReference && ev.TargetRepoID == "repo-tomcat-role" {
+					gotTomcat = true
+				}
+			}
+			if !gotJava || !gotTomcat {
+				t.Fatalf("missing role evidence java=%v tomcat=%v; got=%+v", gotJava, gotTomcat, evidence)
+			}
+		})
 	}
 }
 

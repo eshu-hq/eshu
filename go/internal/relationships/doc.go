@@ -1,13 +1,35 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package relationships extracts Terraform and OpenTofu, Helm, Kustomize,
-// Argo CD, Flux, Crossplane package, GCP provider-resource, Terraform-provider
-// schema, and related deployment evidence before reducer admission.
+// Package relationships extracts Terraform and OpenTofu, CloudFormation,
+// Ansible, Helm, Kustomize, Argo CD, Flux, Crossplane package, GCP
+// provider-resource, Terraform-provider schema, and related deployment
+// evidence before reducer admission.
 //
 // The package describes evidence rather than inventing deployment truth:
 // extractors emit candidate references, template parameters, and
 // first-party reference signals that the reducer later admits or rejects.
+// CloudFormation extraction is structured-only, consuming parser-emitted
+// cloudformation_resources, cloudformation_cross_stack_imports, and
+// cloudformation_cross_stack_exports (verified against eshu-parser v0.4.0).
+// Cross-stack exports are indexed from the current discovery batch, so
+// multi-repo deferred backfill resolves cross-repo Fn::ImportValue edges while
+// single-repo streaming batches tally and log no_exporter outcomes.
+// Kustomize and Argo CD are structured-preferred: when a file fact in the
+// discovery batch carries structured parsed_file_data for a (repository, path),
+// sibling content facts skip raw YAML fallback dispatch (preserving raw
+// template rendering only for templated Argo CD ApplicationSets). Helm
+// consumes structured helm_charts (dependencies, dependency_repositories) and
+// helm_values, suppressing raw dependency re-parsing when covered while
+// retaining raw Chart.yaml home/sources extraction until eshu-parser emits
+// home/sources (v0.4.0 omits them). Ansible consumes structured
+// ansible_role_references, ansible_roles, ansible_playbook_imports, and
+// ansible_metadata when present (suppressing raw fallback for that path), and
+// retains the raw yaml.NewDecoder fallback until eshu-parser emits those
+// buckets (v0.4.0 emits variables and iac_runtime_evidence only).
+// boundary_guard_test.go freezes the exact non-test .go file allowlist and raw
+// YAML/HCL imports under this package; new format parsers belong in
+// eshu-parser per docs/internal/design/iac-fact-schema-cutover-contract.md.
 // Argo CD extraction treats Application source_repos as independent deployment
 // source evidence while preserving singular source_repo compatibility and
 // positional source tuple details for path, root, and revision metadata.

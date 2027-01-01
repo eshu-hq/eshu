@@ -164,16 +164,18 @@ Terraform edge is labeled `terraform` rather than `unknown`. The named-constant
 map is consulted first, so the `TERRAGRUNT_*` split is preserved.
 
 The package-ecosystem tokens (`gomod`, `npm`, `pip`, `maven`, `cargo`) and the
-cloud tokens (`aws`, `azure`, `kubernetes`) are **not** carried by any
-`EvidenceKind` constant — they are Tier-1 self-labeling edge types whose tool is
+cloud tokens `azure` and `kubernetes` are **not** carried by any `EvidenceKind`
+constant. The `aws` token is carried only by `PACKER_BASE_AMI`,
+`CLOUDFORMATION_TEMPLATE_URL`, and `CLOUDFORMATION_CROSS_STACK_IMPORT`; the
+other `aws` edges are Tier-1 self-labeling edge types whose tool is
 derived from the edge type plus the package/cloud ecosystem on the endpoint
 node. They are in the vocabulary because consumers (#4000–#4009) filter on the
 same enum across both axes.
 
 ## `EvidenceKind` → `source_tool` mapping
 
-The 46 `EvidenceKind` constants (the constant block in `go/internal/contract/relationship/models.go`, aliased by `go/internal/relationships/evidence_canonical.go`)
-collapse to 21 tools; 45 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
+The 48 `EvidenceKind` constants (the constant block in `go/internal/contract/relationship/models.go`, aliased by `go/internal/relationships/evidence_canonical.go`)
+collapse to 21 tools; 47 appear in the table, and `HELM_TEMPLATE_VALUE_REFERENCE`
 resolves to `helm` through the `HELM_` prefix fallback. This is the family→tool map #3999 implements (distinct
 from the existing `evidenceKindToType` sub-kind map, which keeps each kind
 separate).
@@ -197,7 +199,7 @@ separate).
 | `DOCKER_COMPOSE_BUILD_CONTEXT`, `DOCKER_COMPOSE_IMAGE`, `DOCKER_COMPOSE_DEPENDS_ON` | `docker_compose` |
 | `DOCKERFILE_SOURCE_LABEL` | `docker` |
 | `ANSIBLE_ROLE_REFERENCE`, `PACKER_ANSIBLE_PLAYBOOK` | `ansible` |
-| `PACKER_BASE_AMI` | `aws` |
+| `PACKER_BASE_AMI`, `CLOUDFORMATION_TEMPLATE_URL`, `CLOUDFORMATION_CROSS_STACK_IMPORT` | `aws` |
 | `PUPPET_MODULE_REFERENCE` | `puppet` |
 | `CHEF_COOKBOOK_DEPENDENCY` | `chef` |
 | `SALT_FORMULA_REFERENCE` | `salt` |

@@ -9,6 +9,7 @@ import (
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
 // discoverStructuredHelmEvidence and discoverStructuredArgoCDEvidence below
@@ -22,21 +23,54 @@ import (
 // bucket.
 
 func discoverStructuredHelmEvidence(
-	sourceRepoID, filePath string,
+	sourceRepoID, filePath, commitSHA string,
 	parsedFileData map[string]any,
+	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
-	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	var charts []codegraphv1.HelmChart
+	if decoded != nil {
+		charts = decoded.helmCharts
+	} else {
+		charts, _ = factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	}
 	for _, chart := range charts {
 		chartName := strings.TrimSpace(chart.Name)
+		if home := stringValue(chart.Attributes["home"]); home != "" && isURLShapedRef(home) {
+			details := mergeCommitSHA(withFirstPartyRefDetails(
+				map[string]any{"helm_chart_name": chartName},
+				"helm_chart_home", chartName, "", "", "", home,
+			), commitSHA)
+			evidence = append(evidence, matchCatalogScoped(
+				sourceRepoID, home, filePath,
+				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
+				"Helm chart metadata references the target repository",
+				"helm", matcher, seen, details,
+			)...)
+		}
+		for _, source := range helmChartSourcesValues(chart.Attributes["sources"]) {
+			if !isURLShapedRef(source) {
+				continue
+			}
+			details := mergeCommitSHA(withFirstPartyRefDetails(
+				map[string]any{"helm_chart_name": chartName},
+				"helm_chart_source", chartName, "", "", "", source,
+			), commitSHA)
+			evidence = append(evidence, matchCatalogScoped(
+				sourceRepoID, source, filePath,
+				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
+				"Helm chart metadata references the target repository",
+				"helm", matcher, seen, details,
+			)...)
+		}
 		for _, candidate := range csvValues(chart.Dependencies) {
-			details := withFirstPartyRefDetails(
+			details := mergeCommitSHA(withFirstPartyRefDetails(
 				map[string]any{"helm_chart_name": chartName},
 				"helm_dependency_name", chartName, "", "", "", candidate,
-			)
+			), commitSHA)
 			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, candidate, filePath,
 				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
@@ -46,13 +80,13 @@ func discoverStructuredHelmEvidence(
 		}
 		for _, candidate := range csvValues(chart.DependencyRepositories) {
 			normalized := normalizeHelmRefValue(candidate)
-			details := withFirstPartyRefDetails(
+			details := mergeCommitSHA(withFirstPartyRefDetails(
 				map[string]any{
 					"helm_chart_name":       chartName,
 					"dependency_repository": candidate,
 				},
 				"helm_dependency_repository", chartName, "", "", "", normalized,
-			)
+			), commitSHA)
 			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, normalized, filePath,
 				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
@@ -62,7 +96,12 @@ func discoverStructuredHelmEvidence(
 		}
 	}
 
-	valuesRows, _ := factschema.DecodeParsedFileDataHelmValues(parsedFileData)
+	var valuesRows []codegraphv1.HelmValues
+	if decoded != nil {
+		valuesRows = decoded.helmValues
+	} else {
+		valuesRows, _ = factschema.DecodeParsedFileDataHelmValues(parsedFileData)
+	}
 	for _, valuesRow := range valuesRows {
 		valuesName := strings.TrimSpace(valuesRow.Name)
 		for _, candidate := range csvValues(valuesRow.ImageRepositories) {
@@ -70,13 +109,13 @@ func discoverStructuredHelmEvidence(
 			if !isScopedHelmValuesImageRef(normalized) {
 				continue
 			}
-			details := withFirstPartyRefDetails(
+			details := mergeCommitSHA(withFirstPartyRefDetails(
 				map[string]any{
 					"helm_values_name": valuesName,
 					"image_repository": candidate,
 				},
 				"helm_image_repository", valuesName, "", "", "", normalized,
-			)
+			), commitSHA)
 			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, normalized, filePath,
 				EvidenceKindHelmValues, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmValues),
@@ -89,16 +128,161 @@ func discoverStructuredHelmEvidence(
 	return evidence
 }
 
+func helmChartSourcesValues(raw any) []string {
+	switch typed := raw.(type) {
+	case string:
+		return csvValues(typed)
+	case []string:
+		return uniqueStrings(typed)
+	case []any:
+		values := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if value := stringValue(item); value != "" {
+				values = append(values, value)
+			}
+		}
+		return uniqueStrings(values)
+	default:
+		return nil
+	}
+}
+
+// discoverStructuredCloudFormationEvidence extracts cross-repository
+// relationship evidence from eshu-parser's structured CloudFormation buckets:
+//   - cloudformation_resources[].template_url -> CLOUDFORMATION_TEMPLATE_URL
+//     (DEPLOYS_FROM), skipping resources whose evaluated condition is false and
+//     skipping unevaluated intrinsic maps.
+//   - cloudformation_cross_stack_imports[].name -> CLOUDFORMATION_CROSS_STACK_IMPORT
+//     (READS_CONFIG_FROM), resolved fail-closed against the batch's
+//     cloudformation_cross_stack_exports index only when exactly one other
+//     repository exports that literal name.
+func discoverStructuredCloudFormationEvidence(
+	sourceRepoID, filePath, commitSHA string,
+	parsedFileData map[string]any,
+	cfnExports cloudFormationExportIndex,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) []EvidenceFact {
+	if len(parsedFileData) == 0 {
+		return nil
+	}
+
+	var evidence []EvidenceFact
+
+	for _, resource := range payloadAnyMapSlice(parsedFileData["cloudformation_resources"]) {
+		templateURL := normalizeCloudFormationLiteral(stringValue(resource["template_url"]))
+		if templateURL == "" {
+			continue
+		}
+		if evaluated, _ := resource["condition_evaluated"].(bool); evaluated {
+			if value, _ := resource["condition_value"].(bool); !value {
+				stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeConditionSkipped)
+				continue
+			}
+		}
+		resourceName := stringValue(resource["name"])
+		resourceType := stringValue(resource["resource_type"])
+		details := mergeCommitSHA(withFirstPartyRefDetails(
+			map[string]any{
+				"resource_name": resourceName,
+				"resource_type": resourceType,
+				"template_url":  templateURL,
+			},
+			"cloudformation_template_url",
+			resourceName,
+			templateURL,
+			"",
+			"",
+			templateURL,
+		), commitSHA)
+		evidence = append(evidence, matchCatalogScoped(
+			sourceRepoID,
+			templateURL,
+			filePath,
+			EvidenceKindCloudFormationTemplateURL,
+			RelDeploysFrom,
+			DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindCloudFormationTemplateURL),
+			"CloudFormation resource TemplateURL references a template in the target repository",
+			"cloudformation",
+			matcher,
+			seen,
+			details,
+		)...)
+	}
+
+	for _, imp := range payloadAnyMapSlice(parsedFileData["cloudformation_cross_stack_imports"]) {
+		exportName := normalizeCloudFormationLiteral(stringValue(imp["name"]))
+		if exportName == "" {
+			continue
+		}
+		exporters := cfnExports[exportName]
+		var targetRepoID string
+		var candidateCount int
+		for repoID := range exporters {
+			if repoID == sourceRepoID {
+				continue
+			}
+			targetRepoID = repoID
+			candidateCount++
+		}
+		switch {
+		case candidateCount == 0:
+			stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeNoExporter)
+			continue
+		case candidateCount > 1:
+			stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeMultiExporter)
+			continue
+		}
+		stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeResolved)
+		key := evidenceKey{
+			EvidenceKind: EvidenceKindCloudFormationCrossStackImport,
+			SourceRepoID: sourceRepoID,
+			TargetRepoID: targetRepoID,
+			Path:         filePath,
+			MatchedValue: exportName,
+		}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		details := mergeCommitSHA(map[string]any{
+			"path":          filePath,
+			"extractor":     "cloudformation",
+			"export_name":   exportName,
+			"import_name":   exportName,
+			"matched_value": exportName,
+		}, commitSHA)
+		evidence = append(evidence, EvidenceFact{
+			EvidenceKind:     EvidenceKindCloudFormationCrossStackImport,
+			RelationshipType: RelReadsConfigFrom,
+			SourceRepoID:     sourceRepoID,
+			TargetRepoID:     targetRepoID,
+			Confidence:       DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindCloudFormationCrossStackImport),
+			Rationale:        "CloudFormation Fn::ImportValue references a literal cross-stack export owned uniquely by the target repository",
+			Details:          details,
+		})
+	}
+
+	return evidence
+}
+
 func discoverStructuredArgoCDEvidence(
 	sourceRepoID, filePath string,
 	parsedFileData map[string]any,
+	decoded *decodedStructuredBuckets,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
-	applications, _ := factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
+	var applications []codegraphv1.ArgoCDApplication
+	if decoded != nil {
+		applications = decoded.argoApplications
+	} else {
+		applications, _ = factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
+	}
 	for _, application := range applications {
 		appName := strings.TrimSpace(application.Name)
 		for _, source := range argoApplicationSourceRefs(application) {
@@ -136,7 +320,12 @@ func discoverStructuredArgoCDEvidence(
 		}
 	}
 
-	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	var appSets []codegraphv1.ArgoCDApplicationSet
+	if decoded != nil {
+		appSets = decoded.argoAppSets
+	} else {
+		appSets, _ = factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	}
 	for _, appSet := range appSets {
 		evidence = append(evidence, appendStructuredApplicationSetEvidence(
 			sourceRepoID, filePath, appSet, matcher, seen, stats,
