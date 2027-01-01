@@ -857,3 +857,72 @@ func TestPostgresCrossStackLookupPropagatesTruncationAcrossAllPaths(t *testing.T
 		})
 	}
 }
+
+// TestCrossStackProbeKeysetCursorStaysOutsideOffsetZeroProbe13803 guards the
+// planner-hijack fix for #13803: the keyset cursor predicates must sit in the
+// enclosing query, after the OFFSET 0 fence, so the fenced subquery only sees
+// the ARN / anchor-key probe predicate. Inside the fence, a non-empty
+// `fact.scope_id >= $cursor` next to `fact_kind = 'terraform_state_resource'`
+// made PostgreSQL price a scope_id B-tree leaf index far below the selective
+// ARN or GIN anchor index and nested-loop every resource row per requested key.
+func TestCrossStackProbeKeysetCursorStaysOutsideOffsetZeroProbe13803(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name         string
+		sqlText      string
+		probe        string
+		cursorScope  string
+		cursorTuple  string
+		pageLimit    string
+		cursorFactID string
+	}{
+		{
+			name:         "crossStackARNProbeSQL",
+			sqlText:      crossStackARNProbeSQL,
+			probe:        "fact.payload->'attributes'->>'arn' = aws_arn.arn",
+			cursorScope:  "fact.scope_id >= $3::text",
+			cursorTuple:  "(fact.scope_id, fact.fact_id) > ( $3::text, CASE WHEN $3::text = '' THEN '' ELSE $4::text END )",
+			pageLimit:    "LIMIT $2",
+			cursorFactID: "$4::text",
+		},
+		{
+			name:         "crossStackIDAndAnchorSQL",
+			sqlText:      crossStackIDAndAnchorSQL,
+			probe:        "eshu_tfstate_resource_anchor_keys_v1(fact.payload) && p.keys",
+			cursorScope:  "fact.scope_id >= $4::text",
+			cursorTuple:  "(fact.scope_id, fact.fact_id) > ( $4::text, CASE WHEN $4::text = '' THEN '' ELSE $5::text END )",
+			pageLimit:    "LIMIT $3",
+			cursorFactID: "$5::text",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			compact := strings.Join(strings.Fields(tc.sqlText), " ")
+			fence := strings.Index(compact, "OFFSET 0")
+			if fence < 0 {
+				t.Fatalf("%s lost its OFFSET 0 probe fence:\n%s", tc.name, tc.sqlText)
+			}
+			pageEnd := strings.Index(compact, tc.pageLimit)
+			if pageEnd < fence {
+				t.Fatalf("%s page %q not found after the fence:\n%s", tc.name, tc.pageLimit, tc.sqlText)
+			}
+			inner, outer := compact[:fence], compact[fence:pageEnd]
+
+			if !strings.Contains(inner, tc.probe) {
+				t.Fatalf("%s must keep %q inside the OFFSET 0 probe:\n%s", tc.name, tc.probe, tc.sqlText)
+			}
+			for _, want := range []string{tc.cursorScope, tc.cursorTuple} {
+				if strings.Contains(inner, want) {
+					t.Fatalf("%s must not place cursor predicate %q inside the OFFSET 0 probe (#13803):\n%s", tc.name, want, tc.sqlText)
+				}
+				if !strings.Contains(outer, want) {
+					t.Fatalf("%s must apply cursor predicate %q after the OFFSET 0 fence, before the page LIMIT:\n%s", tc.name, want, tc.sqlText)
+				}
+			}
+			if strings.Contains(inner, tc.cursorFactID) {
+				t.Fatalf("%s inner probe still references cursor parameter %s:\n%s", tc.name, tc.cursorFactID, tc.sqlText)
+			}
+		})
+	}
+}
