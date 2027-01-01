@@ -15,9 +15,10 @@ and retraction.
 
 Each collector repository contains one source collector, its private source
 client, fixtures, conformance tests, build, release, security response, and
-operator documentation. In an optional `eshu-collectors-contrib` repository,
-each collector keeps those same contents in its own directory (see
-[Community Registry and Contrib Repositories](#community-registry-and-contrib-repositories)).
+operator documentation. That one-repository rule holds in `eshu-hq`, in a
+publisher's own GitHub organization, and in the optional `eshu-contrib`
+community organization (see
+[Community Registry and Collector Hosting](#community-registry-and-collector-hosting)).
 
 Collector repositories depend only on published contracts. They never receive
 Postgres, graph, queue, lease, reducer, API, MCP, or workflow implementation
@@ -47,13 +48,13 @@ does not create a repository, service, public API, or permission to share a
 database.
 
 A standalone single-collector repository stays the default and the model every
-row in this policy assumes. The next section amends the rule with two
-additions that sit beside it: an optional multi-collector repository
-(`eshu-collectors-contrib`) and a discovery-only community registry
-(`eshu-registry`). Neither changes where a collector is staged, who owns the
-core contracts, or what grants a collector runtime authority.
+row in this policy assumes. The next section records where those repositories
+may live and adds a discovery-only community registry (`eshu-registry`).
+Hosting location does not change where a collector is staged, who owns the
+core contracts, or what grants a collector runtime authority. Every collector
+keeps its own repository.
 
-## Community Registry and Contrib Repositories
+## Community Registry and Collector Hosting
 
 This amendment is recorded in ADR-004 and builds on ADR-007
 (`docs/internal/design/ecosystem-scaling-architecture.md`). It lets the
@@ -62,32 +63,39 @@ repository, without opening a core pull request for each new extension.
 
 ### Repository models
 
-| Model | What it holds | When to use it |
-| --- | --- | --- |
-| Standalone repository | One collector, its source client, fixtures, conformance tests, build, and release. | Default. Required for any collector whose maintainers want an independent release and security response. |
-| `eshu-collectors-contrib` (optional) | Several maintained collectors, each in its own directory with its own manifest, fixtures, conformance tests, and version tag. | Maintained collectors whose release chores (CI, dependency bumps, tagging) are cheaper to share. Not required; never a place to stage work that belongs in `eshu`. |
-| `eshu-registry` | Metadata about published extensions. No extension source code, no binaries, no credentials. | Every extension a community publisher wants operators to discover, regardless of which repository model hosts its source. |
+One repository per collector is required everywhere.
 
-Rules for `eshu-collectors-contrib`:
+| Host | What it holds | When to use it |
+| --- | --- | --- |
+| Standalone collector repository | One collector, its source client, fixtures, conformance tests, build, and release. | Default. Required for any collector whose maintainers want an independent release and security response. |
+| `eshu-hq` | Core, first-party collector repositories (one collector each), and `eshu-hq/eshu-registry`. | First-party collectors that `eshu-hq` maintains. |
+| Publisher GitHub organization | One third-party collector repository. | Default for third-party collectors. |
+| `eshu-contrib` (optional organization) | Community-maintained collector repositories, one collector per repository, in the Crossplane / Argo / Prometheus style. | Optional host for community-maintained collectors that should stay out of `eshu-hq`. The organization is not created yet. Each collector still gets its own repository, and new work that belongs in `eshu` is never staged here. |
+| `eshu-registry` | Metadata about published extensions. No extension source code, no binaries, no credentials. | Every extension a community publisher wants operators to discover, regardless of which organization hosts its source repository. |
+
+Rules for every collector repository, including those in `eshu-contrib`:
 
 - Each collector stays a separate component: its own `metadata.id`, version,
   `compatibleCore` range, digest-pinned artifact, signature, and provenance.
-  Sharing a repository never shares a release, a signature, or a trust
+  Hosting organization never shares a release, a signature, or a trust
   decision.
-- Every Extraction Criteria row below applies to each contrib collector
-  individually. Repository membership is not evidence for any row.
-- Contrib collectors receive the same handles a standalone collector
+- Every Extraction Criteria row below applies to each collector
+  individually. Organization membership is not evidence for any row.
+- Collectors receive the same handles a standalone collector
   receives: none. They never get Postgres, graph, queue, lease, reducer, API,
   MCP, or workflow implementation handles.
-- Moving an existing standalone collector into contrib needs its own migration
-  plan and rollback rehearsal, following Cutover and Rollback. Nothing here
-  merges or archives an existing `eshu-collector-*` repository.
-- New collectors still start outside `eshu`. `eshu-collectors-contrib` is a
-  destination repository, not a temporary implementation location.
+- Moving an existing standalone collector between hosting organizations needs
+  its own migration plan and rollback rehearsal, following Cutover and
+  Rollback. Existing `eshu-collector-*` repositories stay in place until that
+  plan lands.
+- New collectors still start outside `eshu`. The hosting organization is the
+  destination repository, and `eshu` is not a temporary implementation
+  location.
 
 ### `eshu-registry`
 
-`eshu-hq/eshu-registry` is planned to host the `CommunityExtensionIndex`
+`eshu-hq/eshu-registry` is initialized as the host of the planned
+`CommunityExtensionIndex`
 (`apiVersion: eshu.dev/community-extension-index/v1alpha1`) as sharded
 entry files, one per publisher, component ID, and version. Its CI is planned
 to compile the entries deterministically into a single Cosign-signed
@@ -96,7 +104,9 @@ index document published as a release bundle. The
 names the file layout.
 
 The bullets below are the registry contract that `eshu-registry` CI must
-enforce once it ships. The repository and CI do not exist yet (see
+enforce once it ships. The repository exists and currently holds a license
+and README. Sharded entries, the signed release bundle, and registry CI are
+still follow-up work (see
 [Status of this amendment](#status-of-this-amendment)); only the offline
 `eshu-admin component index verify` verifier is live today.
 
@@ -123,9 +133,9 @@ enforce once it ships. The repository and CI do not exist yet (see
   its own badge. Today the shipped verifier instead requires each entry to
   carry `compatibilityBadge` fields (`missing_compatibility_badge` when
   omitted).
-- **Append-only revocation.** Once the registry ships, a revoked version
-  stays in it as a tombstone, and nothing deletes or rewrites a historical
-  entry.
+- **Append-only revocation.** Once registry CI and the tombstone layout
+  ship, a revoked version stays in the registry as a tombstone, and nothing
+  deletes or rewrites a historical entry.
 - **Key rotation.** Index and publisher signing keys will rotate under the
   policy in [Plugin Trust Model](../../public/reference/plugin-trust-model.md#signing-key-rotation).
 
@@ -162,9 +172,10 @@ change. It needs its own design, an ADR-004 amendment, and arbiter review.
 | --- | --- |
 | Index verifier, `collector` and `rule-pack` entries, reserved `reducer` type | Shipped in `eshu` (`go/internal/collector/discovery/component`, `eshu-admin component index verify`). |
 | Cosign signature and SLSA attestation checks for a single artifact | Shipped in strict trust mode (`go/internal/workflow/component`). |
-| `eshu-registry` repository, sharded entries, signed release bundle, registry CI | Designed here; repository creation and CI wiring are follow-up work. |
+| `eshu-registry` repository | Initialized at `eshu-hq/eshu-registry` (license and README). |
+| Sharded entries, signed release bundle, registry CI | Designed here; follow-up work. |
 | Signature verification of the compiled index file by the CLI | Not shipped. `index verify` checks metadata offline and does not verify a signature on the index file. |
-| `eshu-collectors-contrib` | Authorized by this amendment; no repository exists and no collector has moved. |
+| `eshu-contrib` organization | Optional; not created. If created, it hosts one repository per collector. No collector has moved. |
 
 ## Extraction Criteria
 

@@ -23,7 +23,7 @@ contributors and operators never confuse proposed work with shipped code.**
 | 2. Language and IaC parsing out of core | Out-of-tree `eshu-parser` parses 20 programming languages and 9+ infrastructure formats (per `REPOSITORIES.md`, tree-sitter over `collector-sdk/v1alpha4`) and provides `eshu-parser:scip` (`scip-*` CLI ingestion consumed by `eshu-collector-git`); `eshu-collector-git` also ingests prebuilt CI `.scip` artifacts (`ESHU_SCIP_ARTIFACT_PATHS` and repo-local discovery). Core forwards SCIP config, hashes SCIP binary/artifact digests into pre-parse identities, and consumes SCIP call/symbol facts in reducer call materialization (`MethodSCIP`) and reachability. Format-specific IaC extractors still live in core `go/internal/relationships/`. | Keep all programming-language parsing and SCIP indexing/ingestion permanently out of core in `eshu-parser` and `eshu-collector-git` (target direction: 30+ languages via expanded SCIP coverage), and progressively migrate format-specific IaC parsing out of `go/internal/relationships/` into `eshu-parser`. |
 | 3. Three-tier reducer extensibility | Tier 1 built-in reducers run in `go/internal/reducer/`. Tier 2 foundations exist across sibling packages in `go/internal/correlation/` (`rules`, `engine`, `model`, and `admission`), shipping 14 first-party rule packs; `tests/fixtures/correlation_dsl/` is a verification fixture suite, not a standalone user DSL runtime. Tier 3 does not exist yet. | Keep Tier 1 for core cross-domain reduction, evolve Tier 2 into user-loadable declarative correlation rule packs over `go/internal/correlation/` (`rules`, `engine`, `model`, `admission`), and evaluate an optional Tier 3 out-of-process `eshu-sdk/reducer` (proposed) plugin boundary returning admitted graph write intents without raw SQL or Cypher handles. |
 | 4. Schema-driven Postgres and Neo4j writers | `go/internal/storage/cypher` provides `CanonicalNodeWriter` (`NewCanonicalNodeWriter` / `NewCanonicalNodeWriterWithDialect`) and `go/internal/storage/cypher/edge/writer` provides `EdgeWriter` (`NewEdgeWriter`), alongside per-domain Cypher writers and per-domain Postgres read-model tables. | Evolve `CanonicalNodeWriter` and `EdgeWriter` toward a schema-driven generic edge writer (proposed) and generic indexed fact tables as the default path for new fact families; bespoke Postgres tables or custom Cypher writers require benchmark-proven need. |
-| 5. Solo-maintainable repository governance | `REPOSITORIES.md` lists 40 product repositories across `eshu-hq`, including 23 collectors; ADR-004, `collector-extraction-policy.md` ("One Collector, One Repository"), and `eshu-ecosystem-repository-migration.md` currently govern new collectors. | Keep the core maintained footprint bounded at ~8–10 core service and contract repositories, allow an optional `eshu-collectors-contrib` (proposed) monorepo for maintained collectors, and introduce a signed-manifest `eshu-registry` (proposed) for discovering and verifying community collectors (collectors 24 through 100+). The policy amendment is accepted in ADR-004 and `collector-extraction-policy.md`; neither repository exists yet. |
+| 5. Solo-maintainable repository governance | `REPOSITORIES.md` lists 40 product repositories across `eshu-hq`, including 23 collectors; ADR-004, `collector-extraction-policy.md` ("One Collector, One Repository"), and `eshu-ecosystem-repository-migration.md` currently govern new collectors. | Keep the core maintained footprint bounded at ~8–10 core service and contract repositories, keep one repository per collector, host third-party collectors in each publisher's GitHub organization by default, allow an optional `eshu-contrib` community organization (one repository per collector; not yet created), and use `eshu-hq/eshu-registry` (initialized; metadata-only discovery index) for discovering community collectors (collectors 24 through 100+). The policy amendment is accepted in ADR-004 and `collector-extraction-policy.md`. Registry CI and the signed index are not shipped yet. |
 
 ## Three-Tier Reducer Extensibility
 
@@ -162,30 +162,34 @@ not scale linearly for a small or solo maintainer team as collector count grows.
 **Target direction.** Bound the core maintained footprint to roughly 8–10 core
 service and contract repositories (`eshu`, `eshu-sdk`, `eshu-api`, `eshu-mcp`,
 `eshu-cli`, `eshu-parser`, `eshu-workflow`, `eshu-webhook`, `eshu-deploy`, and
-key companion runtimes). Allow an optional `eshu-collectors-contrib`
-(proposed) monorepo for first-party or core-maintained collectors to cap
-release-chore overhead while preserving per-collector build and contract
-isolation. Existing policy in
+key companion runtimes). Keep one repository per collector everywhere.
+`eshu-hq` holds core, first-party collectors, and `eshu-hq/eshu-registry`.
+Third-party collectors live in each publisher's own GitHub organization by
+default. An optional `eshu-contrib` community organization may host
+community-maintained collectors, still one repository per collector in the
+Crossplane / Argo / Prometheus style, so those repositories stay out of
+`eshu-hq`. Existing policy in
 `docs/internal/gates/collector-extraction-policy.md` ("One Collector, One
 Repository"), `docs/internal/design/eshu-ecosystem-repository-migration.md`, and
 ADR-004 keep one dedicated repository per non-default collector as the default.
-The amendment recorded there and in that policy authorizes
-`eshu-collectors-contrib` as an optional addition; moving any collector still
-needs a migration plan. For the long tail of community collectors
-(collectors 24 through 100+), introduce a signed-manifest `eshu-registry`
-(proposed) so operators can discover community collectors, rule packs, and
-(once Decision Gate 3 opens) reducers and verify signatures, without pulling
-their source repositories into `eshu-hq` maintenance. Index membership is
-discovery-only: operators still configure explicit local trust, grants, and
-revocation (see `docs/public/reference/plugin-trust-model.md`).
+The amendment recorded there and in that policy authorizes that hosting
+model; moving any collector still needs a migration plan. For the long tail
+of community collectors (collectors 24 through 100+), `eshu-hq/eshu-registry`
+is initialized as a metadata-only discovery index so operators can discover
+community collectors, rule packs, and (once Decision Gate 3 opens) reducers
+and verify signatures, without pulling their source repositories into
+`eshu-hq` maintenance. Registry CI and the signed index are not shipped yet.
+Index membership is discovery-only: operators still configure explicit local
+trust, grants, and revocation (see `docs/public/reference/plugin-trust-model.md`).
 
 ## Non-Goals
 
 - **No direct database handles outside core.** Collectors, parsers, and future
   Tier 3 reducer plugins never write directly to Neo4j or Postgres.
 - **No immediate repository consolidation.** This decision does not merge or
-  archive existing `eshu-collector-*` repositories; any move to
-  `eshu-collectors-contrib` requires a separate migration plan.
+  archive existing `eshu-collector-*` repositories. Each collector keeps its
+  own repository. Any move between hosting organizations requires a separate
+  migration plan.
 - **No premature `eshu-sdk/reducer` release.** Tier 3 remains proposed until
   Tier 1 canonical families and Tier 2 declarative rule packs prove where
   out-of-process reduction is genuinely needed.
@@ -202,4 +206,4 @@ Each target-direction step stays gated until its concrete proof lands:
 | Tier 2 user-loadable correlation rule packs | Versioned rule-pack schema, strict `RulePack.Validate` bounds (priority, match limits, selectors), and positive/negative/ambiguous admission tests. |
 | Tier 3 `eshu-sdk/reducer` plugin boundary | Written protocol specification, deterministic intent validation, replay/idempotency tests, and explicit trust/sandbox execution model in `eshu-extension-host`. |
 | Schema-driven generic edge writer | Retract/replay contract parity with `EdgeWriter` and before/after throughput benchmarks showing no regression on the canonical edge corpus. |
-| `eshu-collectors-contrib` and `eshu-registry` | Explicit amendment to `collector-extraction-policy.md` ("One Collector, One Repository") and ADR-004 (landed), maintainer governance sign-off, signed-manifest verification format, key-rotation and append-only revocation policy (landed in `plugin-trust-model.md`), and compatibility matrix policy tying registry entries to `eshu-sdk` major versions. Repository creation and registry CI remain open. |
+| One repository per collector, optional `eshu-contrib`, and `eshu-registry` | Explicit amendment to `collector-extraction-policy.md` ("One Collector, One Repository") and ADR-004 (landed), maintainer governance sign-off, signed-manifest verification format, key-rotation and append-only revocation policy (landed in `plugin-trust-model.md`), and compatibility matrix policy tying registry entries to `eshu-sdk` major versions. `eshu-hq/eshu-registry` is initialized; registry CI remains open. The optional `eshu-contrib` organization is not created. |
