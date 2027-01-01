@@ -115,14 +115,9 @@ func openFactCrossBatchFencingSchemaRangedOverOnlyHelper(src string) (bool, stri
 func TestOpenFactCrossBatchFencingSchemaUsesOnlyBootstrapStatements(t *testing.T) {
 	t.Parallel()
 
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	proofPath := filepath.Join(filepath.Dir(file), "facts_cross_batch_fencing_proof_test.go")
-	raw, err := os.ReadFile(proofPath)
+	raw, err := os.ReadFile("facts_cross_batch_fencing_proof_test.go")
 	if err != nil {
-		t.Fatalf("read %s: %v", proofPath, err)
+		t.Fatalf("read facts_cross_batch_fencing_proof_test.go: %v", err)
 	}
 	src := string(raw)
 	if ok, reason := openFactCrossBatchFencingSchemaRangedOverOnlyHelper(src); !ok {
