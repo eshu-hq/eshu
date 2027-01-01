@@ -10,8 +10,10 @@
 // the generation-aware fencing guard (within one generation:
 // fencing_token, then observed_at; across generations: observed_at, then
 // fencing_token, then generation_id bytewise), removes tombstoned objects
-// under the same guard, and prunes absent rows only for a complete
-// snapshot, bounded by the same order; an empty snapshot takes its fence from
+// under the same guard, and prunes absent rows bounded by the same order
+// (every absent row for a complete snapshot, or only rows whose kind is in
+// GenerationWrite.PruneKinds for a partial snapshot; a partial snapshot with
+// empty PruneKinds never prunes); an empty snapshot takes its fence from
 // generation_commit_fences, or, without one, prunes by its watermark alone
 // only when it is the scope's recorded active generation.
 //

@@ -61,8 +61,11 @@ type Result struct {
 	// Built counts rows handed to the writer.
 	Built int
 	// Complete reports whether the generation was treated as a complete
-	// snapshot (and so allowed to prune).
+	// snapshot (and so allowed to prune every absent row).
 	Complete bool
+	// PruneKinds lists the observed static Kubernetes kinds pruned on a
+	// partial snapshot when Complete is false.
+	PruneKinds []string
 	// BlockingWarnings counts warnings that made the snapshot partial.
 	BlockingWarnings int
 	// Quarantined lists input_invalid facts; the caller records them.
@@ -132,10 +135,13 @@ func (p *Projector) Project(ctx context.Context, req Request) (Result, error) {
 		deletions = append(deletions, d.Deletion)
 	}
 	result.Complete = req.ReconcileComplete && in.blocking == 0 && len(result.Quarantined) == 0
+	if !result.Complete && len(result.Quarantined) == 0 {
+		result.PruneKinds = computePartialPruneKinds(clusterID, in.warnings, rows)
+	}
 
 	write := pgkubernetes.GenerationWrite{
 		ScopeID: req.ScopeID, GenerationID: req.GenerationID, ClusterID: clusterID,
-		Objects: rows, Deletions: deletions, Complete: result.Complete,
+		Objects: rows, Deletions: deletions, Complete: result.Complete, PruneKinds: result.PruneKinds,
 		FencingToken: in.maxToken, HasFencingToken: in.hasToken, PruneWatermark: in.minObserved,
 	}
 	written, err := p.Writer.ReplaceClusterGeneration(ctx, write)
@@ -173,6 +179,7 @@ func clusterQuarantine(factID, factKind string) decode.QuarantinedFact {
 type collected struct {
 	objects     []trackedObject
 	deletions   []trackedDeletion
+	warnings    []collectionWarning
 	quarantined []decode.QuarantinedFact
 	blocking    int
 	maxToken    int64
@@ -195,6 +202,9 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 			out.minObserved = env.ObservedAt
 		}
 		if !isObject {
+			if env.IsTombstone {
+				continue
+			}
 			warning, err := schema.DecodeKubernetesLiveWarning(env)
 			if err != nil {
 				if err := out.quarantine(env, err); err != nil {
@@ -202,6 +212,15 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 				}
 				continue
 			}
+			scope := ""
+			if warning.ResourceScope != nil {
+				scope = strings.TrimSpace(*warning.ResourceScope)
+			}
+			out.warnings = append(out.warnings, collectionWarning{
+				clusterID:     strings.TrimSpace(warning.ClusterID),
+				reason:        strings.TrimSpace(warning.Reason),
+				resourceScope: scope,
+			})
 			if blockingWarning(warning.Reason) {
 				out.blocking++
 			}
@@ -348,6 +367,7 @@ func (p *Projector) record(ctx context.Context, req Request, result Result, dura
 		slog.Int("quarantined_count", len(result.Quarantined)),
 		slog.Int("blocking_warning_count", result.BlockingWarnings),
 		slog.Bool("complete", result.Complete),
+		slog.Int("prune_kinds_count", len(result.PruneKinds)),
 		slog.Bool("superseded", result.Superseded),
 		slog.String("prune_status", result.PruneStatus),
 		slog.String("prune_fence_source", result.PruneFenceSource),

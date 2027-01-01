@@ -23,6 +23,7 @@
       "TestKubernetesObjectsStoreLiveIndexPlans",
       "TestKubernetesObjectsStoreLiveLateRetryCannotUndoNewerGeneration",
       "TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes",
+      "TestKubernetesObjectsStoreLivePartialPruneKindsRemovesOnlyNamedAbsentKinds",
       "TestKubernetesObjectsStoreLiveRoundTripAndFencing",
       "TestKubernetesObjectsStoreLiveScopeDeleteCascades",
       "TestKubernetesObjectsStoreLiveTombstonesHonorFencing"

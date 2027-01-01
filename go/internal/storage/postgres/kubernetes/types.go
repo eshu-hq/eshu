@@ -72,9 +72,14 @@ type GenerationWrite struct {
 	// Deletions remove rows for tombstoned objects under the fencing rule.
 	Deletions []Deletion
 	// Complete reports a complete cluster snapshot: no partial-list or
-	// forbidden warning and no quarantined fact. Only a complete generation
-	// prunes rows absent from it.
+	// forbidden warning and no quarantined fact. When true, the store prunes
+	// every absent row for the scope and cluster.
 	Complete bool
+	// PruneKinds, when Complete is false, restricts absent-row pruning to the
+	// named Kubernetes kinds (trimmed, deduplicated, sorted) under the same
+	// cluster advisory lock, active-generation check, and fencing rule. Leave
+	// empty on partial generations whose completeness per kind is not proven.
+	PruneKinds []string
 	// FencingToken and PruneWatermark bound the prune under the
 	// generation-aware fencing rule upserts and tombstones use: a row is
 	// pruned only when the prune fence (GenerationID, FencingToken,
@@ -107,11 +112,11 @@ type WriteResult struct {
 	StaleSkipped int64
 	// Deleted counts rows removed by Deletions.
 	Deleted int64
-	// Pruned counts rows removed because a complete generation did not
-	// observe them.
+	// Pruned counts rows removed because a complete or kind-scoped partial
+	// generation did not observe them.
 	Pruned int64
-	// PruneStatus is "applied", "not_complete", "no_watermark",
-	// "not_active", or "superseded".
+	// PruneStatus is "applied", "partial_applied", "not_complete",
+	// "no_watermark", "not_active", or "superseded".
 	PruneStatus string
 	// PruneFenceSource names where an applied prune's fencing bound came
 	// from: "write", "commit_fence", or "watermark_only". Empty when no
@@ -124,10 +129,11 @@ type WriteResult struct {
 
 // Prune status values reported in WriteResult.PruneStatus.
 const (
-	PruneStatusApplied     = "applied"
-	PruneStatusNotComplete = "not_complete"
-	PruneStatusNoWatermark = "no_watermark"
-	PruneStatusSuperseded  = "superseded"
+	PruneStatusApplied        = "applied"
+	PruneStatusPartialApplied = "partial_applied"
+	PruneStatusNotComplete    = "not_complete"
+	PruneStatusNoWatermark    = "no_watermark"
+	PruneStatusSuperseded     = "superseded"
 	// PruneStatusNotActive reports a complete generation with no fencing
 	// token and no commit fence whose scope records no active generation:
 	// with no token bound, the prune runs only for the verified active

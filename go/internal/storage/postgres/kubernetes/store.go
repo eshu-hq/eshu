@@ -40,12 +40,19 @@ func NewStore(database db.ExecQueryer) *Store {
 
 // ReplaceClusterGeneration applies one cluster scope generation in a single
 // transaction: it takes the cluster advisory lock, upserts every object under
-// the fencing guard, removes tombstoned objects under the same guard, and,
-// only when write.Complete is true, prunes this scope's rows for the cluster
-// that the generation did not observe and that are strictly older under the
-// fencing rule (see GenerationWrite.HasFencingToken for how the bound is
-// resolved). A partial generation never prunes. A
-// write whose generation is no longer the scope's active generation when the
+// the fencing guard, removes tombstoned objects under the same guard, and
+// prunes this scope's rows for the cluster that the generation did not observe
+// and that are strictly older under the fencing rule (see
+// GenerationWrite.HasFencingToken for how the bound is resolved):
+//   - when write.Complete is true, every absent row for the scope and cluster
+//     is eligible (PruneStatusApplied);
+//   - when write.Complete is false and write.PruneKinds is non-empty, only
+//     absent rows whose kind is in normalized PruneKinds are eligible
+//     (PruneStatusPartialApplied), leaving all other kinds untouched;
+//   - when write.Complete is false and PruneKinds is empty, no prune runs
+//     (PruneStatusNotComplete).
+//
+// A write whose generation is no longer the scope's active generation when the
 // lock is held changes nothing and reports Superseded.
 // Retrying the same write converges to the same rows.
 func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWrite) (WriteResult, error) {
@@ -110,7 +117,15 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 		result.Deleted = deleted
 	}
 	if write.Complete {
-		pruned, status, source, err := execPrune(txCtx, tx, write, objects, activeID == write.GenerationID)
+		pruned, status, source, err := execPrune(txCtx, tx, write, objects, nil, activeID == write.GenerationID)
+		if err != nil {
+			return WriteResult{}, err
+		}
+		result.Pruned = pruned
+		result.PruneStatus = status
+		result.PruneFenceSource = source
+	} else if pruneKinds := normalizePruneKinds(write.PruneKinds); len(pruneKinds) > 0 {
+		pruned, status, source, err := execPrune(txCtx, tx, write, objects, pruneKinds, activeID == write.GenerationID)
 		if err != nil {
 			return WriteResult{}, err
 		}
@@ -259,12 +274,13 @@ func execDeletions(ctx context.Context, exec db.Executor, clusterID string, gene
 	return deleted, nil
 }
 
-// execPrune removes the scope's rows the complete generation did not
-// observe. It returns the rows pruned, the prune status, and the source of
-// the fencing bound (see PruneFenceSource*). active reports that the
+// execPrune removes the scope's rows the generation did not observe. When
+// pruneKinds is non-empty, pruning is restricted to those Kubernetes kinds and
+// reports PruneStatusPartialApplied; otherwise it prunes all absent rows for
+// the scope/cluster and reports PruneStatusApplied. active reports that the
 // generation is the scope's recorded active generation; the watermark-only
 // prune, which has no token bound, runs only then.
-func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object, active bool) (int64, string, string, error) {
+func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, objects []Object, pruneKinds []string, active bool) (int64, string, string, error) {
 	watermark := write.PruneWatermark
 	if watermark.IsZero() {
 		found, ok, err := generationWatermark(ctx, tx, write.ScopeID, write.GenerationID)
@@ -296,9 +312,24 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 			source = PruneFenceSourceWatermarkOnly
 		}
 	}
-	query, args := pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC()}
-	if source == PruneFenceSourceWatermarkOnly {
-		query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
+	var (
+		query  string
+		args   []any
+		status string
+	)
+	if len(pruneKinds) > 0 {
+		kindArray := array.StringArray(pruneKinds)
+		status = PruneStatusPartialApplied
+		query, args = pruneAbsentObjectsByKindsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC(), kindArray}
+		if source == PruneFenceSourceWatermarkOnly {
+			query, args = pruneAbsentObjectsByKindsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC(), kindArray}
+		}
+	} else {
+		status = PruneStatusApplied
+		query, args = pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC()}
+		if source == PruneFenceSourceWatermarkOnly {
+			query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
+		}
 	}
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -308,7 +339,31 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 	if err != nil {
 		return 0, "", "", fmt.Errorf("read kubernetes_live_objects_current prune row count: %w", err)
 	}
-	return pruned, PruneStatusApplied, source, nil
+	return pruned, status, source, nil
+}
+
+func normalizePruneKinds(kinds []string) []string {
+	if len(kinds) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(kinds))
+	out := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			continue
+		}
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
 }
 
 // generationCommitFence reads the generation's highest commit fence token.
