@@ -76,9 +76,9 @@ pre-commit run --hook-stage manual go-dir-gate --all-files        # Go directory
 `review-attest-pre-push` stays on `pre-push` because it classifies pushes by
 process ancestry: human terminal pushes pass automatically with no key,
 trailer, or receipt, while agent-harness pushes require a matching review
-receipt. CI enforces `agent-doc-refs` (`contracts.yml`, `Agent hygiene gate`),
-`go-dir-gate` (`test.yml` / `dirgate`), and the `review-attest-pre-push`
-self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`), and
+receipt. CI enforces `agent-doc-refs` (`ci.yml`, `Agent hygiene gate`),
+`go-dir-gate` (`ci.yml` / `dirgate`), and the `review-attest-pre-push`
+self-test mirror (`ci.yml`, `Verify ci-gate registry test mirror`), and
 `make pre-push` runs both `agent-doc-refs` and `go-dir-gate` locally;
 `naming-glue-gate` is local/manual-only and per-push receipt enforcement is
 local-only. The full hook list is in

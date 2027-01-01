@@ -93,26 +93,29 @@ The default hooks installed by `pre-commit install` (or
 AI-attribution and private-identifier checks, and the changed-package Go
 checks. Do not bypass them with `--no-verify`; fix the cause instead.
 
-Two hooks are for maintainers and agent workflows, so they sit in the opt-in
+Three hooks are for maintainers and agent workflows, so they sit in the opt-in
 `manual` stage and do not run on a normal commit or push:
 
 | Hook ID | What it checks | Needs |
 | --- | --- | --- |
 | `naming-glue-gate` | New Go directory names that glue two full words together | A model API key |
 | `agent-doc-refs` | That paths and Go test names cited in `AGENTS.md` files still resolve | Nothing extra |
+| `go-dir-gate` | Go directory-size and sibling-package naming rules | Nothing extra |
 
 Run one on demand with:
 
 ```bash
 pre-commit run --hook-stage manual naming-glue-gate
 pre-commit run --hook-stage manual agent-doc-refs --all-files
+pre-commit run --hook-stage manual go-dir-gate --all-files
 ```
 
 `review-attest-pre-push` stays on the `pre-push` stage because it classifies
 pushes by process ancestry: human terminal pushes pass automatically without
 any API key, trailer, or receipt, while agent-harness pushes require a matching
 review receipt. CI enforces `agent-doc-refs` (`ci.yml`,
-`Agent hygiene gate`) and the `review-attest-pre-push` hermetic self-test mirror
+`Agent hygiene gate`), `go-dir-gate` (`ci.yml`, `dirgate`), and the
+`review-attest-pre-push` hermetic self-test mirror
 (`ci.yml`, `Verify ci-gate registry test mirror`); `naming-glue-gate` is local/manual-only, and
 per-push receipt enforcement is local-only. See
 [pre-commit hooks](docs/internal/testing/pre-commit-hooks.md) for the full hook
