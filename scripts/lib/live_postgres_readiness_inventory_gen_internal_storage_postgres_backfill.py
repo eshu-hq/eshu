@@ -11,6 +11,9 @@ TABLE = {
             "TestBackfillBoundsLiveProof",
             "TestBackfillPartitionStreamParityAndExplainLiveProof",
         ),
+        "go/internal/storage/postgres/backfill/deferred_sidecar_live_test.go": (
+            "TestDeferredScopedQueryLoadsStructuredSaltViaSidecarUnion",
+        ),
         "go/internal/storage/postgres/backfill/memo_stall_live_test.go": (
             "TestBackfillMemoProbeAndAdvisoryLockStallLiveProof",
         ),

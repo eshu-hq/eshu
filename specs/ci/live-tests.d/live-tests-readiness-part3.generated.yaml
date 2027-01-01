@@ -79,6 +79,11 @@ tests:
     class: postgres_ci
     reason: "#11460 disposable PostgreSQL 18 proof that the keyset-paged anchor load returns the whole matching corpus through bounded pages (EXPLAIN ANALYZE BUFFERS of both page shapes, loader mean/total), stamps the per-commit application_name on the wire, releases every snapshot before the next page, and lets a concurrent CREATE INDEX CONCURRENTLY build — the migration-354 shape — complete while the loader runs; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/deferred_sidecar_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13762 disposable PostgreSQL 18 proof that a YAML file fact whose v2 family predicate is not true still loads through the sidecar UNION ALL arm, matches a catalog repository, and returns from ListDeferredScopedRelationshipFactRecordsQuery; a repo-id-only catalog forces the match through relationship_family_payload_facts so dropping OR fact.admitted_by_sidecar fails the load; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/memo_stall_live_test.go
     tag: ~
     class: postgres_ci

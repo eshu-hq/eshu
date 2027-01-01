@@ -3,6 +3,10 @@
 
 package backfill_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason #13762 disposable PostgreSQL 18 proof that a YAML file fact whose v2 family predicate is not true still loads through the sidecar UNION ALL arm, matches a catalog repository, and returns from ListDeferredScopedRelationshipFactRecordsQuery; a repo-id-only catalog forces the match through relationship_family_payload_facts so dropping OR fact.admitted_by_sidecar fails the load; enrolled in the live-postgres-readiness runner; wall time is logged, not gated
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"context"
 	"database/sql"
@@ -141,10 +145,41 @@ VALUES ($1, $2, $3, $4, '|distractor|', 3, 'file', TRUE)`,
 		t.Fatalf("analyze proof tables: %v", err)
 	}
 
-	catalog := []relationships.CatalogEntry{
-		{RepoID: sourceRepo, Aliases: []string{sourceRepo}},
-		{RepoID: targetRepo, Aliases: []string{targetRepo, "acme/deployable-source"}},
+	cases := []struct {
+		name    string
+		catalog []relationships.CatalogEntry
+	}{
+		{
+			name: "alias catalog",
+			catalog: []relationships.CatalogEntry{
+				{RepoID: sourceRepo, Aliases: []string{sourceRepo}},
+				{RepoID: targetRepo, Aliases: []string{targetRepo, "acme/deployable-source"}},
+			},
+		},
+		{
+			name: "repo-id-only catalog",
+			catalog: []relationships.CatalogEntry{
+				{RepoID: sourceRepo, Aliases: []string{sourceRepo}},
+				{RepoID: targetRepo, Aliases: []string{targetRepo}},
+			},
+		},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertDeferredSidecarLoad(t, ctx, db, tc.catalog, scopeID, generationID, factID)
+		})
+	}
+}
+
+func assertDeferredSidecarLoad(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	catalog []relationships.CatalogEntry,
+	scopeID, generationID, factID string,
+) {
+	t.Helper()
+
 	params, ok := backfill.BuildDeferredScopedFactQueryParams(catalog)
 	if !ok {
 		t.Fatal("catalog produced no deferred-query parameters")
