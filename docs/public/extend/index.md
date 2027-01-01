@@ -45,22 +45,22 @@ directives and no dependency on `github.com/eshu-hq/eshu/go/internal/...`:
 
 | Module path | Published GA tag | Purpose | Wire / schema line |
 | --- | --- | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `collector/v0.6.0` | Collector types, redaction helpers, validator, conformance harness | `collector-sdk/v1alpha1` (default); `v1alpha2`/`v1alpha3` opt-in |
+| `github.com/eshu-hq/eshu-sdk/collector` | `collector/v0.6.1` | Collector types, redaction helpers, validator, conformance harness | `collector-sdk/v1alpha1` (default); `v1alpha2`/`v1alpha3` opt-in |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `factschema/v0.4.0` | Versioned fact envelopes, typed decoders, package identity normalization, payload schemas | Payload schema major `1` |
-| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.6.0` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
-| `github.com/eshu-hq/eshu-sdk/wirecontract` | `wirecontract/v0.3.0` | Thin-client wire shapes and HTTP envelope helpers (`wirecontract/httpwire`, envelopes, profiles, MCP tools, client env registry) | Client wire contract `v1` (`application/eshu.envelope+json`) |
+| `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.6.1` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
+| `github.com/eshu-hq/eshu-sdk/wirecontract` | `wirecontract/v0.3.1` | Thin-client wire shapes and HTTP envelope helpers (`wirecontract/httpwire`, envelopes, profiles, MCP tools, client env registry) | Client wire contract `v1` (`application/eshu.envelope+json`) |
 | `github.com/eshu-hq/eshu-sdk/apicontract` | `apicontract/v0.1.1` (deprecated) | Deprecated in favor of `github.com/eshu-hq/eshu-sdk/wirecontract/httpwire` | `application/eshu.envelope+json` |
 
 ```bash
-go get github.com/eshu-hq/eshu-sdk/collector@v0.6.0
+go get github.com/eshu-hq/eshu-sdk/collector@v0.6.1
 go get github.com/eshu-hq/eshu-sdk/factschema@v0.4.0
 ```
 
 Pin exact versions in `go.mod` rather than `@latest`. Core `eshu` (`go/go.mod`)
 pins exact `eshu-sdk` module versions directly and does not import the
 deprecated `apicontract` module. All new external collectors, satellites, and
-clients should target the current published GA tags (`collector/v0.6.0`,
-`factschema/v0.4.0`, `runtimecontract/v0.6.0`, and `wirecontract/v0.3.0`).
+clients should target the current published GA tags (`collector/v0.6.1`,
+`factschema/v0.4.0`, `runtimecontract/v0.6.1`, and `wirecontract/v0.3.1`).
 
 ### Published Launch Releases (`core v0.1.0`)
 
@@ -78,12 +78,14 @@ tags).
 
 ### Legacy Core Module Path (`eshu/sdk/go/*`)
 
-Existing examples under `examples/collector-extensions/` still reference legacy
-`github.com/eshu-hq/eshu/sdk/go/{collector,factschema}@{v0.1.0,v0.2.0}` while
-migrating (`v0.2.0` adds redaction helper exports, opaque-URI credential
-refusal, and `payloadSchemaRef`). Go treats legacy and GA paths as distinct
-named types — keep existing pins until migrating imports, and never start new
-collectors on legacy paths.
+All checked-in templates and worked examples under `templates/collector/` and
+`examples/collector-extensions/` now pin the published
+`github.com/eshu-hq/eshu-sdk/*` modules (`collector/v0.6.1`,
+`factschema/v0.4.0`, `runtimecontract/v0.6.1`). External collectors still
+referencing legacy `github.com/eshu-hq/eshu/sdk/go/{collector,factschema}`
+should migrate imports to `github.com/eshu-hq/eshu-sdk/*`: Go treats legacy
+and GA paths as distinct named types, and new collectors must never start on
+legacy paths.
 
 ### Support, Deprecation, Security, And N/N-1 Policy
 
@@ -93,7 +95,7 @@ collectors on legacy paths.
 
 ### Choosing A Pin For New Or Migrated Collectors
 
-1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.6.0`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.4.0`).
+1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.6.1`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.4.0`).
 2. Declare `payloadSchemaRef` for every emitted fact reusing a core payload shape and run `conformance.Run` with `Request.PayloadSchemas` ([Community Extension Authoring](community-extension-authoring.md#validate-payload-shape-against-pinned-fact-schemas)).
 3. Set `spec.compatibleCore: ">=0.0.5 <0.2.0"` in `manifest.yaml` and re-run conformance in CI before bumping pins.
 

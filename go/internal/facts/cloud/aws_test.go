@@ -200,8 +200,8 @@ func TestAWSTagObservationCarriesPendingSDKBumpDisposition(t *testing.T) {
 		if k.Kind != AWSTagObservationFactKind {
 			continue
 		}
-		if k.PayloadSchemaDisposition != contract.PayloadSchemaPendingSDKBump || strings.TrimSpace(k.PayloadSchemaReason) == "" {
-			t.Fatalf("%s PayloadSchemaDisposition=%q Reason=%q, want %q with reason", k.Kind, k.PayloadSchemaDisposition, k.PayloadSchemaReason, contract.PayloadSchemaPendingSDKBump)
+		if k.PayloadSchemaDisposition != contract.PayloadSchemaPendingSDKBump || !strings.Contains(k.PayloadSchemaReason, "factschema@v0.4.0") {
+			t.Fatalf("%s PayloadSchemaDisposition=%q Reason=%q, want %q citing factschema@v0.4.0", k.Kind, k.PayloadSchemaDisposition, k.PayloadSchemaReason, contract.PayloadSchemaPendingSDKBump)
 		}
 		return
 	}

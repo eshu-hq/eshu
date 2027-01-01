@@ -185,19 +185,21 @@ Trust policy and failure behavior live in
 **Recommended for all new collectors:** import the GA Go modules published in
 [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
 
-- `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.2.0`) — collector
+- `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.6.1`) — collector
   wire types, redaction helpers, validator, and conformance harness
-- `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.1.0`) — fact
+- `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.4.0`) — fact
   envelope types and versioned payload schemas
-- `github.com/eshu-hq/eshu-sdk/apicontract` (`apicontract/v0.1.0`),
-  `runtimecontract` (`runtimecontract/v0.1.0`), and `wirecontract`
-  (`wirecontract/v0.1.0`) — shared API, runtime, and client wire contracts
+- `github.com/eshu-hq/eshu-sdk/runtimecontract` (`runtimecontract/v0.6.1`) and
+  `github.com/eshu-hq/eshu-sdk/wirecontract` (`wirecontract/v0.3.1`) — shared
+  runtime and client wire contracts
 
 The older `github.com/eshu-hq/eshu/sdk/go/*` path inside the core repository is
-**legacy**. Existing worked examples under `examples/collector-extensions/`
-still reference it while migrating, and old and new import paths define
-distinct Go types. New collectors should depend on `github.com/eshu-hq/eshu-sdk/*`
-only and must never import `github.com/eshu-hq/eshu/go/internal/...`.
+**legacy**. Checked-in templates and worked examples under
+`templates/collector/` and `examples/collector-extensions/` now pin the
+published `github.com/eshu-hq/eshu-sdk/*` modules directly, and old and new
+import paths define distinct Go types. New collectors should depend on
+`github.com/eshu-hq/eshu-sdk/*` only and must never import
+`github.com/eshu-hq/eshu/go/internal/...`.
 
 The default collector wire protocol is `collector-sdk/v1alpha1`. See
 [SDK Compatibility](index.md#sdk-compatibility-eshu-hqeshu-sdk) for the full GA module table,
