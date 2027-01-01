@@ -138,6 +138,15 @@ func TestPublisherNamespaceGrantedRejectsSegmentAnywhereSpoof(t *testing.T) {
 	if !PublisherNamespaceGranted("dev.example.rulepack.s3-logs", "example") {
 		t.Fatal("PublisherNamespaceGranted(dev.example.rulepack.s3-logs, example) = false, want true")
 	}
+	if err := validatePublisherNamespace("dev.example.rulepack.s3-logs", "example"); err != nil {
+		t.Fatalf("validatePublisherNamespace(valid) = %v, want nil", err)
+	}
+	if err := validatePublisherNamespace("evil.eshu-hq.x", "eshu-hq"); err == nil {
+		t.Fatal("validatePublisherNamespace(spoof) = nil, want error")
+	}
+	if err := validatePublisherNamespace("", "example"); err == nil {
+		t.Fatal("validatePublisherNamespace(blank) = nil, want error")
+	}
 }
 
 func TestManifestValidateRejectsRulePackCollectorOnlyFields(t *testing.T) {
