@@ -41,7 +41,7 @@ type NodeWriter interface {
 // generic.GenericEdgeWriter satisfies it.
 type EdgeWriter interface {
 	WriteEdges(ctx context.Context, spec generic.EdgeWriteSpec, rows []map[string]any, prov generic.Provenance) error
-	RetractEdgesBySourceIDs(ctx context.Context, spec generic.EdgeRetractSpec, sourceIDs []string) error
+	RetractEdgesByPairs(ctx context.Context, spec generic.EdgePairRetractSpec, pairs []map[string]any) error
 }
 
 // Config wires one reducer plugin host.

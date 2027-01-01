@@ -44,8 +44,8 @@ type edgeUpsertBatch struct {
 }
 
 type edgeRetractBatch struct {
-	Spec      generic.EdgeRetractSpec
-	SourceIDs []string
+	Spec generic.EdgePairRetractSpec
+	Rows []map[string]any
 }
 
 // unroutedKey labels admission-only counts. Only the intent type and surface
@@ -79,10 +79,10 @@ type planBuilder struct {
 	edgeUpsertIdx  map[string]int
 	edgeRetractIdx map[string]int
 
-	nodeTargets    map[string]struct{}
-	edgeTargets    map[string]struct{}
-	retractSources map[string]struct{}
-	upsertSources  map[string]struct{}
+	nodeTargets map[string]struct{}
+	// edgeTargets holds one key per exact (type, source, target) edge named by
+	// any edge intent, upsert or retract, so two intents on one edge collide.
+	edgeTargets map[string]struct{}
 }
 
 // buildPlan sorts intents by idempotency key, classifies every surface they
@@ -110,8 +110,6 @@ func buildPlan(cfg planConfig, intents []reducer.Intent) (*writePlan, error) {
 		edgeRetractIdx: map[string]int{},
 		nodeTargets:    map[string]struct{}{},
 		edgeTargets:    map[string]struct{}{},
-		retractSources: map[string]struct{}{},
-		upsertSources:  map[string]struct{}{},
 	}
 	for _, in := range sorted {
 		var err error
@@ -129,11 +127,6 @@ func buildPlan(cfg planConfig, intents []reducer.Intent) (*writePlan, error) {
 			return nil, err
 		}
 		b.out.Admitted++
-	}
-	for source := range b.upsertSources {
-		if _, clash := b.retractSources[source]; clash {
-			return nil, fmt.Errorf("%w: an edge upsert and retract share one source and type", ErrIntentCollision)
-		}
 	}
 	return b.out, nil
 }
@@ -248,19 +241,10 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 		return err
 	}
 	target := "edge|" + in.RelType + "|" + identityKey(in.From.Label, in.From.Identity) + "|" + identityKey(in.To.Label, in.To.Identity)
-	source := "src|" + in.RelType + "|" + identityKey(in.From.Label, in.From.Identity)
-	if in.Op == reducer.OpRetract {
-		if _, dup := b.retractSources[source]; dup {
-			return fmt.Errorf("%w: two edge retracts share one source and type", ErrIntentCollision)
-		}
-		b.retractSources[source] = struct{}{}
-	} else {
-		if _, dup := b.edgeTargets[target]; dup {
-			return fmt.Errorf("%w: two edge upserts share one source, type, and target", ErrIntentCollision)
-		}
-		b.edgeTargets[target] = struct{}{}
-		b.upsertSources[source] = struct{}{}
+	if _, dup := b.edgeTargets[target]; dup {
+		return fmt.Errorf("%w: two edge intents share one source, type, and target", ErrIntentCollision)
 	}
+	b.edgeTargets[target] = struct{}{}
 	if relClass != SurfaceCore || fromClass != SurfaceCore || toClass != SurfaceCore {
 		class := SurfaceNamespaced
 		b.unrouted(reducer.IntentEdge, class)
@@ -274,7 +258,8 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 		return err
 	}
 	if in.Op == reducer.OpRetract {
-		return b.edgeRetract(in, fromKeys)
+		b.edgeRetract(in, fromKeys, toKeys)
+		return nil
 	}
 	propNames, values, err := propertyRow(in.Properties, nil)
 	if err != nil {
@@ -294,6 +279,9 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 				SourceLabel: in.From.Label, TargetLabel: in.To.Label,
 				SourceIdentityKeys: fromKeys, TargetIdentityKeys: toKeys,
 				EdgeType: in.RelType, Properties: propNames,
+				// A plugin upsert must never overwrite or re-own a relationship
+				// another writer created between the same endpoints.
+				PreserveForeignOwner: true,
 			},
 			Prov: prov,
 		})
@@ -312,27 +300,32 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 	return nil
 }
 
-// edgeRetract plans an identity-keyed edge retraction. The graph writer
-// anchors edge retraction on one standalone source identity property, so an
-// intent whose source needs a composite identity is refused rather than
-// widened into a scope sweep.
-func (b *planBuilder) edgeRetract(in reducer.EdgeIntent, fromKeys []string) error {
-	if len(fromKeys) != 1 {
-		return fmt.Errorf("%w: edge retract on %s needs a single standalone source identity key", ErrAdmission, in.From.Label)
-	}
-	sigKey := strings.Join([]string{in.RelType, in.From.Label, fromKeys[0], in.To.Label}, "|")
+// edgeRetract plans an exact-pair edge retraction. The row names the source
+// and target endpoints, so retracting c->d never reaches a sibling edge c->e.
+// Ownership (scope, evidence source, rule pack) is fenced by the host.
+func (b *planBuilder) edgeRetract(in reducer.EdgeIntent, fromKeys, toKeys []string) {
+	sigKey := strings.Join([]string{
+		in.RelType, in.From.Label, strings.Join(fromKeys, ","), in.To.Label, strings.Join(toKeys, ","),
+	}, "|")
 	idx, ok := b.edgeRetractIdx[sigKey]
 	if !ok {
 		idx = len(b.out.EdgeRetracts)
 		b.edgeRetractIdx[sigKey] = idx
-		b.out.EdgeRetracts = append(b.out.EdgeRetracts, edgeRetractBatch{Spec: generic.EdgeRetractSpec{
-			SourceLabel: in.From.Label, TargetLabel: in.To.Label, EdgeTypes: []string{in.RelType},
-			SourceIdentityKey: fromKeys[0], ScopeIDs: []string{b.cfg.ScopeID},
-			EvidenceSource: b.cfg.evidenceSource(), RulePack: b.cfg.Producer.ID, GenerationID: b.cfg.GenerationID,
+		b.out.EdgeRetracts = append(b.out.EdgeRetracts, edgeRetractBatch{Spec: generic.EdgePairRetractSpec{
+			SourceLabel: in.From.Label, TargetLabel: in.To.Label,
+			SourceIdentityKeys: fromKeys, TargetIdentityKeys: toKeys, EdgeType: in.RelType,
+			ScopeIDs: []string{b.cfg.ScopeID}, EvidenceSource: b.cfg.evidenceSource(),
+			RulePack: b.cfg.Producer.ID, GenerationID: b.cfg.GenerationID,
 		}})
 	}
-	b.out.EdgeRetracts[idx].SourceIDs = append(b.out.EdgeRetracts[idx].SourceIDs, in.From.Identity[fromKeys[0]])
-	return nil
+	row := map[string]any{}
+	for _, key := range fromKeys {
+		row["source_"+key] = in.From.Identity[key]
+	}
+	for _, key := range toKeys {
+		row["target_"+key] = in.To.Identity[key]
+	}
+	b.out.EdgeRetracts[idx].Rows = append(b.out.EdgeRetracts[idx].Rows, row)
 }
 
 // finding admits a finding. Findings have no writer yet, so an admitted

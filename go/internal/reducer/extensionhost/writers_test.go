@@ -56,7 +56,7 @@ func TestHostWritesThroughGenericWritersWithHostOwnedFences(t *testing.T) {
 	if len(log.stmts) == 0 {
 		t.Fatal("no statements reached the executor")
 	}
-	sawRetractNode, sawUpsertNode, sawRetractEdge := false, false, false
+	sawRetractNode, sawUpsertNode, sawRetractEdge, sawUpsertEdge := false, false, false, false
 	for _, stmt := range log.stmts {
 		text := stmt.Cypher
 		switch {
@@ -64,7 +64,7 @@ func TestHostWritesThroughGenericWritersWithHostOwnedFences(t *testing.T) {
 			sawRetractEdge = true
 			for _, predicate := range []string{
 				"rel.scope_id IN $scope_ids", "rel.evidence_source = $evidence_source",
-				"rel.rule_pack", "source.id IN $source_ids",
+				"rel.rule_pack", "(source:Workload {id: row.source_id})-[rel:DEPENDS_ON]->(target:Workload {id: row.target_id})",
 			} {
 				if !strings.Contains(text, predicate) {
 					t.Errorf("edge retract is missing the fence %q: %s", predicate, text)
@@ -101,6 +101,13 @@ func TestHostWritesThroughGenericWritersWithHostOwnedFences(t *testing.T) {
 			if got := stmt.Parameters["rule_pack"]; got != testProducer {
 				t.Errorf("retract rule_pack = %v", got)
 			}
+		case strings.Contains(text, "MERGE (source)-[rel:DEPENDS_ON]->(target)"):
+			sawUpsertEdge = true
+			for _, guard := range []string{"ON CREATE SET", "ON MATCH SET", "rel.evidence_source = $evidence_source"} {
+				if !strings.Contains(text, guard) {
+					t.Errorf("edge upsert must preserve a foreign-owned relationship, missing %q: %s", guard, text)
+				}
+			}
 		case strings.Contains(text, "MERGE (n:Workload"):
 			sawUpsertNode = true
 			if !strings.Contains(text, "ON CREATE SET") {
@@ -108,8 +115,8 @@ func TestHostWritesThroughGenericWritersWithHostOwnedFences(t *testing.T) {
 			}
 		}
 	}
-	if !sawRetractNode || !sawUpsertNode || !sawRetractEdge {
-		t.Fatalf("missing statements: node retract=%v node upsert=%v edge retract=%v", sawRetractNode, sawUpsertNode, sawRetractEdge)
+	if !sawRetractNode || !sawUpsertNode || !sawRetractEdge || !sawUpsertEdge {
+		t.Fatalf("missing statements: node retract=%v node upsert=%v edge retract=%v edge upsert=%v", sawRetractNode, sawUpsertNode, sawRetractEdge, sawUpsertEdge)
 	}
 }
 

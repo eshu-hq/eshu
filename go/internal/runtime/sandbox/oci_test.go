@@ -48,11 +48,21 @@ func TestOCIRunArgsRejectsUnpinnedImage(t *testing.T) {
 		"ghcr.io/eshu-hq/examples/plugin",
 		"ghcr.io/eshu-hq/examples/plugin@sha256:short",
 		"ghcr.io/eshu-hq/examples/plugin@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg",
+		"ghcr.io/eshu-hq/examples/plugin@sha256:" + strings.Repeat("0", 64),
 	} {
 		_, err := OCIRunArgs(context.Background(), OCIConfig{ImageRef: image})
 		if !errors.Is(err, ErrInvalidConfig) {
 			t.Fatalf("OCIRunArgs(%q) error = %v, want ErrInvalidConfig", image, err)
 		}
+	}
+}
+
+func TestOCIRunArgsAcceptsADigestThatIsNotAllZero(t *testing.T) {
+	t.Parallel()
+
+	image := "ghcr.io/eshu-hq/examples/plugin@sha256:" + strings.Repeat("0", 63) + "1"
+	if _, err := OCIRunArgs(context.Background(), OCIConfig{ImageRef: image}); err != nil {
+		t.Fatalf("OCIRunArgs(%q) error = %v, want nil", image, err)
 	}
 }
 

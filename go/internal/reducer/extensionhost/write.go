@@ -21,7 +21,7 @@ func (p *writePlan) counts() (committed, unrouted int) {
 		committed += len(b.Rows)
 	}
 	for _, b := range p.EdgeRetracts {
-		committed += len(b.SourceIDs)
+		committed += len(b.Rows)
 	}
 	for _, n := range p.Unrouted {
 		unrouted += n
@@ -36,8 +36,8 @@ func (p *writePlan) counts() (committed, unrouted int) {
 // ErrWrite (retryable), never as success.
 func (h *Host) write(ctx context.Context, p *writePlan) error {
 	for _, b := range p.EdgeRetracts {
-		if err := h.cfg.Edges.RetractEdgesBySourceIDs(ctx, b.Spec, b.SourceIDs); err != nil {
-			return fmt.Errorf("%w: retract %s edges: %w", ErrWrite, b.Spec.EdgeTypes, err)
+		if err := h.cfg.Edges.RetractEdgesByPairs(ctx, b.Spec, b.Rows); err != nil {
+			return fmt.Errorf("%w: retract %s edges: %w", ErrWrite, b.Spec.EdgeType, err)
 		}
 	}
 	for _, b := range p.NodeRetracts {

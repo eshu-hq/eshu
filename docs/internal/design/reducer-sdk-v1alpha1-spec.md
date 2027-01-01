@@ -162,15 +162,17 @@ then writes. It builds the whole plan before the first write.
 | Ownership fence | Scope, `evidence_source` (`reducer/plugin/<producerID>`), and `rule_pack` (the producer ID) come from the host and claim, never the plugin |
 | Node upsert | Generic node writer with `PreserveForeignOwner`, so a node another writer owns is left alone |
 | Node retract | Identity-keyed, scope- and owner-fenced, `OrphanOnly` |
-| Edge upsert | Generic edge writer; both endpoints must already exist |
-| Edge retract | Removes the host-owned edges of that type from the named source to nodes with the target label. The writer anchors on one standalone source identity key, so this is coarser than the named target. A composite source identity is refused |
+| Edge upsert | Generic edge writer with `PreserveForeignOwner`; both endpoints must already exist. A relationship another writer owns between the same endpoints keeps its properties and provenance |
+| Edge retract | Exact-pair: removes only the plugin-owned edge of that type between the named source and the named target, fenced by scope, `evidence_source`, and `rule_pack`. A sibling edge from the same source to another target, plugin-owned or not, is never touched. Composite identities are supported |
 | Identities | Must match a registered key group. Keys that are numeric in the graph (`line_number`, `function_line_number`, `order_index`) are refused because intent identities are strings |
 | Properties | Scalars, or lists of scalars. Provenance names, identity keys, nested maps, and nulls are refused |
-| Collisions | Two intents on one node, edge, or edge source in one claim fail the claim with `ErrIntentCollision` |
+| Collisions | Two intents on one node or one exact edge (source, type, target) in one claim fail the claim with `ErrIntentCollision`. Different targets from one source do not collide |
 | Write order | Edge retracts, node retracts, node upserts, edge upserts |
 
 `retraction_key` is validated and kept in span events and logs. It is not
-used to select what a retract removes (that is identity-keyed) and is never a
+used to select what a retract removes: each retract intent names the exact node or
+(source, target) edge it withdraws, so a plugin that withdraws a group of
+assertions emits one retract per assertion. It is never a
 metric label.
 
 ### Truth ceiling
@@ -200,8 +202,11 @@ OCI and process adapters share launch code with the collector host
 (`go/internal/runtime/sandbox`):
 
 - OCI: digest-pinned image, `--network none`, `--read-only`, `--cap-drop ALL`,
-  `--security-opt no-new-privileges`, a fixed non-root user, and no flag that
-  weakens these
+  `--security-opt no-new-privileges`, a fixed non-root user, and an `ExtraArgs`
+  allowlist (resource limits, `--label`, log settings, `--init`,
+  `--stop-timeout`); every other flag is refused, so no mount, device, port,
+  namespace, entrypoint, or environment flag can be added
+- the digest must be real: an all-zero `sha256` digest is refused
 - process: allowlisted environment (`KeepEnv`), `ScrubEnv`, and W3C
   `TRACEPARENT` and `TRACESTATE` from the run context
 - no Postgres, Neo4j, or queue credential: credential-named environment

@@ -37,6 +37,10 @@ const (
 // verified manifest declared.
 var ociDigestPattern = regexp.MustCompile(`@sha256:[A-Fa-f0-9]{64}$`)
 
+// ociDigestAllZero matches the placeholder digest no real image has. A manifest
+// that still carries it was never pinned to a built artifact.
+var ociDigestAllZero = regexp.MustCompile(`@sha256:0{64}$`)
+
 // OCIConfig configures one isolated container launch.
 type OCIConfig struct {
 	// Runtime is the container runtime CLI (docker or podman); empty defaults
@@ -80,6 +84,9 @@ func OCIRunArgs(ctx context.Context, cfg OCIConfig) ([]string, error) {
 			ErrInvalidConfig,
 			image,
 		)
+	}
+	if ociDigestAllZero.MatchString(image) {
+		return nil, fmt.Errorf("%w: oci image digest must not be all zeros: %q", ErrInvalidConfig, image)
 	}
 	network := strings.TrimSpace(cfg.Network)
 	if network == "" {

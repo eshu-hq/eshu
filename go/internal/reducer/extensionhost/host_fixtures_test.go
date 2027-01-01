@@ -58,7 +58,7 @@ func (r *recorder) WriteEdges(context.Context, generic.EdgeWriteSpec, []map[stri
 	return r.record("write_edges")
 }
 
-func (r *recorder) RetractEdgesBySourceIDs(context.Context, generic.EdgeRetractSpec, []string) error {
+func (r *recorder) RetractEdgesByPairs(context.Context, generic.EdgePairRetractSpec, []map[string]any) error {
 	return r.record("retract_edges")
 }
 

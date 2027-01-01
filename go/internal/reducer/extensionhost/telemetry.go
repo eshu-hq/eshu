@@ -153,7 +153,7 @@ func (i instruments) recordIntents(ctx context.Context, plan *writePlan) {
 		add(reducer.IntentEdge, intentCommitted, len(b.Rows))
 	}
 	for _, b := range plan.EdgeRetracts {
-		add(reducer.IntentEdge, intentCommitted, len(b.SourceIDs))
+		add(reducer.IntentEdge, intentCommitted, len(b.Rows))
 	}
 	for key, n := range plan.Unrouted {
 		outcome := intentUnroutedCore

@@ -87,11 +87,37 @@ func TestBuildPlanEdgeUpsertAndRetract(t *testing.T) {
 	if !reflect.DeepEqual(up.Rows, []map[string]any{{"source_id": "a", "target_id": "b"}}) {
 		t.Fatalf("edge rows = %+v", up.Rows)
 	}
+	if !up.Spec.PreserveForeignOwner {
+		t.Fatal("an edge upsert must preserve a foreign-owned relationship")
+	}
 	re := plan.EdgeRetracts[0]
-	if re.Spec.SourceIdentityKey != "id" || re.Spec.EvidenceSource != "reducer/plugin/dev.acme.widgets" ||
-		!reflect.DeepEqual(re.Spec.EdgeTypes, []string{"DEPENDS_ON"}) || !reflect.DeepEqual(re.Spec.ScopeIDs, []string{"scope-1"}) ||
-		re.Spec.RulePack != testProducer || !reflect.DeepEqual(re.SourceIDs, []string{"c"}) {
+	if !reflect.DeepEqual(re.Spec.SourceIdentityKeys, []string{"id"}) || !reflect.DeepEqual(re.Spec.TargetIdentityKeys, []string{"id"}) ||
+		re.Spec.EdgeType != "DEPENDS_ON" || re.Spec.EvidenceSource != "reducer/plugin/dev.acme.widgets" ||
+		!reflect.DeepEqual(re.Spec.ScopeIDs, []string{"scope-1"}) || re.Spec.RulePack != testProducer {
 		t.Fatalf("edge retract = %+v", re)
+	}
+	if !reflect.DeepEqual(re.Rows, []map[string]any{{"source_id": "c", "target_id": "d"}}) {
+		t.Fatalf("edge retract rows = %+v", re.Rows)
+	}
+}
+
+// A retract names one exact edge. Retracting c->d and c->e while upserting
+// c->f from the same source must all be admitted, and the retract rows must
+// name exactly the two pairs so no sibling edge can be reached.
+func TestBuildPlanEdgeRetractIsExactPerPair(t *testing.T) {
+	t.Parallel()
+	plan, err := buildPlan(testPlanConfig(), []reducer.Intent{
+		dependsRetract("r1", "c", "d"), dependsRetract("r2", "c", "e"), dependsEdge("u1", "c", "f"),
+	})
+	if err != nil {
+		t.Fatalf("sibling retracts and an upsert from one source must be admitted: %v", err)
+	}
+	if len(plan.EdgeRetracts) != 1 {
+		t.Fatalf("retract batches = %d, want 1", len(plan.EdgeRetracts))
+	}
+	want := []map[string]any{{"source_id": "c", "target_id": "d"}, {"source_id": "c", "target_id": "e"}}
+	if !reflect.DeepEqual(plan.EdgeRetracts[0].Rows, want) {
+		t.Fatalf("rows = %+v, want exactly the two named pairs", plan.EdgeRetracts[0].Rows)
 	}
 }
 
@@ -182,11 +208,11 @@ func TestBuildPlanRefusals(t *testing.T) {
 func TestBuildPlanCollisions(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]reducer.Intent{
-		"two upserts of one node":         {workloadNode("a", "x"), workloadNode("b", "x")},
-		"upsert and retract of one node":  {workloadNode("a", "x"), workloadRetract("b", "x")},
-		"two upserts of one edge":         {dependsEdge("a", "x", "y"), dependsEdge("b", "x", "y")},
-		"edge upsert vs source retract":   {dependsEdge("a", "x", "y"), dependsRetract("b", "x", "z")},
-		"two retracts of one edge source": {dependsRetract("a", "x", "y"), dependsRetract("b", "x", "y")},
+		"two upserts of one node":        {workloadNode("a", "x"), workloadNode("b", "x")},
+		"upsert and retract of one node": {workloadNode("a", "x"), workloadRetract("b", "x")},
+		"two upserts of one edge":        {dependsEdge("a", "x", "y"), dependsEdge("b", "x", "y")},
+		"upsert and retract of one edge": {dependsEdge("a", "x", "y"), dependsRetract("b", "x", "y")},
+		"two retracts of one edge":       {dependsRetract("a", "x", "y"), dependsRetract("b", "x", "y")},
 	}
 	for name, intents := range tests {
 		if _, err := buildPlan(testPlanConfig(), intents); !errors.Is(err, ErrIntentCollision) {

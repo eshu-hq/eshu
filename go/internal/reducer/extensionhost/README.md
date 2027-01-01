@@ -50,12 +50,14 @@ Any error before the write step commits nothing.
 - Identities must match a registered key group. Identity keys that are numeric
   in the graph (`line_number`, `function_line_number`, `order_index`) are
   refused because intent identities are strings.
-- Edge retract removes the host-owned edges of that type from the named source
-  to nodes with the target label. The graph writer anchors it on one standalone
-  source identity key, so it is coarser than the named target. A composite
-  source identity is refused.
-- Two intents on the same node, edge, or edge source in one claim are an
-  `ErrIntentCollision`.
+- Edge upserts use `PreserveForeignOwner`: a relationship another writer owns
+  between the same endpoints keeps its properties and provenance.
+- Edge retract is exact-pair (`RetractEdgesByPairs`). It removes only the
+  plugin-owned edge between the named source and target, fenced by scope,
+  `evidence_source`, and `rule_pack`. A sibling edge from the same source to
+  another target is never touched, and composite identities are supported.
+- Two intents on the same node or the same exact edge (source, type, target) in
+  one claim are an `ErrIntentCollision`.
 - Truth level: confidence `>= 0.8` is derived, else heuristic. Never exact.
   `Input.InputTruthCeiling` of heuristic clamps everything.
 
@@ -84,7 +86,14 @@ Full metric documentation lives in `docs/public/reference/telemetry/`.
 
 Tests launch the test binary as a real plugin subprocess (`helper_test.go`),
 so stdout framing, environment scrubbing, and trace propagation are exercised
-for real. The OCI runner is tested through its exec seam.
+for real. The OCI runner is tested through its exec seam. `OCIRunner.ExtraArgs` is an
+allowlist (`runner_args.go`): resource limits, `--label`, log settings, `--init`,
+and `--stop-timeout`. Every other flag is refused.
+
+The live graph proof (`extensionhost_neo4j_live_test.go`, build tag
+`live_neo4j_answer_truth`) runs the real writers against Neo4j: foreign-owned
+nodes and edges survive plugin writes and retracts, an edge retract removes only
+its own pair, and replay is idempotent.
 
 ## Contributor notes
 

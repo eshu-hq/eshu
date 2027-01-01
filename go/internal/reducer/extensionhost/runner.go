@@ -121,28 +121,6 @@ func (r ProcessRunner) Run(ctx context.Context, request []byte, stdout, stderr i
 	return err
 }
 
-// weakeningFlagPrefixes are container flags an operator may not add through
-// ExtraArgs, because each one undoes a guarantee the runner makes.
-var weakeningFlagPrefixes = []string{
-	"--privileged", "--network", "--net", "--cap-add", "--security-opt", "--pid", "--ipc", "--uts",
-	"--userns", "--read-only", "--user", "-u", "--device", "--cap-drop",
-	// Environment reaches the container only through OCIRunner.Env, which is
-	// checked for credential names. -e/--env copy a host value by name and
-	// --env-file reads a whole file, so none of them may appear in ExtraArgs.
-	"--env", "-e",
-}
-
-func rejectWeakeningArgs(args []string) error {
-	for _, arg := range args {
-		for _, prefix := range weakeningFlagPrefixes {
-			if arg == prefix || strings.HasPrefix(arg, prefix+"=") || strings.HasPrefix(arg, prefix) && (strings.HasPrefix(prefix, "--") || !strings.HasPrefix(arg, "--")) {
-				return fmt.Errorf("%w: container flag %q would weaken the plugin sandbox", ErrConfig, arg)
-			}
-		}
-	}
-	return nil
-}
-
 // OCIRunner runs a plugin as a digest-pinned container with no network, a
 // read-only root filesystem, every capability dropped, and no new privileges.
 type OCIRunner struct {
@@ -157,12 +135,14 @@ type OCIRunner struct {
 	// Env lists explicit "KEY=value" entries. Credential-named keys are
 	// refused.
 	Env []string
-	// ExtraArgs are operator-approved extra flags (for example a read-only
-	// mount). Flags that weaken isolation are refused, and so are -e, --env,
-	// and --env-file: environment reaches the container only through Env,
-	// which is checked for credential names. Mount flags (-v, --volume,
-	// --mount) are not restricted, so the operator owns which host paths a
-	// mount exposes.
+	// ExtraArgs are extra container flags checked against a strict allowlist
+	// (runner_args.go): resource limits (--memory, --cpus, --pids-limit, and
+	// their siblings), --label, log settings, --init, and --stop-timeout.
+	// Everything else is refused, including every mount, device, port,
+	// namespace, network, user, capability, security, entrypoint, and
+	// environment flag. Environment reaches the container only through Env,
+	// which is checked for credential names; the host never mounts a path into
+	// a plugin.
 	ExtraArgs []string
 	// Exec overrides the container runtime call; nil runs the real CLI.
 	Exec sandbox.OCIExec
@@ -176,7 +156,7 @@ func (r OCIRunner) Run(ctx context.Context, request []byte, stdout, stderr io.Wr
 	if err := rejectCredentialEnv(r.Env); err != nil {
 		return err
 	}
-	if err := rejectWeakeningArgs(r.ExtraArgs); err != nil {
+	if err := rejectUnapprovedArgs(r.ExtraArgs); err != nil {
 		return err
 	}
 	cfg := sandbox.OCIConfig{
