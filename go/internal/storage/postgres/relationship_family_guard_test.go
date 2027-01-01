@@ -220,9 +220,11 @@ func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *test
 	}
 	for _, want := range []string{
 		"UNION ALL",
-		"salt_keys.salt_gitfs_nonempty",
-		"salt_keys.scope_id = $3",
-		"salt_keys.generation_id = $4",
+		"sidecar_keys.salt_gitfs_nonempty",
+		"sidecar_keys.scope_id = $3",
+		"sidecar_keys.generation_id = $4",
+		"sidecar_keys.um_argocd_applications",
+		"sidecar_keys.um_argocd_applicationsets",
 	} {
 		if !strings.Contains(guardedDeferredScopedQuery, want) {
 			t.Fatalf("deferred scoped relationship query missing structured Salt sidecar fragment %q", want)
@@ -230,6 +232,15 @@ func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *test
 	}
 	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
 		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.um_argocd_applications") {
+		t.Fatal("sidecar predicate missing um_argocd_applications")
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.um_argocd_applicationsets") {
+		t.Fatal("sidecar predicate missing um_argocd_applicationsets")
+	}
+	if strings.Contains(guardedCandidatePredicateSQL, "argocd_applications") {
+		t.Fatal("candidate predicate must stay identical to the v2 partial-index predicate; structured ArgoCD is admitted through the sidecar UNION ALL arm")
 	}
 	if !strings.Contains(guardedPayloadFilterSQL, "fact.admitted_by_sidecar") {
 		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")

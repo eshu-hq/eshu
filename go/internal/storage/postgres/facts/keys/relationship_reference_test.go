@@ -247,6 +247,87 @@ func TestRelationshipReferenceSaltGitfsNonEmptyShapes(t *testing.T) {
 	}
 }
 
+func TestDeriveRootLevelArgoCDFileFactSetsApplicationMarker(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactID:       "file:helm_argocd_platform:application.yaml",
+		ScopeID:      "git-repository-scope:helm_argocd_platform",
+		GenerationID: "gen-1",
+		FactKind:     "file",
+		Payload: map[string]any{
+			"repo_id":       "helm_argocd_platform",
+			"relative_path": "application.yaml",
+			"parsed_file_data": map[string]any{
+				"argocd_applications": []any{
+					map[string]any{
+						"name":        "fixture-service",
+						"source_repo": "https://github.com/acme/deployable-source.git",
+					},
+				},
+				"argocd_applicationsets": []any{},
+			},
+		},
+	}
+	row, ok, err := DeriveRelationshipReferenceCandidateKeyRow(envelope)
+	if err != nil {
+		t.Fatalf("DeriveRelationshipReferenceCandidateKeyRow() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("DeriveRelationshipReferenceCandidateKeyRow() ok = false, want sidecar row for file fact")
+	}
+	if row.PathNorm != "application.yaml" {
+		t.Fatalf("PathNorm = %q, want application.yaml", row.PathNorm)
+	}
+	if row.ArtifactTypeNorm != "" {
+		t.Fatalf("ArtifactTypeNorm = %q, want empty for collector file facts", row.ArtifactTypeNorm)
+	}
+	if row.ContentArgoCDKind {
+		t.Fatal("ContentArgoCDKind = true, want false when file fact has no content/content_body")
+	}
+	if !row.UMArgoCDApplications {
+		t.Fatal("UMArgoCDApplications = false, want true for non-empty parsed_file_data.argocd_applications")
+	}
+	if row.UMArgoCDApplicationsets {
+		t.Fatal("UMArgoCDApplicationsets = true, want false for empty applicationsets bucket")
+	}
+	if row.UMKindApplication {
+		t.Fatal("UMKindApplication = true, want false when file fact payload has no 'kind: application' text")
+	}
+	if !strings.Contains(row.ReferenceKey, "deployable-source") {
+		t.Fatalf("ReferenceKey = %q, want catalog token for deployable-source", row.ReferenceKey)
+	}
+
+	appSet := envelope
+	appSet.FactID = "file:gitops:applicationset.yaml"
+	appSet.Payload = map[string]any{
+		"repo_id":       "gitops",
+		"relative_path": "applicationset.yaml",
+		"parsed_file_data": map[string]any{
+			"argocd_applications": []any{},
+			"argocd_applicationsets": []any{
+				map[string]any{
+					"name":                   "fixture-envs",
+					"generator_source_repos": "https://github.com/acme/deployable-config.git",
+				},
+			},
+		},
+	}
+	appSetRow, ok, err := DeriveRelationshipReferenceCandidateKeyRow(appSet)
+	if err != nil {
+		t.Fatalf("applicationset DeriveRelationshipReferenceCandidateKeyRow() error = %v", err)
+	}
+	if !ok {
+		t.Fatal("applicationset DeriveRelationshipReferenceCandidateKeyRow() ok = false")
+	}
+	if appSetRow.UMArgoCDApplications {
+		t.Fatal("applicationset UMArgoCDApplications = true, want false")
+	}
+	if !appSetRow.UMArgoCDApplicationsets {
+		t.Fatal("applicationset UMArgoCDApplicationsets = false, want true")
+	}
+}
+
 func TestInsertRelationshipReferenceCandidateKeyBatchUsesSequentialPlaceholders(t *testing.T) {
 	t.Parallel()
 

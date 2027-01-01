@@ -234,14 +234,16 @@ const DeferredScopedLatestGenerationCTE = `WITH latest_generations AS (
 // base fact_records relation, exactly matching the shipped v2 partial-index
 // predicate. PostgreSQL can therefore fetch the small extractor-family surface
 // before detoasting generic content payloads. Structured Salt file facts whose
-// parser captured salt_gitfs_remotes are admitted by a separate UNION ALL arm
-// driven by relationship_reference_candidate_keys.salt_gitfs_nonempty, so the
-// index-matching predicate stays unchanged. The UNION ALL arm uses
+// parser captured salt_gitfs_remotes, or whose sidecar row has
+// um_argocd_applications / um_argocd_applicationsets, are admitted by a
+// separate UNION ALL arm driven by those sidecar bits, so the index-matching
+// predicate stays unchanged. The UNION ALL arm uses
 // `(predicate) IS NOT TRUE` rather than `NOT predicate`: file facts with no
 // artifact_type, content, or Flux array make the family predicate NULL, and
-// `NOT NULL` would drop those structured Salt rows. candidate_reference_keys then
-// joins reference rows to those fact_ids before comparing catalog keys, avoiding
-// the prior catalog-size × whole-partition reference-key cross-product.
+// `NOT NULL` would drop those structured Salt and ArgoCD rows.
+// candidate_reference_keys then joins reference rows to those fact_ids before
+// comparing catalog keys, avoiding the prior catalog-size × whole-partition
+// reference-key cross-product.
 const ListDeferredScopedRelationshipFactRecordsQuery = DeferredScopedLatestGenerationCTE + `,
 source_facts AS MATERIALIZED (
     SELECT
@@ -299,10 +301,10 @@ source_facts AS MATERIALIZED (
         lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id,
         TRUE AS admitted_by_sidecar
     FROM fact_records AS fact
-    JOIN relationship_reference_candidate_keys AS salt_keys
-      ON salt_keys.fact_id = fact.fact_id
-     AND salt_keys.scope_id = $3
-     AND salt_keys.generation_id = $4
+    JOIN relationship_reference_candidate_keys AS sidecar_keys
+      ON sidecar_keys.fact_id = fact.fact_id
+     AND sidecar_keys.scope_id = $3
+     AND sidecar_keys.generation_id = $4
     WHERE fact.scope_id = $3
       AND fact.generation_id = $4
       AND NOT EXISTS (
@@ -316,7 +318,11 @@ source_facts AS MATERIALIZED (
           )
       )
       AND fact.fact_kind = 'file'
-      AND salt_keys.salt_gitfs_nonempty
+      AND (
+        sidecar_keys.salt_gitfs_nonempty
+        OR sidecar_keys.um_argocd_applications
+        OR sidecar_keys.um_argocd_applicationsets
+      )
       AND (` + DeferredRelationshipFamilyCandidatePredicateSQL + `) IS NOT TRUE
 ),
 relationship_family_payload_facts AS MATERIALIZED (
