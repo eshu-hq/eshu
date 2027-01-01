@@ -37,7 +37,7 @@ generic/
 
 - `TruthLevel` (`TruthLevelExact`, `TruthLevelDerived`, `TruthLevelHeuristic`) and `Provenance`.
 - `ValidateLabel`, `ValidateEdgeType`, `ValidateIdentityKeys`, `ValidatePropertyName`, `ValidateRowToken`.
-- `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `RetractNodes`, `RetractNodesByScope`).
+- `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `WriteNodesCounted` (reports rows written; with `PreserveForeignOwner` a foreign-owned node is not counted; fails closed with `ErrCountedWriteUnsupported` without a counted-write executor), `RetractNodes`, `RetractNodesByScope`).
 - `GenericEdgeWriter` (`NewGenericEdgeWriter`, `WriteEdges`, `RetractEdges`, `RetractEdgesBySourceIDs`).
 - `GenericNodePropertyWriter` (`NewGenericNodePropertyWriter`, `NewGenericNodePropertyWriterWithDialect`, `NewGenericNodePropertyWriterWithExistenceReader`, `WriteNodeProperties`, `RetractNodeProperties`, `RetractNodePropertiesByIDs`).
 

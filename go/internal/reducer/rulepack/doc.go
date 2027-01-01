@@ -22,5 +22,8 @@
 // node_properties runs under a mandatory provenance prefix.
 //
 // RegisterDomains feeds each pack's domain and lane into the reducer catalog,
-// so a new pack needs no edit to the domain, lane, or registry tables.
+// so a new pack needs no edit to the Go domain, lane, or registry tables. The
+// deploy side is separate: the domain must also be added to the matching lane's
+// domains in the Helm values or deploy overlay (ESHU_REDUCER_CLAIM_DOMAINS),
+// which the Helm parity test checks against CanonicalWorkerLanes().
 package rulepack

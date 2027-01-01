@@ -114,45 +114,59 @@ func TestLoadExternalAcceptsPinnedPackAndRejectsUnpinned(t *testing.T) {
 
 func TestLoadExternalRejectsTamperedOversizedSymlinkedAndTraversingPacks(t *testing.T) {
 	t.Parallel()
-	dir := writeExternal(t, true)
-	if err := os.WriteFile(filepath.Join(dir, "s3.yaml"), []byte(strings.Replace(mustRead(t, filepath.Join(dir, "s3.yaml")), "0.92", "0.95", 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadExternal(dir); !errors.Is(err, ErrDigestMismatch) {
-		t.Fatalf("tampered pack err = %v, want ErrDigestMismatch", err)
-	}
+	// Each case owns its directory, so one skipped case (symlinks unavailable)
+	// never hides the others.
+	t.Run("tampered", func(t *testing.T) {
+		t.Parallel()
+		dir := writeExternal(t, true)
+		if err := os.WriteFile(filepath.Join(dir, "s3.yaml"), []byte(strings.Replace(mustRead(t, filepath.Join(dir, "s3.yaml")), "0.92", "0.95", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(dir); !errors.Is(err, ErrDigestMismatch) {
+			t.Fatalf("tampered pack err = %v, want ErrDigestMismatch", err)
+		}
+	})
 
-	big := writeExternal(t, true)
-	if err := os.WriteFile(filepath.Join(big, "s3.yaml"), []byte(strings.Repeat("#", MaxPackFileBytes+1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadExternal(big); err == nil {
-		t.Fatal("oversized pack accepted")
-	}
+	t.Run("oversized", func(t *testing.T) {
+		t.Parallel()
+		big := writeExternal(t, true)
+		if err := os.WriteFile(filepath.Join(big, "s3.yaml"), []byte(strings.Repeat("#", MaxPackFileBytes+1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(big); !errors.Is(err, ErrManifest) {
+			t.Fatalf("oversized pack err = %v, want ErrManifest", err)
+		}
+	})
 
-	linked := writeExternal(t, true)
-	outside := filepath.Join(t.TempDir(), "outside.yaml")
-	if err := os.WriteFile(outside, []byte(mustRead(t, filepath.Join(linked, "s3.yaml"))), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(linked, "s3.yaml")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, filepath.Join(linked, "s3.yaml")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-	if _, err := LoadExternal(linked); err == nil {
-		t.Fatal("symlinked pack accepted")
-	}
+	t.Run("symlinked", func(t *testing.T) {
+		t.Parallel()
+		linked := writeExternal(t, true)
+		outside := filepath.Join(t.TempDir(), "outside.yaml")
+		if err := os.WriteFile(outside, []byte(mustRead(t, filepath.Join(linked, "s3.yaml"))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(linked, "s3.yaml")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(linked, "s3.yaml")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		if _, err := LoadExternal(linked); err == nil {
+			t.Fatal("symlinked pack accepted")
+		}
+	})
 
-	trav := writeExternal(t, true)
-	m := mustRead(t, filepath.Join(trav, ManifestFileName))
-	if err := os.WriteFile(filepath.Join(trav, ManifestFileName), []byte(strings.Replace(m, "file: s3.yaml", "file: ../s3.yaml", 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadExternal(trav); !errors.Is(err, ErrManifest) {
-		t.Fatalf("traversal err = %v, want ErrManifest", err)
-	}
+	t.Run("traversing", func(t *testing.T) {
+		t.Parallel()
+		trav := writeExternal(t, true)
+		m := mustRead(t, filepath.Join(trav, ManifestFileName))
+		if err := os.WriteFile(filepath.Join(trav, ManifestFileName), []byte(strings.Replace(m, "file: s3.yaml", "file: ../s3.yaml", 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadExternal(trav); !errors.Is(err, ErrManifest) {
+			t.Fatalf("traversal err = %v, want ErrManifest", err)
+		}
+	})
 }
 
 func mustRead(t *testing.T, path string) string {

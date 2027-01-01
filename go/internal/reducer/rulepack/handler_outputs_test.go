@@ -4,8 +4,11 @@
 package rulepack
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"testing"
 
@@ -38,11 +41,17 @@ type fakeGraph struct {
 	propRetracts []generic.NodePropertyRetractSpec
 	retractErr   error
 	writeErr     error
+	// suppress is how many submitted node rows the writer reports as not
+	// written (a node owned by another writer).
+	suppress int64
 }
 
-func (g *fakeGraph) WriteNodes(_ context.Context, s generic.NodeWriteSpec, rows []map[string]any, p generic.Provenance) error {
+func (g *fakeGraph) WriteNodesCounted(_ context.Context, s generic.NodeWriteSpec, rows []map[string]any, p generic.Provenance) (int64, error) {
 	g.nodes = append(g.nodes, nodeWrite{s, rows, p})
-	return g.writeErr
+	if g.writeErr != nil {
+		return 0, g.writeErr
+	}
+	return int64(len(rows)) - g.suppress, nil
 }
 
 func (g *fakeGraph) RetractNodesByScope(_ context.Context, s generic.NodeRetractSpec) error {
@@ -365,5 +374,85 @@ func TestHandlerSkipMetricCountsNonAdmittedStatesNotAdmitted(t *testing.T) {
 	}
 	if other == 0 {
 		t.Errorf("no non-admitted state counted: %v", skipped)
+	}
+}
+
+func TestHandlerCountsSuppressedForeignOwnerNodeRows(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("rulepack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	w, g := &fakeWriters{}, &fakeGraph{suppress: 1}
+	h := graphHandler(t, compiledGraphPack(t), loggingBuckets(), w, g)
+	h.Instruments = inst
+	h.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	res, err := h.Handle(context.Background(), testIntent(1))
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if len(g.nodes) != 1 || len(g.nodes[0].rows) != 1 {
+		t.Fatalf("node writes = %+v, want one write of one row", g.nodes)
+	}
+
+	outputs := metricPoints(t, reader, "eshu_dp_rule_pack_outputs_total")
+	if got := pointValue(outputs, map[string]string{"outcome": "written", "resolution_mode": "node"}); got != 0 {
+		t.Errorf("written{node} = %d, want 0: the only node row was suppressed", got)
+	}
+	if got := pointValue(outputs, map[string]string{"outcome": "suppressed_foreign_owner", "resolution_mode": "node"}); got != 1 {
+		t.Errorf("suppressed_foreign_owner{node} = %d, want 1", got)
+	}
+	for _, mode := range []string{"edge", "node_properties"} {
+		if got := pointValue(outputs, map[string]string{"outcome": "written", "resolution_mode": mode}); got != 1 {
+			t.Errorf("written{%s} = %d, want 1 (only node rows can be suppressed)", mode, got)
+		}
+	}
+	// One edge and one node_properties row were written; the suppressed node row is excluded.
+	if res.CanonicalWrites != 2 {
+		t.Errorf("CanonicalWrites = %d, want 2 (suppressed node row excluded)", res.CanonicalWrites)
+	}
+	var completed map[string]any
+	for _, line := range bytes.Split(logs.Bytes(), []byte("\n")) {
+		var rec map[string]any
+		if json.Unmarshal(line, &rec) == nil && rec["msg"] == "rule pack completed" {
+			completed = rec
+		}
+	}
+	if completed == nil {
+		t.Fatalf("no completion log in %s", logs.String())
+	}
+	if got, _ := completed["suppressed_foreign_owner"].(float64); got != 1 {
+		t.Errorf("completion log suppressed_foreign_owner = %v, want 1", completed["suppressed_foreign_owner"])
+	}
+	if got, _ := completed["written"].(float64); got != 2 {
+		t.Errorf("completion log written = %v, want 2", completed["written"])
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"level":"WARN"`)) {
+		t.Errorf("suppression must log at WARN for operators:\n%s", logs.String())
+	}
+}
+
+func TestHandlerWithNoSuppressionReportsFullWrittenCount(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("rulepack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, g := &fakeWriters{}, &fakeGraph{}
+	h := graphHandler(t, compiledGraphPack(t), loggingBuckets(), w, g)
+	h.Instruments = inst
+	res, err := h.Handle(context.Background(), testIntent(1))
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if res.CanonicalWrites != 3 {
+		t.Errorf("CanonicalWrites = %d, want 3", res.CanonicalWrites)
+	}
+	outputs := metricPoints(t, reader, "eshu_dp_rule_pack_outputs_total")
+	if got := pointValue(outputs, map[string]string{"outcome": "suppressed_foreign_owner"}); got != 0 {
+		t.Errorf("suppressed_foreign_owner = %d, want 0 when every row was written", got)
 	}
 }

@@ -203,7 +203,11 @@ var canonicalWorkerLanes = []WorkerLane{
 // reducercontract.DomainSearchVectorBuild. Each call returns fresh slice
 // copies so callers cannot mutate the catalog. Domains registered from
 // validated rule-pack manifests (contractdomain.RegisterRulePackDomain) are
-// merged into the lane their manifest names, so a new pack needs no lane edit.
+// merged into the lane their manifest names, so registering a manifest adds the
+// pack domain to that lane in code. Deploying it is a separate step: the domain
+// must also be listed in the same lane's domains in the Helm values or deploy
+// overlay (rendered as ESHU_REDUCER_CLAIM_DOMAINS), which
+// TestHelmReducerFourPlusOneValuesParityWithCanonicalLanes checks one to one.
 func CanonicalWorkerLanes() []WorkerLane {
 	packDomains := contractdomain.RulePackDomainsByLane()
 	lanes := make([]WorkerLane, len(canonicalWorkerLanes))

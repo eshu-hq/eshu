@@ -23,7 +23,7 @@ func registerRulePackInstruments(meter metric.Meter, inst *Instruments) error {
 	var err error
 	if inst.RulePackOutputs, err = meter.Int64Counter(
 		"eshu_dp_rule_pack_outputs_total",
-		metric.WithDescription("Declarative rule-pack outputs by domain, outcome (written, retracted, collision, failed) and resolution_mode (node, edge, node_properties; all for a collision or failed write that spans kinds)"),
+		metric.WithDescription("Declarative rule-pack outputs by domain, outcome (written, retracted, suppressed_foreign_owner for node rows a foreign-owned node kept, collision, failed) and resolution_mode (node, edge, node_properties; all for a collision or failed write that spans kinds)"),
 	); err != nil {
 		return fmt.Errorf("register RulePackOutputs counter: %w", err)
 	}

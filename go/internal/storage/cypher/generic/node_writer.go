@@ -87,6 +87,7 @@ type compiledNodeWritePlan struct {
 	label                   string
 	phase                   string
 	cypher                  string
+	countedCypher           string // owned-row count variant; set only for PreserveForeignOwner
 	identityKeys            []string
 	properties              []nodePropertyBinding
 	preserveExistingScopeID bool
@@ -184,10 +185,15 @@ func (w *GenericNodeWriter) compileNodeWritePlan(spec NodeWriteSpec) (*compiledN
 		phase = defaultNodeWritePhase
 	}
 
+	countedCypher := ""
+	if spec.PreserveForeignOwner {
+		countedCypher = finalCypher + ownedNodeCountReturn
+	}
 	plan := &compiledNodeWritePlan{
 		label:                   spec.Label,
 		phase:                   phase,
 		cypher:                  finalCypher,
+		countedCypher:           countedCypher,
 		identityKeys:            slices.Clone(spec.IdentityKeys),
 		properties:              bindings,
 		preserveExistingScopeID: spec.PreserveExistingScopeID,
@@ -314,16 +320,32 @@ func (w *GenericNodeWriter) WriteNodes(
 	if len(rows) == 0 {
 		return nil
 	}
+	stmts, err := w.buildNodeUpsertStatements(spec, rows, prov, false)
+	if err != nil {
+		return err
+	}
+	return dispatchUpsert(ctx, w.executor, stmts)
+}
+
+// buildNodeUpsertStatements validates and shapes rows into batched upsert
+// statements. With counted set, it uses the owned-row count variant of the
+// plan and binds the owner parameters that variant reads.
+func (w *GenericNodeWriter) buildNodeUpsertStatements(
+	spec NodeWriteSpec,
+	rows []map[string]any,
+	prov Provenance,
+	counted bool,
+) ([]sourcecypher.Statement, error) {
 	if w.executor == nil {
-		return fmt.Errorf("generic node writer executor is required")
+		return nil, fmt.Errorf("generic node writer executor is required")
 	}
 	np, err := validateProvenance(prov, false)
 	if err != nil {
-		return fmt.Errorf("generic node writer: %w", err)
+		return nil, fmt.Errorf("generic node writer: %w", err)
 	}
 	plan, err := w.compileNodeWritePlan(spec)
 	if err != nil {
-		return fmt.Errorf("generic node writer: %w", err)
+		return nil, fmt.Errorf("generic node writer: %w", err)
 	}
 
 	shaped := make([]map[string]any, 0, len(rows))
@@ -332,7 +354,7 @@ func (w *GenericNodeWriter) WriteNodes(
 		for _, idKey := range plan.identityKeys {
 			val, idErr := validateNonEmptyIdentityValue(row, idKey, rowIdx, "generic node", plan.label)
 			if idErr != nil {
-				return idErr
+				return nil, idErr
 			}
 			out[idKey] = val
 		}
@@ -353,7 +375,11 @@ func (w *GenericNodeWriter) WriteNodes(
 		shaped = append(shaped, out)
 	}
 
-	stmts := sourcecypher.BuildBatchedStatements(plan.cypher, shaped, w.batchSize)
+	cypher := plan.cypher
+	if counted {
+		cypher = plan.countedCypher
+	}
+	stmts := sourcecypher.BuildBatchedStatements(cypher, shaped, w.batchSize)
 	for i := range stmts {
 		batchRows := stmts[i].Parameters["rows"].([]map[string]any)
 		stmts[i].Operation = sourcecypher.OperationCanonicalUpsert
@@ -364,9 +390,12 @@ func (w *GenericNodeWriter) WriteNodes(
 			plan.label,
 			len(batchRows),
 		)
+		if counted {
+			stmts[i].Parameters["owner_evidence_source"] = np.evidenceSource
+			stmts[i].Parameters["owner_rule_pack"] = np.rulePack
+		}
 	}
-
-	return dispatchUpsert(ctx, w.executor, stmts)
+	return stmts, nil
 }
 
 // RetractNodes deletes nodes matching the given identity maps using batched

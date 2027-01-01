@@ -116,22 +116,23 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}
 
 	start = h.now()
-	written, err := h.write(ctx, intent, res)
+	written, suppressed, err := h.write(ctx, intent, res)
 	if err != nil {
 		h.recordOutput(ctx, "failed", "all", 1)
 		return reducercontract.Result{}, err
 	}
 	h.recordStage(ctx, "write", start)
 	h.recordSkips(ctx, res)
-	h.logCompleted(ctx, intent, res, written, skipRetract, h.now().Sub(total))
+	h.logCompleted(ctx, intent, res, written, suppressed, skipRetract, h.now().Sub(total))
 
 	return reducercontract.Result{
 		IntentID: intent.IntentID,
 		Domain:   h.Pack.Domain,
 		Status:   reducercontract.ResultStatusSucceeded,
-		EvidenceSummary: fmt.Sprintf("rule pack %s %s: %d decision(s), %d admitted, %d output(s) written",
+		EvidenceSummary: fmt.Sprintf("rule pack %s %s: %d decision(s), %d admitted, %d output(s) written, %d suppressed (foreign owner)",
 			h.Pack.Pack.Metadata.Name, h.Pack.Pack.Metadata.Version,
-			res.Stats.Decisions, res.Stats.ByState["admitted"], written),
+			res.Stats.Decisions, res.Stats.ByState["admitted"], written, suppressed),
+		CanonicalWrites: written,
 	}, nil
 }
 

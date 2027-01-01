@@ -61,7 +61,11 @@ flowchart LR
 `eshu_dp_rule_pack_skipped_total{domain,skip_reason}`,
 `eshu_dp_rule_pack_stage_duration_seconds{domain,stage}`, span
 `reducer.rule_pack`, and one `rule pack completed` log carrying the evaluator
-`Stats`.
+`Stats`. A node row whose node another writer owns is not written
+(`PreserveForeignOwner`); it counts as
+`outputs_total{outcome="suppressed_foreign_owner",resolution_mode="node"}`,
+appears as `suppressed_foreign_owner` in the completion log, and logs one WARN
+per batch. `Result.CanonicalWrites` counts written rows only.
 
 ## Configuration
 

@@ -24,9 +24,14 @@ packs:
       LOGS_TO: {source_label: CloudResource, source_key: uid, target_label: CloudResource, target_key: uid}
 ```
 
-No Go edit is needed: the domain, worker lane, handler, and readiness gate are
-all derived from the entry. See `go/internal/reducer/rulepack/README.md` for
-the entry fields and the fail-closed checks.
+No Go edit is needed for the code side: registering the entry adds the domain to
+the named worker lane in `CanonicalWorkerLanes()` and builds the handler and
+readiness gate from the entry. Deploying the pack is a separate step: add the
+new domain to the same lane's `domains` in the Helm values or deploy overlay
+(rendered as `ESHU_REDUCER_CLAIM_DOMAINS`), or no worker claims it. The Helm
+parity test `TestHelmReducerFourPlusOneValuesParityWithCanonicalLanes` enforces
+that the two lists match one to one. See `go/internal/reducer/rulepack/README.md`
+for the entry fields and the fail-closed checks.
 
 ## Invariants
 

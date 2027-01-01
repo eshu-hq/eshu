@@ -27,8 +27,10 @@ type SnapshotReader interface {
 }
 
 // NodeWriter is the node subset of *generic.GenericNodeWriter the handler uses.
+// WriteNodesCounted reports how many rows were written, so rows a foreign
+// writer owns (skipped by PreserveForeignOwner) are counted, not hidden.
 type NodeWriter interface {
-	WriteNodes(ctx context.Context, spec generic.NodeWriteSpec, rows []map[string]any, prov generic.Provenance) error
+	WriteNodesCounted(ctx context.Context, spec generic.NodeWriteSpec, rows []map[string]any, prov generic.Provenance) (int64, error)
 	RetractNodesByScope(ctx context.Context, spec generic.NodeRetractSpec) error
 }
 
