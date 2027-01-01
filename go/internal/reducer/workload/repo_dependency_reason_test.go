@@ -24,15 +24,21 @@ func TestMaterializeRepoDependenciesDoesNotHardcodeRuntimeServicesReason(t *test
 	executor := &fakeNeo4jExecutor{}
 	m := NewWorkloadMaterializer(executor)
 
-	if _, err := m.MaterializeDependencies(
-		context.Background(),
-		[]RepoDependencyRow{
-			{DependencyName: "svc-b", RepoID: "repo-a", TargetRepoID: "repo-b", Reason: "Docker Compose depends_on links repository"},
-			{DependencyName: "svc-c", RepoID: "repo-a", TargetRepoID: "repo-c"},
-			{DependencyName: "svc-d", RepoID: "repo-a", TargetRepoID: "repo-d", Reason: "   "},
-		},
-		nil,
-	); err != nil {
+	builtRows := BuildRepoDependencyRows(
+		[]RepoDescriptor{{RepoID: "repo-a"}},
+		map[string][]string{"repo-a": {"svc-b"}},
+		map[string]string{"svc-b": "repo-b"},
+	)
+	if len(builtRows) != 1 {
+		t.Fatalf("len(builtRows) = %d, want 1", len(builtRows))
+	}
+
+	inputRows := append(builtRows,
+		RepoDependencyRow{DependencyName: "svc-c", RepoID: "repo-a", TargetRepoID: "repo-c"},
+		RepoDependencyRow{DependencyName: "svc-d", RepoID: "repo-a", TargetRepoID: "repo-d", Reason: "   "},
+	)
+
+	if _, err := m.MaterializeDependencies(context.Background(), inputRows, nil); err != nil {
 		t.Fatalf("MaterializeDependencies() error = %v", err)
 	}
 
@@ -41,7 +47,7 @@ func TestMaterializeRepoDependenciesDoesNotHardcodeRuntimeServicesReason(t *test
 		t.Fatalf("len(rows) = %d, want 3", len(rows))
 	}
 	wantReasons := []string{
-		"Docker Compose depends_on links repository",
+		"Runtime services list declares dependency on svc-b",
 		"Repository depends on target repository",
 		"Repository depends on target repository",
 	}

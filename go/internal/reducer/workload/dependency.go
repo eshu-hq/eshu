@@ -49,6 +49,7 @@ func BuildRepoDependencyRows(
 				DependencyName: depName,
 				RepoID:         descriptor.RepoID,
 				TargetRepoID:   targetRepoID,
+				Reason:         "Runtime services list declares dependency on " + depName,
 			})
 		}
 	}

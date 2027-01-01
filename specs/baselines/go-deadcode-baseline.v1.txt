@@ -907,7 +907,7 @@ internal/reducer/workload/correlation/correlated_projection_inputs_pregate.go:21
 internal/reducer/workload/correlation/workload_materialization_repo_phase.go:92:6: unreachable func: publishRepoReadinessPhases
 internal/reducer/workload/cross/repo/intent_row.go:161:6: unreachable func: ExtractRepoDependencyIntentRows
 internal/reducer/workload/dependency.go:28:6: unreachable func: BuildRepoDependencyRows
-internal/reducer/workload/dependency.go:62:6: unreachable func: BuildWorkloadDependencyRows
+internal/reducer/workload/dependency.go:63:6: unreachable func: BuildWorkloadDependencyRows
 internal/reducer/workload/dependency_domain.go:138:6: unreachable func: SharedDependencyProjectionMetrics
 internal/reducer/workload/dependency_domain.go:196:6: unreachable func: buildDependencyIntents
 internal/reducer/workload/dependency_domain.go:36:6: unreachable func: BuildRepoDependencyIntentRows
