@@ -99,6 +99,9 @@ func checkPRManagementWorkflow(raw []byte) string {
 		if strings.HasPrefix(step.Uses, "actions/github-script@") {
 			foundScript = true
 			script := step.With["script"]
+			if strings.Contains(script, "${{") {
+				return "github-script body must never interpolate ${{ expressions under pull_request_target"
+			}
 			if !strings.Contains(script, "comment.user.type === 'Bot'") ||
 				!strings.Contains(script, "comment.user.login === 'github-actions[bot]'") {
 				return "marker comment lookup must verify github-actions[bot] ownership"
@@ -183,6 +186,13 @@ func TestPRManagementWorkflowWiring(t *testing.T) {
 				return strings.Replace(s, "createError.status !== 422", "createError.status !== 500", 1)
 			},
 			want: "422 already_exists",
+		},
+		{
+			name: "rejects expression interpolation inside github-script body",
+			mutate: func(s string) string {
+				return strings.Replace(s, "const title = pr.title || '';", "const title = '${{ github.event.pull_request.title }}';", 1)
+			},
+			want: "interpolate ${{ expressions",
 		},
 	}
 
