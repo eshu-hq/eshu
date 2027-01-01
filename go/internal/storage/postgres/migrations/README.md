@@ -76,7 +76,10 @@ definitions plus one committed deferred-variant body:
   with the constant partition key `domain_family` gave every leaf
   `correlation = 1.0`, causing PostgreSQL 18 `btcostestimate` to price random
   `Index Scan` plans below narrower partial `Bitmap Index Scan` anchors (16x
-  buffer regression on `vulnerability_suppression`).
+  buffer regression on `vulnerability_suppression`). Because shipped
+  migrations `008`–`017` stay immutable, a fresh bootstrap against
+  pre-populated tables builds the v1 tree in `008`–`017`, drops it in `018`,
+  and rebuilds v2 in `019`–`028` by design.
 - `019_fact_records_active_fact_kind_idx_v2_parent.sql` -- metadata-only v2
   `CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx ON ONLY
   fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)

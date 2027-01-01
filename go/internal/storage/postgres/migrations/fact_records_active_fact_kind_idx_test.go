@@ -13,8 +13,8 @@ import (
 
 func hasAllDomainFamiliesPartialPredicate(sql string) bool {
 	stripped := sqlLineCommentPattern.ReplaceAllString(sql, "")
-	compact := strings.ToLower(strings.Join(strings.Fields(stripped), ""))
-	want := "whereis_tombstone=falseanddomain_familyin(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
+	compact := strings.Join(strings.Fields(stripped), "")
+	want := "WHEREis_tombstone=FALSEANDdomain_familyIN(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
 	return strings.Contains(compact, want)
 }
 
@@ -126,34 +126,46 @@ func TestFactRecordsActiveFactKindIndexV2Migrations(t *testing.T) {
 		t.Fatal("019 parent migration key columns must not lead on domain_family")
 	}
 
-	leaves := []string{
-		"020_fact_records_cloud_infra_active_fact_kind_idx_v2.sql",
-		"021_fact_records_code_active_fact_kind_idx_v2.sql",
-		"022_fact_records_documentation_active_fact_kind_idx_v2.sql",
-		"023_fact_records_identity_secrets_active_fact_kind_idx_v2.sql",
-		"024_fact_records_kubernetes_runtime_active_fact_kind_idx_v2.sql",
-		"025_fact_records_operations_active_fact_kind_idx_v2.sql",
-		"026_fact_records_reducer_derived_active_fact_kind_idx_v2.sql",
-		"027_fact_records_supply_chain_active_fact_kind_idx_v2.sql",
+	leaves := []struct {
+		file  string
+		index string
+		table string
+	}{
+		{"020_fact_records_cloud_infra_active_fact_kind_idx_v2.sql", "fact_records_cloud_infra_active_fact_kind_idx", "fact_records_cloud_infra"},
+		{"021_fact_records_code_active_fact_kind_idx_v2.sql", "fact_records_code_active_fact_kind_idx", "fact_records_code"},
+		{"022_fact_records_documentation_active_fact_kind_idx_v2.sql", "fact_records_documentation_active_fact_kind_idx", "fact_records_documentation"},
+		{"023_fact_records_identity_secrets_active_fact_kind_idx_v2.sql", "fact_records_identity_secrets_active_fact_kind_idx", "fact_records_identity_secrets"},
+		{"024_fact_records_kubernetes_runtime_active_fact_kind_idx_v2.sql", "fact_records_kubernetes_runtime_active_fact_kind_idx", "fact_records_kubernetes_runtime"},
+		{"025_fact_records_operations_active_fact_kind_idx_v2.sql", "fact_records_operations_active_fact_kind_idx", "fact_records_operations"},
+		{"026_fact_records_reducer_derived_active_fact_kind_idx_v2.sql", "fact_records_reducer_derived_active_fact_kind_idx", "fact_records_reducer_derived"},
+		{"027_fact_records_supply_chain_active_fact_kind_idx_v2.sql", "fact_records_supply_chain_active_fact_kind_idx", "fact_records_supply_chain"},
 	}
-	for _, name := range leaves {
-		sql := definitionSQLBySuffix(t, name)
+	for _, leaf := range leaves {
+		sql := definitionSQLBySuffix(t, leaf.file)
 		if !coordination.IsSoleConcurrentIndexStatement(sql) {
-			t.Fatalf("%s is not a bare CREATE INDEX CONCURRENTLY statement:\n%s", name, sql)
+			t.Fatalf("%s is not a bare CREATE INDEX CONCURRENTLY statement:\n%s", leaf.file, sql)
 		}
 		if _, concurrent := coordination.ConcurrentIndexBuildPlan(sql, 1); !concurrent {
-			t.Fatalf("%s is not recognized as a concurrent index build", name)
+			t.Fatalf("%s is not recognized as a concurrent index build", leaf.file)
 		}
 		strippedLeaf := strings.ToUpper(sqlLineCommentPattern.ReplaceAllString(sql, ""))
 		if strings.Contains(strippedLeaf, "(DOMAIN_FAMILY,") {
-			t.Fatalf("%s key columns must not lead on domain_family:\n%s", name, sql)
+			t.Fatalf("%s key columns must not lead on domain_family:\n%s", leaf.file, sql)
 		}
-		if !containsSQLForTest(sql, "(fact_kind, scope_id, generation_id, observed_at, fact_id)") {
-			t.Fatalf("%s must lead on (fact_kind, scope_id, generation_id, observed_at, fact_id):\n%s", name, sql)
+		if !containsSQLForTest(sql, "CREATE INDEX CONCURRENTLY IF NOT EXISTS "+leaf.index) {
+			t.Fatalf("%s missing expected index name %s:\n%s", leaf.file, leaf.index, sql)
+		}
+		wantTarget := "ON " + leaf.table + " (fact_kind, scope_id, generation_id, observed_at, fact_id)"
+		if !containsSQLForTest(sql, wantTarget) {
+			t.Fatalf("%s must target %q:\n%s", leaf.file, wantTarget, sql)
 		}
 		if !hasAllDomainFamiliesPartialPredicate(sql) {
-			t.Fatalf("%s partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s):\n%s", name, pgshared.AllDomainFamiliesPredicateLiteral, sql)
+			t.Fatalf("%s partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s):\n%s", leaf.file, pgshared.AllDomainFamiliesPredicateLiteral, sql)
 		}
+	}
+	supplyChainLeaf := definitionSQLBySuffix(t, "027_fact_records_supply_chain_active_fact_kind_idx_v2.sql")
+	if containsSQLForTest(strings.Replace(supplyChainLeaf, "ON fact_records_supply_chain", "ON fact_records_operations", 1), "ON fact_records_supply_chain (fact_kind, scope_id, generation_id, observed_at, fact_id)") {
+		t.Fatal("seeded-RED: retargeting 027 to a sibling partition must fail the leaf-to-partition pin")
 	}
 
 	attach := definitionSQLBySuffix(t, "028_fact_records_active_fact_kind_idx_v2_attach.sql")

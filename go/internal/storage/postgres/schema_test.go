@@ -49,12 +49,12 @@ func TestFactRecordActiveFactKindIndexSQLMatchesAllDomainFamiliesPredicate(t *te
 	if !containsSQLForTest(factRecordActiveFactKindIndexSQL, "ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)") {
 		t.Fatal("factRecordActiveFactKindIndexSQL must lead on (fact_kind, scope_id, generation_id, observed_at, fact_id)")
 	}
-	want := "whereis_tombstone=falseanddomain_familyin(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
-	compact := strings.ToLower(strings.Join(strings.Fields(factRecordActiveFactKindIndexSQL), ""))
+	want := "WHEREis_tombstone=FALSEANDdomain_familyIN(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
+	compact := strings.Join(strings.Fields(factRecordActiveFactKindIndexSQL), "")
 	if !strings.Contains(compact, want) {
 		t.Fatalf("factRecordActiveFactKindIndexSQL partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s)", pgshared.AllDomainFamiliesPredicateLiteral)
 	}
-	mutated := strings.ToLower(strings.Join(strings.Fields(strings.Replace(factRecordActiveFactKindIndexSQL, "'operations', ", "", 1)), ""))
+	mutated := strings.Join(strings.Fields(strings.Replace(factRecordActiveFactKindIndexSQL, "'operations', ", "", 1)), "")
 	if strings.Contains(mutated, want) {
 		t.Fatal("seeded-RED: dropping a family from factRecordActiveFactKindIndexSQL must fail the predicate parity check")
 	}
