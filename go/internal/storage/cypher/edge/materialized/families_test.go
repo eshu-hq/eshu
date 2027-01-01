@@ -471,3 +471,31 @@ func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndRulePackPilots(t *test
 		t.Fatal("SingleTypeMaterializedEdgeTypes(\"unified_logs_to\") reported ok=true, want false after migration into s3_logs_to")
 	}
 }
+
+// TestIAMCanAssumeFamilyUsesGenericEdgeCypher pins the Wave 0B cutover: the
+// iam_can_assume family identity and retract templates now come from
+// GenericEdgeWriter, not the retired CanonicalIAMCanAssumeEdgeUpsertCypherFormat.
+func TestIAMCanAssumeFamilyUsesGenericEdgeCypher(t *testing.T) {
+	t.Parallel()
+
+	got, ok := SingleTypeMaterializedEdgeTypes("iam_can_assume")
+	if !ok {
+		t.Fatal("iam_can_assume is not registered")
+	}
+	if _, exists := got["CAN_ASSUME"]; !exists {
+		t.Fatalf("SingleTypeMaterializedEdgeTypes(iam_can_assume) = %v, missing CAN_ASSUME", got)
+	}
+
+	entry := singleTypeMaterializedEdgeFamilies["iam_can_assume"]
+	wantIdentity := mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "CAN_ASSUME")
+	wantRetract := mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "CAN_ASSUME", "iam_can_assume")
+	if entry.IdentityCypher != wantIdentity {
+		t.Fatalf("iam_can_assume IdentityCypher =\n%s\nwant generic upsert:\n%s", entry.IdentityCypher, wantIdentity)
+	}
+	if entry.RetractCypher != wantRetract {
+		t.Fatalf("iam_can_assume RetractCypher =\n%s\nwant generic retract:\n%s", entry.RetractCypher, wantRetract)
+	}
+	if strings.Contains(entry.IdentityCypher, "CanonicalIAMCanAssume") || strings.Contains(entry.RetractCypher, "IAMCanAssume") {
+		t.Fatal("iam_can_assume still holds the retired bespoke IAMCanAssume Cypher")
+	}
+}

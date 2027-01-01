@@ -44,6 +44,30 @@ func TestSinkCatalogProvenancePathsExist(t *testing.T) {
 	}
 }
 
+// TestCANAssumeSinkProvenanceCitesRulePackHandler pins the Wave 0B cutover:
+// CAN_ASSUME edges are authored by the shared rule-pack handler, so the sink
+// catalog must cite that file rather than the retired IAM assume-edge writer.
+func TestCANAssumeSinkProvenanceCitesRulePackHandler(t *testing.T) {
+	t.Parallel()
+
+	var found bool
+	for _, spec := range SinkCatalog() {
+		if spec.Relationship != "CAN_ASSUME" {
+			continue
+		}
+		found = true
+		if !strings.Contains(spec.Provenance, "reducer/rulepack/handler.go") {
+			t.Fatalf("CAN_ASSUME Provenance = %q, want reducer/rulepack/handler.go", spec.Provenance)
+		}
+		if strings.Contains(spec.Provenance, "assume_edge_rows.go") {
+			t.Fatalf("CAN_ASSUME Provenance still cites retired assume_edge_rows.go: %q", spec.Provenance)
+		}
+	}
+	if !found {
+		t.Fatal("sink catalog has no CAN_ASSUME spec")
+	}
+}
+
 // TestProvenanceGoPathsExtractsEveryCitedFile pins the extractor the existence
 // check depends on, so a Provenance written as "a.go and b.go (edge)" yields
 // both files and a prose-only Provenance yields none.

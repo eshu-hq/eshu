@@ -4,6 +4,8 @@
 package payloadusage
 
 import (
+	"os"
+	"path/filepath"
 	"sort"
 	"testing"
 )
@@ -140,10 +142,10 @@ func TestScanDecodeUsageMissingDirErrors(t *testing.T) {
 	}
 }
 
-// fixtureCrossFunctionHandler mirrors the real
-// s3_internet_exposure_rows.go pattern this test guards against a
-// regression on: the decoded struct is passed BY VALUE into a helper
-// function typed with the qualified struct name, not read directly in the
+// fixtureCrossFunctionHandler mirrors the helper-by-value pattern the
+// payload-usage scan must keep covering after Wave 0B retired the reducer
+// S3 internet-exposure rows file: the decoded struct is passed BY VALUE into
+// a helper typed with the qualified struct name, not read directly in the
 // same function body as the decode call. Before the parameter-binding fix,
 // posture.PolicyGrantsPublic and posture.RestrictPublicBuckets were silently
 // missing from the manifest because they are read inside
@@ -179,7 +181,7 @@ func TestScanDecodeUsageFollowsStructValuePassedToHelperFunction(t *testing.T) {
 	t.Parallel()
 
 	dir := writeFixtureDir(t, map[string]string{
-		"s3_internet_exposure_rows.go": fixtureCrossFunctionHandler,
+		"s3_posture_helpers.go": fixtureCrossFunctionHandler,
 	})
 
 	seams := []DecodeSeam{{
@@ -203,6 +205,44 @@ func TestScanDecodeUsageFollowsStructValuePassedToHelperFunction(t *testing.T) {
 		if !fieldNames[want] {
 			t.Errorf("field %q read inside a helper function (not the decode call site itself) was not attributed to decodeS3BucketPosture; got %+v", want, entries)
 		}
+	}
+}
+
+// TestScanDecodeUsageStillAttributesRemainingS3ProjectorReads proves the scan
+// still sees decodeS3BucketPosture field reads in the remaining projector
+// package after Wave 0B retired the reducer S3 internet-exposure rows helpers.
+func TestScanDecodeUsageStillAttributesRemainingS3ProjectorReads(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	retired := filepath.Join(root, "go", "internal", "reducer", "aws", "exposure", "s3_internet_exposure_rows.go")
+	if _, err := os.Stat(retired); err == nil {
+		t.Fatalf("retired reducer helper %s still exists", retired)
+	} else if !os.IsNotExist(err) {
+		t.Fatalf("stat retired helper: %v", err)
+	}
+
+	dir := filepath.Join(root, "go", "internal", "projector", "cloud", "aws", "s3")
+	seams := []DecodeSeam{{
+		FuncName:      "decodeS3BucketPosture",
+		FactKindConst: "FactKindS3BucketPosture",
+		StructPackage: "awsv1",
+		StructName:    "S3BucketPosture",
+	}}
+	usage, err := ScanDecodeUsage(dir, seams, nil, nil)
+	if err != nil {
+		t.Fatalf("ScanDecodeUsage(%s) error = %v", dir, err)
+	}
+	entries := usage["decodeS3BucketPosture"]
+	found := false
+	for _, e := range entries {
+		if e.GoFieldName == "LoggingTargetBucket" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("remaining S3 projector decode reads = %+v, want LoggingTargetBucket attributed to decodeS3BucketPosture", entries)
 	}
 }
 
