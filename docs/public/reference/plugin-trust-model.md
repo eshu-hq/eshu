@@ -16,9 +16,9 @@ Community index publication is a maintainer-reviewed discovery signal, never a r
 
 ### Community Registry (`eshu-registry`)
 
-`eshu-hq/eshu-registry` is the planned public home of the community extension index. Publishers will submit one entry file per version, and registry CI will compile the entries into a single signed document.
+`eshu-hq/eshu-registry` is the initialized public home of the planned community extension index. The repository currently holds a license and README. Publishers will submit one entry file per version, and registry CI will compile the entries into a single signed document.
 
-**Status: planned, not yet shipped.** The repository, its sharded entry layout, the compile step, Cosign signing of the compiled index, and the pull-request CI described below are not live yet (see ADR-004 in [Architecture Decisions](../decisions/index.md)). What ships today is the offline verifier: `eshu-admin component index verify` reads one local YAML or JSON index file and checks entry metadata. It does not compile shards, does not derive badges, and does not verify any signature on the index file.
+**Status: repository initialized; index, signing, and CI not yet shipped.** The sharded entry layout, the compile step, Cosign signing of the compiled index, and the pull-request CI described below are not live yet (see ADR-004 in [Architecture Decisions](../decisions/index.md)). What ships today is the offline verifier: `eshu-admin component index verify` reads one local YAML or JSON index file and checks entry metadata. It does not compile shards, does not derive badges, and does not verify any signature on the index file.
 
 ```text
 entries/<publisher>/<id>/<version>.yaml   one reviewed entry per published version
@@ -73,7 +73,7 @@ Two kinds of signing identity are in play, and neither is learned from the index
 
 ### Append-Only Revocation Tombstones
 
-The registry tombstone layout and schema below are planned and take effect once `eshu-hq/eshu-registry` ships; no tombstone repository exists today.
+The registry tombstone layout and schema below are planned and take effect once registry CI and that layout ship; the initialized `eshu-hq/eshu-registry` repository has no tombstone records today.
 
 Under that design, revoking an extension version adds a record and never deletes or rewrites one. The registry will keep every historical entry, including revoked versions, so a digest that was once published can always be looked up and shown as revoked.
 
