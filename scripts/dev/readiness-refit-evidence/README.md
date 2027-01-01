@@ -135,7 +135,7 @@ gh api "repos/eshu-hq/eshu/actions/runs/40933609276/jobs?per_page=100" > RAW_DIR
 | File | What it does |
 | --- | --- |
 | `reproduce.sh` | Runs every step and compares with `expected/` |
-| `refit_evidence.py` | Subcommands `poolcheck`, `score`, `shards`, `tail`, `loo`, `plan`, `fixed`, `walls` |
+| `refit_evidence.py` | Subcommands `poolcheck`, `score`, `shards`, `tail`, `loo`, `plan`, `fixed`, `walls`, `telemetry` |
 | `fetch.sh` | Fetches `run.json`, `jobs.json` and shard logs with `gh api` |
 | `trim_inputs.py` | Reduces fetched runs to the archived form |
 | `testdata/readiness-refit-evidence/expected/` | Outputs recorded when the refit was made |

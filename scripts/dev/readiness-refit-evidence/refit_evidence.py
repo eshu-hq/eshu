@@ -17,6 +17,7 @@ Subcommands:
     plan       main's live plan priced under a weights file
     fixed      mean shard overhead, the v1 --fixed-job-seconds value
     walls      wall time of each cancelled readiness shard job in the runs
+    telemetry  per-shard CPU SKU, cache-restore, and holdout candidate breakdown
 
 Usage, from the root of the evaluated checkout:
     python3 -I -B scripts/dev/readiness-refit-evidence/refit_evidence.py \
@@ -43,7 +44,9 @@ import live_postgres_readiness_refresh_v2 as r2  # noqa: E402
 import live_postgres_readiness_v2 as v2  # noqa: E402
 import live_postgres_readiness_weights as wt  # noqa: E402
 from refit_metadata import (  # noqa: E402
-    job_wall, measured_seconds, percentile, run_head_sha, shard_jobs)
+    HOLDOUT_JOB_RATIO_BOUND, cpu_sku, format_telemetry, job_wall,
+    measured_seconds, percentile, run_head_sha, shard_jobs,
+    shard_test_measurements, step_duration)
 
 # A plan of ordered test keys plus the shard bounds into it.
 Plan = tuple[list[str], list[int]]
@@ -418,6 +421,18 @@ def cmd_walls(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_telemetry(args: argparse.Namespace) -> int:
+    """Prints CPU SKU, cache-restore, and holdout candidate breakdown."""
+    report, passed = format_telemetry(
+        load_weights(args.weights),
+        args.runs,
+        bound=args.bound,
+        restore_baseline_seconds=args.restore_baseline_seconds,
+    )
+    print(report)
+    return 0 if (not args.check or passed) else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Returns the command-line parser for all subcommands."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -452,6 +467,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("walls", help=cmd_walls.__doc__)
     p.add_argument("runs", **paths)
     p.set_defaults(func=cmd_walls)
+    p = sub.add_parser("telemetry", help=cmd_telemetry.__doc__)
+    p.add_argument("weights", type=Path)
+    p.add_argument("runs", **paths)
+    p.add_argument("--bound", type=float, default=HOLDOUT_JOB_RATIO_BOUND)
+    p.add_argument("--restore-baseline-seconds", type=float, default=None)
+    p.add_argument("--check", action="store_true",
+                   help="exit 1 if any shard job wall ratio exceeds --bound")
+    p.set_defaults(func=cmd_telemetry)
     return parser
 
 
