@@ -12,9 +12,14 @@ const (
 	// crossStackARNProbeSQL mirrors migration 180's partial ARN index lateral
 	// probe without filtering mode='managed', so both mode='data' lookups and
 	// module-prefixed managed resources are surfaced in one indexed pass.
-	// The keyset cursor and active-scope checks run inside the LATERAL probe so
-	// page_matches materializes at most LIMIT $2 rows before joining
-	// terraform_state_snapshot for lineage recovery.
+	// The OFFSET 0 fence holds only the ARN probe predicate, so the planner always
+	// prices fact_records_terraform_state_resource_arn_idx; the keyset cursor and
+	// active-scope checks run just outside the fence, still inside the LATERAL
+	// and before LIMIT $2, so page_matches materializes at most LIMIT $2 rows
+	// before joining terraform_state_snapshot for lineage recovery. The cursor
+	// must not move back inside the fence: a non-empty fact.scope_id >= $3 next
+	// to fact_kind = 'terraform_state_resource' lets PostgreSQL choose a scope_id
+	// B-tree leaf index and scan every resource row per requested ARN (#13803).
 	crossStackARNProbeSQL = `
 WITH requested_arns AS MATERIALIZED (
     SELECT DISTINCT btrim(arn) AS arn
@@ -46,11 +51,6 @@ page_matches AS MATERIALIZED (
               AND fact.payload->'attributes'->>'arn' = aws_arn.arn
               AND fact.is_tombstone = FALSE
               AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
-              AND fact.scope_id >= $3::text
-              AND (fact.scope_id, fact.fact_id) > (
-                  $3::text,
-                  CASE WHEN $3::text = '' THEN '' ELSE $4::text END
-              )
             OFFSET 0
         ) AS fact
         JOIN ingestion_scopes AS scope
@@ -62,6 +62,11 @@ page_matches AS MATERIALIZED (
           ON generation.scope_id = fact.scope_id
          AND generation.generation_id = fact.generation_id
         WHERE generation.status = 'active'
+          AND fact.scope_id >= $3::text
+          AND (fact.scope_id, fact.fact_id) > (
+              $3::text,
+              CASE WHEN $3::text = '' THEN '' ELSE $4::text END
+          )
         ORDER BY fact.scope_id ASC, fact.fact_id ASC
         LIMIT $2
     ) AS matched
@@ -91,9 +96,12 @@ ORDER BY fact.scope_id ASC, fact.fact_id ASC
 
 	// crossStackIDAndAnchorSQL probes the partial GIN index
 	// fact_records_tfstate_resource_anchor_keys_v1_idx (migrations 454-455)
-	// via LATERAL + OFFSET 0 with the keyset cursor and active-scope checks
-	// pushed before page_matches LIMIT $3, so each page skips prior cursors
-	// without re-materializing all matching rows or scanning snapshots eagerly.
+	// via LATERAL + OFFSET 0. The fence holds only the anchor-key probe, so the
+	// planner always prices the GIN index; the keyset cursor and active-scope
+	// checks run just outside the fence and before page_matches LIMIT $3, so each
+	// page skips prior cursors without scanning snapshots eagerly. The cursor
+	// must not move back inside the fence, for the same planner-hijack reason as
+	// crossStackARNProbeSQL (#13803).
 	crossStackIDAndAnchorSQL = `
 WITH probe_keys AS MATERIALIZED (
     SELECT keys
@@ -138,11 +146,6 @@ page_matches AS MATERIALIZED (
               AND COALESCE(fact.payload->>'type', '') <> 'terraform_remote_state'
               AND (fact.domain_family = 'cloud_infra' OR fact.domain_family IS NULL)
               AND eshu_tfstate_resource_anchor_keys_v1(fact.payload) && p.keys
-              AND fact.scope_id >= $4::text
-              AND (fact.scope_id, fact.fact_id) > (
-                  $4::text,
-                  CASE WHEN $4::text = '' THEN '' ELSE $5::text END
-              )
             OFFSET 0
         ) AS fact
         JOIN ingestion_scopes AS scope
@@ -154,6 +157,11 @@ page_matches AS MATERIALIZED (
           ON generation.scope_id = fact.scope_id
          AND generation.generation_id = fact.generation_id
         WHERE generation.status = 'active'
+          AND fact.scope_id >= $4::text
+          AND (fact.scope_id, fact.fact_id) > (
+              $4::text,
+              CASE WHEN $4::text = '' THEN '' ELSE $5::text END
+          )
         OFFSET 0
     ) AS matched
     ORDER BY matched.scope_id ASC, matched.fact_id ASC

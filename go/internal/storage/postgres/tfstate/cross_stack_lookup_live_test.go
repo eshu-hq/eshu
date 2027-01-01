@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -366,6 +367,7 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 	}
 
 	t.Run("backend_var_inputs_and_remote_state_reads", runPostgresBackendVarInputsAndRemoteStateReadsLive)
+	t.Run("page2_cursor_keeps_selective_index_13803", runPostgresCrossStackProbePage2CursorKeepsSelectiveIndex13803)
 }
 
 type scaledExplainPlanNode struct {
@@ -1385,5 +1387,240 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $4, 'terraform-state', $4, $5, $
 		if read.ResolutionMode != string(tfstatebackend.StateKeyModeUniqueKeyFallback) {
 			t.Fatalf("live read ResolutionMode = %q, want unique_key_fallback (%#v)", read.ResolutionMode, read)
 		}
+	}
+}
+
+const (
+	cursorLiveHotARN    = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/hot-13803/001"
+	cursorLiveHotAnchor = "hot-13803-id"
+)
+
+// seedCrossStackCursorFixture loads enough terraform_state_resource rows across
+// many active state_snapshot scopes that the planner has a real choice between
+// the selective ARN / anchor indexes and the scope_id-led leaf indexes. Five
+// scopes (s005, s015, s025, s035, s058) each hold one row matching the hot ARN and
+// the hot anchor key; every other row is unique noise. It returns the
+// expected fact ids of the hot rows in (scope_id, fact_id) order.
+func seedCrossStackCursorFixture(t *testing.T, ctx context.Context, db *sql.DB) []string {
+	t.Helper()
+	now := time.Date(2026, time.December, 7, 16, 0, 0, 0, time.UTC)
+	exec := func(label, stmt string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, stmt, args...); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+	}
+	exec("scopes", `
+INSERT INTO ingestion_scopes
+    (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+SELECT 's' || lpad(n::text, 3, '0'), 'state_snapshot', 'terraform-state', 's' || n, 'terraform-state', 's' || n, $1, $1, 'active', 'g' || lpad(n::text, 3, '0')
+FROM generate_series(0, 59) AS n`, now)
+	exec("generations", `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
+SELECT 'g' || lpad(n::text, 3, '0'), 's' || lpad(n::text, 3, '0'), 'sync', $1, $1, 'active', $1
+FROM generate_series(0, 59) AS n`, now)
+	exec("noise resources", `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+SELECT 'f-' || lpad(n::text, 3, '0') || '-' || lpad(r::text, 4, '0'),
+       's' || lpad(n::text, 3, '0'), 'g' || lpad(n::text, 3, '0'),
+       'terraform_state_resource',
+       'k-' || n || '-' || r, 'terraform-state', 'k-' || n || '-' || r, $1, $1,
+       jsonb_build_object('mode', 'managed', 'type', 'aws_s3_bucket',
+           'address', 'aws_s3_bucket.b' || r,
+           'attributes', jsonb_build_object(
+               'id', 'noise-' || n || '-' || r,
+               'arn', 'arn:aws:s3:::noise-' || n || '-' || r)),
+       fact_domain_family('terraform_state_resource')
+FROM generate_series(0, 59) AS n, generate_series(0, 899) AS r`, now)
+	var want []string
+	for _, n := range []int{5, 15, 25, 35, 58} {
+		scopeID := fmt.Sprintf("s%03d", n)
+		factID := fmt.Sprintf("f-%s-hot", scopeID)
+		payload, err := json.Marshal(map[string]any{
+			"mode": "data", "type": "aws_lb_target_group", "address": "data.aws_lb_target_group.hot",
+			"attributes": map[string]any{"id": cursorLiveHotAnchor, "arn": cursorLiveHotARN},
+		})
+		if err != nil {
+			t.Fatalf("marshal hot payload: %v", err)
+		}
+		exec("hot resource "+scopeID, `
+INSERT INTO fact_records
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_resource'))`,
+			factID, scopeID, fmt.Sprintf("g%03d", n), now, string(payload))
+		want = append(want, factID)
+	}
+	exec("analyze fact_records", "ANALYZE fact_records")
+	exec("analyze ingestion_scopes", "ANALYZE ingestion_scopes")
+	return want
+}
+
+// runCursorProbePage executes the production SQL for one page and returns the
+// ordered fact ids.
+func runCursorProbePage(t *testing.T, ctx context.Context, db *sql.DB, sqlText string, args ...any) []string {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, sqlText, args...)
+	if err != nil {
+		t.Fatalf("query page: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var factID, scopeID, generationID, lineage string
+		var payload []byte
+		if err := rows.Scan(&factID, &scopeID, &generationID, &lineage, &payload); err != nil {
+			t.Fatalf("scan page row: %v", err)
+		}
+		ids = append(ids, factID)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate page: %v", err)
+	}
+	return ids
+}
+
+// runPostgresCrossStackProbePage2CursorKeepsSelectiveIndex13803 proves on a
+// live PostgreSQL that a non-empty keyset cursor (page 2+) does not let the
+// planner swap the selective ARN / anchor index for a scope_id-led B-tree leaf
+// index, and that cursor pagination returns exactly the expected rows.
+func runPostgresCrossStackProbePage2CursorKeepsSelectiveIndex13803(t *testing.T) {
+	ctx := context.Background()
+	db := openCrossStackLiveSchema(t, ctx)
+	hot := seedCrossStackCursorFixture(t, ctx, db)
+
+	arnArgs := func(limit int, cursorScope, cursorFact string) []any {
+		return []any{array.StringArray{cursorLiveHotARN}, limit, cursorScope, cursorFact}
+	}
+	anchorArgs := func(limit int, cursorScope, cursorFact string) []any {
+		return []any{array.StringArray{cursorLiveHotAnchor}, array.StringArray{}, limit, cursorScope, cursorFact}
+	}
+	probes := []struct {
+		name    string
+		prep    string
+		sqlText string
+		args    func(int, string, string) []any
+		wantIdx string
+	}{
+		{"cs_arn", "(text[], int, text, text)", crossStackARNProbeSQL, arnArgs, "fact_records_terraform_state_resource_arn_idx"},
+		{"cs_anchor", "(text[], text[], int, text, text)", crossStackIDAndAnchorSQL, anchorArgs, "fact_records_tfstate_resource_anchor_keys_v1_idx"},
+	}
+
+	for _, p := range probes {
+		t.Run(p.name+"/pagination", func(t *testing.T) {
+			page1 := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "", "")...)
+			if !slices.Equal(page1, hot[:2]) {
+				t.Fatalf("page 1 = %v, want %v", page1, hot[:2])
+			}
+			page2 := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "s015", page1[1])...)
+			if !slices.Equal(page2, hot[2:4]) {
+				t.Fatalf("page 2 = %v, want %v", page2, hot[2:4])
+			}
+			page3 := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "s035", page2[1])...)
+			if !slices.Equal(page3, hot[4:]) {
+				t.Fatalf("page 3 = %v, want %v", page3, hot[4:])
+			}
+			page4 := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "s058", page3[0])...)
+			if len(page4) != 0 {
+				t.Fatalf("page 4 = %v, want empty", page4)
+			}
+			// Same scope, fact_id tie-break: cursor inside a scope must skip only
+			// rows at or before the cursor fact_id.
+			sameScope := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "s015", "f-s015-hot")...)
+			if !slices.Equal(sameScope, hot[2:4]) {
+				t.Fatalf("same-scope cursor = %v, want %v", sameScope, hot[2:4])
+			}
+			before := runCursorProbePage(t, ctx, db, p.sqlText, p.args(2, "s015", "f-s015-a")...)
+			if !slices.Equal(before, hot[1:3]) {
+				t.Fatalf("cursor before fact in scope = %v, want %v", before, hot[1:3])
+			}
+		})
+
+		for _, cursor := range []string{"s015", "s057", "s059", "s999"} {
+			for _, mode := range []string{"auto", "force_generic_plan"} {
+				t.Run(p.name+"/explain_cursor_"+cursor+"/"+mode, func(t *testing.T) {
+					plan, raw := explainCursorProbe(t, ctx, db, mode, p.name, p.prep, p.sqlText, p.args(2, cursor, "f-"+cursor+"-hot"))
+					for idx := range plan.resourceScans {
+						for _, banned := range []string{"scope_id_generation_id_fact_kind", "active_fact_kind_idx"} {
+							if strings.Contains(idx, banned) {
+								t.Fatalf("%s cursor %s (%s) planner hijacked by %s (resource-row indexes=%v):\n%s", p.name, cursor, mode, idx, plan.resourceScans, raw)
+							}
+						}
+					}
+					if _, ok := plan.resourceScans[p.wantIdx]; !ok {
+						t.Fatalf("%s cursor %s (%s) did not use %s (resource-row indexes=%v):\n%s", p.name, cursor, mode, p.wantIdx, plan.resourceScans, raw)
+					}
+				})
+			}
+		}
+	}
+}
+
+// explainCursorProbe runs EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) for a prepared
+// statement under plan_cache_mode=mode on a dedicated connection and returns the
+// set of index names used plus the raw plan text for failure output.
+func explainCursorProbe(
+	t *testing.T,
+	ctx context.Context,
+	db *sql.DB,
+	mode, name, prepTypes, sqlText string,
+	args []any,
+) (cursorProbePlan, string) {
+	t.Helper()
+	stmt := fmt.Sprintf("cursor_%s_%s", name, mode)
+	if _, err := db.ExecContext(ctx, "SET plan_cache_mode = "+mode); err != nil {
+		t.Fatalf("SET plan_cache_mode: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "RESET plan_cache_mode") })
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("PREPARE %s %s AS %s", stmt, prepTypes, sqlText)); err != nil {
+		t.Fatalf("PREPARE %s: %v", stmt, err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DEALLOCATE "+stmt) })
+	var raw []byte
+	exec := "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE " + stmt + formatPGExecuteArgs(args)
+	if err := db.QueryRowContext(ctx, exec).Scan(&raw); err != nil {
+		t.Fatalf("EXPLAIN %s: %v", stmt, err)
+	}
+	var parsed []scaledExplainJSONRoot
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed) != 1 {
+		t.Fatalf("decode EXPLAIN %s: err=%v raw=%s", stmt, err, raw)
+	}
+	indexes := map[string]struct{}{}
+	seq := 0
+	walkScaledPlan(parsed[0].Plan, indexes, &seq, map[string]struct{}{})
+	if seq != 0 {
+		t.Fatalf("%s (%s) seq-scanned fact_records %d time(s):\n%s", name, mode, seq, raw)
+	}
+	var detailed []struct {
+		Plan cursorPlanNode `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &detailed); err != nil || len(detailed) != 1 {
+		t.Fatalf("decode EXPLAIN nodes %s: err=%v", stmt, err)
+	}
+	plan := cursorProbePlan{resourceScans: map[string]struct{}{}}
+	detailed[0].Plan.collectResourceScans(plan.resourceScans)
+	return plan, string(raw)
+}
+
+// cursorProbePlan holds the indexes the planner chose to read
+// terraform_state_resource rows, excluding the per-row snapshot lineage lookup
+// that legitimately seeks the scope_id-led leaf index.
+type cursorProbePlan struct {
+	resourceScans map[string]struct{}
+}
+
+type cursorPlanNode struct {
+	IndexName string           `json:"Index Name"`
+	IndexCond string           `json:"Index Cond"`
+	Plans     []cursorPlanNode `json:"Plans"`
+}
+
+func (n cursorPlanNode) collectResourceScans(into map[string]struct{}) {
+	if n.IndexName != "" && !strings.Contains(n.IndexCond, "terraform_state_snapshot") &&
+		!strings.Contains(n.IndexName, "scope_generations") && !strings.Contains(n.IndexName, "ingestion_scopes") {
+		into[n.IndexName] = struct{}{}
+	}
+	for _, child := range n.Plans {
+		child.collectResourceScans(into)
 	}
 }
