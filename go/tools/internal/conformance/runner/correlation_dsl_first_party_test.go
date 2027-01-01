@@ -57,10 +57,9 @@ func TestEmbeddedFirstPartyRulePacksPassCorrelationDSLConformance(t *testing.T) 
 		t.Run(spec.name, func(t *testing.T) {
 			t.Parallel()
 
-			packPath := filepath.Join(packsDir, spec.name+".yaml")
-			raw, err := os.ReadFile(packPath)
+			packPath, raw, err := readFirstPartyPackFile(packsDir, spec.name)
 			if err != nil {
-				t.Fatalf("ReadFile(%s) error = %v", packPath, err)
+				t.Fatalf("readFirstPartyPackFile(%s) error = %v", spec.name, err)
 			}
 			decoded, err := pack.Decode(raw)
 			if err != nil {

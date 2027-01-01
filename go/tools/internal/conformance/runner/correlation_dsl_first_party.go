@@ -145,7 +145,10 @@ func appendFirstPartyPacksToCorpus(repoRoot string, corpus *correlationDSLCorpus
 	}
 
 	for _, spec := range specs {
-		packPath := filepath.Join(packsDir, spec.name+".yaml")
+		packPath, _, err := readFirstPartyPackFile(packsDir, spec.name)
+		if err != nil {
+			return err
+		}
 		fp := firstPartyCorpusForSpec(packPath, spec)
 		corpus.ValidPacks = append(corpus.ValidPacks, fp.ValidPacks...)
 		corpus.Positive = append(corpus.Positive, fp.Positive...)
@@ -264,6 +267,16 @@ func firstPartyCorpusForSpec(packPath string, spec firstPartyConformanceSpec) co
 			ExpectedRetractedKeys: []string{firstPartyStableID(spec.name, positiveFact.ID, spec.keyPrimary)},
 		}},
 	}
+}
+
+func readFirstPartyPackFile(packsDir, name string) (string, []byte, error) {
+	packPath := filepath.Join(packsDir, name+".yaml")
+	// #nosec G304 -- reads repo-local embedded first-party correlation pack YAML by validated pack name.
+	raw, err := os.ReadFile(packPath)
+	if err != nil {
+		return "", nil, fmt.Errorf("read first-party pack %q: %w", name, err)
+	}
+	return packPath, raw, nil
 }
 
 func firstPartyStableID(namespace string, parts ...string) string {
