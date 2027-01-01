@@ -115,8 +115,16 @@ func loadActiveRulePackManifestPaths(repoRoot, packsDir string, diags *diagnosti
 	if !filepath.IsAbs(absDir) {
 		absDir = filepath.Join(repoRoot, filepath.FromSlash(relDir))
 	}
-	manifestPath := filepath.Join(absDir, "manifest.yaml")
-	raw, err := os.ReadFile(manifestPath)
+	root, err := os.OpenRoot(absDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		diags.addf(sourcePos{file: filepath.ToSlash(filepath.Join(relDir, "manifest.yaml")), line: 1}, "open rule-pack manifest directory: %v; ACTION: fix manifest.yaml", err)
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	raw, err := root.ReadFile("manifest.yaml")
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
