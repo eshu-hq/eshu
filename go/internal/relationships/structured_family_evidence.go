@@ -32,6 +32,33 @@ func discoverStructuredHelmEvidence(
 	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
 	for _, chart := range charts {
 		chartName := strings.TrimSpace(chart.Name)
+		if home := stringValue(chart.Attributes["home"]); home != "" && isURLShapedRef(home) {
+			details := mergeCommitSHA(withFirstPartyRefDetails(
+				map[string]any{"helm_chart_name": chartName},
+				"helm_chart_home", chartName, "", "", "", home,
+			), commitSHA)
+			evidence = append(evidence, matchCatalogScoped(
+				sourceRepoID, home, filePath,
+				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
+				"Helm chart metadata references the target repository",
+				"helm", matcher, seen, details,
+			)...)
+		}
+		for _, source := range helmChartSourcesValues(chart.Attributes["sources"]) {
+			if !isURLShapedRef(source) {
+				continue
+			}
+			details := mergeCommitSHA(withFirstPartyRefDetails(
+				map[string]any{"helm_chart_name": chartName},
+				"helm_chart_source", chartName, "", "", "", source,
+			), commitSHA)
+			evidence = append(evidence, matchCatalogScoped(
+				sourceRepoID, source, filePath,
+				EvidenceKindHelmChart, RelDeploysFrom, DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindHelmChart),
+				"Helm chart metadata references the target repository",
+				"helm", matcher, seen, details,
+			)...)
+		}
 		for _, candidate := range csvValues(chart.Dependencies) {
 			details := mergeCommitSHA(withFirstPartyRefDetails(
 				map[string]any{"helm_chart_name": chartName},
@@ -87,6 +114,25 @@ func discoverStructuredHelmEvidence(
 	}
 
 	return evidence
+}
+
+func helmChartSourcesValues(raw any) []string {
+	switch typed := raw.(type) {
+	case string:
+		return csvValues(typed)
+	case []string:
+		return uniqueStrings(typed)
+	case []any:
+		values := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if value := stringValue(item); value != "" {
+				values = append(values, value)
+			}
+		}
+		return uniqueStrings(values)
+	default:
+		return nil
+	}
 }
 
 // discoverStructuredCloudFormationEvidence extracts cross-repository

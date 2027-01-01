@@ -24,15 +24,18 @@ type structuredFileKey struct {
 }
 
 type structuredFileFlags struct {
-	helm      bool
-	kustomize bool
-	argocd    bool
+	helmDeps           bool
+	helmHomeAndSources bool
+	kustomize          bool
+	argocd             bool
+	ansible            bool
 }
 
 // structuredFileCoverage tracks which (repoID, filePath) pairs already have
 // structured parsed_file_data buckets in the current discovery batch so
-// sibling content facts do not re-enter raw YAML fallback branches for Helm,
-// Kustomize, or Argo CD.
+// sibling content facts skip covered raw YAML fallback branches for Helm
+// dependencies (and home/sources once emitted), Kustomize, Argo CD, and
+// Ansible.
 type structuredFileCoverage map[structuredFileKey]structuredFileFlags
 
 // cloudFormationExportIndex maps a literal CloudFormation cross-stack Export
@@ -72,7 +75,10 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 			}
 			flags := coverage[key]
 			if hasStructuredHelmBucket(parsedFileData) {
-				flags.helm = true
+				flags.helmDeps = true
+			}
+			if hasStructuredHelmHomeAndSources(parsedFileData) {
+				flags.helmHomeAndSources = true
 			}
 			if hasStructuredKustomizeBucket(parsedFileData) {
 				flags.kustomize = true
@@ -80,7 +86,10 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 			if hasStructuredArgoCDBucket(parsedFileData) {
 				flags.argocd = true
 			}
-			if flags.helm || flags.kustomize || flags.argocd {
+			if hasStructuredAnsibleBucket(parsedFileData) {
+				flags.ansible = true
+			}
+			if flags.helmDeps || flags.helmHomeAndSources || flags.kustomize || flags.argocd || flags.ansible {
 				coverage[key] = flags
 			}
 		}
@@ -96,7 +105,15 @@ func (c structuredFileCoverage) coversHelm(repoID, filePath string) bool {
 	if len(c) == 0 || filePath == "" {
 		return false
 	}
-	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].helm
+	flags := c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}]
+	return flags.helmDeps && flags.helmHomeAndSources
+}
+
+func (c structuredFileCoverage) coversHelmDependencies(repoID, filePath string) bool {
+	if len(c) == 0 || filePath == "" {
+		return false
+	}
+	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].helmDeps
 }
 
 func (c structuredFileCoverage) coversKustomize(repoID, filePath string) bool {
@@ -111,6 +128,13 @@ func (c structuredFileCoverage) coversArgoCD(repoID, filePath string) bool {
 		return false
 	}
 	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].argocd
+}
+
+func (c structuredFileCoverage) coversAnsible(repoID, filePath string) bool {
+	if len(c) == 0 || filePath == "" {
+		return false
+	}
+	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].ansible
 }
 
 func normalizeStructuredCoveragePath(raw string) string {
@@ -129,6 +153,26 @@ func hasStructuredHelmBucket(parsedFileData map[string]any) bool {
 	}
 	values, _ := factschema.DecodeParsedFileDataHelmValues(parsedFileData)
 	return len(values) > 0
+}
+
+// hasStructuredHelmHomeAndSources reports whether parsed_file_data.helm_charts
+// carries Chart.yaml home and sources metadata. eshu-parser v0.4.0 emits only
+// name, dependencies, and dependency_repositories, so this returns false for
+// v0.4.0 payloads and lets raw Chart.yaml home/sources extraction run while
+// still suppressing raw dependency duplication.
+func hasStructuredHelmHomeAndSources(parsedFileData map[string]any) bool {
+	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	if len(charts) == 0 {
+		return false
+	}
+	for _, chart := range charts {
+		_, hasHome := chart.Attributes["home"]
+		_, hasSources := chart.Attributes["sources"]
+		if !hasHome || !hasSources {
+			return false
+		}
+	}
+	return true
 }
 
 func hasStructuredKustomizeBucket(parsedFileData map[string]any) bool {

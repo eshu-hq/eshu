@@ -213,6 +213,12 @@ func discoverFromEnvelopeWithIndex(
 		if structuredCoverage.coversHelm(sourceRepoID, filePath) {
 			break
 		}
+		if structuredCoverage.coversHelmDependencies(sourceRepoID, filePath) {
+			evidence = append(evidence, discoverHelmChartHomeAndSourcesEvidence(
+				sourceRepoID, filePath, content, commitSHA, matcher, seen,
+			)...)
+			break
+		}
 		evidence = append(evidence, discoverHelmEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
@@ -264,8 +270,12 @@ func discoverFromEnvelopeWithIndex(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	case isAnsibleArtifact(artifactType, filePath):
-		// Ansible extraction is structured-only via discoverStructuredAnsibleEvidence
-		// above; stop here so Ansible YAML files do not fall through to Salt (#13751).
+		if structuredCoverage.coversAnsible(sourceRepoID, filePath) {
+			break
+		}
+		evidence = append(evidence, discoverAnsibleEvidence(
+			sourceRepoID, filePath, content, matcher, seen,
+		)...)
 	case isSaltGitfsArtifact(content):
 		// Content-based fallback: runs only after every artifact-type-specific
 		// case above, so a known YAML artifact (Compose, GitHub Actions, …) is
@@ -326,6 +336,27 @@ func discoverHelmEvidence(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
+	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, true, matcher, seen)
+}
+
+// discoverHelmChartHomeAndSourcesEvidence extracts only URL-shaped `home` and
+// `sources` from Chart.yaml when a sibling file fact already covered
+// `dependencies` via structured helm_charts (eshu-parser v0.4.0 emits
+// dependencies/dependency_repositories only, not home/sources).
+func discoverHelmChartHomeAndSourcesEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+) []EvidenceFact {
+	return discoverHelmChartEvidence(sourceRepoID, filePath, content, commitSHA, false, matcher, seen)
+}
+
+func discoverHelmChartEvidence(
+	sourceRepoID, filePath, content, commitSHA string,
+	includeDependencies bool,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+) []EvidenceFact {
 	lowerName := strings.ToLower(fileBaseName(filePath))
 	if _, ok := helmChartFilenames[lowerName]; !ok {
 		return nil
@@ -341,7 +372,13 @@ func discoverHelmEvidence(
 
 	var evidence []EvidenceFact
 	for _, document := range parseYAMLDocuments(content) {
-		for _, candidate := range helmChartReferenceStrings(document) {
+		var candidates []string
+		if includeDependencies {
+			candidates = helmChartReferenceStrings(document)
+		} else {
+			candidates = helmChartHomeAndSourcesStrings(document)
+		}
+		for _, candidate := range candidates {
 			evidence = append(evidence, matchCatalogScoped(
 				sourceRepoID, candidate, filePath,
 				evidenceKind, RelDeploysFrom, confidence, rationale,
@@ -351,6 +388,19 @@ func discoverHelmEvidence(
 	}
 
 	return evidence
+}
+
+func helmChartHomeAndSourcesStrings(document map[string]any) []string {
+	var result []string
+	for _, source := range gatherStrings(document, "sources") {
+		if isURLShapedRef(source) {
+			result = append(result, source)
+		}
+	}
+	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
+		result = append(result, home)
+	}
+	return uniqueStrings(result)
 }
 
 // helmChartReferenceStrings returns the Chart.yaml values that name a
@@ -365,15 +415,7 @@ func discoverHelmEvidence(
 // `file://../checkout` dependency matches the same value on both paths and
 // dedupes through `seen`.
 func helmChartReferenceStrings(document map[string]any) []string {
-	var result []string
-	for _, source := range gatherStrings(document, "sources") {
-		if isURLShapedRef(source) {
-			result = append(result, source)
-		}
-	}
-	if home := stringValue(document["home"]); home != "" && isURLShapedRef(home) {
-		result = append(result, home)
-	}
+	result := helmChartHomeAndSourcesStrings(document)
 	result = append(result, gatherObjectStrings(document, "dependencies", "name")...)
 	for _, repository := range gatherObjectStrings(document, "dependencies", "repository") {
 		if normalized := normalizeHelmRefValue(repository); normalized != "" {

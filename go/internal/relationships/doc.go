@@ -9,16 +9,22 @@
 // The package describes evidence rather than inventing deployment truth:
 // extractors emit candidate references, template parameters, and
 // first-party reference signals that the reducer later admits or rejects.
-// Ansible and CloudFormation extraction are structured-only, consuming
-// parser-emitted parsed_file_data buckets (ansible_role_references /
-// ansible_roles / ansible_playbook_imports / ansible_metadata and
-// cloudformation_resources / cloudformation_cross_stack_imports /
-// cloudformation_cross_stack_exports) with no raw YAML re-parsing in core.
-// For Helm, Kustomize, and Argo CD, when a file fact in the discovery batch
-// already carries structured parsed_file_data for a (repository, path),
+// CloudFormation extraction is structured-only, consuming parser-emitted
+// cloudformation_resources, cloudformation_cross_stack_imports, and
+// cloudformation_cross_stack_exports (verified against eshu-parser v0.4.0).
+// Kustomize and Argo CD are structured-preferred: when a file fact in the
+// discovery batch carries structured parsed_file_data for a (repository, path),
 // sibling content facts skip raw YAML fallback dispatch (preserving raw
-// template rendering only for templated Argo CD ApplicationSets).
-// boundary_guard_test.go freezes the *_evidence.go allowlist and raw
+// template rendering only for templated Argo CD ApplicationSets). Helm
+// consumes structured helm_charts (dependencies, dependency_repositories) and
+// helm_values, suppressing raw dependency re-parsing when covered while
+// retaining raw Chart.yaml home/sources extraction until eshu-parser emits
+// home/sources (v0.4.0 omits them). Ansible consumes structured
+// ansible_role_references, ansible_roles, ansible_playbook_imports, and
+// ansible_metadata when present (suppressing raw fallback for that path), and
+// retains the raw yaml.NewDecoder fallback until eshu-parser emits those
+// buckets (v0.4.0 emits variables and iac_runtime_evidence only).
+// boundary_guard_test.go freezes the exact non-test .go file allowlist and raw
 // YAML/HCL imports under this package; new format parsers belong in
 // eshu-parser per docs/internal/design/iac-fact-schema-cutover-contract.md.
 // Argo CD extraction treats Application source_repos as independent deployment

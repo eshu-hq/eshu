@@ -26,14 +26,18 @@ flowchart LR
 Core `go/internal/relationships/` enforces a self-checking architecture ratchet
 in `boundary_guard_test.go`:
 
-- No new format-specific `*_evidence.go` file (for example Pulumi, CDK, or
-  Nomad) may be added to `go/internal/relationships/`.
+- The exact allowlist of all non-test `.go` files under
+  `go/internal/relationships/` is frozen; no new format-specific extractor file
+  (whether suffixed `*_evidence.go` or not, e.g. `pulumi.go`, `cdk/cdk.go`, or
+  `nomad_evidence.go`) may be added in core.
 - No new file under `go/internal/relationships/` may import `gopkg.in/yaml.v3`,
   `go.yaml.in/yaml/v3`, `gopkg.in/yaml.v2`, or `github.com/hashicorp/hcl/v2`.
-- `ansible_evidence.go` is strictly barred from raw YAML imports; raw YAML is
-  frozen to `argocd_template_params.go`, `salt_evidence.go`, and
-  `yaml_iac_evidence.go`, and `hcl/v2` is frozen to `tfconfig/parse.go`.
-- Whenever a legacy extractor or raw import is retired, the allowlist in
+- Raw YAML imports are frozen to `ansible_evidence.go` (retained only until
+  `eshu-parser` emits structured Ansible role/playbook buckets; `v0.4.0` emits
+  `variables` and `iac_runtime_evidence` only), `argocd_template_params.go`,
+  `salt_evidence.go`, and `yaml_iac_evidence.go`; `hcl/v2` is frozen to
+  `tfconfig/parse.go`.
+- Whenever a legacy extractor or raw import is retired, the allowlists in
   `boundary_guard_test.go` must shrink in the same pull request.
 
 ## Current Format Inventory
@@ -44,11 +48,11 @@ in `boundary_guard_test.go`:
 | Dockerfile | Structured-only | `dockerfile_labels`, `dockerfile_stages` | None |
 | Flux | Structured-only | `flux_git_repositories` | None |
 | Terragrunt | Structured-only | `terragrunt_configs`, `terragrunt_dependencies`, `terraform_modules` | None |
-| Ansible | Structured-only | `ansible_role_references`, `ansible_roles`, `ansible_playbook_imports`, `ansible_metadata` | None (`yaml.NewDecoder` deleted) |
-| CloudFormation / SAM | Structured-only | `cloudformation_resources`, `cloudformation_cross_stack_imports`, `cloudformation_cross_stack_exports`, `cloudformation_outputs` | None |
-| Helm | Structured-first | `helm_charts`, `helm_values` | Content-only fallback skipped whenever a `file` fact covers `(repo, path)`; Chart.yaml `home`/`sources` parity pending in `eshu-parser` |
-| Kustomize | Structured-first | `kustomize_overlays` | Content-only fallback skipped whenever a `file` fact covers `(repo, path)` |
-| Argo CD | Structured-first | `argocd_applications`, `argocd_applicationsets` | Content-only fallback skipped whenever a `file` fact covers `(repo, path)`; templated `{{ ... }}` ApplicationSet rendering still reads `contentIndex` |
+| CloudFormation / SAM | Structured-only | `cloudformation_resources`, `cloudformation_cross_stack_imports`, `cloudformation_cross_stack_exports`, `cloudformation_outputs` (verified against `eshu-parser v0.4.0`) | None |
+| Kustomize | Structured-preferred | `kustomize_overlays` | Content-only fallback suppressed whenever a structured `file` fact covers `(repo, path)` |
+| Argo CD | Structured-preferred | `argocd_applications`, `argocd_applicationsets` | Content-only fallback suppressed whenever a structured `file` fact covers `(repo, path)`; templated `{{ ... }}` ApplicationSet rendering still reads `contentIndex` |
+| Helm | Structured-preferred (dependencies) | `helm_charts` (`name`, `dependencies`, `dependency_repositories`), `helm_values` | Raw `Chart.yaml` `dependencies` suppressed when `helm_charts` covers `(repo, path)`; raw `Chart.yaml` fallback retained for URL-shaped `home`/`sources` until `eshu-parser` emits `home`/`sources` (`v0.4.0` omits them) |
+| Ansible | Structured-preferred with raw fallback | `ansible_role_references`, `ansible_roles`, `ansible_playbook_imports`, `ansible_metadata` (consumer wired) | Raw `yaml.NewDecoder` fallback in `ansible_evidence.go` retained until `eshu-parser` emits role/playbook buckets (`v0.4.0` emits `variables` and `iac_runtime_evidence` only); raw fallback is suppressed per `(repo, path)` once structured Ansible buckets are present |
 | Terraform / OpenTofu | Dual-path | `terraform_modules`, `terraform_resources`, `terraform_data_sources` | `tfconfig/` (`hashicorp/hcl/v2`) and raw HCL regexes in `terraform*.go` |
 | Jenkins | Dual-path | `shared_libraries`, `ansible_playbook_hints`, `shell_commands` | Raw `Jenkinsfile` text scan for GitHub URLs and `@Library` |
 | Crossplane packages | Raw-only | None yet | `crossplane_package_evidence.go` (uses `parseYAMLDocuments`) |
@@ -183,14 +187,32 @@ deleted:
 | 1. Parser emission | `eshu-parser` parses the format and emits the mapped `iac.*` / `parsed_file_data` records (with real line positions and vault/comment exclusions). |
 | 2. Differential parity | Recorded-fixture differential test in `go/internal/relationships/` proves structured evidence equals the retired raw extractor on all positive, negative, ambiguous, and B-7 ecosystem fixtures (`puppet-platform-modules`, `chef-cookbooks`, `salt-formulas`, `relationship_platform` Compose/GHA, Crossplane `crossplane.yaml`/install manifests). |
 | 3. Dual-path suppression | `DiscoverEvidence` stops dispatching `content` facts into the raw branch once structured `file` facts are present, then deletes the raw parser code once `eshu-collector-git` ships the new `eshu-parser` version. |
-| 4. Ratchet shrink | Remove the retired file from `frozenEvidenceExtractorFiles` (and `salt_evidence.go` / `yaml_iac_evidence.go` / `argocd_template_params.go` from `frozenRawYAMLImportFiles` once unused) in `boundary_guard_test.go`, and prune any stale `go-deadcode-baseline.v1.txt` entries. |
+| 4. Ratchet shrink | Remove the retired file from `frozenRelationshipsNonTestFiles` (and `ansible_evidence.go` / `salt_evidence.go` / `yaml_iac_evidence.go` / `argocd_template_params.go` from `frozenRawYAMLImportFiles` once unused) in `boundary_guard_test.go`, and prune any stale `go-deadcode-baseline.v1.txt` entries. |
 
-### Gate C: Retiring Remaining Helm & Argo CD Raw Fallbacks
+### Gate C: Retiring Remaining Ansible, Helm & Argo CD Raw Fallbacks
 
-- **Helm `Chart.yaml`:** Add `home` and `sources` fields to `eshu-parser`'s
-  `helm_charts` emission (or `iac.repo_ref`), update `factschema`, prove parity
-  against `TestChartYAMLFreeTextEmitsNoEvidence`, and delete
-  `discoverHelmEvidence`.
+- **Ansible role and playbook buckets:** `eshu-parser v0.4.0` writes only
+  `variables` and `iac_runtime_evidence` for Ansible files. Before deleting
+  `discoverAnsibleEvidence` (`yaml.NewDecoder`) from `ansible_evidence.go` and
+  removing `ansible_evidence.go` from `frozenRawYAMLImportFiles`:
+  1. `eshu-parser` (and pinned `eshu-collector-git`) must emit structured
+     `ansible_role_references`, `ansible_roles`, `ansible_playbook_imports`,
+     and `ansible_metadata` (or canonical `iac.module_ref`) covering playbooks,
+     role tasks/meta dependencies, `import_playbook`, vars/inventory explicit
+     git refs, and `$ANSIBLE_VAULT` flags.
+  2. Recorded-fixture parity against the B-7 `ansible-platform-playbooks`
+     fixture (`playbooks/site.yml`), the Ansible/Jenkins controller fixture
+     (`deploy.yml`), and `TestStructuredAnsibleCoversEveryRawValue` must pass
+     with zero raw fallback.
+- **Helm `Chart.yaml` `home`/`sources`:** `eshu-parser v0.4.0`'s
+  `parseHelmChart` emits `name`, `dependencies`, and `dependency_repositories`
+  only (omitting `home` and `sources`). Before deleting
+  `discoverHelmChartHomeAndSourcesEvidence` / `discoverHelmEvidence`:
+  1. Add `home` and `sources` fields to `eshu-parser`'s `helm_charts` emission
+     (or `iac.repo_ref`) and update `factschema`.
+  2. Prove recorded-fixture parity against `chartFreeTextFixture` (`repo-billing`,
+     `repo-inventory`, `repo-orders`, `repo-shipping`) and
+     `TestChartYAMLFreeTextEmitsNoEvidence` with zero raw YAML fallback.
 - **Argo CD ApplicationSet templates:** Preserve raw `template_source_repos`
   template expressions (`{{ ... }}`) in `eshu-parser`'s `argocd_applicationsets`
   bucket (or `iac.stack_ref.template_expressions`) and emit parsed config-file

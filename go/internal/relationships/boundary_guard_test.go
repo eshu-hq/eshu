@@ -16,40 +16,71 @@ import (
 	"testing"
 )
 
-// frozenEvidenceExtractorFiles is the exact allowlist of non-test *_evidence.go
-// files permitted under go/internal/relationships/. New IaC/CI format parsers
-// (for example Pulumi, CDK, or Nomad) belong in eshu-parser emitting structured
+// frozenRelationshipsNonTestFiles is the exact allowlist of ALL non-test .go
+// files permitted anywhere under go/internal/relationships/. New IaC/CI format
+// parsers (for example Pulumi, CDK, or Nomad — regardless of whether named
+// pulumi_evidence.go or pulumi.go) belong in eshu-parser emitting structured
 // facts under docs/internal/design/iac-fact-schema-cutover-contract.md, never
-// as a new *_evidence.go file in core (#13751). When an existing extractor is
-// retired, remove it from this allowlist so the ratchet only shrinks.
-var frozenEvidenceExtractorFiles = map[string]struct{}{
-	"ansible_evidence.go":                   {},
-	"argocd_evidence.go":                    {},
-	"chef_evidence.go":                      {},
-	"crossplane_package_evidence.go":        {},
-	"docker_compose_evidence.go":            {},
-	"dockerfile_evidence.go":                {},
-	"flux_evidence.go":                      {},
-	"gcp_evidence.go":                       {},
-	"github_actions_evidence.go":            {},
-	"jenkins_evidence.go":                   {},
-	"kustomize_yaml_evidence.go":            {},
-	"packer_evidence.go":                    {},
-	"puppet_evidence.go":                    {},
-	"salt_evidence.go":                      {},
-	"structured_family_evidence.go":         {},
-	"terraform_evidence.go":                 {},
-	"terraform_iam_evidence.go":             {},
-	"terraform_runtime_service_evidence.go": {},
-	"terragrunt_helper_evidence.go":         {},
-	"yaml_iac_evidence.go":                  {},
+// as a new file in core (#13751). When a legacy extractor is retired, remove
+// it from this allowlist so the ratchet only shrinks.
+var frozenRelationshipsNonTestFiles = map[string]struct{}{
+	"ansible_evidence.go":                                 {},
+	"argocd_document_parse.go":                            {},
+	"argocd_evidence.go":                                  {},
+	"argocd_generator_config.go":                          {},
+	"argocd_template_params.go":                           {},
+	"catalog_matcher.go":                                  {},
+	"chef_evidence.go":                                    {},
+	"confidence.go":                                       {},
+	"crossplane_package_evidence.go":                      {},
+	"doc.go":                                              {},
+	"docker_compose_evidence.go":                          {},
+	"dockerfile_evidence.go":                              {},
+	"evidence.go":                                         {},
+	"evidence_aggregation_order.go":                       {},
+	"evidence_canonical.go":                               {},
+	"evidence_content_index.go":                           {},
+	"evidence_edge_fields.go":                             {},
+	"first_party_refs.go":                                 {},
+	"flux_evidence.go":                                    {},
+	"gcp_evidence.go":                                     {},
+	"github_actions_evidence.go":                          {},
+	"helm_kustomize_precision.go":                         {},
+	"jenkins_evidence.go":                                 {},
+	"kustomize_yaml_evidence.go":                          {},
+	"packer_evidence.go":                                  {},
+	"puppet_evidence.go":                                  {},
+	"resolver.go":                                         {},
+	"salt_evidence.go":                                    {},
+	"structured_family_evidence.go":                       {},
+	"terraform_evidence.go":                               {},
+	"terraform_iam_evidence.go":                           {},
+	"terraform_runtime_service_evidence.go":               {},
+	"terraform_schema.go":                                 {},
+	"terraform_source_match.go":                           {},
+	"terragrunt_helper_evidence.go":                       {},
+	"tfconfig/doc.go":                                     {},
+	"tfconfig/file.go":                                    {},
+	"tfconfig/parse.go":                                   {},
+	"tfconfig/parsed.go":                                  {},
+	"tfstatebackend/canonicalwriter/doc.go":               {},
+	"tfstatebackend/canonicalwriter/ownership_outcome.go": {},
+	"tfstatebackend/doc.go":                               {},
+	"tfstatebackend/resolver.go":                          {},
+	"tfstatebackend/state_key.go":                         {},
+	"yaml_iac_evidence.go":                                {},
 }
 
 // frozenRawYAMLImportFiles is the exact allowlist of non-test Go files under
 // go/internal/relationships/ still permitted to import a raw YAML parser
-// (gopkg.in/yaml.v3, go.yaml.in/yaml/v3, gopkg.in/yaml.v2). ansible_evidence.go
-// is strictly disallowed after Wave 3A (#13751).
+// (gopkg.in/yaml.v3, go.yaml.in/yaml/v3, gopkg.in/yaml.v2).
+// ansible_evidence.go remains allowlisted only until eshu-parser ships
+// structured Ansible role/playbook buckets (ansible_role_references,
+// ansible_roles, ansible_playbook_imports, ansible_metadata); eshu-parser
+// v0.4.0 emits variables and iac_runtime_evidence only. Remove each entry as
+// soon as its raw YAML fallback is retired.
 var frozenRawYAMLImportFiles = map[string]struct{}{
+	"ansible_evidence.go":       {},
 	"argocd_template_params.go": {},
 	"salt_evidence.go":          {},
 	"yaml_iac_evidence.go":      {},
@@ -63,9 +94,9 @@ var frozenHCLImportFiles = map[string]struct{}{
 }
 
 // TestRelationshipsBoundaryGuard is the self-enforcing CI architecture gate
-// for #13751: it freezes the exact allowlist of *_evidence.go files and raw
+// for #13751: it freezes the exact allowlist of all non-test .go files and raw
 // YAML / HCL v2 parser imports across go/internal/relationships/ so new IaC
-// format parsers cannot grow inside core.
+// format parsers cannot grow inside core under any filename.
 func TestRelationshipsBoundaryGuard(t *testing.T) {
 	t.Parallel()
 
@@ -129,21 +160,18 @@ func TestRelationshipsBoundaryGuard(t *testing.T) {
 }
 
 // TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports proves the
-// guard fails on every prohibited addition: a new *_evidence.go extractor, a
-// raw YAML import in ansible_evidence.go or a new file, or an hcl/v2 import
-// outside tfconfig/parse.go.
+// guard fails on every prohibited addition: any new non-test file (suffixed
+// _evidence.go or not, e.g. pulumi.go or cdk/cdk.go), a raw YAML import in any
+// non-allowlisted file, an hcl/v2 import outside tfconfig/parse.go, or a stale
+// allowlist entry after retirement.
 func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testing.T) {
 	t.Parallel()
 
-	baselineFiles := make([]string, 0, len(frozenEvidenceExtractorFiles)+3)
-	for name := range frozenEvidenceExtractorFiles {
-		baselineFiles = append(baselineFiles, name)
-	}
-	baselineFiles = append(baselineFiles, "argocd_template_params.go", "tfconfig/parse.go", "evidence.go")
-	sort.Strings(baselineFiles)
+	baselineFiles := sortedMapKeys(frozenRelationshipsNonTestFiles)
 
 	baselineImports := func() map[string][]string {
 		return map[string][]string{
+			"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
 			"argocd_template_params.go": {"gopkg.in/yaml.v3"},
 			"salt_evidence.go":          {"gopkg.in/yaml.v3"},
 			"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
@@ -158,7 +186,9 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 	cases := []struct {
 		name        string
 		extraFiles  []string
+		dropFiles   []string
 		extraImport map[string][]string
+		dropImport  []string
 		wantSubstr  string
 	}{
 		{
@@ -167,14 +197,24 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 			wantSubstr: "pulumi_evidence.go",
 		},
 		{
+			name:       "new extractor without _evidence suffix pulumi.go",
+			extraFiles: []string{"pulumi.go"},
+			wantSubstr: "pulumi.go",
+		},
+		{
+			name:       "new subpackage extractor cdk/cdk.go",
+			extraFiles: []string{"cdk/cdk.go"},
+			wantSubstr: "cdk/cdk.go",
+		},
+		{
 			name:       "new subpackage extractor cdk/cdk_evidence.go",
 			extraFiles: []string{"cdk/cdk_evidence.go"},
 			wantSubstr: "cdk/cdk_evidence.go",
 		},
 		{
-			name:        "raw yaml.v3 re-added to ansible_evidence.go",
-			extraImport: map[string][]string{"ansible_evidence.go": {"gopkg.in/yaml.v3"}},
-			wantSubstr:  "ansible_evidence.go",
+			name:        "raw yaml.v3 added to evidence.go",
+			extraImport: map[string][]string{"evidence.go": {"gopkg.in/yaml.v3"}},
+			wantSubstr:  "evidence.go",
 		},
 		{
 			name:        "go.yaml.in/yaml/v3 added to structured_family_evidence.go",
@@ -188,9 +228,18 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 		},
 		{
 			name:        "hcl/v2 imported in another tfconfig file",
-			extraFiles:  []string{"tfconfig/parsed.go"},
 			extraImport: map[string][]string{"tfconfig/parsed.go": {"github.com/hashicorp/hcl/v2"}},
 			wantSubstr:  "tfconfig/parsed.go",
+		},
+		{
+			name:       "stale frozen file entry after deletion",
+			dropFiles:  []string{"chef_evidence.go"},
+			wantSubstr: "stale frozenRelationshipsNonTestFiles entry \"chef_evidence.go\"",
+		},
+		{
+			name:       "stale raw yaml allowlist entry after retirement",
+			dropImport: []string{"ansible_evidence.go"},
+			wantSubstr: "stale frozenRawYAMLImportFiles entry \"ansible_evidence.go\"",
 		},
 	}
 
@@ -198,8 +247,22 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			files := append(append([]string(nil), baselineFiles...), tc.extraFiles...)
+			dropSet := make(map[string]struct{}, len(tc.dropFiles))
+			for _, f := range tc.dropFiles {
+				dropSet[f] = struct{}{}
+			}
+			var files []string
+			for _, f := range baselineFiles {
+				if _, dropped := dropSet[f]; !dropped {
+					files = append(files, f)
+				}
+			}
+			files = append(files, tc.extraFiles...)
+
 			imports := baselineImports()
+			for _, f := range tc.dropImport {
+				delete(imports, f)
+			}
 			for file, paths := range tc.extraImport {
 				imports[file] = append(append([]string(nil), imports[file]...), paths...)
 			}
@@ -218,7 +281,7 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string][]string) []string {
 	var violations []string
 
-	seenEvidence := make(map[string]struct{})
+	seenFiles := make(map[string]struct{}, len(nonTestFiles))
 	seenYAML := make(map[string]struct{})
 	seenHCL := make(map[string]struct{})
 
@@ -226,14 +289,12 @@ func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string]
 	sort.Strings(sortedFiles)
 
 	for _, rel := range sortedFiles {
-		if strings.HasSuffix(rel, "_evidence.go") {
-			seenEvidence[rel] = struct{}{}
-			if _, allowed := frozenEvidenceExtractorFiles[rel]; !allowed {
-				violations = append(violations, fmt.Sprintf(
-					"prohibited new format-specific extractor %q: add IaC/CI format parsing in eshu-parser and consume structured facts instead (see docs/internal/design/iac-fact-schema-cutover-contract.md)",
-					rel,
-				))
-			}
+		seenFiles[rel] = struct{}{}
+		if _, allowed := frozenRelationshipsNonTestFiles[rel]; !allowed {
+			violations = append(violations, fmt.Sprintf(
+				"prohibited new non-test file %q under go/internal/relationships/: add IaC/CI format parsing in eshu-parser and consume structured facts instead (see docs/internal/design/iac-fact-schema-cutover-contract.md)",
+				rel,
+			))
 		}
 
 		for _, imp := range importsByFile[rel] {
@@ -258,10 +319,10 @@ func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string]
 		}
 	}
 
-	for allowed := range frozenEvidenceExtractorFiles {
-		if _, present := seenEvidence[allowed]; !present {
+	for allowed := range frozenRelationshipsNonTestFiles {
+		if _, present := seenFiles[allowed]; !present {
 			violations = append(violations, fmt.Sprintf(
-				"stale frozenEvidenceExtractorFiles entry %q no longer exists: shrink the allowlist in boundary_guard_test.go",
+				"stale frozenRelationshipsNonTestFiles entry %q no longer exists: shrink the allowlist in boundary_guard_test.go",
 				allowed,
 			))
 		}

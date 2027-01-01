@@ -4,13 +4,10 @@
 package relationships
 
 import (
-	"io"
 	"sort"
-	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"gopkg.in/yaml.v3"
 )
 
 // TestStructuredAnsibleCoversEveryRawValue proves that structured
@@ -145,7 +142,7 @@ ansible_roles:
 			t.Parallel()
 
 			rawMatcher := newCatalogMatcher(catalog)
-			rawEvidence := rawAnsibleOracleForTest(
+			rawEvidence := discoverAnsibleEvidence(
 				"repo-ops", tc.filePath, tc.rawContent, rawMatcher, make(map[evidenceKey]struct{}),
 			)
 			structuredMatcher := newCatalogMatcher(catalog)
@@ -176,48 +173,145 @@ ansible_roles:
 }
 
 // TestStructuredHelmCoversEveryRawValue matches
-// TestStructuredKustomizeCoversEveryRawValue for Helm Chart.yaml: every
-// dependency/repository reference extracted by discoverHelmEvidence from the
-// recorded parser fixture is covered by discoverStructuredHelmEvidence.
+// TestStructuredKustomizeCoversEveryRawValue for Helm Chart.yaml:
+//   - On dependency-only fixtures, discoverStructuredHelmEvidence covers every
+//     raw value from discoverHelmEvidence.
+//   - On real eshu-parser v0.4.0 output for chartFreeTextFixture (which emits
+//     name/dependencies/dependency_repositories only, without home/sources)
+//     paired with a sibling content fact, DiscoverEvidence preserves all four
+//     targets (repo-billing, repo-inventory, repo-orders, repo-shipping) with
+//     zero loss and zero duplicates.
+//   - When helm_charts also carries structured home/sources attributes,
+//     discoverStructuredHelmEvidence covers every raw value including home and
+//     sources directly.
 func TestStructuredHelmCoversEveryRawValue(t *testing.T) {
 	t.Parallel()
 
-	const source = `name: checkout-service
+	t.Run("dependencies only recorded fixture", func(t *testing.T) {
+		t.Parallel()
+
+		const source = `name: checkout-service
 version: 1.2.3
 appVersion: "2.0.0"
 dependencies:
   - name: redis
     repository: https://charts.example.test/redis
 `
-	payload := parseFixtureForTest(t, "helm_chart", source)
+		payload := parseFixtureForTest(t, "helm_chart", source)
 
-	matcherFor := func() (*catalogMatcher, map[evidenceKey]struct{}) {
-		return newCatalogMatcher([]CatalogEntry{
-			{RepoID: "repo-redis-chart", Aliases: []string{"redis"}},
-		}), make(map[evidenceKey]struct{})
-	}
-
-	structuredMatcher, structuredSeen := matcherFor()
-	structured := discoverStructuredHelmEvidence(
-		"repo-checkout", "Chart.yaml", "sha-helm-1", payload, structuredMatcher, structuredSeen,
-	)
-
-	rawMatcher, rawSeen := matcherFor()
-	raw := discoverHelmEvidence(
-		"repo-checkout", "Chart.yaml", source, "sha-helm-1", rawMatcher, rawSeen,
-	)
-
-	rawKeys := evidenceTargetKinds(raw)
-	structuredKeys := evidenceTargetKinds(structured)
-	if len(rawKeys) == 0 {
-		t.Fatal("raw Helm path produced no evidence; fixture does not match catalog")
-	}
-	for key := range rawKeys {
-		if _, ok := structuredKeys[key]; !ok {
-			t.Errorf("structured Helm missed raw value %q (structured=%v, raw=%v)",
-				key, sortedMapKeys(structuredKeys), sortedMapKeys(rawKeys))
+		matcherFor := func() (*catalogMatcher, map[evidenceKey]struct{}) {
+			return newCatalogMatcher([]CatalogEntry{
+				{RepoID: "repo-redis-chart", Aliases: []string{"redis"}},
+			}), make(map[evidenceKey]struct{})
 		}
-	}
+
+		structuredMatcher, structuredSeen := matcherFor()
+		structured := discoverStructuredHelmEvidence(
+			"repo-checkout", "Chart.yaml", "sha-helm-1", payload, structuredMatcher, structuredSeen,
+		)
+
+		rawMatcher, rawSeen := matcherFor()
+		raw := discoverHelmEvidence(
+			"repo-checkout", "Chart.yaml", source, "sha-helm-1", rawMatcher, rawSeen,
+		)
+
+		rawKeys := evidenceTargetKinds(raw)
+		structuredKeys := evidenceTargetKinds(structured)
+		if len(rawKeys) == 0 {
+			t.Fatal("raw Helm path produced no evidence; fixture does not match catalog")
+		}
+		for key := range rawKeys {
+			if _, ok := structuredKeys[key]; !ok {
+				t.Errorf("structured Helm missed raw value %q (structured=%v, raw=%v)",
+					key, sortedMapKeys(structuredKeys), sortedMapKeys(rawKeys))
+			}
+		}
+	})
+
+	t.Run("v0.4.0 file plus sibling content preserves all four chartFreeTextFixture targets", func(t *testing.T) {
+		t.Parallel()
+
+		parsed := parseFixtureForTest(t, "Chart.yaml", chartFreeTextFixture)
+		envelopes := []facts.Envelope{
+			{
+				FactKind: "file",
+				ScopeID:  "repo-deploy",
+				Payload: map[string]any{
+					"artifact_type":    "helm",
+					"relative_path":    "charts/app/Chart.yaml",
+					"parsed_file_data": parsed,
+				},
+			},
+			{
+				FactKind: "content",
+				ScopeID:  "repo-deploy",
+				Payload: map[string]any{
+					"artifact_type": "helm",
+					"relative_path": "charts/app/Chart.yaml",
+					"content":       chartFreeTextFixture,
+				},
+			},
+		}
+
+		dual := DiscoverEvidence(envelopes, shortNamedCatalog())
+		requireNoBogusShortRepoEvidence(t, dual)
+		requirePairs(t, dual,
+			"HELM_CHART_REFERENCE->repo-billing",
+			"HELM_CHART_REFERENCE->repo-inventory",
+			"HELM_CHART_REFERENCE->repo-orders",
+			"HELM_CHART_REFERENCE->repo-shipping",
+		)
+		if deduped := DedupeEvidenceFacts(dual); len(deduped) != len(dual) {
+			t.Fatalf("dual file+content Helm discovery emitted duplicates: len=%d deduped=%d (%+v)", len(dual), len(deduped), dual)
+		}
+
+		rawOnly := DiscoverEvidence([]facts.Envelope{envelopes[1]}, shortNamedCatalog())
+		dualKeys := evidenceTargetKinds(dual)
+		rawKeys := evidenceTargetKinds(rawOnly)
+		if len(dualKeys) != len(rawKeys) {
+			t.Fatalf("dual file+content keys %v != raw-only keys %v", sortedMapKeys(dualKeys), sortedMapKeys(rawKeys))
+		}
+		for key := range rawKeys {
+			if _, ok := dualKeys[key]; !ok {
+				t.Errorf("dual file+content missed raw key %q (dual=%v, raw=%v)",
+					key, sortedMapKeys(dualKeys), sortedMapKeys(rawKeys))
+			}
+		}
+	})
+
+	t.Run("structured home and sources attributes cover every raw value", func(t *testing.T) {
+		t.Parallel()
+
+		structuredPayload := map[string]any{
+			"helm_charts": []any{
+				map[string]any{
+					"name":                    "checkout-service",
+					"home":                    "https://github.com/acme/billing-service",
+					"sources":                 []any{"https://github.com/acme/orders-service"},
+					"dependencies":            "base,inventory-service",
+					"dependency_repositories": "../inventory-service,https://github.com/acme/shipping-service",
+				},
+			},
+		}
+
+		structured := discoverStructuredHelmEvidence(
+			"repo-deploy", "charts/app/Chart.yaml", "sha-helm-2",
+			structuredPayload, newCatalogMatcher(shortNamedCatalog()), make(map[evidenceKey]struct{}),
+		)
+		raw := discoverHelmEvidence(
+			"repo-deploy", "charts/app/Chart.yaml", chartFreeTextFixture, "sha-helm-2",
+			newCatalogMatcher(shortNamedCatalog()), make(map[evidenceKey]struct{}),
+		)
+
+		rawKeys := evidenceTargetKinds(raw)
+		structuredKeys := evidenceTargetKinds(structured)
+		for key := range rawKeys {
+			if _, ok := structuredKeys[key]; !ok {
+				t.Errorf("structured Helm with home/sources missed raw value %q (structured=%v, raw=%v)",
+					key, sortedMapKeys(structuredKeys), sortedMapKeys(rawKeys))
+			}
+		}
+	})
 }
 
 // TestStructuredArgoCDCoversEveryRawValue matches
@@ -355,9 +449,13 @@ func TestContentFactSkipsRawFallbackWhenStructuredFilePresent(t *testing.T) {
 		{RepoID: "repo-decoy", Aliases: []string{"decoy-raw-only"}},
 	}
 
-	t.Run("helm chart", func(t *testing.T) {
+	t.Run("helm chart v0.4.0 suppresses raw dependencies while preserving home and sources", func(t *testing.T) {
 		t.Parallel()
 
+		extCatalog := append(append([]CatalogEntry(nil), catalog...),
+			CatalogEntry{RepoID: "repo-billing", Aliases: []string{"billing-service"}},
+			CatalogEntry{RepoID: "repo-orders", Aliases: []string{"orders-service"}},
+		)
 		envelopes := []facts.Envelope{
 			{
 				FactKind: "file",
@@ -382,13 +480,144 @@ func TestContentFactSkipsRawFallbackWhenStructuredFilePresent(t *testing.T) {
 				Payload: map[string]any{
 					"artifact_type": "helm",
 					"relative_path": "charts/app/Chart.yaml",
-					"content":       "name: app\ndependencies:\n  - name: decoy-raw-only\n    repository: https://charts.example.test/decoy-raw-only\n",
+					"content": `name: app
+home: https://github.com/acme/billing-service
+sources:
+  - https://github.com/acme/orders-service
+dependencies:
+  - name: decoy-raw-only
+    repository: https://charts.example.test/decoy-raw-only
+`,
+				},
+			},
+		}
+
+		evidence := DiscoverEvidence(envelopes, extCatalog)
+		requirePairs(t, evidence,
+			"HELM_CHART_REFERENCE->repo-billing",
+			"HELM_CHART_REFERENCE->repo-orders",
+			"HELM_CHART_REFERENCE->repo-payments",
+		)
+	})
+
+	t.Run("helm chart with structured home and sources skips raw fallback completely", func(t *testing.T) {
+		t.Parallel()
+
+		envelopes := []facts.Envelope{
+			{
+				FactKind: "file",
+				ScopeID:  "repo-deploy",
+				Payload: map[string]any{
+					"artifact_type": "helm",
+					"relative_path": "charts/app/Chart.yaml",
+					"parsed_file_data": map[string]any{
+						"helm_charts": []any{
+							map[string]any{
+								"name":                    "app",
+								"home":                    "",
+								"sources":                 []any{},
+								"dependencies":            "payments-service",
+								"dependency_repositories": "https://charts.example.test/payments-service",
+							},
+						},
+					},
+				},
+			},
+			{
+				FactKind: "content",
+				ScopeID:  "repo-deploy",
+				Payload: map[string]any{
+					"artifact_type": "helm",
+					"relative_path": "charts/app/Chart.yaml",
+					"content": `name: app
+home: https://github.com/acme/decoy-raw-only
+sources:
+  - https://github.com/acme/decoy-raw-only
+dependencies:
+  - name: decoy-raw-only
+    repository: https://charts.example.test/decoy-raw-only
+`,
 				},
 			},
 		}
 
 		evidence := DiscoverEvidence(envelopes, catalog)
 		requirePairs(t, evidence, "HELM_CHART_REFERENCE->repo-payments")
+	})
+
+	t.Run("ansible structured buckets suppress raw fallback", func(t *testing.T) {
+		t.Parallel()
+
+		envelopes := []facts.Envelope{
+			{
+				FactKind: "file",
+				ScopeID:  "repo-ops",
+				Payload: map[string]any{
+					"artifact_type": "ansible_playbook",
+					"relative_path": "playbooks/site.yml",
+					"parsed_file_data": map[string]any{
+						"ansible_role_references": []any{
+							map[string]any{
+								"reference_key": "roles",
+								"role_name":     "payments-service",
+								"source_ref":    "git+https://github.com/acme/payments-service.git",
+							},
+						},
+					},
+				},
+			},
+			{
+				FactKind: "content",
+				ScopeID:  "repo-ops",
+				Payload: map[string]any{
+					"artifact_type": "ansible_playbook",
+					"relative_path": "playbooks/site.yml",
+					"content": `- hosts: all
+  roles:
+    - role: decoy-raw-only
+      src: git+https://github.com/acme/decoy-raw-only.git
+`,
+				},
+			},
+		}
+
+		evidence := DiscoverEvidence(envelopes, catalog)
+		requirePairs(t, evidence, "ANSIBLE_ROLE_REFERENCE->repo-payments")
+	})
+
+	t.Run("ansible v0.4.0 file fact without role buckets retains raw fallback", func(t *testing.T) {
+		t.Parallel()
+
+		envelopes := []facts.Envelope{
+			{
+				FactKind: "file",
+				ScopeID:  "repo-ops",
+				Payload: map[string]any{
+					"artifact_type": "ansible_playbook",
+					"relative_path": "playbooks/site.yml",
+					"parsed_file_data": map[string]any{
+						"variables":            []any{map[string]any{"name": "hosts", "value": "all"}},
+						"iac_runtime_evidence": map[string]any{"State": "parsed_empty"},
+					},
+				},
+			},
+			{
+				FactKind: "content",
+				ScopeID:  "repo-ops",
+				Payload: map[string]any{
+					"artifact_type": "ansible_playbook",
+					"relative_path": "playbooks/site.yml",
+					"content": `- hosts: all
+  roles:
+    - role: payments-service
+      src: git+https://github.com/acme/payments-service.git
+`,
+				},
+			},
+		}
+
+		evidence := DiscoverEvidence(envelopes, catalog)
+		requirePairs(t, evidence, "ANSIBLE_ROLE_REFERENCE->repo-payments")
 	})
 
 	t.Run("kustomize overlay", func(t *testing.T) {
@@ -659,120 +888,4 @@ func sortedMapKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// rawAnsibleOracleForTest is a test-only reference YAML walker mirroring the
-// retired raw Ansible YAML fallback so TestStructuredAnsibleCoversEveryRawValue
-// remains permanently executable after yaml.NewDecoder was deleted from
-// ansible_evidence.go.
-func rawAnsibleOracleForTest(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(content), "\xef\xbb\xbf"))
-	if strings.HasPrefix(trimmed, "$ANSIBLE_VAULT;") {
-		return nil
-	}
-	sourceClass := classifyAnsiblePath(filePath)
-	if sourceClass == ansibleSourceNone {
-		return nil
-	}
-	decoder := yaml.NewDecoder(strings.NewReader(content))
-	var candidates []ansibleRoleCandidate
-	for {
-		var doc any
-		err := decoder.Decode(&doc)
-		if err == io.EOF || err != nil {
-			break
-		}
-		if doc == nil {
-			continue
-		}
-		switch typed := doc.(type) {
-		case map[string]any:
-			candidates = append(candidates, oracleAnsibleCandidatesFromMap(typed, sourceClass)...)
-		case []any:
-			for _, item := range typed {
-				if play, ok := item.(map[string]any); ok {
-					candidates = append(candidates, oracleAnsibleCandidatesFromMap(play, sourceClass)...)
-				}
-			}
-		}
-	}
-	var evidence []EvidenceFact
-	for _, candidate := range uniqueAnsibleCandidates(candidates) {
-		refKind, refName, normalized := normalizeAnsibleReference(candidate)
-		evidence = append(evidence, matchCatalog(
-			sourceRepoID, candidate.value, filePath,
-			EvidenceKindAnsibleRoleReference, RelDependsOn,
-			DefaultConfidenceRegistry.ConfidenceFor(EvidenceKindAnsibleRoleReference),
-			"Ansible playbook role reference points at the target repository",
-			"ansible", matcher, seen,
-			withFirstPartyRefDetails(
-				map[string]any{
-					"role_name":      candidate.roleName,
-					"source_ref":     candidate.value,
-					"reference_key":  candidate.key,
-					"reference_name": refName,
-				},
-				refKind, refName, candidate.value, "", "", normalized,
-			),
-		)...)
-	}
-	return evidence
-}
-
-func oracleAnsibleCandidatesFromMap(doc map[string]any, sourceClass ansibleSourceClass) []ansibleRoleCandidate {
-	var out []ansibleRoleCandidate
-	switch sourceClass {
-	case ansibleSourcePlaybook:
-		out = append(out, oracleRoleList(doc["roles"], "roles")...)
-		if v := strings.TrimSpace(stringValue(doc["import_playbook"])); v != "" {
-			out = append(out, ansibleRoleCandidate{key: "import_playbook", value: v})
-		}
-		for _, k := range []string{"tasks", "pre_tasks", "post_tasks", "handlers"} {
-			for _, raw := range sliceValue(doc[k]) {
-				if task, ok := raw.(map[string]any); ok {
-					for _, mod := range []string{"include_role", "ansible.builtin.include_role", "import_role", "ansible.builtin.import_role"} {
-						if m, ok := task[mod].(map[string]any); ok {
-							name := firstNonEmptyString(stringValue(m["name"]), stringValue(m["role"]))
-							if name != "" {
-								out = append(out, ansibleRoleCandidate{key: mod, roleName: name, value: name})
-							}
-						}
-					}
-				}
-			}
-		}
-	case ansibleSourceRole:
-		out = append(out, oracleRoleList(doc["dependencies"], "dependencies")...)
-	case ansibleSourceVarsOrInventory:
-		for _, c := range oracleRoleList(doc["ansible_roles"], "ansible_roles") {
-			if isExplicitGitRoleRef(c.value) {
-				out = append(out, c)
-			}
-		}
-	}
-	return out
-}
-
-func oracleRoleList(raw any, key string) []ansibleRoleCandidate {
-	var out []ansibleRoleCandidate
-	for _, item := range sliceValue(raw) {
-		switch typed := item.(type) {
-		case string:
-			if v := strings.TrimSpace(typed); v != "" {
-				out = append(out, ansibleRoleCandidate{key: key, roleName: v, value: v})
-			}
-		case map[string]any:
-			roleName := firstNonEmptyString(stringValue(typed["role"]), stringValue(typed["name"]))
-			if roleName == "" {
-				continue
-			}
-			val := firstNonEmptyString(stringValue(typed["src"]), roleName)
-			out = append(out, ansibleRoleCandidate{key: key, roleName: roleName, value: val})
-		}
-	}
-	return out
 }
