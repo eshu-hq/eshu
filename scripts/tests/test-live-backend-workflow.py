@@ -82,6 +82,8 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-live-postgres-readiness-gen-render.py",
                     "scripts/tests/test-live-postgres-readiness-gen-scan.py",
                     "scripts/tests/test-live-postgres-readiness-shards.py",
+                    "scripts/tests/test-live-postgres-readiness-shards.py",
+                    "scripts/tests/suites/test-live-postgres-readiness-tests.sh",
                     "scripts/tests/suites/test-verify-live-tests-ledger.sh",
                     "scripts/tests/suites/test-run-live-backend-tests.sh",
                     "scripts/tests/test-live-backend-shards.py",

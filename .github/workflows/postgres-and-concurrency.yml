@@ -677,6 +677,9 @@ jobs:
       - name: Check runner fail-closed behavior
         run: bash scripts/tests/suites/test-run-live-postgres-readiness-tests.sh
 
+      - name: Check retired calibration flag rejection
+        run: bash scripts/tests/suites/test-live-postgres-readiness-tests.sh
+
       - name: Check self-test seeded violations
         run: bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh
 
@@ -1720,6 +1723,11 @@ jobs:
       # dispatch, so these checkout wiring tests need a pull-request mirror.
       - name: Test the readiness hermetic checkout wiring
         run: python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest
+
+      - name: Test the readiness planner equivalence and runner flag rejection
+        run: |
+          python3 scripts/tests/test-live-postgres-readiness-shards.py -k V2PlannerEquivalenceTest
+          bash scripts/tests/suites/test-live-postgres-readiness-tests.sh
 
       - name: Test the ledger validator
         run: bash scripts/tests/suites/test-verify-live-tests-ledger.sh

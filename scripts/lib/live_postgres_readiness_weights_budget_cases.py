@@ -70,7 +70,7 @@ def v2_skip_reason(weights: Model) -> str | None:
 
 
 def skip_unless_v2(case: unittest.TestCase, weights: Model) -> None:
-    """Skip a v2-only case on the v1 fallback, but never when v2 is committed."""
+    """Skip a v2-only case when a caller supplies an explicit v1 model, never on the committed v2 default."""
     if V2_PATH.exists():
         case.assertIsInstance(weights, v2.WeightsV2,
                               "v2 weights file exists but the loader returned v1")

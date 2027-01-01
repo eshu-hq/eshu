@@ -201,6 +201,7 @@ workflows:
   - scripts/tests/test-live-postgres-readiness-gen-render.py
   - scripts/tests/test-live-postgres-readiness-gen-scan.py
   - scripts/tests/test-live-postgres-readiness-shards.py
+  - scripts/tests/suites/test-live-postgres-readiness-tests.sh
   - scripts/tests/test-postgres-scheduled-contract.py
   - scripts/tests/test-postgres-scheduled-fragments.py
   - scripts/tests/test-postgres-scheduled-ledger-policy.py

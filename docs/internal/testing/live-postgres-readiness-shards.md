@@ -83,12 +83,12 @@ Before #9100 these cases ran on the v1 four-shard cut while CI ran five shards.
 
 The statements below about eight jobs, eight-shard cuts, and the "no shard
 partition fits the job budget" error describe the v2 model. Three cases
-assert v2-only results and skip, with a stated reason, when the loader
-returns v1: the drift-survives-a-rejected-plan case and
+assert v2-only results and skip, with a stated reason, only when a caller
+passes an explicit v1 model: the drift-survives-a-rejected-plan case and
 the appended-tail case here, and the planted 800 s lone-test case in
-`scripts/lib/live_postgres_readiness_row_clock_cases.py`. They never skip while
-the v2 file exists: a loader that returned v1 then fails them. Every other case
-runs on the loaded model.
+`scripts/lib/live_postgres_readiness_row_clock_cases.py`. They never skip on
+the committed v2 default: a loader that returned v1 then fails them. Every
+other case runs on the loaded model.
 
 The planted cases do not plant a fixed size on the live plan (#9371): a fixed
 plant there measures the live plan's remaining headroom and its package lumps,
