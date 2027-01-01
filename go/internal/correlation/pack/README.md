@@ -27,8 +27,9 @@ flowchart LR
 ## Ownership boundary
 
 - Owns: `Pack` and its nested types, `Decode`, `Pack.Normalized`,
-  `Pack.Validate`, `Pack.Digest`, `CheckAnchoredRE2`, the hard caps in
-  `limits.go`, and the truth-level scale (`TruthLevel`, `CoreTruthCeiling`).
+  `Pack.Validate`, `Pack.Digest`, `CheckAnchoredRE2`, the hard caps
+  re-exported from `github.com/eshu-hq/eshu-sdk/rulepack`, and the truth-level
+  scale (`TruthLevel`, `CoreTruthCeiling`).
 - Does not own: running a pack (`evaluator`), the legacy rule schema
   (`rules`), candidate and state types (`model`), or graph writes.
 - `specs/schemas/correlation-pack.v1.schema.json` describes the same shape for

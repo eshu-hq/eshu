@@ -34,19 +34,35 @@ const (
 	HardMaxPredicateCost   = sdkpack.HardMaxPredicateCost
 )
 
-// Enum types aliased from github.com/eshu-hq/eshu-sdk/rulepack.
-type (
-	RuleKind        = sdkpack.RuleKind
-	ScopeMode       = sdkpack.ScopeMode
-	ConflictPolicy  = sdkpack.ConflictPolicy
-	DuplicatePolicy = sdkpack.DuplicatePolicy
-	TiePolicy       = sdkpack.TiePolicy
-	TruthLevel      = sdkpack.TruthLevel
-	OutputKind      = sdkpack.OutputKind
-	NormalizerOp    = sdkpack.NormalizerOp
-	PredicateOp     = sdkpack.PredicateOp
-	AggregateMode   = sdkpack.AggregateMode
-)
+// RuleKind names one of the six deterministic rule primitives.
+type RuleKind = sdkpack.RuleKind
+
+// ScopeMode says whether an index may join facts across scopes.
+type ScopeMode = sdkpack.ScopeMode
+
+// ConflictPolicy says what an index does when two facts claim one key.
+type ConflictPolicy = sdkpack.ConflictPolicy
+
+// DuplicatePolicy says how two graph intents with the same identity collapse.
+type DuplicatePolicy = sdkpack.DuplicatePolicy
+
+// TiePolicy says how competing admitted candidates for one subject resolve.
+type TiePolicy = sdkpack.TiePolicy
+
+// TruthLevel is the evidence-authority scale shared with the query surface.
+type TruthLevel = sdkpack.TruthLevel
+
+// OutputKind names one graph or finding intent a pack may declare.
+type OutputKind = sdkpack.OutputKind
+
+// NormalizerOp names one member of the closed normalizer set.
+type NormalizerOp = sdkpack.NormalizerOp
+
+// PredicateOp names one predicate operator.
+type PredicateOp = sdkpack.PredicateOp
+
+// AggregateMode folds an element predicate over a list.
+type AggregateMode = sdkpack.AggregateMode
 
 // RuleKind constants.
 const (
@@ -133,25 +149,53 @@ const (
 	AggregateNone = sdkpack.AggregateNone
 )
 
-// Document types aliased from github.com/eshu-hq/eshu-sdk/rulepack.
-type (
-	Pack          = sdkpack.Pack
-	Metadata      = sdkpack.Metadata
-	Input         = sdkpack.Input
-	Index         = sdkpack.Index
-	JoinSpec      = sdkpack.JoinSpec
-	RollupClass   = sdkpack.RollupClass
-	RollupCollect = sdkpack.RollupCollect
-	Rule          = sdkpack.Rule
-	ForEach       = sdkpack.ForEach
-	Expr          = sdkpack.Expr
-	StableID      = sdkpack.StableID
-	Normalizer    = sdkpack.Normalizer
-	Predicate     = sdkpack.Predicate
-	Output        = sdkpack.Output
-	Retraction    = sdkpack.Retraction
-	Limits        = sdkpack.Limits
-)
+// Pack is one correlation-pack/v1 document.
+type Pack = sdkpack.Pack
+
+// Metadata identifies and owns a pack.
+type Metadata = sdkpack.Metadata
+
+// Input declares one fact kind a pack reads.
+type Input = sdkpack.Input
+
+// Index buckets the keyed records of one or more extract_key rules.
+type Index = sdkpack.Index
+
+// JoinSpec describes one bounded hop inside a match rule's Joins chain.
+type JoinSpec = sdkpack.JoinSpec
+
+// RollupClass is one ordered classification clause inside a rollup rule.
+type RollupClass = sdkpack.RollupClass
+
+// RollupCollect gathers sorted unique resolved string values across rollup items.
+type RollupCollect = sdkpack.RollupCollect
+
+// Rule is one pipeline step.
+type Rule = sdkpack.Rule
+
+// ForEach iterates a list attribute of a fact.
+type ForEach = sdkpack.ForEach
+
+// Expr yields one string from a closed expression source and normalizer chain.
+type Expr = sdkpack.Expr
+
+// StableID hashes parts or named fields into a deterministic identifier.
+type StableID = sdkpack.StableID
+
+// Normalizer is one step of the closed normalizer set.
+type Normalizer = sdkpack.Normalizer
+
+// Predicate is a three-valued condition.
+type Predicate = sdkpack.Predicate
+
+// Output is one intent template a derive rule emits for admitted candidates.
+type Output = sdkpack.Output
+
+// Retraction names the key that lets a later run retract what this run wrote.
+type Retraction = sdkpack.Retraction
+
+// Limits are the pack's own bounds.
+type Limits = sdkpack.Limits
 
 // Sentinel errors forwarded from github.com/eshu-hq/eshu-sdk/rulepack.
 var (

@@ -46,15 +46,23 @@ const (
 	IntentAdmissionDecision = sdkeval.IntentAdmissionDecision
 )
 
-// Types aliased from github.com/eshu-hq/eshu-sdk/rulepack/evaluator.
-type (
-	Fact       = sdkeval.Fact
-	Decision   = sdkeval.Decision
-	IntentKind = sdkeval.IntentKind
-	Intent     = sdkeval.Intent
-	Stats      = sdkeval.Stats
-	Result     = sdkeval.Result
-)
+// Fact is one normalized input record.
+type Fact = sdkeval.Fact
+
+// Decision is the evaluated outcome for one candidate.
+type Decision = sdkeval.Decision
+
+// IntentKind names one emitted intent type.
+type IntentKind = sdkeval.IntentKind
+
+// Intent is one deterministic write request for core admission.
+type Intent = sdkeval.Intent
+
+// Stats are operator-facing counters for one evaluation.
+type Stats = sdkeval.Stats
+
+// Result is the full deterministic output of one Evaluate call.
+type Result = sdkeval.Result
 
 // Evaluate executes a validated rule pack over facts and returns deterministic
 // admission decisions and intents.

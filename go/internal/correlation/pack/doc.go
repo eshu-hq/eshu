@@ -15,9 +15,10 @@
 // Validate enforces the whole contract before any evaluation: a closed set of
 // normalizers and predicate operators, finite confidences, anchored RE2
 // regexes, unique rule, index, input, and output names, resolvable references,
-// and every bound in limits.go. A pack's own Limits may lower a hard cap but
-// never raise it, and every limit is required, so no pack runs unbounded. A
-// pack cannot declare a truth ceiling above CoreTruthCeiling.
+// and every hard cap re-exported from github.com/eshu-hq/eshu-sdk/rulepack. A
+// pack's own Limits may lower a hard cap but never raise it, and every limit
+// is required, so no pack runs unbounded. A pack cannot declare a truth
+// ceiling above CoreTruthCeiling.
 //
 // Digest hashes the compact JSON encoding of the normalized typed value, so one
 // pack hashes identically as YAML or JSON, in any key order, with defaults

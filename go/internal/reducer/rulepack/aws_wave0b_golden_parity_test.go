@@ -196,6 +196,35 @@ func TestWave0BGoldenParityFrozenExtractors(t *testing.T) {
 			t.Fatalf("rule node properties = %v", rows[0])
 		}
 	})
+
+	t.Run("security_group_rule_duplicate_first_writer_wins", func(t *testing.T) {
+		t.Parallel()
+		// Three same-identity rule facts where f2531 (lowest LeftFactID) and
+		// f7282 disagree with f3860 on is_internet. Under duplicate_policy
+		// first_writer_wins, f2531 (is_internet=false) must win regardless of
+		// decision-hash evaluation order.
+		ruleAttrs := func(isInternet bool) map[string]any {
+			return map[string]any{
+				"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1",
+				"direction": "ingress", "ip_protocol": "tcp", "from_port": 443, "to_port": 443,
+				"source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8",
+				"is_internet": isInternet,
+			}
+		}
+		envs := []facts.Envelope{
+			goldenFact("sg-res", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-1"}),
+			goldenFact("f3860", "aws_security_group_rule", ruleAttrs(true)),
+			goldenFact("f2531", "aws_security_group_rule", ruleAttrs(false)),
+			goldenFact("f7282", "aws_security_group_rule", ruleAttrs(false)),
+		}
+		rows := packNodeRows(t, reducercontract.DomainSecurityGroupRuleMaterialization, envs)
+		if len(rows) != 1 {
+			t.Fatalf("pack nodes=%d want 1: %v", len(rows), rows)
+		}
+		if rows[0]["is_internet"] != false {
+			t.Fatalf("is_internet = %v, want false (f2531 first_writer_wins)", rows[0]["is_internet"])
+		}
+	})
 }
 
 func packIntent(domain reducercontract.Domain, entity string) reducercontract.Intent {

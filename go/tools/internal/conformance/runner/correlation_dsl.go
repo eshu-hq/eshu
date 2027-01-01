@@ -104,14 +104,18 @@ func RunCorrelationDSL(ctx context.Context, opts CorrelationDSLOptions) (SuiteRe
 			Status:     CheckStatus(c.Status),
 			DurationMs: c.DurationMs,
 			Detail:     c.Detail,
-			Error:      c.Error,
+			Error:      translateSDKConformanceError(c.Error),
 		})
 	}
 	report.Finalize(suiteStart)
 	if runErr != nil {
-		return report, runErr
+		return report, fmt.Errorf("%s", translateSDKConformanceError(runErr.Error()))
 	}
 	return report, nil
+}
+
+func translateSDKConformanceError(msg string) string {
+	return strings.ReplaceAll(msg, "pass FixturesPath", "pass -fixtures")
 }
 
 func loadBundledCorrelationDSLCorpus(opts CorrelationDSLOptions) (sdkconf.Corpus, string, error) {
@@ -171,10 +175,10 @@ func bundledCorrelationDSLDir(repoRoot string) (string, error) {
 func verifyCorrelationDSLWriters(ctx context.Context, ev sdkconf.RetractionEvent) error {
 	writers := newWriterGraph(ev.Pack.Metadata.Name)
 	if err := writers.applyResult(ctx, ev.Initial); err != nil {
-		return fmt.Errorf("%s: generic writers initial apply: %w", ev.Case.ID, err)
+		return fmt.Errorf("generic writers initial apply: %w", err)
 	}
 	if err := writers.retractResult(ctx, ev.Initial, ev.Remaining, ev.RetractedTargetIDs, ev.SiblingTargetIDs); err != nil {
-		return fmt.Errorf("%s: generic writers retract: %w", ev.Case.ID, err)
+		return fmt.Errorf("generic writers retract: %w", err)
 	}
 	retractedKeySet := make(map[string]struct{}, len(ev.RetractedKeys))
 	for _, key := range ev.RetractedKeys {
@@ -183,7 +187,7 @@ func verifyCorrelationDSLWriters(ctx context.Context, ev sdkconf.RetractionEvent
 	for _, in := range ev.Remaining.Intents {
 		if in.Kind == evaluator.IntentNodeProperties {
 			if err := writers.assertPrimaryProvenance(intentNodeLabel(in), in.ID, false); err != nil {
-				return fmt.Errorf("%s: %w", ev.Case.ID, err)
+				return err
 			}
 		}
 	}
@@ -191,17 +195,17 @@ func verifyCorrelationDSLWriters(ctx context.Context, ev sdkconf.RetractionEvent
 		if in.Kind == evaluator.IntentNodeProperties {
 			if _, retracted := retractedKeySet[in.RetractionKey]; retracted {
 				if err := writers.assertPrimaryProvenance(intentNodeLabel(in), in.ID, true); err != nil {
-					return fmt.Errorf("%s: %w", ev.Case.ID, err)
+					return err
 				}
 			}
 		}
 	}
 	beforeReplayRetract := len(writers.exec.execute)
 	if err := writers.retractResult(ctx, ev.Remaining, ev.Remaining, nil, ev.SiblingTargetIDs); err != nil {
-		return fmt.Errorf("%s: steady-state generic retract: %w", ev.Case.ID, err)
+		return fmt.Errorf("steady-state generic retract: %w", err)
 	}
 	if got := len(writers.exec.execute) - beforeReplayRetract; got != 0 {
-		return fmt.Errorf("%s: steady-state replay emitted %d generic retract statement(s), want 0", ev.Case.ID, got)
+		return fmt.Errorf("steady-state replay emitted %d generic retract statement(s), want 0", got)
 	}
 	return nil
 }

@@ -114,26 +114,56 @@ const (
 	IssueUngrantedNamespace = sdkregistry.IssueUngrantedNamespace
 )
 
-// Types aliased from github.com/eshu-hq/eshu-sdk/registry.
-type (
-	Index              = sdkregistry.Index
-	Entry              = sdkregistry.Entry
-	ArtifactRef        = sdkregistry.ArtifactRef
-	FactClaim          = sdkregistry.FactClaim
-	EmittedGraph       = sdkregistry.EmittedGraph
-	ConsumerContracts  = sdkregistry.ConsumerContracts
-	ReducerContract    = sdkregistry.ReducerContract
-	Telemetry          = sdkregistry.Telemetry
-	SourceRef          = sdkregistry.SourceRef
-	ReviewRef          = sdkregistry.ReviewRef
-	Provenance         = sdkregistry.Provenance
-	ConformanceProof   = sdkregistry.ConformanceProof
-	Publication        = sdkregistry.Publication
-	CompatibilityBadge = sdkregistry.CompatibilityBadge
-	Revocation         = sdkregistry.Revocation
-	Issue              = sdkregistry.Issue
-	Report             = sdkregistry.Report
-)
+// Index is the top-level static community extension index document.
+type Index = sdkregistry.Index
+
+// Entry describes one reviewed component package candidate.
+type Entry = sdkregistry.Entry
+
+// ArtifactRef points at a digest-pinned artifact.
+type ArtifactRef = sdkregistry.ArtifactRef
+
+// FactClaim declares an emitted or consumed fact family on an index entry.
+type FactClaim = sdkregistry.FactClaim
+
+// EmittedGraph declares the graph intents a rule-pack entry may propose.
+type EmittedGraph = sdkregistry.EmittedGraph
+
+// ConsumerContracts declares downstream consumers required by an entry.
+type ConsumerContracts = sdkregistry.ConsumerContracts
+
+// ReducerContract names reducer phases expected by an entry.
+type ReducerContract = sdkregistry.ReducerContract
+
+// Telemetry declares extension-owned telemetry names.
+type Telemetry = sdkregistry.Telemetry
+
+// SourceRef identifies the public source location for review.
+type SourceRef = sdkregistry.SourceRef
+
+// ReviewRef identifies the maintainer review evidence for the entry.
+type ReviewRef = sdkregistry.ReviewRef
+
+// Provenance declares the provenance posture required for the entry.
+type Provenance = sdkregistry.Provenance
+
+// ConformanceProof points at the reviewed extension conformance artifact.
+type ConformanceProof = sdkregistry.ConformanceProof
+
+// Publication declares the marketplace publication state for an entry.
+type Publication = sdkregistry.Publication
+
+// CompatibilityBadge records the deterministic badge inputs shown for an entry.
+type CompatibilityBadge = sdkregistry.CompatibilityBadge
+
+// Revocation describes whether an entry is currently revoked.
+type Revocation = sdkregistry.Revocation
+
+// Issue is one deterministic verifier finding.
+type Issue = sdkregistry.Issue
+
+// Report is the result of validating one index document.
+type Report = sdkregistry.Report
 
 // Validate checks a static community extension index for deterministic
 // contract, namespace, provenance, badge, and conformance errors while

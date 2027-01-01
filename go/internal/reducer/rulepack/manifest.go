@@ -34,13 +34,18 @@ const (
 	PropertyTypeStringList = sdkmanifest.PropertyTypeStringList
 )
 
-// Manifest types aliased from github.com/eshu-hq/eshu-sdk/rulepack/manifest.
-type (
-	Manifest    = sdkmanifest.Manifest
-	Entry       = sdkmanifest.Entry
-	Grants      = sdkmanifest.Grants
-	EdgeBinding = sdkmanifest.EdgeBinding
-)
+// Manifest lists the packs one directory contributes and the host-side wiring
+// and grants each pack runs under.
+type Manifest = sdkmanifest.Manifest
+
+// Entry is one pack's wiring and grants.
+type Entry = sdkmanifest.Entry
+
+// Grants is the closed set of graph vocabulary a pack may write.
+type Grants = sdkmanifest.Grants
+
+// EdgeBinding names the endpoint node labels and identity keys of one edge type.
+type EdgeBinding = sdkmanifest.EdgeBinding
 
 // DecodeManifest strictly parses a manifest document. Unknown fields, a second
 // document, and an unsupported api_version are errors.
