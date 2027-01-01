@@ -241,3 +241,15 @@ func TestRegisterDomainsRollsBackOnFailure(t *testing.T) {
 		t.Fatal("undo left the domain registered")
 	}
 }
+
+// TestCompileRejectsBlankDomainAsManifestError proves a manifest entry with no
+// domain fails with ErrManifest, not a generic error.
+func TestCompileRejectsBlankDomainAsManifestError(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	e := pilotEntry()
+	e.Domain = "  "
+	if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrManifest) {
+		t.Fatalf("blank domain: err = %v, want ErrManifest", err)
+	}
+}

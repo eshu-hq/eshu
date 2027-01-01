@@ -85,3 +85,54 @@ func TestRulePackDomainsRegisterThroughOneLoop(t *testing.T) {
 		t.Fatalf("registered %d packs without an edge writer", len(got))
 	}
 }
+
+// TestRulePackDomainsRequireReaderAndAdmissionWriter proves each of the two
+// mandatory ports independently gates registration.
+func TestRulePackDomainsRequireReaderAndAdmissionWriter(t *testing.T) {
+	const domain = "rp_registry_ports_test"
+	cp := compiledRulePack(t, domain)
+	base := DefaultHandlers{
+		RulePacks: []rulepack.CompiledPack{cp}, RulePackFactReader: stubReader{},
+		RulePackEdgeWriter: stubEdges{}, AdmissionDecisionWriter: stubAdmission{},
+	}
+	if got := appendRulePackDomains(nil, base); len(got) != 1 {
+		t.Fatalf("fully wired registered %d packs, want 1", len(got))
+	}
+	noReader := base
+	noReader.RulePackFactReader = nil
+	if got := appendRulePackDomains(nil, noReader); len(got) != 0 {
+		t.Fatalf("registered %d packs without a fact reader", len(got))
+	}
+	noAdmission := base
+	noAdmission.AdmissionDecisionWriter = nil
+	if got := appendRulePackDomains(nil, noAdmission); len(got) != 0 {
+		t.Fatalf("registered %d packs without an admission writer", len(got))
+	}
+}
+
+// TestRulePackWritersWiredPerOutputKind proves node and node_properties
+// outputs each require their own writer port while findings need none.
+func TestRulePackWritersWiredPerOutputKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind   pack.OutputKind
+		set    func(*DefaultHandlers)
+		wantOK bool
+	}{
+		{pack.OutputNode, func(h *DefaultHandlers) {}, false},
+		{pack.OutputNode, func(h *DefaultHandlers) { h.RulePackNodeWriter = stubNodes{} }, true},
+		{pack.OutputNodeProperties, func(h *DefaultHandlers) {}, false},
+		{pack.OutputNodeProperties, func(h *DefaultHandlers) { h.RulePackPropertyWriter = stubProps{} }, true},
+		{pack.OutputFinding, func(h *DefaultHandlers) {}, true},
+	} {
+		var h DefaultHandlers
+		tc.set(&h)
+		p := pack.Pack{Outputs: []pack.Output{{Kind: tc.kind}}}
+		if got := rulePackWritersWired(p, h); got != tc.wantOK {
+			t.Errorf("kind %s wired=%v, want %v", tc.kind, got, tc.wantOK)
+		}
+	}
+}
+
+type stubNodes struct{ rulepack.NodeWriter }
+
+type stubProps struct{ rulepack.PropertyWriter }

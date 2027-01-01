@@ -33,7 +33,7 @@ func knownDomainSet() map[reducercontract.Domain]struct{} {
 // the two registries collapse to one entry.
 func AllDomains() []reducercontract.Domain {
 	known := reducercontract.KnownDomains()
-	set := make(map[reducercontract.Domain]struct{}, len(known)+len(reducercontract.ProjectionDomains()))
+	set := make(map[reducercontract.Domain]struct{}, len(known))
 	for _, domain := range known {
 		set[domain] = struct{}{}
 	}

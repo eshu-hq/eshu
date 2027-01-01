@@ -139,3 +139,28 @@ func TestCompileValidatesProvenancePrefixAndOutputProperties(t *testing.T) {
 		}
 	}
 }
+
+// TestCompileRejectsNodePropertiesWithOnlyIdentityKeys proves a node_properties
+// output that sets nothing but its identity keys fails at Compile, not at
+// runtime after the identity keys are stripped to an empty write.
+func TestCompileRejectsNodePropertiesWithOnlyIdentityKeys(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	ref := pack.Expr{Ref: "left.attributes.arn"}
+	p.Outputs = append(p.Outputs, pack.Output{
+		Name: "fn-props", Kind: pack.OutputNodeProperties, Label: "Function",
+		IdentityKeys: []string{"name", "path", "line_number"}, ID: &ref,
+		Properties: map[string]pack.Expr{"name": ref, "path": ref, "line_number": ref},
+	})
+	for i := range p.Rules {
+		if p.Rules[i].Kind == pack.RuleKindDerive {
+			p.Rules[i].Emit = append(p.Rules[i].Emit, "fn-props")
+		}
+	}
+	e := pilotEntry()
+	e.Grants.Labels = append(e.Grants.Labels, "Function")
+	e.ProvenancePrefix = "rp_"
+	if _, err := Compile(p, e, SourceEmbedded); !errors.Is(err, ErrGrant) {
+		t.Fatalf("identity-only node_properties: err = %v, want ErrGrant", err)
+	}
+}

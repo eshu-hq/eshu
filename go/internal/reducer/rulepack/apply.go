@@ -211,7 +211,7 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 func nodeRows(batch []evaluator.Intent, keys []string) []map[string]any {
 	rows := make([]map[string]any, 0, len(batch))
 	for _, in := range batch {
-		row := make(map[string]any, len(in.Properties)+1)
+		row := make(map[string]any, len(in.Properties))
 		for name, v := range in.Properties {
 			row[name] = v
 		}

@@ -6,6 +6,7 @@ package rulepack
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -160,6 +161,9 @@ func checkGrants(p pack.Pack, e Entry, prefix string) error {
 						return fmt.Errorf("%w: output %q composite identity key %q must be set in properties", ErrGrant, o.Name, k)
 					}
 				}
+			}
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(o.Properties)), func(k string) bool { return !slices.Contains(keys, k) }) {
+				return fmt.Errorf("%w: output %q node_properties must set at least one property beyond its identity keys", ErrGrant, o.Name)
 			}
 		case pack.OutputEdge:
 			if !edgetype.IsRegistered(o.Label) || !slices.Contains(e.Grants.EdgeTypes, o.Label) {

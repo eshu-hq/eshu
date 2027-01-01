@@ -5,6 +5,7 @@ package rulepack
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -35,16 +36,18 @@ type fakeGraph struct {
 	nodeRetracts []generic.NodeRetractSpec
 	props        []propWrite
 	propRetracts []generic.NodePropertyRetractSpec
+	retractErr   error
+	writeErr     error
 }
 
 func (g *fakeGraph) WriteNodes(_ context.Context, s generic.NodeWriteSpec, rows []map[string]any, p generic.Provenance) error {
 	g.nodes = append(g.nodes, nodeWrite{s, rows, p})
-	return nil
+	return g.writeErr
 }
 
 func (g *fakeGraph) RetractNodesByScope(_ context.Context, s generic.NodeRetractSpec) error {
 	g.nodeRetracts = append(g.nodeRetracts, s)
-	return nil
+	return g.retractErr
 }
 
 func (g *fakeGraph) WriteNodeProperties(_ context.Context, s generic.NodePropertyWriteSpec, rows []map[string]any, _ generic.Provenance) error {
@@ -272,5 +275,95 @@ func TestHandlerNotReadyRecordsSkipMetric(t *testing.T) {
 	}
 	if got := pointValue(metricPoints(t, reader, "eshu_dp_rule_pack_skipped_total"), map[string]string{"skip_reason": "readiness_not_ready"}); got != 1 {
 		t.Fatalf("skipped_total{readiness_not_ready} = %d, want 1", got)
+	}
+}
+
+func TestHandlerWrapsWriterErrorsFromRetractAndWrite(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("graph backend down")
+	for name, g := range map[string]*fakeGraph{
+		"retract": {retractErr: sentinel},
+		"write":   {writeErr: sentinel},
+	} {
+		_, err := graphHandler(t, compiledGraphPack(t), loggingBuckets(), &fakeWriters{}, g).Handle(context.Background(), testIntent(1))
+		if !errors.Is(err, sentinel) {
+			t.Errorf("%s: err = %v, want it to wrap the writer error so retry classification sees it", name, err)
+		}
+	}
+}
+
+// TestHandlerOutputPropsIgnoreOtherOutputsOfSameKindOrLabel places a
+// node_properties output on a different label, and a node output on the same
+// label, ahead of the composite-key Function output; neither may leak
+// properties into the Function write.
+func TestHandlerOutputPropsIgnoreOtherOutputsOfSameKindOrLabel(t *testing.T) {
+	t.Parallel()
+	p, _ := pilotPack(t)
+	ref := pack.Expr{Ref: "left.attributes.arn"}
+	p.Outputs = append(p.Outputs,
+		pack.Output{
+			Name: "cr-props", Kind: pack.OutputNodeProperties, Label: "CloudResource", ID: &pack.Expr{Ref: "right.attributes.arn"},
+			Properties: map[string]pack.Expr{"other_label_prop": {Ref: "right.attributes.name"}},
+		},
+		pack.Output{
+			Name: "fn-props", Kind: pack.OutputNodeProperties, Label: "Function",
+			IdentityKeys: []string{"name", "path", "line_number"}, ID: &ref,
+			Properties: map[string]pack.Expr{"name": ref, "path": ref, "line_number": ref, "note": ref},
+		},
+	)
+	for i := range p.Rules {
+		if p.Rules[i].Kind == pack.RuleKindDerive {
+			p.Rules[i].Emit = append(p.Rules[i].Emit, "cr-props", "fn-props")
+		}
+	}
+	e := pilotEntry()
+	e.Grants.Labels = append(e.Grants.Labels, "Function")
+	e.ProvenancePrefix = "rp_"
+	cp, err := Compile(p, e, SourceEmbedded)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	g := &fakeGraph{}
+	if _, err := graphHandler(t, cp, loggingBuckets(), &fakeWriters{}, g).Handle(context.Background(), testIntent(1)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	var sawFn bool
+	for _, pw := range g.props {
+		if pw.spec.Label == "Function" {
+			sawFn = true
+			if !slices.Equal(pw.spec.Properties, []string{"note"}) {
+				t.Fatalf("Function Properties = %v, want [note]", pw.spec.Properties)
+			}
+		}
+	}
+	if !sawFn {
+		t.Fatal("no Function node_properties write observed")
+	}
+}
+
+func TestHandlerSkipMetricCountsNonAdmittedStatesNotAdmitted(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("rulepack-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := graphHandler(t, compiledGraphPack(t), loggingBuckets(), &fakeWriters{}, &fakeGraph{})
+	h.Instruments = inst
+	if _, err := h.Handle(context.Background(), testIntent(1)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	skipped := metricPoints(t, reader, "eshu_dp_rule_pack_skipped_total")
+	if got := pointValue(skipped, map[string]string{"skip_reason": "admitted"}); got != 0 {
+		t.Errorf("skipped_total{admitted} = %d, want 0", got)
+	}
+	var other int64
+	for _, pt := range skipped {
+		if v, ok := pt.Attributes.Value("skip_reason"); ok && v.AsString() != "admitted" && v.AsString() != "finding_unwritten" && v.AsString() != "shadowed" {
+			other += pt.Value
+		}
+	}
+	if other == 0 {
+		t.Errorf("no non-admitted state counted: %v", skipped)
 	}
 }
