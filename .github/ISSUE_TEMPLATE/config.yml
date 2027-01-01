@@ -6,3 +6,18 @@ contact_links:
   - name: Security policy
     url: https://github.com/eshu-hq/eshu/blob/main/SECURITY.md
     about: Read the Eshu security policy and coordinated disclosure guidelines.
+  - name: Add a new collector
+    url: https://github.com/eshu-hq/eshu/tree/main/templates/collector
+    about: Copy templates/collector/ into a standalone eshu-collector repository instead of opening a core pull request.
+  - name: Author a correlation rule pack
+    url: https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/correlation-pack-authoring.md
+    about: Write a correlation-pack/v1 document and prove it with eshu-conformance. See also community extension authoring.
+  - name: Add an IaC or language parser
+    url: https://github.com/eshu-hq/eshu-parser
+    about: Parser and language support belongs in eshu-hq/eshu-parser, not a core pull request.
+  - name: Community extension index (component package manager)
+    url: https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/component-package-manager.md
+    about: Discover and verify community extension packages. The standalone eshu-registry repository is proposed and not yet live.
+  - name: Community extension authoring
+    url: https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md
+    about: Choose the collector, parser, rule-pack, or reducer boundary before writing code. Tier-3 reducers stay reserved until ADR-007 Decision Gate 3 (templates/reducer/ once shipped).

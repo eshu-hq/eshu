@@ -8,6 +8,25 @@ body:
       value: |
         Thanks for the suggestion. Please search open issues first in case
         the request is already tracked.
+
+        New collectors, correlation rule packs, IaC or language parsers, and
+        Tier-3 reducers should not start as core pull requests:
+
+        - Collectors: copy [`templates/collector/`](https://github.com/eshu-hq/eshu/tree/main/templates/collector)
+          and read [Community Extension Authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md).
+        - Correlation rule packs: write a `correlation-pack/v1` document.
+          Shipped first-party packs live under `go/internal/correlation/rules/packs/`
+          (deployable-unit correlation) and `go/internal/correlation/pack/bundled/`
+          (manifest-registered materialization packs).
+          See [Correlation Pack Authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/correlation-pack-authoring.md).
+        - IaC or language parsers: contribute in
+          [eshu-hq/eshu-parser](https://github.com/eshu-hq/eshu-parser).
+        - Tier-3 reducers: reserved until ADR-007 Decision Gate 3 (`templates/reducer/`
+          once shipped). Until then, describe the request here instead of opening
+          a core pull request.
+        - Community extension index: see
+          [Component Package Manager](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/component-package-manager.md)
+          (`eshu-registry` is proposed and not yet published).
   - type: textarea
     id: problem
     attributes:
@@ -35,4 +54,6 @@ body:
       label: Before you submit
       options:
         - label: I searched open issues and did not find this request already tracked.
+          required: true
+        - label: This is not a request for a new collector, correlation rule pack, or parser that belongs in the extension templates or repositories named above (Tier-3 reducer requests belong here until ADR-007 Decision Gate 3).
           required: true
