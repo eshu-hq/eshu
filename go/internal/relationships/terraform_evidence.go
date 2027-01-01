@@ -321,12 +321,18 @@ func looksLikeRemoteModuleSource(source string) bool {
 }
 
 type (
+	// TerraformRemoteStateResolutionStats aliases tfstate/remote.TerraformRemoteStateResolutionStats.
 	TerraformRemoteStateResolutionStats = tfremote.TerraformRemoteStateResolutionStats
-	TerraformRemoteStateRead            = tfremote.TerraformRemoteStateRead
-	TerraformRemoteStateIndex           = tfremote.TerraformRemoteStateIndex
-	TerraformRemoteStateResolution      = tfremote.TerraformRemoteStateResolution
+	// TerraformRemoteStateRead aliases tfstate/remote.TerraformRemoteStateRead.
+	TerraformRemoteStateRead = tfremote.TerraformRemoteStateRead
+	// TerraformRemoteStateIndex aliases tfstate/remote.TerraformRemoteStateIndex.
+	TerraformRemoteStateIndex = tfremote.TerraformRemoteStateIndex
+	// TerraformRemoteStateResolution aliases tfstate/remote.TerraformRemoteStateResolution.
+	TerraformRemoteStateResolution = tfremote.TerraformRemoteStateResolution
 )
 
+// ExtractTerraformRemoteStateReads aliases tfstate/remote.ExtractTerraformRemoteStateReads.
 var ExtractTerraformRemoteStateReads = tfremote.ExtractTerraformRemoteStateReads
 
+// ResolveTerraformRemoteStateEvidence aliases tfstate/remote.ResolveTerraformRemoteStateEvidence.
 var ResolveTerraformRemoteStateEvidence = tfremote.ResolveTerraformRemoteStateEvidence

@@ -168,7 +168,7 @@ gates below record the proof those deletions required.
 3. **Golden corpus & remote-state parity:** The 20-repo golden-corpus gate,
    Terraform remote-state backfill tests, and drift evaluation suites produce
    identical resolved edges and zero new parse-error regressions.
-4. **Module & boundary cleanup:** `go/internal/relationships/tfconfig/` is
+4. **Module & boundary cleanup:** the former core Terraform HCL package is
    deleted, `frozenHCLImportFiles` in `boundary_guard_test.go` becomes empty,
    and `github.com/hashicorp/hcl/v2` is removed from `go/go.mod` once no other
    core package imports it.
