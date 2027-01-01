@@ -38,4 +38,6 @@ var orderedBootstrapDefinitionNames = []string{
 	"fact_records_supply_chain_active_fact_kind_idx_v2",
 	"fact_records_active_fact_kind_idx_v2_attach",
 	"relationship_reference_salt_gitfs_nonempty",
+	"shared_projection_intents_projection_epoch",
+	"shared_projection_intents_repo_dep_epoch_idx",
 }

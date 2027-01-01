@@ -40,6 +40,10 @@ ALTER TABLE shared_projection_intents
 ALTER TABLE shared_projection_intents
     ADD COLUMN IF NOT EXISTS first_code_call_shortfall_at TIMESTAMPTZ NULL;
 ALTER TABLE shared_projection_intents
+    ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ NULL;
+ALTER TABLE shared_projection_intents
+    ADD COLUMN IF NOT EXISTS projection_epoch INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shared_projection_intents
     ADD COLUMN IF NOT EXISTS is_refresh_intent BOOLEAN NOT NULL
     GENERATED ALWAYS AS (COALESCE(payload->>'action' = 'refresh', false)) STORED;
 CREATE INDEX IF NOT EXISTS shared_projection_intents_repo_run_idx
@@ -76,6 +80,9 @@ CREATE INDEX IF NOT EXISTS shared_projection_intents_domain_unhashed_refresh_pri
     WHERE completed_at IS NULL AND partition_hash IS NULL;
 CREATE INDEX IF NOT EXISTS shared_projection_intents_pending_idx
     ON shared_projection_intents (projection_domain, completed_at, created_at);
+CREATE INDEX IF NOT EXISTS shared_projection_intents_repo_dep_epoch_idx
+    ON shared_projection_intents (projection_epoch, acceptance_unit_id, created_at DESC, intent_id DESC)
+    WHERE projection_domain = 'repo_dependency' AND completed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS shared_projection_partition_leases (
     projection_domain TEXT NOT NULL,

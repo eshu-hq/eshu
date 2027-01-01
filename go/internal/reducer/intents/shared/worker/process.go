@@ -71,6 +71,7 @@ type PartitionProcessResult struct {
 	// pending because their scope generation still exists (#7853). They are
 	// never drained; a steady count means a writer is emitting torn intents.
 	AbsentAcceptanceTornWrites        int
+	ReopenedStaleEpochIntents         int
 	BlockedReadiness                  int
 	MaxIntentWaitSeconds              float64
 	MaxBlockedIntentWaitSeconds       float64

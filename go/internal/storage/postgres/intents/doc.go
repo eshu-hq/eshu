@@ -5,11 +5,12 @@
 // bounded-unit acceptance rows, same-generation repo-dependency replacements,
 // and unroutable intent quarantine rows in PostgreSQL.
 //
-// SharedIntentStore owns reads, batched multi-row upserts, completion marking,
-// shortfall anchoring, completion-history and refresh-fence queries,
-// first-projection and superseded/absent/covered-successor generation probes,
-// and locked-write-batch partition lease claim and release over
-// shared_projection_intents and shared_projection_partition_leases.
+// SharedIntentStore owns reads, batched multi-row upserts, completion marking
+// (including monotonic projection_epoch stamping and idle stale-epoch reopen
+// for repo_dependency upgrades), shortfall anchoring, completion-history and
+// refresh-fence queries, first-projection and superseded/absent/covered-successor
+// generation probes, and locked-write-batch partition lease claim and release
+// over shared_projection_intents and shared_projection_partition_leases.
 //
 // SharedProjectionAcceptanceStore owns advance-only bounded-unit acceptance
 // upserts, single-key and batched UNNEST lookups, and planner-estimated row

@@ -484,3 +484,45 @@ func partitionKeyForTestPartition(t *testing.T, wantPartition, partitionCount in
 	t.Fatalf("could not find partition key for partition %d of %d", wantPartition, partitionCount)
 	return ""
 }
+
+func TestProcessPartitionLeavesReopenedStaleEpochIntentsZeroForGenericDomains(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2027, time.January, 1, 21, 0, 0, 0, time.UTC)
+	lease := &stubLeaseManager{claimResult: true}
+	reader := &stubSharedIntentReader{}
+	writer := &stubEdgeWriter{}
+	cfg := worker.PartitionProcessorConfig{
+		Domain:         reducercontract.DomainDocumentationEdges,
+		PartitionID:    0,
+		PartitionCount: 1,
+		LeaseOwner:     "worker-test",
+		LeaseTTL:       time.Minute,
+		BatchLimit:     10,
+	}
+	res, err := worker.ProcessPartitionOnce(
+		context.Background(),
+		now,
+		cfg,
+		lease,
+		reader,
+		writer,
+		func(model.AcceptanceKey) (string, bool) { return "", false },
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("ProcessPartitionOnce() error = %v", err)
+	}
+	if !res.LeaseAcquired {
+		t.Fatal("LeaseAcquired = false, want true")
+	}
+	if res.ReopenedStaleEpochIntents != 0 {
+		t.Fatalf("ReopenedStaleEpochIntents = %d, want 0 for non-epoch generic partition drain", res.ReopenedStaleEpochIntents)
+	}
+}

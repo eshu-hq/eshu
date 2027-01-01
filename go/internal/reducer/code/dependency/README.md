@@ -5,7 +5,8 @@
 Owns repository-level code-import edge materialization, documentation and
 rationale edge materialization, submodule pin edge materialization, and the
 repo-dependency shared-projection runner (acceptance gate, cycle/replay
-handling, lease quarantine, and telemetry).
+handling, `RepoDependencyProjectionEpoch` completion stamping and idle
+stale-epoch backfill on partition 0, lease quarantine, and telemetry).
 
 See `doc.go` for the package contract.
 

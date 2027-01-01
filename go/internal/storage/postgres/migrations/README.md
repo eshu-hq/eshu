@@ -111,6 +111,16 @@ definitions plus one committed deferred-variant body:
   YAML-admitted Salt configs (`*.yaml` / `*.yml`); non-YAML
   `master.d/*.conf` and extensionless `master` files remain raw_text. No
   new `fact_records` payload JSONB index is added.
+- `030_shared_projection_intents_projection_epoch.sql` -- catalog-only
+  `ALTER TABLE shared_projection_intents ADD COLUMN IF NOT EXISTS projection_epoch INTEGER NOT NULL DEFAULT 0`
+  tracking the graph-write projection epoch of completed intents so runners can
+  auto-reproject existing acceptance units after Cypher/projection-only fixes
+  without mutating upstream intent payloads.
+- `031_shared_projection_intents_repo_dep_epoch_idx.sql` -- sole concurrent
+  partial index `shared_projection_intents_repo_dep_epoch_idx` over completed
+  `repo_dependency` rows `(projection_epoch, acceptance_unit_id, created_at DESC, intent_id DESC)`
+  so steady-state idle probes at `projection_epoch < N` hit 0 rows with zero
+  heap fetches.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

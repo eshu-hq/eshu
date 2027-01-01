@@ -27,8 +27,11 @@ stay in `go/internal/storage/postgres`).
 ## Exported surface
 
 - `SharedIntentStore`, `NewSharedIntentStore`, `SharedIntentFilter`,
-  `SharedIntentSchemaSQL` — intent reads, batched upserts, completion marking,
-  history/fence queries, generation probes, and partition lease claim/release.
+  `SharedIntentSchemaSQL`, `ListStaleEpochRepoDepCandidatesSQL` — intent reads,
+  batched upserts, completion marking (with monotonic `projection_epoch`
+  stamping via `MarkIntentsCompletedWithEpoch`), bounded stale-epoch reopen
+  (`ReopenStaleEpochIntents`), history/fence queries, generation probes, and
+  partition lease claim/release.
 - `SharedProjectionAcceptanceStore`, `NewSharedProjectionAcceptanceStore`,
   `SharedProjectionAcceptance`, `SharedProjectionAcceptanceSchemaSQL` —
   advance-only acceptance upserts, single/batched lookups, and row estimates.
@@ -88,8 +91,8 @@ See `doc.go` for the full godoc contract.
   pruning rows, rolling back and retrying on a wider lock set rather than
   locking incrementally.
 - `SharedIntentStore.UpsertIntents` preserves existing `completed_at` values via
-  `COALESCE`; only explicit retract reopening or rebuild reset clears
-  `completed_at`.
+  `COALESCE`; only explicit retract reopening, rebuild reset, or stale-epoch
+  backfill (`ReopenStaleEpochIntents`) clears `completed_at`.
 
 ## Related docs
 

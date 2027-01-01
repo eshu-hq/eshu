@@ -30,6 +30,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
@@ -442,6 +443,12 @@ func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 	}
 	if service.RepoDependencyProjectionRunner == nil {
 		t.Fatal("buildReducerService() repo dependency projection runner = nil, want non-nil")
+	}
+	if got := service.RepoDependencyProjectionRunner.ProjectionEpoch; got != dependency.RepoDependencyProjectionEpoch {
+		t.Fatalf("buildReducerService() repo dependency projection epoch = %d, want %d", got, dependency.RepoDependencyProjectionEpoch)
+	}
+	if service.RepoDependencyProjectionRunner.StaleEpochReopener == nil {
+		t.Fatal("buildReducerService() repo dependency stale-epoch reopener = nil, want non-nil")
 	}
 	if service.CrossScopeCompletionRunner == nil {
 		t.Fatal("buildReducerService() cross-scope completion runner = nil, want non-nil")

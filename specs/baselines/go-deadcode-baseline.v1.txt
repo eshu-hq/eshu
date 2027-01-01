@@ -1464,7 +1464,7 @@ internal/storage/postgres/ingestion/producer_activation.go:187:6: unreachable fu
 internal/storage/postgres/ingestion/reopen/owed_sql.go:26:6: unreachable func: DeferredMaintenanceReopenOwedSchemaSQL
 internal/storage/postgres/intents/acceptance.go:186:6: unreachable func: SharedProjectionAcceptanceSchemaSQL
 internal/storage/postgres/intents/acceptance_writer.go:36:6: unreachable func: NewSharedIntentAcceptanceWriter
-internal/storage/postgres/intents/store.go:97:6: unreachable func: SharedIntentSchemaSQL
+internal/storage/postgres/intents/store.go:104:6: unreachable func: SharedIntentSchemaSQL
 internal/storage/postgres/intents/unroutable.go:95:6: unreachable func: SharedProjectionUnroutableIntentSchemaSQL
 internal/storage/postgres/liveness/graph_endpoint_presence.go:142:6: unreachable func: GraphEndpointPresenceSchemaSQL
 internal/storage/postgres/liveness/identity_epoch_cache_wait.go:354:30: unreachable func: IdentityEpochCache.inFlightProbeWaiters

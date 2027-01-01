@@ -65,8 +65,12 @@ type RepoDependencyProjectionRunner struct {
 	// target repos, so an intent drained before either side commits is lost
 	// silently. Nil preserves the pre-#6184 behavior.
 	CanonicalQuiescence CanonicalCodeQuiescenceChecker
-	Config              RepoDependencyProjectionRunnerConfig
-	Wait                func(context.Context, time.Duration) error
+	// ProjectionEpoch is the target repo_dependency graph-write epoch stamped on
+	// completed intents. Zero disables epoch stamping and stale-epoch reopening.
+	ProjectionEpoch    int
+	StaleEpochReopener RepoDependencyStaleEpochReopener
+	Config             RepoDependencyProjectionRunnerConfig
+	Wait               func(context.Context, time.Duration) error
 
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -129,12 +133,12 @@ func (r *RepoDependencyProjectionRunner) runSerial(ctx context.Context) error {
 			consecutiveEmpty = 0
 			continue
 		}
-		// A quiescence-blocked cycle is neither work nor idleness: the lane
-		// is held shut by the canonical-code gate, so reset the empty
-		// backoff and re-poll at the base interval instead of backing off
-		// into a sleep that delays post-quiescence recovery. Mirrors the
-		// code-call lane's BlockedReadiness branch.
-		if result.BlockedReadiness > 0 {
+		// A quiescence-blocked cycle or stale-epoch backfill reopen is neither
+		// ordinary drain work nor idleness: reset the empty backoff and re-poll
+		// at the base interval instead of backing off into a sleep that delays
+		// recovery or epoch backfill. Mirrors the code-call lane's
+		// BlockedReadiness branch.
+		if result.BlockedReadiness > 0 || result.ReopenedStaleEpochIntents > 0 {
 			consecutiveEmpty = 0
 			if err := r.wait(ctx, r.Config.pollInterval()); err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -253,6 +257,11 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	}
 	if acceptanceUnitID == "" {
 		result.LeaseAcquired = true
+		reopened, reopenErr := r.reopenStaleEpochWork(workCtx, now)
+		if reopenErr != nil {
+			return result, r.quarantineLease(errors.Join(reopenErr, stopHeartbeat()))
+		}
+		result.ReopenedStaleEpochIntents = reopened
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			return result, r.failCycle(ctx, heartbeatErr, &releaseLease)
 		}
