@@ -82,6 +82,36 @@ func TestCosignProvenanceVerifierSignsPayloadSchemaRefs(t *testing.T) {
 	}
 }
 
+func TestCosignProvenanceVerifierBindsRulePackAnnotations(t *testing.T) {
+	cosignPath, logPath := writeFakeCosign(t)
+	verifier := CosignProvenanceVerifier{Command: cosignPath}
+	requirement := ProvenanceRequirement{
+		CertificateIdentity: "https://github.com/eshu-hq/eshu/.github/workflows/release.yml@refs/tags/v0.1.0",
+		OIDCIssuer:          "https://token.actions.githubusercontent.com",
+	}
+
+	if err := verifier.VerifyProvenance(context.Background(), validRulePack(), requirement); err != nil {
+		t.Fatalf("VerifyProvenance() error = %v, want nil", err)
+	}
+
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile() error = %v, want nil", err)
+	}
+	log := string(logBytes)
+	for _, want := range []string{
+		"-a eshu.component.type=rule-pack",
+		"-a eshu.component.consumed-facts=aws_resource:1.0.0",
+		"-a eshu.component.emitted-graph=nodes=S3Bucket;edges=LOGS_TO;findings=",
+		"-a eshu.component.conformance-schema=correlation-dsl",
+		validRulePack().Spec.Artifacts[0].Image,
+	} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("cosign args missing %q:\n%s", want, log)
+		}
+	}
+}
+
 func TestCosignProvenanceVerifierClassifiesSignatureFailure(t *testing.T) {
 	cosignPath, _ := writeFakeCosign(t)
 	t.Setenv("COSIGN_FAIL_VERIFY", "1")

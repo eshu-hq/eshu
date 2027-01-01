@@ -22,5 +22,10 @@
 // is reported to an optional GrantObserver at the install, readback, and
 // activation stages (the extension host adds emission), classified into a
 // closed set of reasons by ClassifyEmission; observation never changes the
-// admission outcome.
+// admission outcome. Manifests admit componentType collector and rule-pack;
+// reducer is reserved and fails closed until ADR-007 Decision Gate 3.
+// Rule-pack manifests require a digest-pinned bundle, a correlation-dsl
+// conformance proof, consumedFacts, emittedGraph, and a publisher-namespace
+// component ID. They reject collector-only emittedFacts, collectorKinds, and
+// runtime. Index membership never grants runtime trust.
 package component

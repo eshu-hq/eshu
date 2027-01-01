@@ -65,6 +65,9 @@ const (
 	// ErrorCodeGrantNotFound identifies a grant operation naming a producer
 	// grant absent from the registry.
 	ErrorCodeGrantNotFound ErrorCode = "grant_not_found"
+	// ErrorCodeReservedComponentType identifies a reserved component type
+	// that core refuses until its decision gate opens.
+	ErrorCodeReservedComponentType ErrorCode = "reserved_component_type"
 )
 
 // Error carries a stable component-manager error code and a sanitized message.

@@ -66,6 +66,7 @@ Every file in `docs/internal/design/` must belong to one of three categories:
 | MCP router | [8759-mcp-core-router-tool-set.md](design/8759-mcp-core-router-tool-set.md) | Core MCP router tool set and prompt-budget discipline. |
 | Repo ecosystem | [eshu-ecosystem-repository-migration.md](design/eshu-ecosystem-repository-migration.md) | Satellite repository extraction and deployment boundary contract. |
 | Ecosystem scaling | [ecosystem-scaling-architecture.md](design/ecosystem-scaling-architecture.md) | ADR-007: scaling boundaries for collectors, parsers, three-tier reducers, storage writers, and repo governance. |
+| Reducer SDK | [reducer-sdk-v1alpha1-spec.md](design/reducer-sdk-v1alpha1-spec.md) | Gated Tier-3 NDJSON reducer plugin protocol, ReducerGrant, sandbox quotas, and GA unlock criteria. |
 | Naming conventions | [naming-remediation.md](design/naming-remediation.md) | Cross-package naming and stutter-prevention rules. |
 | Logging & signals | [observability-standards.md](design/observability-standards.md) | Cross-service structured logging and signal standards. |
 

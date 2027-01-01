@@ -110,6 +110,12 @@ func registerComponentExtensionInstruments(meter metric.Meter, inst *Instruments
 	); err != nil {
 		return fmt.Errorf("register ExtensionExecutionAborts counter: %w", err)
 	}
+	if inst.ComponentExtensionFactQuotaAborts, err = meter.Int64Counter(
+		"eshu_dp_component_extension_fact_quota_aborts_total",
+		metric.WithDescription("Component-extension generations aborted because emission would exceed the effective facts-per-generation quota, by closed collector_kind"),
+	); err != nil {
+		return fmt.Errorf("register ComponentExtensionFactQuotaAborts counter: %w", err)
+	}
 	if inst.AWSCarryForwardSlices, err = meter.Int64Counter(
 		"eshu_dp_aws_carry_forward_slices_total",
 		metric.WithDescription("AWS service/region slices whose loader failed transiently, and posture reads cut short, in a component-extension claim, by failure_class (the warning's error class) and outcome (carried, expired, no_predecessor, no_source_rows, grant_denied, source_changed); a carried slice's predecessor rows are handed to the new generation's commit (a source_changed on the same slice means they did not commit), and an expired slice or cut carried nothing because rows were past the carry bound, so they retract"),

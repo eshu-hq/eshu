@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // collectorSDKProtocolV1Alpha3 is the paged collector extension wire
@@ -254,6 +255,9 @@ func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner,
 		}
 		if call.AWSReadTimings != nil {
 			relay.awsReadTimings = mergeAWSReadTimings(relay.awsReadTimings, call.AWSReadTimings)
+		}
+		if err := s.enforceFactQuota(ctx, scope.CollectorKind(pending.Claim.CollectorKind), len(facts)+len(call.Result.Facts)); err != nil {
+			return sdkcollector.Result{}, nil, err
 		}
 		facts = append(facts, call.Result.Facts...)
 		statuses = append(statuses, call.Result.Statuses...)

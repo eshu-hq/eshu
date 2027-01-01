@@ -3,7 +3,7 @@
 
 // Package contract provides reusable fact-shape contract test helpers that
 // any collector package can import to assert its emitted facts match the
-// declared contract in specs/collector_fact_contract.v1.yaml.
+// declared contract generated from specs/fact-kind-registry.v1.yaml.
 //
 // The helpers cover two concerns: fact-kind membership (emitted kinds must
 // be a subset of declared kinds) and required payload keys (every declared

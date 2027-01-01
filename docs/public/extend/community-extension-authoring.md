@@ -76,7 +76,7 @@ After scaffolding:
    - downstream reducer, projector, or query consumer contract
 3. Write the manifest. The first component manifest API is
    `eshu.dev/v1alpha1`, `kind: ComponentPackage`, and
-   `spec.componentType: collector`. Required fields and local trust behavior are
+   `spec.componentType: collector` or `rule-pack`. Required fields and local trust behavior are
    defined in [Component Package Manager](../reference/component-package-manager.md).
 4. Verify the manifest locally:
 

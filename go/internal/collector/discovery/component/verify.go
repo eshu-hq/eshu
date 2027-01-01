@@ -89,6 +89,15 @@ const (
 	// IssuePlaceholderPublicationMetadata reports placeholder-only metadata on
 	// an entry claiming published marketplace readiness.
 	IssuePlaceholderPublicationMetadata IssueCode = "placeholder_publication_metadata"
+	// IssueUnsupportedComponentType reports a componentType outside the
+	// admitted discovery set.
+	IssueUnsupportedComponentType IssueCode = "unsupported_component_type"
+	// IssueReservedComponentType reports the reserved reducer component type.
+	IssueReservedComponentType IssueCode = "reserved_component_type"
+	// IssueUngrantedNamespace reports a rule-pack whose component ID sits
+	// outside the publisher namespace. Index membership never grants runtime
+	// trust; this check only keeps discovery metadata coherent.
+	IssueUngrantedNamespace IssueCode = "ungranted_namespace"
 )
 
 // Index is the top-level static community extension index document.
@@ -111,6 +120,8 @@ type Entry struct {
 	ComponentType      string             `yaml:"componentType" json:"componentType"`
 	CollectorKinds     []string           `yaml:"collectorKinds" json:"collectorKinds"`
 	EmittedFacts       []FactClaim        `yaml:"emittedFacts" json:"emittedFacts"`
+	ConsumedFacts      []FactClaim        `yaml:"consumedFacts,omitempty" json:"consumedFacts,omitempty"`
+	EmittedGraph       EmittedGraph       `yaml:"emittedGraph,omitempty" json:"emittedGraph,omitempty"`
 	ConsumerContracts  ConsumerContracts  `yaml:"consumerContracts" json:"consumerContracts"`
 	Telemetry          Telemetry          `yaml:"telemetry" json:"telemetry"`
 	Source             SourceRef          `yaml:"source" json:"source"`
@@ -128,10 +139,19 @@ type ArtifactRef struct {
 }
 
 // FactClaim declares an emitted fact family claimed by an index entry.
+// Rule-pack consumedFacts reuse Kind and SchemaVersions; SourceConfidence is
+// unused for consumed facts.
 type FactClaim struct {
 	Kind             string   `yaml:"kind" json:"kind"`
 	SchemaVersions   []string `yaml:"schemaVersions" json:"schemaVersions"`
 	SourceConfidence []string `yaml:"sourceConfidence" json:"sourceConfidence"`
+}
+
+// EmittedGraph declares the graph intents a rule-pack entry may propose.
+type EmittedGraph struct {
+	Nodes    []string `yaml:"nodes,omitempty" json:"nodes,omitempty"`
+	Edges    []string `yaml:"edges,omitempty" json:"edges,omitempty"`
+	Findings []string `yaml:"findings,omitempty" json:"findings,omitempty"`
 }
 
 // ConsumerContracts declares downstream consumers required by an entry.
@@ -266,11 +286,16 @@ func (v *indexVerifier) validateEntry(index int, entry Entry) {
 		v.add(IssueMissingMetadata, prefix+".version", componentID, "version is required")
 	}
 	v.validateRequiredEntryShape(prefix, componentID, entry)
+	v.validateComponentType(prefix, componentID, entry)
 	v.validateChannel(prefix, componentID, entry.LifecycleChannel)
 	v.validateDigest(prefix+".manifestDigest", componentID, entry.ManifestDigest)
 	v.validateArtifacts(prefix, componentID, entry.Artifacts)
-	v.validateFacts(prefix, componentID, entry.EmittedFacts)
-	v.validateConsumerContracts(prefix, componentID, entry.ConsumerContracts)
+	if strings.TrimSpace(entry.ComponentType) == "rule-pack" {
+		v.validateRulePack(prefix, componentID, entry)
+	} else if strings.TrimSpace(entry.ComponentType) == "collector" || strings.TrimSpace(entry.ComponentType) == "" {
+		v.validateFacts(prefix, componentID, entry.EmittedFacts)
+		v.validateConsumerContracts(prefix, componentID, entry.ConsumerContracts)
+	}
 	v.validateConformance(prefix, componentID, entry.Conformance)
 	v.validatePublication(prefix, componentID, entry)
 	if strings.TrimSpace(entry.Review.PR) == "" {
@@ -288,7 +313,7 @@ func (v *indexVerifier) validateRequiredEntryShape(prefix, componentID string, e
 	if strings.TrimSpace(entry.ComponentType) == "" {
 		v.add(IssueMissingMetadata, prefix+".componentType", componentID, "componentType is required")
 	}
-	if len(entry.CollectorKinds) == 0 {
+	if strings.TrimSpace(entry.ComponentType) != "rule-pack" && len(entry.CollectorKinds) == 0 {
 		v.add(IssueMissingMetadata, prefix+".collectorKinds", componentID, "at least one collector kind is required")
 	}
 	if strings.TrimSpace(entry.Telemetry.MetricsPrefix) == "" {
@@ -429,6 +454,8 @@ func (v *indexVerifier) validateConsumerContracts(prefix, componentID string, co
 func (v *indexVerifier) validateConformance(prefix, componentID string, proof ConformanceProof) {
 	if strings.TrimSpace(proof.SchemaVersion) == "" {
 		v.add(IssueMissingConformanceProof, prefix+".conformance.schemaVersion", componentID, "conformance proof schema version is required")
+	} else if strings.TrimSpace(proof.SchemaVersion) != proof.SchemaVersion {
+		v.add(IssueMissingConformanceProof, prefix+".conformance.schemaVersion", componentID, "conformance proof schema version must be canonical without surrounding whitespace")
 	}
 	if strings.TrimSpace(proof.Status) == "" {
 		v.add(IssueMissingConformanceProof, prefix+".conformance.status", componentID, "conformance proof status is required")

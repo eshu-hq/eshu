@@ -39,6 +39,9 @@ spans, logs, or status fields.
 
 - Index membership never bypasses disabled, allowlist, strict, revocation, or
   compatible-core checks in the component package manager.
+- `componentType: rule-pack` entries need a digest-pinned bundle, consumed
+  facts, emitted graph intents, a `correlation-dsl` proof, and a publisher
+  namespace match. `componentType: reducer` is reserved and rejected.
 - Artifact references must be digest pinned; mutable tags are metadata failures,
   not warnings.
 - Two entries cannot claim the same fact kind in the v1 index.

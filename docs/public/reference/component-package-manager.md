@@ -436,7 +436,7 @@ Required manifest fields:
 | `metadata.id` / `metadata.publisher` | Lowercase identifier with no leading or trailing whitespace; padded values fail validation, never trimmed; collector kinds and fact kinds follow the same rule. Revocation and allowlists match them exactly. |
 | `metadata.version` | Semantic version. |
 | `spec.compatibleCore` | Core version range. Release builds enforce it; local `dev` builds parse it but skip release comparison. |
-| `spec.componentType` | Currently only `collector`. |
+| `spec.componentType` | `collector` or `rule-pack`. `reducer` is reserved and fails closed until ADR-007 Decision Gate 3. |
 | `spec.collectorKinds` | One or more collector-family identifiers. |
 | `spec.runtime.sdkProtocol` | Collector SDK wire protocol. The first supported value is `collector-sdk/v1alpha1`. |
 | `spec.runtime.adapter` | Host adapter shape. The first supported values are `oci` and `process`. |
@@ -444,7 +444,7 @@ Required manifest fields:
 | `spec.emittedFacts[]` | Fact kind, optional payload schema shape, schema versions, and source-confidence values emitted by the component. |
 | `spec.consumerContracts.reducer.phases` | Reducer phase contracts the emitted fact kinds need. |
 | `spec.telemetry.metricsPrefix` | Component-owned metric prefix, when the component emits metrics. |
-| `spec.quotas` | Optional per-component governance bounds: `maxGenerationsPerHour` and `maxFactsPerGeneration` (each at least 1 when set; absent means unlimited). The manifest declares the author's defaults; the operator override wins per field. Only `maxGenerationsPerHour` is enforced at claim-grant time today, per (component, scope) per hour — each scope row independently allows up to the limit, so a component with items in N scopes can grant up to N times the limit per hour (throttled even on an idle system, with `eshu_dp_workflow_claim_quota_exceeded_total` counting blocks); `maxFactsPerGeneration` is declared and validated but not yet runtime-enforced. |
+| `spec.quotas` | Optional per-component governance bounds: `maxGenerationsPerHour` and `maxFactsPerGeneration` (each at least 1 when set; absent means unlimited). The manifest declares the author's defaults; the operator override wins per field. `maxGenerationsPerHour` is enforced at claim-grant time, per (component, scope) per hour. `maxFactsPerGeneration` is enforced fail-closed at extension-host emission: the host counts facts across pages and aborts before exceeding the cap, committing zero facts. |
 
 Artifacts must be digest-pinned with a SHA256 digest. Mutable tags and short
 or malformed digests are rejected.

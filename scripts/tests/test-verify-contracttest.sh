@@ -95,4 +95,17 @@ if ! rg -q 'stale' /tmp/eshu-contracttest-stale.err; then
   exit 1
 fi
 
+# Verify collector-fact-contract generator and verifier stay in sync with the
+# committed fact-kind registry.
+"${repo_root}/scripts/verify/collector-fact-contract.sh" >/tmp/eshu-collector-fact-contract-verify.out
+regen_spec="${tmp_root}/collector_fact_contract.v1.yaml"
+ESHU_CONTRACTTEST_REPO_ROOT="$repo_root" \
+  ESHU_CONTRACTTEST_GO_DIR="${repo_root}/go" \
+  ESHU_CONTRACTTEST_SPEC="$regen_spec" \
+  "${repo_root}/scripts/generate/collector-fact-contract.sh" >/tmp/eshu-collector-fact-contract-generate.out
+if ! cmp -s "$regen_spec" "${repo_root}/specs/collector_fact_contract.v1.yaml"; then
+  printf 'generate/collector-fact-contract.sh output drifted from committed specs/collector_fact_contract.v1.yaml\n' >&2
+  exit 1
+fi
+
 printf 'test-verify-contracttest tests passed\n'

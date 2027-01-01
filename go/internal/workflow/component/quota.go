@@ -12,9 +12,10 @@ import "fmt"
 // generations-per-hour bound is enforced at claim-grant time today, per
 // (component, scope) per hour: each scope row independently allows up to
 // the limit, so a component with items in N scopes can grant up to N times
-// the limit per hour. No per-generation emitted-fact counter exists yet, so
-// the facts bound is declared and validated but not runtime-enforced
-// (follow-up on #8471).
+// the limit per hour. The facts-per-generation bound is enforced fail-closed
+// at extension-host emission after Quota.Resolve applies the operator
+// override: a generation that would exceed the effective cap aborts before
+// any excess fact is committed.
 type Quota struct {
 	MaxFactsPerGeneration *int `yaml:"maxFactsPerGeneration,omitempty" json:"maxFactsPerGeneration,omitempty"`
 	MaxGenerationsPerHour *int `yaml:"maxGenerationsPerHour,omitempty" json:"maxGenerationsPerHour,omitempty"`

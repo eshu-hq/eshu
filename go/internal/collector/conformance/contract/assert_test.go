@@ -65,3 +65,20 @@ func TestEnvelopeCounts(t *testing.T) {
 		t.Errorf("aws_relationship count = %d, want 1", counts[cloud.AWSRelationshipFactKind])
 	}
 }
+
+func TestGeneratedContractsIncludeAWS(t *testing.T) {
+	contracts := Contracts()
+	if len(contracts) == 0 {
+		t.Fatal("Contracts() returned empty slice")
+	}
+	foundAWS := false
+	for _, c := range contracts {
+		if c.CollectorKind == "aws" && len(c.FactKinds) > 0 {
+			foundAWS = true
+			break
+		}
+	}
+	if !foundAWS {
+		t.Fatal("Contracts() missing generated aws collector contract")
+	}
+}

@@ -12,8 +12,8 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | --- | --- | --- |
 | [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 78 |
 | [Runtime and storage](env-registry/runtime-and-storage.md) | Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. | 81 |
-| [Reducer and projection](env-registry/reducer-and-projection.md) | The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. | 207 |
-| [Ingester and collector framework](env-registry/collectors-platform.md) | The ingester's git collector, the component package manager, and the component-extension collector. | 89 |
+| [Reducer and projection](env-registry/reducer-and-projection.md) | The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. | 206 |
+| [Ingester and collector framework](env-registry/collectors-platform.md) | The ingester's git collector, the component package manager, and the component-extension collector. | 90 |
 
 ## Subsystems
 
@@ -24,8 +24,8 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | [`backend-conformance`](env-registry/runtime-and-storage.md#backend-conformance) | 10 | Runtime and storage |
 | [`collector`](env-registry/collectors-platform.md#collector) | 63 | Ingester and collector framework |
 | [`collector-component-extension`](env-registry/collectors-platform.md#collector-component-extension) | 15 | Ingester and collector framework |
-| [`component`](env-registry/collectors-platform.md#component) | 11 | Ingester and collector framework |
-| [`coordinator`](env-registry/reducer-and-projection.md#coordinator) | 25 | Reducer and projection |
+| [`component`](env-registry/collectors-platform.md#component) | 12 | Ingester and collector framework |
+| [`coordinator`](env-registry/reducer-and-projection.md#coordinator) | 24 | Reducer and projection |
 | [`graph`](env-registry/runtime-and-storage.md#graph) | 21 | Runtime and storage |
 | [`mcp`](env-registry/api-and-auth.md#mcp) | 10 | API, auth, and MCP |
 | [`postgres`](env-registry/runtime-and-storage.md#postgres) | 28 | Runtime and storage |

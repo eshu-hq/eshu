@@ -7,6 +7,7 @@ package component
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -27,6 +28,17 @@ const (
 	// ComponentTypeCollector identifies a component that emits Eshu facts from
 	// an external source of truth.
 	ComponentTypeCollector = "collector"
+	// ComponentTypeRulePack identifies a digest-pinned correlation rule pack
+	// that consumes facts and declares graph intents. Index membership is
+	// discovery-only and never a runtime trust grant.
+	ComponentTypeRulePack = "rule-pack"
+	// ComponentTypeReducer identifies the reserved Tier-3 reducer plugin
+	// type. Manifests that declare it fail closed until ADR-007 Decision
+	// Gate 3 opens.
+	ComponentTypeReducer = "reducer"
+	// CorrelationDSLConformanceSchema is the required conformance proof
+	// schema for rule-pack components.
+	CorrelationDSLConformanceSchema = "correlation-dsl"
 	// CollectorSDKProtocolV1Alpha1 identifies the first out-of-tree collector
 	// SDK wire protocol supported by component manifests.
 	CollectorSDKProtocolV1Alpha1 = "collector-sdk/v1alpha1"
@@ -81,6 +93,9 @@ type Spec struct {
 	Runtime           RuntimeContract   `yaml:"runtime" json:"runtime"`
 	Artifacts         []Artifact        `yaml:"artifacts" json:"artifacts"`
 	EmittedFacts      []FactFamily      `yaml:"emittedFacts" json:"emittedFacts"`
+	ConsumedFacts     []ConsumedFact    `yaml:"consumedFacts,omitempty" json:"consumedFacts,omitempty"`
+	EmittedGraph      EmittedGraph      `yaml:"emittedGraph,omitempty" json:"emittedGraph,omitempty"`
+	Conformance       ConformanceProof  `yaml:"conformance,omitempty" json:"conformance,omitempty"`
 	ConsumerContracts ConsumerContracts `yaml:"consumerContracts" json:"consumerContracts"`
 	Telemetry         Telemetry         `yaml:"telemetry" json:"telemetry"`
 	// Quotas declares the component author's per-component governance
@@ -183,6 +198,9 @@ func decodeManifest(path string) (Manifest, error) {
 		return Manifest{}, WrapError(ErrorCodeInvalidManifest, "decode component manifest", err)
 	}
 	if err := manifest.validateIdentity(); err != nil {
+		if errors.Is(err, ErrReducerComponentReserved) {
+			return Manifest{}, WrapError(ErrorCodeReservedComponentType, err.Error(), err)
+		}
 		return Manifest{}, WrapError(ErrorCodeInvalidManifest, err.Error(), err)
 	}
 	return manifest, nil
@@ -207,9 +225,16 @@ func (m Manifest) ValidateWithGrants(grants []ProducerGrant) error {
 // honoring core-issued producer grants for core-owned fact kinds.
 func (m Manifest) validate(grants []ProducerGrant) error {
 	if err := m.validateIdentity(); err != nil {
-		return err
+		return wrapManifestIdentityError(err)
 	}
 	return m.validateFactFamilies(grants, time.Now().UTC())
+}
+
+func wrapManifestIdentityError(err error) error {
+	if errors.Is(err, ErrReducerComponentReserved) {
+		return WrapError(ErrorCodeReservedComponentType, err.Error(), err)
+	}
+	return err
 }
 
 // validateIdentity checks everything that precedes producer-grant
@@ -236,9 +261,24 @@ func (m Manifest) validateIdentity() error {
 	if strings.TrimSpace(m.Spec.CompatibleCore) == "" {
 		return fmt.Errorf("spec.compatibleCore is required")
 	}
-	if strings.TrimSpace(m.Spec.ComponentType) != ComponentTypeCollector {
-		return fmt.Errorf("spec.componentType must be %q", ComponentTypeCollector)
+	if err := m.Spec.Quotas.Validate(); err != nil {
+		return err
 	}
+	switch strings.TrimSpace(m.Spec.ComponentType) {
+	case ComponentTypeCollector:
+		return m.validateCollectorIdentity()
+	case ComponentTypeRulePack:
+		return m.validateRulePackIdentity()
+	case ComponentTypeReducer:
+		return fmt.Errorf("%w: spec.componentType %q is reserved; Tier-3 reducer plugins stay gated behind ADR-007 Decision Gate 3", ErrReducerComponentReserved, ComponentTypeReducer)
+	case "":
+		return fmt.Errorf("spec.componentType is required")
+	default:
+		return fmt.Errorf("spec.componentType %q is unsupported", m.Spec.ComponentType)
+	}
+}
+
+func (m Manifest) validateCollectorIdentity() error {
 	if len(m.Spec.CollectorKinds) == 0 {
 		return fmt.Errorf("spec.collectorKinds must include at least one collector kind")
 	}
@@ -248,9 +288,6 @@ func (m Manifest) validateIdentity() error {
 		}
 	}
 	if err := m.Spec.Runtime.Validate(); err != nil {
-		return err
-	}
-	if err := m.Spec.Quotas.Validate(); err != nil {
 		return err
 	}
 	if len(m.Spec.Artifacts) == 0 {
@@ -267,6 +304,9 @@ func (m Manifest) validateIdentity() error {
 // validateFactFamilies checks every emitted fact family, honoring the
 // producer grants live at now for core-owned kinds.
 func (m Manifest) validateFactFamilies(grants []ProducerGrant, now time.Time) error {
+	if strings.TrimSpace(m.Spec.ComponentType) != ComponentTypeCollector {
+		return nil
+	}
 	granted := grantedCoreKinds(m.Metadata.ID, m.Metadata.Version, m.Spec.CollectorKinds, grants, now)
 	for _, fact := range m.Spec.EmittedFacts {
 		if err := fact.validate(m.Metadata.ID, granted); err != nil {
