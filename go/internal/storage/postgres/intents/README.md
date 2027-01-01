@@ -27,8 +27,11 @@ stay in `go/internal/storage/postgres`).
 ## Exported surface
 
 - `SharedIntentStore`, `NewSharedIntentStore`, `SharedIntentFilter`,
-  `SharedIntentSchemaSQL` — intent reads, batched upserts, completion marking,
-  history/fence queries, generation probes, and partition lease claim/release.
+  `SharedIntentSchemaSQL`, `ListStaleEpochRepoDepCandidatesSQL` — intent reads,
+  batched upserts, completion marking (with monotonic `projection_epoch`
+  stamping via `MarkIntentsCompletedWithEpoch`), bounded stale-epoch reopen
+  (`ReopenStaleEpochIntents`), history/fence queries, generation probes, and
+  partition lease claim/release.
 - `SharedProjectionAcceptanceStore`, `NewSharedProjectionAcceptanceStore`,
   `SharedProjectionAcceptance`, `SharedProjectionAcceptanceSchemaSQL` —
   advance-only acceptance upserts, single/batched lookups, and row estimates.

@@ -147,7 +147,7 @@ func (r *RepoDependencyProjectionRunner) processAcceptanceUnitWithCache(
 	}
 	if len(processedIDs) > 0 {
 		markCompletedStart := time.Now()
-		affected, err := reader.MarkIntentsCompleted(ctx, processedIDs, now)
+		affected, err := r.markAcceptanceIntentsCompleted(ctx, reader, processedIDs, now)
 		if err != nil {
 			return result, active, writtenGroups, fmt.Errorf("mark repo dependency intents completed: %w", err)
 		}

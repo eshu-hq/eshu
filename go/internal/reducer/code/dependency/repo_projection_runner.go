@@ -65,8 +65,12 @@ type RepoDependencyProjectionRunner struct {
 	// target repos, so an intent drained before either side commits is lost
 	// silently. Nil preserves the pre-#6184 behavior.
 	CanonicalQuiescence CanonicalCodeQuiescenceChecker
-	Config              RepoDependencyProjectionRunnerConfig
-	Wait                func(context.Context, time.Duration) error
+	// ProjectionEpoch is the target repo_dependency graph-write epoch stamped on
+	// completed intents. Zero disables epoch stamping and stale-epoch reopening.
+	ProjectionEpoch    int
+	StaleEpochReopener RepoDependencyStaleEpochReopener
+	Config             RepoDependencyProjectionRunnerConfig
+	Wait               func(context.Context, time.Duration) error
 
 	Tracer      trace.Tracer
 	Instruments *telemetry.Instruments
@@ -125,7 +129,7 @@ func (r *RepoDependencyProjectionRunner) runSerial(ctx context.Context) error {
 			}
 			continue
 		}
-		if result.ProcessedIntents > 0 {
+		if result.ProcessedIntents > 0 || result.ReopenedStaleEpochIntents > 0 {
 			consecutiveEmpty = 0
 			continue
 		}
@@ -253,6 +257,11 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 	}
 	if acceptanceUnitID == "" {
 		result.LeaseAcquired = true
+		reopened, reopenErr := r.reopenStaleEpochWork(workCtx, now)
+		if reopenErr != nil {
+			return result, r.failCycle(ctx, errors.Join(reopenErr, stopHeartbeat()), &releaseLease)
+		}
+		result.ReopenedStaleEpochIntents = reopened
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			return result, r.failCycle(ctx, heartbeatErr, &releaseLease)
 		}

@@ -319,6 +319,8 @@ func newRepoDependencyProjectionRunner(
 			return gatedPrefetch(ctx, intents)
 		},
 		CanonicalQuiescence: observer.NewReducerGraphDrain(database),
+		ProjectionEpoch:     dependency.RepoDependencyProjectionEpoch,
+		StaleEpochReopener:  intentStore,
 		Config:              repoDependencyCfg,
 		Tracer:              tracer,
 		Instruments:         instruments,

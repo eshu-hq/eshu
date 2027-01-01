@@ -484,3 +484,16 @@ func partitionKeyForTestPartition(t *testing.T, wantPartition, partitionCount in
 	t.Fatalf("could not find partition key for partition %d of %d", wantPartition, partitionCount)
 	return ""
 }
+
+func TestPartitionProcessResultTracksReopenedStaleEpochIntents(t *testing.T) {
+	t.Parallel()
+
+	var zero worker.PartitionProcessResult
+	if zero.ReopenedStaleEpochIntents != 0 {
+		t.Fatalf("zero PartitionProcessResult.ReopenedStaleEpochIntents = %d, want 0", zero.ReopenedStaleEpochIntents)
+	}
+	res := worker.PartitionProcessResult{LeaseAcquired: true, ReopenedStaleEpochIntents: 4}
+	if res.ReopenedStaleEpochIntents != 4 {
+		t.Fatalf("ReopenedStaleEpochIntents = %d, want 4", res.ReopenedStaleEpochIntents)
+	}
+}
