@@ -297,7 +297,6 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 	// name (issue #12641), the same kind of signal as Compose and Kustomize
 	// image references, sitting at the top of REFERENCE because exact slug or
 	// repository-name matches fail closed on ambiguity.
-	addCloudFormationConfidenceEntries(entries)
 	entries[EvidenceKindCrossplanePackageInstall] = ConfidenceEntry{
 		Confidence: 0.89, Tier: TierReference,
 		Rationale: "a Crossplane package spec.package path exactly names one package-building repository",
@@ -306,6 +305,7 @@ func addConfigManagementConfidenceEntries(entries map[EvidenceKind]ConfidenceEnt
 		Confidence: 0.88, Tier: TierReference,
 		Rationale: "a Crossplane package dependsOn path exactly names one depended-on package repository",
 	}
+	addCloudFormationConfidenceEntries(entries)
 	// First-party in-tree package manifest dependencies (issue #12707) match
 	// a normalized package coordinate declared in one repository's manifest to
 	// a unique indexed repository declaring ownership of that same coordinate,

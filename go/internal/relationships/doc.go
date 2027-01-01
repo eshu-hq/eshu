@@ -12,6 +12,9 @@
 // CloudFormation extraction is structured-only, consuming parser-emitted
 // cloudformation_resources, cloudformation_cross_stack_imports, and
 // cloudformation_cross_stack_exports (verified against eshu-parser v0.4.0).
+// Cross-stack exports are indexed from the current discovery batch, so
+// multi-repo deferred backfill resolves cross-repo Fn::ImportValue edges while
+// single-repo streaming batches tally and log no_exporter outcomes.
 // Kustomize and Argo CD are structured-preferred: when a file fact in the
 // discovery batch carries structured parsed_file_data for a (repository, path),
 // sibling content facts skip raw YAML fallback dispatch (preserving raw

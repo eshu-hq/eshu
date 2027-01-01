@@ -54,10 +54,10 @@ flowchart TB
 ## Lifecycle / workflow
 
 `DiscoverEvidence` receives `facts.Envelope` and `CatalogEntry` slices.
-`buildEvidenceIndexes` builds `contentIndex` (templated Argo CD
-ApplicationSets), `structuredFileCoverage` (suppressing covered raw YAML
-branches on sibling `content` facts), and `cloudFormationExportIndex`
-(fail-closed cross-stack `Fn::ImportValue` resolution). CloudFormation is
+`buildEvidenceIndexes` builds `contentIndex` (templated Argo CD ApplicationSets),
+`structuredFileCoverage` (suppressing covered raw YAML on sibling `content` facts),
+and batch-scoped `cloudFormationExportIndex` (cross-repo `Fn::ImportValue` via
+multi-repo backfill; single-repo streaming logs `no_exporter`). CloudFormation is
 structured-only (`eshu-parser v0.4.0`). Kustomize and Argo CD suppress raw YAML
 when covered by structured `file` facts (preserving templated ApplicationSets).
 Helm suppresses raw `Chart.yaml` `dependencies` when `helm_charts` is present,

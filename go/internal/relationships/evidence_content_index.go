@@ -7,7 +7,6 @@ import (
 	"path"
 	"strings"
 
-	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -48,13 +47,13 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 	cloudFormationExportIndex,
 ) {
 	contentIndex := make(evidenceContentIndex)
-	coverage := make(structuredFileCoverage)
-	cfnExports := make(cloudFormationExportIndex)
+	var coverage structuredFileCoverage
+	var cfnExports cloudFormationExportIndex
 	// Keys whose ApplicationSet has generator repos, and keys whose raw content
 	// holds a Go template expression. A file in both sets mixes literal and
 	// templated sources, so the raw path must still render the templated ones.
-	generatorAppSets := make(map[structuredFileKey]struct{})
-	templatedContent := make(map[structuredFileKey]struct{})
+	var generatorAppSets map[structuredFileKey]struct{}
+	var templatedContent map[structuredFileKey]struct{}
 
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
@@ -63,6 +62,9 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 		repoID, filePath, content := envelopeContentIdentity(envelope)
 		if repoID != "" && filePath != "" && strings.TrimSpace(content) != "" {
 			if strings.Contains(content, "{{") {
+				if templatedContent == nil {
+					templatedContent = make(map[structuredFileKey]struct{})
+				}
 				templatedContent[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}] = struct{}{}
 			}
 			contentIndex[repoID] = append(contentIndex[repoID], indexedEvidenceFile{
@@ -77,59 +79,84 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 		}
 
 		if filePath != "" {
-			key := structuredFileKey{
-				repoID: repoID,
-				path:   normalizeStructuredCoveragePath(filePath),
-			}
-			flags := coverage[key]
-			if hasStructuredHelmBucket(parsedFileData) {
+			var flags structuredFileFlags
+			hasHelmCharts := hasNonEmptyRawBucket(parsedFileData, "helm_charts")
+			if hasHelmCharts || hasNonEmptyRawBucket(parsedFileData, "helm_values") {
 				flags.helmDeps = true
+				if hasHelmCharts && hasRawHelmHomeAndSources(parsedFileData) {
+					flags.helmHomeAndSources = true
+				}
 			}
-			if hasStructuredHelmHomeAndSources(parsedFileData) {
-				flags.helmHomeAndSources = true
-			}
-			if hasStructuredKustomizeBucket(parsedFileData) {
+			if hasNonEmptyRawBucket(parsedFileData, "kustomize_overlays") {
 				flags.kustomize = true
 			}
-			if hasStructuredArgoCDBucket(parsedFileData) {
+			argoCovered, hasGenAppSet := inspectRawArgoCDBuckets(parsedFileData)
+			if argoCovered {
 				flags.argocd = true
-			}
-			if hasGeneratorApplicationSet(parsedFileData) {
-				generatorAppSets[key] = struct{}{}
 			}
 			if hasStructuredAnsibleBucket(parsedFileData) {
 				flags.ansible = true
 			}
-			if flags.helmDeps || flags.helmHomeAndSources || flags.kustomize || flags.argocd || flags.ansible {
-				coverage[key] = flags
+			if flags.helmDeps || flags.helmHomeAndSources || flags.kustomize || flags.argocd || flags.ansible || hasGenAppSet {
+				key := structuredFileKey{
+					repoID: repoID,
+					path:   normalizeStructuredCoveragePath(filePath),
+				}
+				if hasGenAppSet {
+					if generatorAppSets == nil {
+						generatorAppSets = make(map[structuredFileKey]struct{})
+					}
+					generatorAppSets[key] = struct{}{}
+				}
+				if flags.helmDeps || flags.helmHomeAndSources || flags.kustomize || flags.argocd || flags.ansible {
+					if coverage == nil {
+						coverage = make(structuredFileCoverage)
+					}
+					prev := coverage[key]
+					prev.helmDeps = prev.helmDeps || flags.helmDeps
+					prev.helmHomeAndSources = prev.helmHomeAndSources || flags.helmHomeAndSources
+					prev.kustomize = prev.kustomize || flags.kustomize
+					prev.argocd = prev.argocd || flags.argocd
+					prev.ansible = prev.ansible || flags.ansible
+					coverage[key] = prev
+				}
 			}
 		}
 
-		if repoID != "" {
+		if repoID != "" && (hasNonEmptyRawBucket(parsedFileData, "cloudformation_cross_stack_exports") || hasNonEmptyRawBucket(parsedFileData, "cloudformation_outputs")) {
+			if cfnExports == nil {
+				cfnExports = make(cloudFormationExportIndex)
+			}
 			indexCloudFormationExports(cfnExports, repoID, parsedFileData)
 		}
 	}
 	for key := range generatorAppSets {
 		if _, templated := templatedContent[key]; templated {
-			flags := coverage[key]
-			flags.argocd = false
-			coverage[key] = flags
+			if coverage != nil {
+				flags := coverage[key]
+				flags.argocd = false
+				coverage[key] = flags
+			}
 		}
 	}
 	return contentIndex, coverage, cfnExports
 }
 
-// hasGeneratorApplicationSet reports whether parsed_file_data carries an
-// ApplicationSet with generator_source_repos, the shape whose template may
-// mix literal and templated repoURLs.
-func hasGeneratorApplicationSet(parsedFileData map[string]any) bool {
-	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
-	for _, appSet := range appSets {
-		if len(csvValues(appSet.GeneratorSourceRepos)) > 0 {
-			return true
-		}
+func hasNonEmptyRawBucket(parsedFileData map[string]any, key string) bool {
+	raw, ok := parsedFileData[key]
+	if !ok || raw == nil {
+		return false
 	}
-	return false
+	switch v := raw.(type) {
+	case []map[string]any:
+		return len(v) > 0
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	default:
+		return false
+	}
 }
 
 func (c structuredFileCoverage) coversHelm(repoID, filePath string) bool {
@@ -177,28 +204,20 @@ func normalizeStructuredCoveragePath(raw string) string {
 	return cleaned
 }
 
-func hasStructuredHelmBucket(parsedFileData map[string]any) bool {
-	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
-	if len(charts) > 0 {
-		return true
-	}
-	values, _ := factschema.DecodeParsedFileDataHelmValues(parsedFileData)
-	return len(values) > 0
-}
-
-// hasStructuredHelmHomeAndSources reports whether parsed_file_data.helm_charts
-// carries Chart.yaml home and sources metadata. eshu-parser v0.4.0 emits only
-// name, dependencies, and dependency_repositories, so this returns false for
-// v0.4.0 payloads and lets raw Chart.yaml home/sources extraction run while
+// hasRawHelmHomeAndSources reports whether every raw parsed_file_data.helm_charts
+// row carries Chart.yaml home and sources metadata without allocating a typed
+// factschema decode during coverage index construction. eshu-parser v0.4.0 emits
+// only name, dependencies, and dependency_repositories, so this returns false
+// for v0.4.0 payloads and lets raw Chart.yaml home/sources extraction run while
 // still suppressing raw dependency duplication.
-func hasStructuredHelmHomeAndSources(parsedFileData map[string]any) bool {
-	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+func hasRawHelmHomeAndSources(parsedFileData map[string]any) bool {
+	charts := payloadAnyMapSlice(parsedFileData["helm_charts"])
 	if len(charts) == 0 {
 		return false
 	}
 	for _, chart := range charts {
-		_, hasHome := chart.Attributes["home"]
-		_, hasSources := chart.Attributes["sources"]
+		_, hasHome := chart["home"]
+		_, hasSources := chart["sources"]
 		if !hasHome || !hasSources {
 			return false
 		}
@@ -206,29 +225,29 @@ func hasStructuredHelmHomeAndSources(parsedFileData map[string]any) bool {
 	return true
 }
 
-func hasStructuredKustomizeBucket(parsedFileData map[string]any) bool {
-	overlays, _ := factschema.DecodeParsedFileDataKustomizeOverlays(parsedFileData)
-	return len(overlays) > 0
-}
-
-// hasStructuredArgoCDBucket reports whether parsed_file_data carries structured
-// Argo CD Application or non-templated ApplicationSet data covering the file.
-// An ApplicationSet whose generator_source_repos is non-empty while
-// template_source_repos is empty indicates template-only repoURLs
-// (e.g. `{{ .git.repoURL }}`) that eshu-parser omits and that still require
-// content-index template rendering on the raw path.
-func hasStructuredArgoCDBucket(parsedFileData map[string]any) bool {
-	apps, _ := factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
-	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
-	if len(apps) == 0 && len(appSets) == 0 {
-		return false
+// inspectRawArgoCDBuckets inspects raw argocd_applications and
+// argocd_applicationsets buckets in one zero-decode pass, returning whether
+// structured Argo CD coverage holds and whether any ApplicationSet declares
+// generator_source_repos (which may mix literal and templated repoURLs).
+func inspectRawArgoCDBuckets(parsedFileData map[string]any) (covered, hasGenerator bool) {
+	hasApps := hasNonEmptyRawBucket(parsedFileData, "argocd_applications")
+	hasAppSets := hasNonEmptyRawBucket(parsedFileData, "argocd_applicationsets")
+	if !hasApps && !hasAppSets {
+		return false, false
 	}
-	for _, appSet := range appSets {
-		if len(csvValues(appSet.GeneratorSourceRepos)) > 0 && len(csvValues(appSet.TemplateSourceRepos)) == 0 {
-			return false
+	covered = true
+	if !hasAppSets {
+		return true, false
+	}
+	for _, row := range payloadAnyMapSlice(parsedFileData["argocd_applicationsets"]) {
+		if len(csvValues(stringValue(row["generator_source_repos"]))) > 0 {
+			hasGenerator = true
+			if len(csvValues(stringValue(row["template_source_repos"]))) == 0 {
+				covered = false
+			}
 		}
 	}
-	return true
+	return covered, hasGenerator
 }
 
 func indexCloudFormationExports(
