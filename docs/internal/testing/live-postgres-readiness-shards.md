@@ -189,9 +189,10 @@ refit (p75 over eight main runs, 41168142712 through 41237451303), main plans 77
 no failing `k` in 0..120. At `9ffd76a581` the #9519 refit (p75, nine runs) planned 749
 tests (10 defaults, accepted 42, failing 43..51 and 61..69); at `622c948497` the #10108
 refit (p75, runs 41911058891-41952209683) plans 838 (3 defaults), window k=0..120;
-at `48a54ef86c` the #13647 refit (p75, six warm-era runs 53048808122, 53050576980,
-53094148766, 53096337891, 53102423104, 53107649368) plans 1241 tests (1 default),
-window `no failing k in 0..120`.
+at `48a54ef86c` the #13647 refit (p75, eight warm-era runs 53048808122, 53050576980,
+53094148766, 53096337891, 53102423104, 53107649368, 53117341034, 53122516282;
+6->2 holdout max 1.196 on shard 3 and 1.174 on shard 8, granted a one-time
+waiver for #13647; see #13801) plans 1241 tests (1 default), window `no failing k in 0..120`.
 
 Run this
 from the repository root to print the window for the checkout you are on. It
@@ -324,7 +325,7 @@ when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
 **Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed were single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
-Superseded by the #13647 refit, which pooled six successful warm-era `main` workflow runs (53048808122 through 53107649368) that all contain #12017.
+Superseded by the #13647 refit, which pooled eight successful warm-era `main` workflow runs (53048808122 through 53122516282) that all contain #12017.
 
 ### Pooled refit (four or more runs)
 
