@@ -30,10 +30,14 @@ flowchart LR
 | `provenance_prefix` | Required when the pack emits `node_properties`; must pass `generic.ValidateProvenancePrefix`. |
 | `evidence_source` | Defaults to `reducer/rule-pack/<name>`. |
 | `grants` | `node_labels` are the only labels a node output may create; `labels` are labels edges and `node_properties` may reference but never create; `edge_types` are the edge types it may write. |
-| `edges` | Endpoint labels and identity keys per granted edge type. |
+| `edges` | Endpoint labels and identity keys (`source_key`/`source_keys`, `target_key`/`target_keys`) per granted edge type, plus optional `preserve_foreign_target_owner: true` (requires `target_label` in `grants.node_labels`) to fence edge creation/update on target node ownership. |
 | `property_types` | Optional map of graph property name to native Neo4j type (`string`, `bool`, `int`, `string_list`); validated against declared outputs at compile time and parsed fail-closed at write time. |
 | `publish_keyspace`, `publish_phase` | Both or neither. After a successful graph write the handler publishes this canonical-nodes phase so a downstream domain can gate on it. |
 | `retract_nodes` | Defaults to true. Set false for shared identity nodes (`CidrBlock`, `PrefixList`, `SecurityGroupRule`) so one scope cannot delete a node another scope still references. |
+| `delta_retraction` | Optional repository-scoped delta retraction config (`repo_path_fenced` with `repo_property`/`path_property`, or `candidate_paths_whole_repo` with `candidate_paths`) driven by same-snapshot `repository` facts. |
+| `adopt_legacy_owner` | Optional boolean (embedded packs only; rejected fail-closed for external packs) enabling same-`evidence_source` legacy Tier-1 adoption (`rule_pack IS NULL`) on node, edge, and node_properties writes and retracts. Set it only on a pack that succeeds a retired writer with the same `evidence_source`; all 11 bundled AWS packs and both code-metadata packs opt in. |
+| `adopt_unowned_stub_labels` | Optional label list (embedded packs only, requires `adopt_legacy_owner: true`, restricted to granted labels in the closed retired bare-MERGE stub allow-list: `CodeownerTeam`) enabling bare-`NULL`/`NULL` stub adoption on match. |
+| `require_edge_endpoints` | Optional boolean requiring edge writes to use `CountedEdgeWriter` and defer with `NodesNotReadyError` (`rule_pack_nodes_not_ready`) if any submitted edge fails to match its endpoints. |
 
 ## Invariants
 
@@ -50,9 +54,23 @@ flowchart LR
 - The intent's own scope is always read at the intent's generation for every
   input kind. `cross_scope` kinds add only other scopes' active rows, and the
   evaluator (`EvaluateForScope`) keeps `same_scope` inputs to the intent's scope.
-- Node writes set `PreserveForeignOwner`: a matched node another writer owns
-  keeps its properties and provenance, so the scope-fenced node retract never
-  deletes it. Node retracts set `OrphanOnly` (`AND NOT EXISTS { (n)--() }
+- Node and edge writes set `PreserveForeignOwner`: a matched node or edge
+  another writer owns keeps its properties and provenance, so scope- and
+  repo-fenced retracts never delete it. Edges whose manifest binding sets
+  `preserve_foreign_target_owner: true` additionally fence `MERGE` execution
+  on target node ownership (`PreserveForeignTargetOwner`) so no edge is created
+  or stamped onto a foreign-owned or bare-NULL target node while
+  `require_edge_endpoints` still defers only on missing endpoints. Only embedded
+  first-party packs that explicitly set
+  `adopt_legacy_owner: true` set `AdoptLegacyUnpackedOwner` so pre-migration
+  Tier-1 nodes and edges carrying the same `evidence_source` and
+  `rule_pack IS NULL` upgrade cleanly; bare-`NULL`/`NULL` stub adoption
+  (`AdoptUnownedStubOwner`) additionally requires an explicit
+  `adopt_unowned_stub_labels` entry (closed allow-list: `CodeownerTeam`).
+  Without the opt-in every generic writer fence is strict, so unopted embedded
+  packs, foreign writers, and external packs never adopt or delete
+  `rule_pack IS NULL` rows.
+  Node retracts set `OrphanOnly` (`AND NOT EXISTS { (n)--() }
   DELETE n`), so retracting one scope after deleting its own edges never
   cascade-deletes surviving relationships from another scope or writer on a
   shared node.

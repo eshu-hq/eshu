@@ -12,7 +12,8 @@ reader to the `runner.GraphPort` seam (S3).
   its `EdgeWriter.RetractEdges` branch binds.
 - Drives dedicated graph writers (`SemanticEntityWriter`,
   `CodeTaintEvidenceWriter` reading UIDs from Postgres without pruning
-  the ledger until S4 finalize, `RuntimeDeclarationWriter`,
+  the ledger until S4 finalize, `GenericNodeWriter`/`GenericEdgeWriter`
+  for `RuntimeDeclaration` repo-anchored retracts,
   `IncidentRoutingEvidenceWriter`, `ProvenanceEdgeWriter`, and
   `InfrastructurePlatformMaterializer`).
 - Builds and executes the `G5`, `G5f`, `G5w`, `G5s`, `G5p`, and `G6`

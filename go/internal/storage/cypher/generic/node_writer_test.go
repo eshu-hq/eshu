@@ -441,7 +441,7 @@ func TestGenericNodeWriterRetractUsesSequentialExecuteAndScopeFencing(t *testing
 		"MATCH (n:ExternalPrincipal {uid: row.uid})",
 		"n.scope_id IN $scope_ids",
 		"n.evidence_source = $evidence_source",
-		"coalesce(n.rule_pack, $rule_pack) = $rule_pack",
+		"n.rule_pack = $rule_pack",
 		"DETACH DELETE n",
 	} {
 		if !strings.Contains(stmt.Cypher, want) {
@@ -462,7 +462,7 @@ func TestGenericNodeWriterRetractUsesSequentialExecuteAndScopeFencing(t *testing
 		"MATCH (n:ExternalPrincipal)",
 		"WHERE n.scope_id IN $scope_ids",
 		"AND n.evidence_source = $evidence_source",
-		"coalesce(n.rule_pack, $rule_pack) = $rule_pack",
+		"AND n.rule_pack = $rule_pack",
 		"DETACH DELETE n",
 	} {
 		if !strings.Contains(exec2.executeCalls[0].Cypher, want) {
@@ -549,7 +549,7 @@ func TestGenericNodeWriterPreserveForeignOwnerGuardsMatchedNodes(t *testing.T) {
 	// A matched node is only rewritten when its owner equals the row's; the
 	// owner keys themselves are never reassigned on a match.
 	for _, want := range []string{
-		"n.name = CASE WHEN n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, row.rule_pack) = row.rule_pack THEN row.name ELSE n.name END",
+		"n.name = CASE WHEN n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '') THEN row.name ELSE n.name END",
 		"n.scope_id = CASE WHEN n.evidence_source = row.evidence_source",
 		"n.generation_id = CASE WHEN",
 		"n.truth_level = CASE WHEN",
@@ -558,13 +558,10 @@ func TestGenericNodeWriterPreserveForeignOwnerGuardsMatchedNodes(t *testing.T) {
 			t.Errorf("ON MATCH SET missing %q:\n%s", want, onMatch)
 		}
 	}
-	for _, banned := range []string{"SET n.evidence_source =", "\n    n.evidence_source ="} {
+	for _, banned := range []string{"SET n.evidence_source =", "SET n.rule_pack =", "\n    n.evidence_source =", "\n    n.rule_pack ="} {
 		if strings.Contains(onMatch, banned) {
-			t.Errorf("ON MATCH SET must not reassign evidence_source (%q):\n%s", banned, onMatch)
+			t.Errorf("ON MATCH SET must not reassign owner keys (%q):\n%s", banned, onMatch)
 		}
-	}
-	if !strings.Contains(onMatch, "n.rule_pack = CASE WHEN n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, row.rule_pack) = row.rule_pack THEN row.rule_pack ELSE n.rule_pack END") {
-		t.Errorf("ON MATCH SET must stamp rule_pack when adopting a legacy node:\n%s", onMatch)
 	}
 	if refs, _ := graph.UnanalyzedIndexWrites(cypher); len(refs) != 0 {
 		t.Fatalf("UnanalyzedIndexWrites() = %+v, want the guarded shape analyzed", refs)
@@ -578,7 +575,7 @@ func TestGenericNodeWriterPreserveForeignOwnerGuardsMatchedNodes(t *testing.T) {
 		t.Fatalf("RetractNodesByScope() error = %v", err)
 	}
 	retract := exec.executeCalls[len(exec.executeCalls)-1].Cypher
-	if !strings.Contains(retract, "n.evidence_source = $evidence_source") || !strings.Contains(retract, "coalesce(n.rule_pack, $rule_pack) = $rule_pack") {
+	if !strings.Contains(retract, "n.evidence_source = $evidence_source") || !strings.Contains(retract, "n.rule_pack = $rule_pack") {
 		t.Fatalf("retract must fence on evidence_source and rule_pack:\n%s", retract)
 	}
 }
@@ -627,7 +624,7 @@ func TestGenericNodeWriterOrphanOnlyRetractEmitsDeleteWithoutDetach(t *testing.T
 		"MATCH (n:ExternalPrincipal)",
 		"n.scope_id IN $scope_ids",
 		"n.evidence_source = $evidence_source",
-		"coalesce(n.rule_pack, $rule_pack) = $rule_pack",
+		"n.rule_pack = $rule_pack",
 		"AND NOT EXISTS { (n)--() }",
 		"\nDELETE n",
 	} {

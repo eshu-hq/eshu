@@ -34,6 +34,17 @@ const (
 	PropertyTypeStringList = sdkmanifest.PropertyTypeStringList
 )
 
+// Supported manifest delta_retraction modes.
+const (
+	DeltaRetractionRepoPathFenced          = sdkmanifest.DeltaRetractionRepoPathFenced
+	DeltaRetractionCandidatePathsWholeRepo = sdkmanifest.DeltaRetractionCandidatePathsWholeRepo
+)
+
+// DeltaRetraction configures repository-scoped delta-aware retraction for a
+// git-backed rule pack so incremental delta generations never wipe unchanged
+// files while full generations still sweep the whole repository.
+type DeltaRetraction = sdkmanifest.DeltaRetraction
+
 // Manifest lists the packs one directory contributes and the host-side wiring
 // and grants each pack runs under.
 type Manifest = sdkmanifest.Manifest

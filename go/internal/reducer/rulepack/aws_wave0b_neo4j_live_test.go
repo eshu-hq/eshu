@@ -44,7 +44,7 @@ func TestBundledAWSWave0BLiveNeo4j(t *testing.T) {
 		_ = exec.Execute(context.Background(), sourcecypher.Statement{Cypher: `MATCH (n:CidrBlock) WHERE n.scope_id IN $scopes DETACH DELETE n`, Parameters: map[string]any{"scopes": []string{scopeID, "scope-wave0b-b"}}})
 		_ = exec.Execute(context.Background(), sourcecypher.Statement{Cypher: `MATCH (n:PrefixList) WHERE n.scope_id IN $scopes DETACH DELETE n`, Parameters: map[string]any{"scopes": []string{scopeID, "scope-wave0b-b"}}})
 		_ = exec.Execute(context.Background(), sourcecypher.Statement{Cypher: `MATCH (n:SecurityGroupRule) WHERE n.scope_id IN $scopes DETACH DELETE n`, Parameters: map[string]any{"scopes": []string{scopeID, "scope-wave0b-b"}}})
-		_ = exec.Execute(context.Background(), sourcecypher.Statement{Cypher: `MATCH (n:CidrBlock {uid: $uid}) DETACH DELETE n`, Parameters: map[string]any{"uid": "foreign-cidr"}})
+		_ = exec.Execute(context.Background(), sourcecypher.Statement{Cypher: `MATCH (n:CidrBlock) WHERE n.uid IN $uids DETACH DELETE n`, Parameters: map[string]any{"uids": []string{"foreign-cidr", "strict-cidr"}}})
 	})
 
 	run := func(domain reducercontract.Domain, envs []facts.Envelope, entity string) {
@@ -161,6 +161,63 @@ func TestBundledAWSWave0BLiveNeo4j(t *testing.T) {
 	assertCount(`MATCH (n:PrefixList {uid: $uid}) RETURN count(n) AS c`, map[string]any{"uid": prefixUID}, 1)
 	assertCount(`MATCH (n:SecurityGroupRule {uid: $uid}) RETURN count(n) AS c`, map[string]any{"uid": ruleUID}, 1)
 
+	// Strict default: without AdoptLegacyUnpackedOwner the same writers leave
+	// same-evidence_source legacy (rule_pack IS NULL) rows untouched. Runs on
+	// fresh rows before the opt-in leg below, which then cleans them up.
+	if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: `
+MERGE (n:CloudResource {uid: $uid})
+SET n.s3_internet_exposure_scope_id = $scope,
+    n.s3_internet_exposure_evidence_source = 'reducer/s3-internet-exposure',
+    n.s3_internet_exposure_state = 'strict-legacy'
+`, Parameters: map[string]any{"uid": rdsUID, "scope": scopeID}}); err != nil {
+		t.Fatalf("seed strict legacy posture: %v", err)
+	}
+	if err := generic.NewGenericNodePropertyWriter(exec, 500).RetractNodeProperties(ctx, generic.NodePropertyRetractSpec{
+		Label: "CloudResource", IdentityKey: "uid",
+		Properties:       []string{"s3_internet_exposure_state", "s3_internet_exposed", "s3_internet_exposure_reason"},
+		ProvenancePrefix: "s3_internet_exposure_", ScopeIDs: []string{scopeID},
+		EvidenceSource: "reducer/s3-internet-exposure", RulePack: "s3_internet_exposure",
+	}); err != nil {
+		t.Fatalf("strict property retract: %v", err)
+	}
+	assertCount(`MATCH (n:CloudResource {uid: $uid}) WHERE n.s3_internet_exposure_state = 'strict-legacy' RETURN count(n) AS c`, map[string]any{"uid": rdsUID}, 1)
+
+	if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: `
+MATCH (a:CloudResource {uid: $from}), (b:CloudResource {uid: $to})
+MERGE (a)-[e:CAN_ASSUME]->(b)
+SET e.scope_id = $scope, e.evidence_source = 'reducer/iam-can-assume'
+REMOVE e.rule_pack
+`, Parameters: map[string]any{"from": instUID, "to": bucketUID, "scope": scopeID}}); err != nil {
+		t.Fatalf("seed strict legacy CAN_ASSUME: %v", err)
+	}
+	if err := generic.NewGenericEdgeWriter(exec, 500).RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource", EdgeTypes: []string{"CAN_ASSUME"},
+		ScopeIDs: []string{scopeID}, EvidenceSource: "reducer/iam-can-assume", RulePack: "iam_can_assume",
+	}); err != nil {
+		t.Fatalf("strict edge retract: %v", err)
+	}
+	assertCount(`MATCH (:CloudResource {uid: $from})-[e:CAN_ASSUME]->(:CloudResource {uid: $to}) WHERE e.evidence_source = 'reducer/iam-can-assume' AND e.rule_pack IS NULL RETURN count(e) AS c`, map[string]any{"from": instUID, "to": bucketUID}, 1)
+
+	if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: `
+MERGE (n:CidrBlock {uid: $uid})
+SET n.scope_id = $scope, n.evidence_source = 'reducer/security-group-endpoints', n.cidr = '192.0.2.0/24'
+REMOVE n.rule_pack
+`, Parameters: map[string]any{"uid": "strict-cidr", "scope": scopeID}}); err != nil {
+		t.Fatalf("seed strict legacy CidrBlock: %v", err)
+	}
+	if err := generic.NewGenericNodeWriter(exec, 500).WriteNodes(ctx, generic.NodeWriteSpec{
+		Label: "CidrBlock", IdentityKeys: []string{"uid"}, Properties: []string{"cidr", "address_family", "is_internet"},
+		PreserveForeignOwner: true,
+	}, []map[string]any{
+		{"uid": "strict-cidr", "cidr": "192.0.2.0/25", "address_family": "ipv4", "is_internet": false},
+	}, generic.Provenance{
+		ScopeID: scopeID, GenerationID: "gen-2", EvidenceSource: "reducer/security-group-endpoints",
+		TruthLevel: generic.TruthLevelDerived, RulePack: "security_group_cidr", RulePackVersion: "1.0.0",
+	}); err != nil {
+		t.Fatalf("strict write over legacy CidrBlock: %v", err)
+	}
+	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.rule_pack IS NULL AND n.cidr = '192.0.2.0/24' RETURN count(n) AS c`, map[string]any{"uid": "strict-cidr"}, 1)
+
 	// Legacy rule_pack IS NULL adoption/retraction, foreign evidence_source protected.
 	if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: `
 MERGE (n:CloudResource {uid: $uid})
@@ -184,6 +241,7 @@ SET n.scope_id = $scope, n.s3_internet_exposure_scope_id = $scope,
 		Properties:       []string{"s3_internet_exposure_state", "s3_internet_exposed", "s3_internet_exposure_reason"},
 		ProvenancePrefix: "s3_internet_exposure_", ScopeIDs: []string{scopeID},
 		EvidenceSource: "reducer/s3-internet-exposure", RulePack: "s3_internet_exposure",
+		AdoptLegacyUnpackedOwner: true,
 	}); err != nil {
 		t.Fatalf("legacy property retract: %v", err)
 	}
@@ -210,11 +268,13 @@ REMOVE e.rule_pack
 	if err := edgeWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
 		SourceLabel: "CloudResource", TargetLabel: "CloudResource", EdgeTypes: []string{"CAN_ASSUME"},
 		ScopeIDs: []string{scopeID}, EvidenceSource: "reducer/iam-can-assume", RulePack: "iam_can_assume",
+		AdoptLegacyUnpackedOwner: true,
 	}); err != nil {
 		t.Fatalf("legacy edge retract: %v", err)
 	}
 	assertCount(`MATCH (:CloudResource {uid: $from})-[e:CAN_ASSUME]->(:CloudResource {uid: $to}) WHERE e.evidence_source = 'reducer/iam-can-assume' RETURN count(e) AS c`, map[string]any{"from": ciUID, "to": roleUID}, 0)
 	assertCount(`MATCH (:CloudResource {uid: $from})-[e:CAN_ASSUME]->(:CloudResource {uid: $to}) WHERE e.evidence_source = 'reducer/foreign-writer' RETURN count(e) AS c`, map[string]any{"from": roleUID, "to": ciUID}, 1)
+	assertCount(`MATCH (:CloudResource {uid: $from})-[e:CAN_ASSUME]->(:CloudResource {uid: $to}) RETURN count(e) AS c`, map[string]any{"from": instUID, "to": bucketUID}, 0)
 
 	if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: `
 MERGE (n:CidrBlock {uid: $uid})
@@ -233,7 +293,7 @@ REMOVE n.rule_pack
 	nodeWriter := generic.NewGenericNodeWriter(exec, 500)
 	if err := nodeWriter.WriteNodes(ctx, generic.NodeWriteSpec{
 		Label: "CidrBlock", IdentityKeys: []string{"uid"}, Properties: []string{"cidr", "address_family", "is_internet"},
-		PreserveForeignOwner: true,
+		PreserveForeignOwner: true, AdoptLegacyUnpackedOwner: true,
 	}, []map[string]any{
 		{"uid": cidrUID, "cidr": "10.0.0.0/8", "address_family": "ipv4", "is_internet": false},
 		{"uid": "foreign-cidr", "cidr": "198.51.100.0/24", "address_family": "ipv4", "is_internet": false},

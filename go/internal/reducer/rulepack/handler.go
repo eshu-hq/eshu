@@ -92,7 +92,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	h.recordStage(ctx, "readiness", start)
 
 	start = h.now()
-	input, err := h.loadFacts(ctx, intent)
+	input, deltaScope, err := h.loadFacts(ctx, intent)
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -112,8 +112,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	h.recordStage(ctx, "admission", start)
 
 	if !skipRetract {
+		if h.Pack.DeltaRetraction != nil {
+			deltaScope.addOutputRepos(h.Pack, res)
+		}
 		start = h.now()
-		if err := h.retract(ctx, intent); err != nil {
+		if err := h.retract(ctx, intent, deltaScope); err != nil {
 			return reducercontract.Result{}, err
 		}
 		h.recordStage(ctx, "retract", start)
@@ -122,6 +125,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	start = h.now()
 	written, suppressed, unmatched, err := h.write(ctx, intent, res)
 	if err != nil {
+		var nr NodesNotReadyError
+		if errors.As(err, &nr) {
+			h.recordSkip(ctx, "readiness_not_ready", 1)
+			return reducercontract.Result{}, err
+		}
 		h.recordOutput(ctx, "failed", "all", 1)
 		return reducercontract.Result{}, err
 	}

@@ -442,3 +442,124 @@ retraction:
 		t.Fatalf("normalized optional coalesce tag = %q, want %q", nodes[0].Properties["tag"], "prod")
 	}
 }
+
+func TestRollupGroupByKeyMaxIntAndParallelEdgeIdentityKeys(t *testing.T) {
+	t.Parallel()
+
+	const raw = `
+api_version: correlation-pack/v1
+metadata:
+  name: ext_group_by_key_parallel_edges
+  version: 1.0.0
+  domain: ext_group_by_key_parallel_edges
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 100
+  max_expression_depth: 6
+  max_input_facts: 100
+inputs:
+  - name: rules_in
+    fact_kind: owner_rule
+rules:
+  - name: extract-owners
+    kind: extract_key
+    input: rules_in
+    for_each: {path: fact.attributes.owners, as: owner, max: 16}
+    key:
+      stable_id:
+        namespace: rule_owner
+        parts:
+          - {ref: fact.attributes.repo_id}
+          - {ref: fact.attributes.source_path}
+          - {ref: fact.attributes.pattern}
+          - {ref: owner}
+  - name: match-owners
+    kind: match
+    left: extract-owners
+    max_matches: 1
+  - name: rollup-owners
+    kind: rollup
+    left: extract-owners
+    items: match-owners
+    group_by_key: true
+    classes:
+      - name: active
+        when: {op: exists, left: {ref: left.attributes.order_index}}
+    collect:
+      max_order:
+        class: active
+        mode: max_int
+        expr: {ref: left.attributes.order_index}
+  - name: admit-owner
+    kind: admit
+    match: rollup-owners
+    when: {op: exists, left: {ref: rollup.values.max_order}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-owner
+    kind: derive
+    from: admit-owner
+    emit: [declares-edge]
+outputs:
+  - name: declares-edge
+    kind: edge
+    label: DECLARES_CODEOWNER
+    from: {ref: left.attributes.repo_id}
+    to_keys:
+      ref: {ref: owner}
+    edge_identity_keys: [pattern, source_path]
+    properties:
+      pattern: {ref: left.attributes.pattern}
+      source_path: {ref: left.attributes.source_path}
+      order_index: {ref: rollup.values.max_order}
+retraction:
+  key: {ref: key}
+`
+	p, err := pack.Decode([]byte(raw))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	res := mustEvaluate(t, p, []evaluator.Fact{
+		fact("owner_rule", "s1", "f-1", map[string]any{
+			"repo_id": "repo-1", "source_path": "CODEOWNERS", "pattern": "*.go",
+			"owners": []any{"@team-a"}, "order_index": 0,
+		}),
+		fact("owner_rule", "s1", "f-2", map[string]any{
+			"repo_id": "repo-1", "source_path": "CODEOWNERS", "pattern": "*.go",
+			"owners": []any{"@team-b"}, "order_index": 1,
+		}),
+		fact("owner_rule", "s1", "f-3", map[string]any{
+			"repo_id": "repo-1", "source_path": "CODEOWNERS", "pattern": "*.go",
+			"owners": []any{"@team-a"}, "order_index": 2,
+		}),
+		// Parallel edge to same @team-a for a different pattern must NOT collide.
+		fact("owner_rule", "s1", "f-4", map[string]any{
+			"repo_id": "repo-1", "source_path": "CODEOWNERS", "pattern": "*.md",
+			"owners": []any{"@team-a"}, "order_index": 3,
+		}),
+	})
+
+	edges := intentsOfKind(res, evaluator.IntentEdge)
+	if len(edges) != 3 {
+		t.Fatalf("edges = %d, want 3 (parallel *.go/@team-a max=2, *.go/@team-b=1, *.md/@team-a=3): %+v", len(edges), edges)
+	}
+	got := map[string]string{}
+	for _, e := range edges {
+		if e.ToKeys["ref"] == "" {
+			t.Fatalf("expected ToKeys[ref] set, got %+v", e)
+		}
+		got[e.Properties["pattern"]+"|"+e.ToKeys["ref"]] = e.Properties["order_index"]
+	}
+	want := map[string]string{
+		"*.go|@team-a": "2",
+		"*.go|@team-b": "1",
+		"*.md|@team-a": "3",
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("edge %s order_index = %q, want %q", k, got[k], w)
+		}
+	}
+}

@@ -38,6 +38,13 @@ var (
 	ErrGrant = errors.New("rule-pack grant violation")
 )
 
+// legacyBareStubLabels is the closed allow-list of labels whose retired Tier-1
+// writer MERGEd nodes without any provenance (both evidence_source and
+// rule_pack NULL). Bare-NULL/NULL stub adoption is strictly restricted to this
+// allow-list and never granted to RuntimeDeclaration, ExternalPrincipal, or
+// other labels.
+var legacyBareStubLabels = []string{"CodeownerTeam"}
+
 // CompiledPack is a validated pack bound to its manifest wiring. The handler
 // executes it; the registry derives its domain, lane, and readiness gate from
 // it. Construct one only with Compile.
@@ -57,6 +64,10 @@ type CompiledPack struct {
 	PublishKeyspace            phase.Keyspace
 	PublishPhase               phase.Phase
 	RetractNodes               bool
+	DeltaRetraction            *DeltaRetraction
+	AdoptLegacyOwner           bool
+	AdoptUnownedStubLabels     []string
+	RequireEdgeEndpoints       bool
 }
 
 // Compile validates a decoded pack against its manifest entry and returns the
@@ -120,6 +131,34 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 			}
 		}
 	}
+	if e.AdoptLegacyOwner && src != SourceEmbedded {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_legacy_owner is only permitted for embedded packs", ErrGrant, p.Metadata.Name)
+	}
+	var stubLabels []string
+	if len(e.AdoptUnownedStubLabels) > 0 {
+		if src != SourceEmbedded {
+			return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_unowned_stub_labels is only permitted for embedded packs", ErrGrant, p.Metadata.Name)
+		}
+		if !e.AdoptLegacyOwner {
+			return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_unowned_stub_labels requires adopt_legacy_owner: true", ErrManifest, p.Metadata.Name)
+		}
+		stubLabels = make([]string, 0, len(e.AdoptUnownedStubLabels))
+		for _, raw := range e.AdoptUnownedStubLabels {
+			label := strings.TrimSpace(raw)
+			if label == "" {
+				return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_unowned_stub_labels must not contain blank entries", ErrManifest, p.Metadata.Name)
+			}
+			if !slices.Contains(e.Grants.NodeLabels, label) {
+				return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_unowned_stub_labels label %q must be granted in node_labels", ErrGrant, p.Metadata.Name, label)
+			}
+			if !slices.Contains(legacyBareStubLabels, label) {
+				return CompiledPack{}, fmt.Errorf("%w: pack %q adopt_unowned_stub_labels label %q is not an eligible retired bare-MERGE stub label", ErrGrant, p.Metadata.Name, label)
+			}
+			if !slices.Contains(stubLabels, label) {
+				stubLabels = append(stubLabels, label)
+			}
+		}
+	}
 	cp := CompiledPack{
 		Pack: p.Normalized(), Digest: digest, Source: src,
 		Domain: reducercontract.Domain(e.Domain), WorkerLane: e.WorkerLane,
@@ -127,9 +166,12 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 		ReadinessEntityKeyPrefixes: prefixes,
 		ProvenancePrefix:           strings.TrimSpace(e.ProvenancePrefix),
 		EvidenceSource:             strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
-		PublishKeyspace: phase.Keyspace(e.PublishKeyspace),
-		PublishPhase:    phase.Phase(e.PublishPhase),
-		RetractNodes:    e.RetractNodes == nil || *e.RetractNodes,
+		PublishKeyspace:        phase.Keyspace(e.PublishKeyspace),
+		PublishPhase:           phase.Phase(e.PublishPhase),
+		RetractNodes:           e.RetractNodes == nil || *e.RetractNodes,
+		AdoptLegacyOwner:       e.AdoptLegacyOwner,
+		AdoptUnownedStubLabels: stubLabels,
+		RequireEdgeEndpoints:   e.RequireEdgeEndpoints,
 	}
 	if cp.EvidenceSource == "" {
 		cp.EvidenceSource = "reducer/rule-pack/" + p.Metadata.Name
@@ -148,8 +190,18 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 	if len(e.PropertyTypes) > 0 {
 		cp.PropertyTypes = maps.Clone(e.PropertyTypes)
 	}
+	if e.DeltaRetraction != nil {
+		dr, err := validateDeltaRetraction(p.Metadata.Name, *e.DeltaRetraction)
+		if err != nil {
+			return CompiledPack{}, err
+		}
+		cp.DeltaRetraction = &dr
+	}
 	if hasKind(cp.Pack, pack.OutputNodeProperties) && cp.ProvenancePrefix == "" {
 		return CompiledPack{}, fmt.Errorf("%w: pack %q writes node_properties and needs a provenance_prefix", ErrGrant, p.Metadata.Name)
+	}
+	if cp.RequireEdgeEndpoints && !hasKind(cp.Pack, pack.OutputEdge) {
+		return CompiledPack{}, fmt.Errorf("%w: pack %q require_edge_endpoints requires at least one edge output", ErrManifest, p.Metadata.Name)
 	}
 	return cp, nil
 }
@@ -170,8 +222,13 @@ func checkGrants(p pack.Pack, e Entry, prefix string) error {
 	seen := map[string]pack.Output{}
 	for _, o := range p.Outputs {
 		key := string(o.Kind) + "\x00" + o.Label
-		if prev, dup := seen[key]; dup && !slices.Equal(prev.IdentityKeys, o.IdentityKeys) {
-			return fmt.Errorf("%w: outputs %q and %q share kind and label with different identity keys", ErrGrant, prev.Name, o.Name)
+		if prev, dup := seen[key]; dup {
+			if !slices.Equal(prev.IdentityKeys, o.IdentityKeys) {
+				return fmt.Errorf("%w: outputs %q and %q share kind and label with different identity keys", ErrGrant, prev.Name, o.Name)
+			}
+			if !slices.Equal(prev.EdgeIdentityKeys, o.EdgeIdentityKeys) {
+				return fmt.Errorf("%w: outputs %q and %q share kind and label with different edge identity keys", ErrGrant, prev.Name, o.Name)
+			}
 		}
 		seen[key] = o
 		if o.Kind != pack.OutputFinding {
@@ -218,11 +275,36 @@ func checkGrants(p pack.Pack, e Entry, prefix string) error {
 			if !referenced(b.SourceLabel) || !referenced(b.TargetLabel) {
 				return fmt.Errorf("%w: edge %q endpoint labels must be granted", ErrGrant, o.Label)
 			}
-			if err := generic.ValidateIdentityKeys(b.SourceLabel, []string{b.SourceKey}); err != nil {
+			if b.PreserveForeignTargetOwner && !slices.Contains(e.Grants.NodeLabels, b.TargetLabel) {
+				return fmt.Errorf("%w: edge %q preserve_foreign_target_owner requires target label %q to be granted in node_labels", ErrGrant, o.Label, b.TargetLabel)
+			}
+			if (b.SourceKey != "") == (len(b.SourceKeys) > 0) {
+				return fmt.Errorf("%w: edge %q must set exactly one of source_key or source_keys", ErrGrant, o.Label)
+			}
+			if (b.TargetKey != "") == (len(b.TargetKeys) > 0) {
+				return fmt.Errorf("%w: edge %q must set exactly one of target_key or target_keys", ErrGrant, o.Label)
+			}
+			srcKeys := b.SourceIdentityKeys()
+			tgtKeys := b.TargetIdentityKeys()
+			if err := generic.ValidateIdentityKeys(b.SourceLabel, srcKeys); err != nil {
 				return fmt.Errorf("%w: edge %q source: %w", ErrGrant, o.Label, err)
 			}
-			if err := generic.ValidateIdentityKeys(b.TargetLabel, []string{b.TargetKey}); err != nil {
+			if err := generic.ValidateIdentityKeys(b.TargetLabel, tgtKeys); err != nil {
 				return fmt.Errorf("%w: edge %q target: %w", ErrGrant, o.Label, err)
+			}
+			if len(o.FromKeys) > 0 {
+				if !keyMapMatches(o.FromKeys, srcKeys) {
+					return fmt.Errorf("%w: output %q from_keys must match edge %q source keys %v", ErrGrant, o.Name, o.Label, srcKeys)
+				}
+			} else if len(srcKeys) != 1 {
+				return fmt.Errorf("%w: output %q uses single from but edge %q declares composite source_keys %v", ErrGrant, o.Name, o.Label, srcKeys)
+			}
+			if len(o.ToKeys) > 0 {
+				if !keyMapMatches(o.ToKeys, tgtKeys) {
+					return fmt.Errorf("%w: output %q to_keys must match edge %q target keys %v", ErrGrant, o.Name, o.Label, tgtKeys)
+				}
+			} else if len(tgtKeys) != 1 {
+				return fmt.Errorf("%w: output %q uses single to but edge %q declares composite target_keys %v", ErrGrant, o.Name, o.Label, tgtKeys)
 			}
 		case pack.OutputFinding:
 			// Findings are admission-only and write nothing to the graph.
@@ -272,6 +354,12 @@ func validatePropertyTypes(p pack.Pack, types map[string]PropertyType) error {
 			declared[name] = struct{}{}
 		}
 		for name := range o.OptionalProperties {
+			declared[name] = struct{}{}
+		}
+		for name := range o.FromKeys {
+			declared[name] = struct{}{}
+		}
+		for name := range o.ToKeys {
 			declared[name] = struct{}{}
 		}
 	}

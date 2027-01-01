@@ -10,7 +10,7 @@ import (
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/security/finding"
 	tfstateedge "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/tfstate"
 	cypheradvisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
-	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 // init registers the runtime_declaration family (#8816) in
@@ -21,13 +21,14 @@ import (
 // literal, since a package-level map is initialized before any init runs.
 //
 // The family writes one relationship type, DECLARES_RUNTIME, from the owning
-// Repository to a RuntimeDeclaration node only this writer MERGEs. Both held
-// retract variants name the type in their Repository-anchored expand and
-// DETACH DELETE the owned nodes, so the edges go with them; the retracts scope
-// by repository id (a node property the writer stamps), not by an edge
-// scope_id, which is the pre-contract predicate shape this table permits. The
-// edge MERGE carries no property map, so the family has no identity
-// properties beyond its two endpoints.
+// Repository to a RuntimeDeclaration node owned by the bundled
+// runtime_declaration_projection rule pack via GenericEdgeWriter and
+// GenericNodeWriter. Retraction runs edge-before-node using GenericEdgeWriter's
+// scope/repo-anchored DELETE (RetractEdges / RetractEdgesByRepoIDs /
+// RetractEdgesByTargetRepoPaths) followed by orphan-only GenericNodeWriter
+// deletion so foreign writers and other repos stay isolated. The edge MERGE
+// carries no property map, so the family has no identity properties beyond its
+// two endpoints.
 func init() {
 	// advisory_group (#10411) shares this init because the port census
 	// keys scanned symbols by name: a second init in this package would
@@ -53,13 +54,22 @@ func init() {
 		IdentityProperties: []string{"package_id"},
 	}
 
+	runtimeDeclUpsert, err := generic.EdgeUpsertCypher(generic.EdgeWriteSpec{
+		SourceLabel:        "Repository",
+		TargetLabel:        "RuntimeDeclaration",
+		SourceIdentityKeys: []string{"id"},
+		TargetIdentityKeys: []string{"repo_id", "relative_path", "line_number", "runtime", "order_index"},
+		EdgeType:           "DECLARES_RUNTIME",
+	})
+	if err != nil {
+		panic(err)
+	}
 	singleTypeMaterializedEdgeFamilies["runtime_declaration"] = materializedEdgeFamily{
 		EdgeTypes: map[string]string{
-			"DECLARES_RUNTIME": "repository-to-declaration edge (RuntimeDeclarationWriter in edge/writer/runtime/declaration/writer.go)",
+			"DECLARES_RUNTIME": "repository-to-declaration edge (rule pack runtime_declaration_projection via GenericEdgeWriter)",
 		},
-		RetractCypher:   cypherruntimedeclwriter.RetractRuntimeDeclarationsCypher,
-		RetractVariants: []string{cypherruntimedeclwriter.RetractRuntimeDeclarationsByPathCypher},
-		IdentityCypher:  cypherruntimedeclwriter.RuntimeDeclarationUpsertCypher,
+		RetractCypher:  mustGenericEdgeRetractCypher("Repository", "RuntimeDeclaration", "DECLARES_RUNTIME", "runtime_declaration_projection"),
+		IdentityCypher: runtimeDeclUpsert,
 	}
 
 	// tfstate_cloud (#12219) shares this init so no duplicate init symbol is

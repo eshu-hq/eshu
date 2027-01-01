@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
@@ -131,17 +131,13 @@ func TestCodeownersFamilyCassetteDerivesTheExpectedEdgeSet(t *testing.T) {
 		t.Fatal("expected-edge set is empty; an empty expectation makes this guard vacuous")
 	}
 
-	generationID := codeownersOwnershipFamilyGenerationID(odu.Facts)
-	rows, quarantined, err := owners.ExtractEdgeRowsWithQuarantine(odu.Facts, generationID)
+	_, intents, err := evaluateBundledRulePackEdges(reducercontract.DomainCodeownersOwnership, odu.Facts)
 	if err != nil {
-		t.Fatalf("owners.ExtractEdgeRowsWithQuarantine: %v", err)
-	}
-	if len(quarantined) > 0 {
-		t.Fatalf("%d fact(s) quarantined; the cassette no longer validates against the codeowners.ownership contract", len(quarantined))
+		t.Fatalf("evaluateBundledRulePackEdges: %v", err)
 	}
 
 	actual := map[string]int{}
-	for _, edge := range codeownersOwnershipRowsToExpectedEdges(rows) {
+	for _, edge := range codeownersOwnershipIntentsToExpectedEdges(intents) {
 		actual[edge.Key()]++
 	}
 	expected := map[string]int{}
@@ -169,11 +165,11 @@ func TestCodeownersFamilyCassetteDerivesTheExpectedEdgeSet(t *testing.T) {
 	if len(extra) > 0 {
 		t.Errorf("EXTRA %d edge(s) nobody derived: %s", len(extra), strings.Join(extra, ", "))
 	}
-	if len(rows) != len(expectedEdges) {
-		t.Errorf("extractor produced %d row(s) for %d hand-derived edge(s) — RULE D's last-match-wins dedup should keep the row count equal to the expected edge count, not merely the same key set", len(rows), len(expectedEdges))
+	if len(intents) != len(expectedEdges) {
+		t.Errorf("bundled rule pack produced %d edge intent(s) for %d hand-derived edge(s) — RULE D's last-match-wins dedup should keep the edge count equal to the expected edge count, not merely the same key set", len(intents), len(expectedEdges))
 	}
 	if len(missing) == 0 && len(extra) == 0 {
-		t.Logf("codeowners_ownership_edges: %d rows reproduce the expected %d-edge set exactly", len(rows), len(expectedEdges))
+		t.Logf("codeowners_ownership_edges: %d edge intents reproduce the expected %d-edge set exactly", len(intents), len(expectedEdges))
 	}
 }
 
@@ -288,8 +284,8 @@ func TestResolveCodeownersOwnershipMaterializedEdgesReturnsZeroRowsFalse(t *test
 	if ok {
 		t.Fatal("resolveCodeownersOwnershipMaterializedEdges(zero codeowners.ownership facts) = true, want false -- a zero-row extraction must fail the guard, not vacuously compare against an empty actual set")
 	}
-	if !strings.Contains(detail, "zero rows") {
-		t.Fatalf("detail = %q, want it to name the zero-row liveness failure", detail)
+	if !strings.Contains(detail, "zero DECLARES_CODEOWNER edges") {
+		t.Fatalf("detail = %q, want it to name the zero-edge liveness failure", detail)
 	}
 }
 

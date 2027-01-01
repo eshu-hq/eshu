@@ -17,7 +17,7 @@ import (
 // with them and a matched owned node already equals them, so the count equals
 // the rows the guard let write. A matched node another writer owns (or one
 // with no provenance) fails the comparison and is not counted.
-const ownedNodeCountReturn = "\nRETURN count(CASE WHEN n.evidence_source = $owner_evidence_source AND coalesce(n.rule_pack, $owner_rule_pack) = $owner_rule_pack THEN 1 END) AS " + sourcecypher.MatchedCountColumn
+const ownedNodeCountReturn = "\nRETURN count(CASE WHEN n.evidence_source = $owner_evidence_source AND coalesce(n.rule_pack, '') = $owner_rule_pack THEN 1 END) AS " + sourcecypher.MatchedCountColumn
 
 // WriteNodesCounted is WriteNodes that reports how many rows the upsert
 // actually wrote. With PreserveForeignOwner, a matched node owned by another

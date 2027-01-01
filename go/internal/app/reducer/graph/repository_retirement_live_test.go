@@ -24,7 +24,8 @@ import (
 	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
-	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
 )
@@ -103,17 +104,18 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 	executor := NewReducerNeo4jExecutor(bolt, nil)
 	edgeWriter := edgewriter.NewEdgeWriter(executor, 0)
 	deps := graphadapter.Deps{
-		EdgeWriter:         edgeWriter,
-		Executor:           executor,
-		Reader:             bolt,
-		SemanticWriter:     entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0),
-		TaintWriter:        codeevidencewriter.NewCodeTaintEvidenceWriter(executor, 0),
-		TaintLedger:        liveTaintLedger{}, // filled per-tag below
-		RuntimeDeclaration: runtimedeclwriter.NewRuntimeDeclarationWriter(executor, 0),
-		IncidentRouting:    incidentwriter.NewIncidentRoutingEvidenceWriter(executor, 0),
-		Provenance:         provenancewriter.NewProvenanceEdgeWriter(executor, 0),
-		Platform:           cloud.NewInfrastructurePlatformMaterializer(NewReducerCypherExecutor(bolt, nil)),
-		SharedEvidence:     "finalization/workloads",
+		EdgeWriter:      edgeWriter,
+		Executor:        executor,
+		Reader:          bolt,
+		SemanticWriter:  entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, 0),
+		TaintWriter:     codeevidencewriter.NewCodeTaintEvidenceWriter(executor, 0),
+		TaintLedger:     liveTaintLedger{}, // filled per-tag below
+		GenericNode:     generic.NewGenericNodeWriterWithDialect(executor, 0, search.Off),
+		GenericEdge:     generic.NewGenericEdgeWriter(executor, 0),
+		IncidentRouting: incidentwriter.NewIncidentRoutingEvidenceWriter(executor, 0),
+		Provenance:      provenancewriter.NewProvenanceEdgeWriter(executor, 0),
+		Platform:        cloud.NewInfrastructurePlatformMaterializer(NewReducerCypherExecutor(bolt, nil)),
+		SharedEvidence:  "finalization/workloads",
 	}
 
 	tag := fmt.Sprintf("s3-%d", time.Now().UnixNano())

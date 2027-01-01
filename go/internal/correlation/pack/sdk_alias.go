@@ -64,6 +64,10 @@ type PredicateOp = sdkpack.PredicateOp
 // AggregateMode folds an element predicate over a list.
 type AggregateMode = sdkpack.AggregateMode
 
+// RollupCollectMode selects how a rollup collect entry reduces resolved item
+// values. Empty defaults to RollupCollectUniqueValues.
+type RollupCollectMode = sdkpack.RollupCollectMode
+
 // RuleKind constants.
 const (
 	RuleKindExtractKey = sdkpack.RuleKindExtractKey
@@ -149,6 +153,12 @@ const (
 	AggregateNone = sdkpack.AggregateNone
 )
 
+// RollupCollectMode constants.
+const (
+	RollupCollectUniqueValues = sdkpack.RollupCollectUniqueValues
+	RollupCollectMaxInt       = sdkpack.RollupCollectMaxInt
+)
+
 // Pack is one correlation-pack/v1 document.
 type Pack = sdkpack.Pack
 
@@ -167,7 +177,8 @@ type JoinSpec = sdkpack.JoinSpec
 // RollupClass is one ordered classification clause inside a rollup rule.
 type RollupClass = sdkpack.RollupClass
 
-// RollupCollect gathers sorted unique resolved string values across rollup items.
+// RollupCollect gathers resolved string values across rollup items: sorted
+// unique values by default, or the maximum integer under RollupCollectMaxInt.
 type RollupCollect = sdkpack.RollupCollect
 
 // Rule is one pipeline step.

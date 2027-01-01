@@ -221,8 +221,8 @@ func TestDefaultDomainDefinitionsMatchImplementedRuntimeCatalog(t *testing.T) {
 	t.Parallel()
 
 	got := reducerregistry.DefaultDomainDefinitions()
-	if len(got) != 16 {
-		t.Fatalf("len(DefaultDomainDefinitions()) = %d, want 16", len(got))
+	if len(got) != 14 {
+		t.Fatalf("len(DefaultDomainDefinitions()) = %d, want 14", len(got))
 	}
 	if got[0].Domain != DomainWorkloadIdentity {
 		t.Fatalf("DefaultDomainDefinitions()[0].Domain = %q, want %q", got[0].Domain, DomainWorkloadIdentity)

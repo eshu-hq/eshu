@@ -1,0 +1,101 @@
+api_version: correlation-pack/v1
+metadata:
+  name: codeowners_ownership
+  version: 1.0.0
+  domain: codeowners_ownership
+  description: Projects codeowners.ownership facts into CodeownerTeam nodes and parallel DECLARES_CODEOWNER edges with GitHub last-match-wins max order_index semantics.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 64
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: ownerships
+    fact_kind: codeowners.ownership
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: owner_entries
+    rules: [extract-owner-entry]
+    conflict_policy: first_writer_wins
+rules:
+  - name: extract-owner-entry
+    kind: extract_key
+    input: ownerships
+    when:
+      op: all_of
+      of:
+        - {op: exists, left: {ref: fact.attributes.repo_id, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.source_path, normalize: [{op: trim}]}}
+        - {op: exists, left: {ref: fact.attributes.pattern, normalize: [{op: trim}]}}
+        - {op: not, of: [{op: list_empty, over: fact.attributes.owners}]}
+    for_each: {path: fact.attributes.owners, as: owner, max: 64}
+    key:
+      stable_id:
+        namespace: codeowners_edge
+        fields:
+          owner: {ref: owner, normalize: [{op: trim}]}
+          pattern: {ref: fact.attributes.pattern, normalize: [{op: trim}]}
+          repo_id: {ref: fact.attributes.repo_id, normalize: [{op: trim}]}
+          source_path: {ref: fact.attributes.source_path, normalize: [{op: trim}]}
+  - name: match-owner-entry
+    kind: match
+    left: extract-owner-entry
+    index: owner_entries
+    max_matches: 2
+  - name: rollup-owner-order
+    kind: rollup
+    left: extract-owner-entry
+    items: match-owner-entry
+    group_by_key: true
+    default_class: invalid
+    default_reason: missing_order_index
+    classes:
+      - name: valid
+        when: {op: exists, left: {ref: left.attributes.order_index, normalize: [{op: trim}, {op: regex_extract, pattern: "^([0-9]+)$", group: 1}]}}
+    collect:
+      max_order:
+        class: valid
+        mode: max_int
+        expr: {ref: left.attributes.order_index, normalize: [{op: trim}]}
+  - name: admit-owner-edge
+    kind: admit
+    match: rollup-owner-order
+    when: {op: exists, left: {ref: rollup.values.max_order}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-owner-edge
+    kind: derive
+    from: admit-owner-edge
+    emit: [codeowner-team-node, declares-codeowner-edge]
+  - name: explain-owner-edge
+    kind: explain
+    for: admit-owner-edge
+    message: codeowners rule projected with last-match-wins max order_index
+outputs:
+  - name: codeowner-team-node
+    kind: node
+    label: CodeownerTeam
+    identity_keys: [ref]
+    id: {ref: owner, normalize: [{op: trim}]}
+    properties:
+      ref: {ref: owner, normalize: [{op: trim}]}
+    truth_level: derived
+  - name: declares-codeowner-edge
+    kind: edge
+    label: DECLARES_CODEOWNER
+    from: {ref: left.attributes.repo_id, normalize: [{op: trim}]}
+    to: {ref: owner, normalize: [{op: trim}]}
+    edge_identity_keys: [pattern, source_path]
+    properties:
+      pattern: {ref: left.attributes.pattern, normalize: [{op: trim}]}
+      source_path: {ref: left.attributes.source_path, normalize: [{op: trim}]}
+      order_index: {ref: rollup.values.max_order}
+    truth_level: derived
+retraction:
+  key: {ref: key}

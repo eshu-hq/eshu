@@ -6,8 +6,10 @@ package runner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
@@ -43,26 +45,96 @@ type memoryNode struct {
 }
 
 type writerGraph struct {
-	exec   *recordingCypherExecutor
-	nodes  *generic.GenericNodeWriter
-	edges  *generic.GenericEdgeWriter
-	props  *generic.GenericNodePropertyWriter
-	store  map[string]*memoryNode
-	prefix string
-	pack   string
+	exec        *recordingCypherExecutor
+	nodes       *generic.GenericNodeWriter
+	edges       *generic.GenericEdgeWriter
+	props       *generic.GenericNodePropertyWriter
+	store       map[string]*memoryNode
+	prefix      string
+	pack        string
+	nodeKeys    map[string][]string
+	edgeRelKeys map[string][]string
+	retractIDs  map[string]string
 }
 
-func newWriterGraph(packName string) *writerGraph {
+func newWriterGraph(p pack.Pack) *writerGraph {
 	exec := &recordingCypherExecutor{}
-	return &writerGraph{
-		exec:   exec,
-		nodes:  generic.NewGenericNodeWriterWithDialect(exec, 50, search.On),
-		edges:  generic.NewGenericEdgeWriter(exec, 50),
-		props:  generic.NewGenericNodePropertyWriterWithDialect(exec, 50, search.On),
-		store:  map[string]*memoryNode{},
-		prefix: provenancePrefixForPack(packName),
-		pack:   packName,
+	nodeKeys := map[string][]string{}
+	edgeRelKeys := map[string][]string{}
+	for _, o := range p.Outputs {
+		switch o.Kind {
+		case pack.OutputNode, pack.OutputNodeProperties:
+			if len(o.IdentityKeys) > 0 {
+				nodeKeys[o.Label] = slices.Clone(o.IdentityKeys)
+			}
+		case pack.OutputEdge:
+			if len(o.EdgeIdentityKeys) > 0 {
+				edgeRelKeys[o.Label] = slices.Clone(o.EdgeIdentityKeys)
+			}
+		case pack.OutputFinding:
+			// Admission-only; no graph writer identity keys.
+		}
 	}
+	return &writerGraph{
+		exec:        exec,
+		nodes:       generic.NewGenericNodeWriterWithDialect(exec, 50, search.On),
+		edges:       generic.NewGenericEdgeWriter(exec, 50),
+		props:       generic.NewGenericNodePropertyWriterWithDialect(exec, 50, search.On),
+		store:       map[string]*memoryNode{},
+		prefix:      provenancePrefixForPack(p.Metadata.Name),
+		pack:        p.Metadata.Name,
+		nodeKeys:    nodeKeys,
+		edgeRelKeys: edgeRelKeys,
+		retractIDs:  map[string]string{},
+	}
+}
+
+func (g *writerGraph) identityKeysFor(label string) []string {
+	if keys, ok := g.nodeKeys[label]; ok && len(keys) > 0 {
+		return keys
+	}
+	if label == "Repository" {
+		return []string{"id"}
+	}
+	return []string{correlationDSLIdentityKey}
+}
+
+func (g *writerGraph) sourceLabelForEdge(res evaluator.Result, in evaluator.Intent) string {
+	if lbl := endpointLabel(res, in.From); lbl != correlationDSLDefaultLabel {
+		return lbl
+	}
+	if strings.HasPrefix(in.From, "repository:") {
+		return "Repository"
+	}
+	return correlationDSLDefaultLabel
+}
+
+func (g *writerGraph) targetLabelForEdge(res evaluator.Result, in evaluator.Intent) string {
+	if len(in.ToKeys) > 0 {
+		for label, keys := range g.nodeKeys {
+			if len(keys) == len(in.ToKeys) {
+				match := true
+				for _, k := range keys {
+					if _, ok := in.ToKeys[k]; !ok {
+						match = false
+						break
+					}
+				}
+				if match {
+					return label
+				}
+			}
+		}
+	}
+	return endpointLabel(res, in.To)
+}
+
+func identitySignature(keys []string, row map[string]any) string {
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+fmt.Sprint(row[k]))
+	}
+	return strings.Join(parts, "\x00")
 }
 
 func provenancePrefixForPack(name string) string {
@@ -129,21 +201,38 @@ func (g *writerGraph) applyResult(ctx context.Context, res evaluator.Result) err
 			if label == "" {
 				label = correlationDSLDefaultLabel
 			}
-			row := map[string]any{correlationDSLIdentityKey: in.ID}
+			keys := g.identityKeysFor(label)
+			row := make(map[string]any, len(in.Properties)+1)
 			for k, v := range in.Properties {
 				row[k] = v
+			}
+			if len(keys) == 1 {
+				row[keys[0]] = in.ID
 			}
 			nodeLabels[label] = append(nodeLabels[label], row)
 			g.seedPrimary(label, in.ID)
 		case evaluator.IntentEdge:
-			srcLabel := endpointLabel(res, in.From)
-			tgtLabel := endpointLabel(res, in.To)
+			srcLabel := g.sourceLabelForEdge(res, in)
+			tgtLabel := g.targetLabelForEdge(res, in)
+			srcKeys := g.identityKeysFor(srcLabel)
+			tgtKeys := g.identityKeysFor(tgtLabel)
 			edgeType := in.Label
 			key := srcLabel + "\x00" + tgtLabel + "\x00" + edgeType
 			edgeMeta[key] = [3]string{srcLabel, tgtLabel, edgeType}
-			row := map[string]any{
-				"source_" + correlationDSLIdentityKey: in.From,
-				"target_" + correlationDSLIdentityKey: in.To,
+			row := make(map[string]any, len(srcKeys)+len(tgtKeys)+len(in.Properties))
+			if len(in.FromKeys) > 0 {
+				for _, k := range srcKeys {
+					row["source_"+k] = in.FromKeys[k]
+				}
+			} else {
+				row["source_"+srcKeys[0]] = in.From
+			}
+			if len(in.ToKeys) > 0 {
+				for _, k := range tgtKeys {
+					row["target_"+k] = in.ToKeys[k]
+				}
+			} else {
+				row["target_"+tgtKeys[0]] = in.To
 			}
 			for k, v := range in.Properties {
 				row[k] = v
@@ -170,10 +259,11 @@ func (g *writerGraph) applyResult(ctx context.Context, res evaluator.Result) err
 		}
 	}
 	for label, rows := range nodeLabels {
+		keys := g.identityKeysFor(label)
 		spec := generic.NodeWriteSpec{
 			Label:        label,
-			IdentityKeys: []string{correlationDSLIdentityKey},
-			Properties:   propertyNamesFromRows(rows),
+			IdentityKeys: keys,
+			Properties:   propertyNamesFromRows(rows, keys...),
 		}
 		if err := g.nodes.WriteNodes(ctx, spec, rows, prov); err != nil {
 			return fmt.Errorf("generic node write %s: %w", label, err)
@@ -181,13 +271,23 @@ func (g *writerGraph) applyResult(ctx context.Context, res evaluator.Result) err
 	}
 	for key, rows := range edgeRows {
 		meta := edgeMeta[key]
+		srcKeys := g.identityKeysFor(meta[0])
+		tgtKeys := g.identityKeysFor(meta[1])
+		skip := make([]string, 0, len(srcKeys)+len(tgtKeys))
+		for _, k := range srcKeys {
+			skip = append(skip, "source_"+k)
+		}
+		for _, k := range tgtKeys {
+			skip = append(skip, "target_"+k)
+		}
 		spec := generic.EdgeWriteSpec{
-			SourceLabel:        meta[0],
-			TargetLabel:        meta[1],
-			SourceIdentityKeys: []string{correlationDSLIdentityKey},
-			TargetIdentityKeys: []string{correlationDSLIdentityKey},
-			EdgeType:           meta[2],
-			Properties:         propertyNamesFromRows(rows, "source_"+correlationDSLIdentityKey, "target_"+correlationDSLIdentityKey),
+			SourceLabel:              meta[0],
+			TargetLabel:              meta[1],
+			SourceIdentityKeys:       srcKeys,
+			TargetIdentityKeys:       tgtKeys,
+			EdgeType:                 meta[2],
+			RelationshipIdentityKeys: g.edgeRelKeys[meta[2]],
+			Properties:               propertyNamesFromRows(rows, skip...),
 		}
 		if err := g.edges.WriteEdges(ctx, spec, rows, prov); err != nil {
 			return fmt.Errorf("generic edge write %s: %w", meta[2], err)
@@ -260,13 +360,14 @@ func (g *writerGraph) retractResult(ctx context.Context, initial, remaining eval
 		g.removePrefixedProperties(label, in.ID, names)
 	}
 	for _, in := range retractEdges {
-		srcLabel := endpointLabel(initial, in.From)
-		tgtLabel := endpointLabel(initial, in.To)
+		srcLabel := g.sourceLabelForEdge(initial, in)
+		tgtLabel := g.targetLabelForEdge(initial, in)
+		srcKeys := g.identityKeysFor(srcLabel)
 		spec := generic.EdgeRetractSpec{
 			SourceLabel:       srcLabel,
 			TargetLabel:       tgtLabel,
 			EdgeTypes:         []string{in.Label},
-			SourceIdentityKey: correlationDSLIdentityKey,
+			SourceIdentityKey: srcKeys[0],
 			ScopeIDs:          []string{correlationDSLWriterScope},
 			EvidenceSource:    correlationDSLWriterEvidence,
 			RulePack:          initial.PackName,
@@ -281,12 +382,23 @@ func (g *writerGraph) retractResult(ctx context.Context, initial, remaining eval
 		if label == "" {
 			label = correlationDSLDefaultLabel
 		}
-		nodesByLabel[label] = append(nodesByLabel[label], map[string]any{correlationDSLIdentityKey: in.ID})
+		keys := g.identityKeysFor(label)
+		identity := make(map[string]any, len(keys))
+		if len(keys) == 1 {
+			identity[keys[0]] = in.ID
+		} else {
+			for _, k := range keys {
+				identity[k] = in.Properties[k]
+			}
+		}
+		g.retractIDs[label+"\x00"+identitySignature(keys, identity)] = in.ID
+		nodesByLabel[label] = append(nodesByLabel[label], identity)
 	}
 	for label, identities := range nodesByLabel {
+		keys := g.identityKeysFor(label)
 		spec := generic.NodeRetractSpec{
 			Label:          label,
-			IdentityKeys:   []string{correlationDSLIdentityKey},
+			IdentityKeys:   keys,
 			ScopeIDs:       []string{correlationDSLWriterScope},
 			EvidenceSource: correlationDSLWriterEvidence,
 			RulePack:       initial.PackName,
@@ -295,7 +407,8 @@ func (g *writerGraph) retractResult(ctx context.Context, initial, remaining eval
 			return fmt.Errorf("generic node retract %s: %w", label, err)
 		}
 		for _, identity := range identities {
-			delete(g.store, nodeStoreKey(label, fmt.Sprint(identity[correlationDSLIdentityKey])))
+			id := g.retractIDs[label+"\x00"+identitySignature(keys, identity)]
+			delete(g.store, nodeStoreKey(label, id))
 		}
 	}
 	return g.assertRetractsRecorded(beforeRetract, len(retractNodes)+len(retractEdges)+len(retractProps), initial.PackName, retractedIDs, siblingIDs)
@@ -389,7 +502,7 @@ func (g *writerGraph) assertRetractsRecorded(before, wantWrites int, packName st
 		if err := assertRetractFences(stmt, packName, g.prefix); err != nil {
 			return err
 		}
-		for _, id := range statementTargetIDs(stmt) {
+		for _, id := range g.statementTargetIDs(stmt) {
 			seen[id] = struct{}{}
 			for _, siblingID := range siblingIDs {
 				if id == siblingID {
@@ -428,25 +541,26 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 		return fmt.Errorf("retract scope_ids = %v, want %s", scopeIDs, correlationDSLWriterScope)
 	}
 	var scopeClause, evidenceClause, packClause, actionClause, whereAnchor, matchAnchor string
+	var requireSourceIn bool
 	switch {
 	case strings.Contains(stmt.Cypher, "DELETE rel"):
 		actionClause = "\nDELETE rel"
-		whereAnchor = fmt.Sprintf("source.%s IN $source_ids", correlationDSLIdentityKey)
+		requireSourceIn = true
 		scopeClause = "rel.scope_id IN $scope_ids"
 		evidenceClause = "rel.evidence_source = $evidence_source"
-		packClause = "coalesce(rel.rule_pack, $rule_pack) = $rule_pack"
+		packClause = "rel.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "DETACH DELETE"):
 		actionClause = "\nDETACH DELETE"
-		matchAnchor = fmt.Sprintf("{%s: row.%s})", correlationDSLIdentityKey, correlationDSLIdentityKey)
+		matchAnchor = ": row."
 		scopeClause = "n.scope_id IN $scope_ids"
 		evidenceClause = "n.evidence_source = $evidence_source"
-		packClause = "coalesce(n.rule_pack, $rule_pack) = $rule_pack"
+		packClause = "n.rule_pack = $rule_pack"
 	case strings.Contains(stmt.Cypher, "REMOVE "):
 		actionClause = "\nREMOVE "
 		whereAnchor = fmt.Sprintf("n.%s IN $node_ids", correlationDSLIdentityKey)
 		scopeClause = fmt.Sprintf("n.%sscope_id IN $scope_ids", propPrefix)
 		evidenceClause = fmt.Sprintf("n.%sevidence_source = $evidence_source", propPrefix)
-		packClause = fmt.Sprintf("coalesce(n.%srule_pack, $rule_pack) = $rule_pack", propPrefix)
+		packClause = fmt.Sprintf("n.%srule_pack = $rule_pack", propPrefix)
 	default:
 		return fmt.Errorf("unrecognized retract statement shape for Cypher fence verification:\n%s", stmt.Cypher)
 	}
@@ -472,6 +586,7 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 		}
 	}
 	conjuncts := map[string]struct{}{}
+	hasSourceIn := false
 	for _, line := range strings.Split(whereBlock, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
@@ -480,7 +595,13 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 		if strings.HasPrefix(trimmed, "AND ") {
 			trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "AND "))
 		}
+		if strings.HasPrefix(trimmed, "source.") && strings.HasSuffix(trimmed, " IN $source_ids") {
+			hasSourceIn = true
+		}
 		conjuncts[trimmed] = struct{}{}
+	}
+	if requireSourceIn && !hasSourceIn {
+		return fmt.Errorf("retract cypher WHERE clause missing source.<key> IN $source_ids anchor:\n%s", stmt.Cypher)
 	}
 	required := []string{scopeClause, evidenceClause, packClause}
 	if whereAnchor != "" {
@@ -494,23 +615,32 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 	return nil
 }
 
-func statementTargetIDs(stmt sourcecypher.Statement) []string {
+func (g *writerGraph) statementTargetIDs(stmt sourcecypher.Statement) []string {
 	var ids []string
 	ids = append(ids, paramStrings(stmt.Parameters["source_ids"])...)
 	ids = append(ids, paramStrings(stmt.Parameters["node_ids"])...)
+	label, _ := stmt.Parameters[sourcecypher.StatementMetadataEntityLabelKey].(string)
+	keys := g.identityKeysFor(label)
+	resolveRow := func(row map[string]any) {
+		if id, ok := g.retractIDs[label+"\x00"+identitySignature(keys, row)]; ok && id != "" {
+			ids = append(ids, id)
+			return
+		}
+		if len(keys) == 1 {
+			if val, ok := row[keys[0]]; ok {
+				ids = append(ids, fmt.Sprint(val))
+			}
+		}
+	}
 	switch rows := stmt.Parameters["rows"].(type) {
 	case []map[string]any:
 		for _, row := range rows {
-			if uid, ok := row[correlationDSLIdentityKey]; ok {
-				ids = append(ids, fmt.Sprint(uid))
-			}
+			resolveRow(row)
 		}
 	case []any:
 		for _, item := range rows {
 			row, _ := item.(map[string]any)
-			if uid, ok := row[correlationDSLIdentityKey]; ok {
-				ids = append(ids, fmt.Sprint(uid))
-			}
+			resolveRow(row)
 		}
 	}
 	return ids

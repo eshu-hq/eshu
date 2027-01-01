@@ -204,7 +204,7 @@ func TestGenericNodePropertyWriterRetractScopeFencedRemoveSequential(t *testing.
 		"MATCH (n:CloudResource)",
 		"WHERE n.ec2_block_device_kms_scope_id IN $scope_ids",
 		"AND n.ec2_block_device_kms_evidence_source = $evidence_source",
-		"coalesce(n.ec2_block_device_kms_rule_pack, $rule_pack) = $rule_pack",
+		"AND n.ec2_block_device_kms_rule_pack = $rule_pack",
 		"REMOVE n.ec2_block_device_kms_state",
 		"n.ec2_block_device_kms_reason",
 		"n.ec2_block_device_kms_scope_id",

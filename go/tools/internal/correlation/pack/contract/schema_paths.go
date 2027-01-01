@@ -277,8 +277,24 @@ func (pv *pathValidator) validateOutputPayloadPaths(outLoc string, o pack.Output
 	if o.From != nil {
 		pv.validateExpr(outLoc+".from", *o.From, scope)
 	}
+	fromKeys := make([]string, 0, len(o.FromKeys))
+	for k := range o.FromKeys {
+		fromKeys = append(fromKeys, k)
+	}
+	slices.Sort(fromKeys)
+	for _, k := range fromKeys {
+		pv.validateExpr(outLoc+".from_keys."+k, o.FromKeys[k], scope)
+	}
 	if o.To != nil {
 		pv.validateExpr(outLoc+".to", *o.To, scope)
+	}
+	toKeys := make([]string, 0, len(o.ToKeys))
+	for k := range o.ToKeys {
+		toKeys = append(toKeys, k)
+	}
+	slices.Sort(toKeys)
+	for _, k := range toKeys {
+		pv.validateExpr(outLoc+".to_keys."+k, o.ToKeys[k], scope)
 	}
 	propKeys := make([]string, 0, len(o.Properties))
 	for k := range o.Properties {

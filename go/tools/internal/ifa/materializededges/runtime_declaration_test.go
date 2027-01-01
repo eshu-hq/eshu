@@ -9,22 +9,12 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // TestRuntimeDeclarationEntityIDNumericRenderingParity pins that the shared
-// five-part derivation renders identically from a real extracted row (where
-// line_number and order_index are int, the SDK struct's Go type) and from
-// live graph properties (where the same values arrive as int64). The offline
-// guard and the assert-edges endpoint rule both call RuntimeDeclarationEntityID,
-// so a rendering gap here would make the live assertion compare a different
-// identity than the guard proved -- a false mismatch on every edge, or a
-// false pass on a wrong one.
-//
-// The row is built from real extracted-row types: the envelope is encoded
-// through factschema.EncodeRuntimeDeclarationVersion and decoded through the
-// production declaration.ExtractRows, never hand-built maps standing in for
-// the extractor's output.
+// five-part derivation renders identically from bundled rule-pack edge intents
+// (string-encoded numeric keys) and from live graph properties (int64).
 func TestRuntimeDeclarationEntityIDNumericRenderingParity(t *testing.T) {
 	t.Parallel()
 
@@ -42,7 +32,9 @@ func TestRuntimeDeclarationEntityIDNumericRenderingParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode runtime_declaration.version payload: %v", err)
 	}
-	rows, quarantined, err := declaration.ExtractRows([]facts.Envelope{{
+	_, intents, err := evaluateBundledRulePackEdges(reducercontract.DomainRuntimeDeclarationProjection, []facts.Envelope{{
+		FactID:           "rd-parity-1",
+		ScopeID:          "scope-parity",
 		FactKind:         facts.RuntimeDeclarationVersionFactKind,
 		SchemaVersion:    facts.RuntimeDeclarationSchemaVersionV1,
 		CollectorKind:    "git",
@@ -50,13 +42,19 @@ func TestRuntimeDeclarationEntityIDNumericRenderingParity(t *testing.T) {
 		Payload:          payload,
 	}})
 	if err != nil {
-		t.Fatalf("ExtractRows: %v", err)
+		t.Fatalf("evaluateBundledRulePackEdges: %v", err)
 	}
-	if len(quarantined) != 0 || len(rows) != 1 {
-		t.Fatalf("ExtractRows produced %d rows (%d quarantined), want exactly 1 row and none quarantined", len(rows), len(quarantined))
+	if len(intents) != 1 {
+		t.Fatalf("evaluateBundledRulePackEdges produced %d intents, want 1", len(intents))
 	}
-	guardSide := RuntimeDeclarationEntityID(rows[0])
-
+	in := intents[0]
+	guardSide := RuntimeDeclarationEntityID(map[string]any{
+		"repo_id":       in.ToKeys["repo_id"],
+		"relative_path": in.ToKeys["relative_path"],
+		"line_number":   in.ToKeys["line_number"],
+		"runtime":       in.ToKeys["runtime"],
+		"order_index":   in.ToKeys["order_index"],
+	})
 	graphSide := RuntimeDeclarationEntityID(map[string]any{
 		"repo_id":       "repository:eshu-fixture-runtime-pins",
 		"relative_path": ".tool-versions",
@@ -67,9 +65,9 @@ func TestRuntimeDeclarationEntityIDNumericRenderingParity(t *testing.T) {
 
 	const want = "repository:eshu-fixture-runtime-pins|.tool-versions|1|node|0"
 	if guardSide != want {
-		t.Errorf("RuntimeDeclarationEntityID(extracted row) = %q, want %q; the guard renders a different identity than the fixture pins", guardSide, want)
+		t.Errorf("RuntimeDeclarationEntityID(rule-pack intent) = %q, want %q", guardSide, want)
 	}
 	if graphSide != want {
-		t.Errorf("RuntimeDeclarationEntityID(graph int64 props) = %q, want %q; the endpoint rule renders a different identity than the guard proved", graphSide, want)
+		t.Errorf("RuntimeDeclarationEntityID(graph int64 props) = %q, want %q", graphSide, want)
 	}
 }

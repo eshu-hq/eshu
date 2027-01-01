@@ -1,6 +1,7 @@
-# First-party correlation-pack/v1 manifest (AWS pilot and Wave 0B domains).
+# First-party correlation-pack/v1 manifest (AWS pilot, Wave 0B, and code metadata domains).
 api_version: rule-pack-manifest/v1
 packs:
+  # Wave 2B Phase 1 AWS pilot domains
   - file: aws/ec2_uses_profile.yaml
     domain: ec2_uses_profile_materialization
     worker_lane: reducer-cloud-infra
@@ -10,6 +11,7 @@ packs:
       - "aws_resource_materialization:"
       - "ec2_instance_node_materialization:"
     evidence_source: reducer/ec2-uses-profile
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
       edge_types: [USES_PROFILE]
@@ -26,6 +28,7 @@ packs:
     readiness_keyspace: cloud_resource_uid
     readiness_phase: canonical_nodes_committed
     evidence_source: reducer/iam-instance-profile-role
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
       edge_types: [HAS_ROLE]
@@ -42,6 +45,7 @@ packs:
     readiness_keyspace: cloud_resource_uid
     readiness_phase: canonical_nodes_committed
     evidence_source: reducer/s3-external-principal-grant
+    adopt_legacy_owner: true
     grants:
       node_labels: [ExternalPrincipal]
       labels: [CloudResource]
@@ -63,6 +67,7 @@ packs:
     readiness_keyspace: cloud_resource_uid
     readiness_phase: canonical_nodes_committed
     evidence_source: reducer/s3-logs-to
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
       edge_types: [LOGS_TO]
@@ -83,6 +88,7 @@ packs:
       - "ec2_instance_node_materialization:"
     provenance_prefix: ec2_block_device_kms_
     evidence_source: reducer/ec2-block-device-kms-posture
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
     property_types:
@@ -100,6 +106,7 @@ packs:
     readiness_keyspace: cloud_resource_uid
     readiness_phase: canonical_nodes_committed
     evidence_source: reducer/iam-can-assume
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
       edge_types: [CAN_ASSUME]
@@ -117,6 +124,7 @@ packs:
     readiness_phase: canonical_nodes_committed
     provenance_prefix: ec2_identity_
     evidence_source: reducer/ec2-instance-identity
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
 
@@ -127,6 +135,7 @@ packs:
     readiness_phase: canonical_nodes_committed
     provenance_prefix: rds_posture_
     evidence_source: reducer/rds-posture
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
     property_types:
@@ -149,6 +158,7 @@ packs:
     readiness_phase: canonical_nodes_committed
     provenance_prefix: s3_internet_exposure_
     evidence_source: reducer/s3-internet-exposure
+    adopt_legacy_owner: true
     grants:
       labels: [CloudResource]
     property_types:
@@ -160,6 +170,7 @@ packs:
     publish_keyspace: security_group_endpoint_uid
     publish_phase: canonical_nodes_committed
     evidence_source: reducer/security-group-endpoints
+    adopt_legacy_owner: true
     retract_nodes: false
     grants:
       node_labels: [CidrBlock, PrefixList]
@@ -172,9 +183,69 @@ packs:
     publish_keyspace: security_group_rule_uid
     publish_phase: canonical_nodes_committed
     evidence_source: reducer/security-group-reachability
+    adopt_legacy_owner: true
     retract_nodes: false
     grants:
       node_labels: [SecurityGroupRule]
       labels: [CloudResource]
     property_types:
       is_internet: bool
+
+  # Code metadata domains
+  - file: code/runtime_declaration_projection.yaml
+    domain: runtime_declaration_projection
+    worker_lane: reducer-correlation
+    evidence_source: reducer/runtime_declaration
+    adopt_legacy_owner: true
+    require_edge_endpoints: true
+    grants:
+      node_labels: [RuntimeDeclaration]
+      labels: [Repository]
+      edge_types: [DECLARES_RUNTIME]
+    edges:
+      DECLARES_RUNTIME:
+        source_label: Repository
+        source_key: id
+        target_label: RuntimeDeclaration
+        target_keys: [repo_id, relative_path, line_number, runtime, order_index]
+        preserve_foreign_target_owner: true
+    property_types:
+      line_number: int
+      order_index: int
+      version_major: int
+      version_minor: int
+      version_patch: int
+      range_lower_major: int
+      range_upper_major: int
+      range_lower_inclusive: bool
+      range_upper_inclusive: bool
+    delta_retraction:
+      mode: repo_path_fenced
+      repo_property: repo_id
+      path_property: relative_path
+
+  - file: code/codeowners_ownership.yaml
+    domain: codeowners_ownership
+    worker_lane: reducer-code-search
+    evidence_source: reducer/codeowners
+    adopt_legacy_owner: true
+    adopt_unowned_stub_labels: [CodeownerTeam]
+    require_edge_endpoints: true
+    grants:
+      node_labels: [CodeownerTeam]
+      labels: [Repository]
+      edge_types: [DECLARES_CODEOWNER]
+    edges:
+      DECLARES_CODEOWNER:
+        source_label: Repository
+        source_key: id
+        target_label: CodeownerTeam
+        target_key: ref
+    property_types:
+      order_index: int
+    delta_retraction:
+      mode: candidate_paths_whole_repo
+      candidate_paths:
+        - .github/CODEOWNERS
+        - CODEOWNERS
+        - docs/CODEOWNERS

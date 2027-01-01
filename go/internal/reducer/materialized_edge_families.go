@@ -177,10 +177,6 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	"WriteObservabilityTopology": "observability_topology",
 	"WritePagerDutyTopology":     "pagerduty_topology",
 
-	// Runtime declarations (#8816): Repository-[:DECLARES_RUNTIME]->
-	// RuntimeDeclaration, reaped by DETACH DELETE of the owned nodes.
-	"WriteRuntimeDeclarations": "runtime_declaration",
-
 	// Advisory groups (#10411): Repository-[:AFFECTED_BY]->AdvisoryGroup,
 	// reconciled per group from canonical winners; stale edges retract by
 	// keep-list and an edgeless group node is deleted.
@@ -233,6 +229,7 @@ var rulePackDirectMaterializedEdgeFamilies = []string{
 	"ec2_uses_profile",
 	"iam_can_assume",
 	"iam_instance_profile_role",
+	"runtime_declaration",
 	"s3_external_principal_grant",
 	"s3_logs_to",
 }

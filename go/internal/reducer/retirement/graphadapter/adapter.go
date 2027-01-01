@@ -24,29 +24,29 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 	incidentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/incident"
 	provenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
-	runtimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	cyphercypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 
-	// Evidence sources whose owning reducer handler keeps its constant
-	// unexported (code/owners/handler.go, submodule_pin_materialization.go,
+	// Evidence sources whose owning reducer handler or bundled rule pack keeps
+	// its constant outside this package (bundled codeowners_ownership and
+	// runtime_declaration_projection packs, submodule_pin_materialization.go,
 	// deployable_unit_correlation_edges.go, code_import_repo_edge.go). The
-	// retract must name the exact string the handler's WriteEdges stamped,
-	// or it silently retracts nothing; the handlers call EdgeWriter
-	// directly precisely so these sources stay theirs.
+	// retract must name the exact string the writer stamped, or it silently
+	// retracts nothing.
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 )
 
 const (
-	retirementCodeownersEvidenceSource = "reducer/codeowners"
-	retirementSubmoduleEvidenceSource  = "reducer/submodule"
-	retirementDeployableEvidenceSource = "reducer/deployable-unit-correlation"
-	retirementCodeImportEvidenceSource = "projection/code-imports"
+	retirementCodeownersEvidenceSource         = "reducer/codeowners"
+	retirementRuntimeDeclarationEvidenceSource = "reducer/runtime_declaration"
+	retirementSubmoduleEvidenceSource          = "reducer/submodule"
+	retirementDeployableEvidenceSource         = "reducer/deployable-unit-correlation"
+	retirementCodeImportEvidenceSource         = "projection/code-imports"
 )
 
 // SharedProjectionEvidenceSource resolves the evidence source the
@@ -70,17 +70,18 @@ type TaintLedger interface {
 // Deps carries every graph writer the S3 graph_retract and census
 // stages reach through the runner.GraphPort seam.
 type Deps struct {
-	EdgeWriter         *edgewriter.EdgeWriter
-	Executor           sourcecypher.Executor
-	Reader             readport.GraphQuery
-	SemanticWriter     semantic.EntityWriter
-	TaintWriter        *codeevidencewriter.CodeTaintEvidenceWriter
-	TaintLedger        TaintLedger
-	RuntimeDeclaration *runtimedeclwriter.RuntimeDeclarationWriter
-	IncidentRouting    *incidentwriter.IncidentRoutingEvidenceWriter
-	Provenance         *provenancewriter.ProvenanceEdgeWriter
-	Platform           *cloud.InfrastructurePlatformMaterializer
-	SharedEvidence     string
+	EdgeWriter      *edgewriter.EdgeWriter
+	Executor        sourcecypher.Executor
+	Reader          readport.GraphQuery
+	SemanticWriter  semantic.EntityWriter
+	TaintWriter     *codeevidencewriter.CodeTaintEvidenceWriter
+	TaintLedger     TaintLedger
+	GenericNode     *generic.GenericNodeWriter
+	GenericEdge     *generic.GenericEdgeWriter
+	IncidentRouting *incidentwriter.IncidentRoutingEvidenceWriter
+	Provenance      *provenancewriter.ProvenanceEdgeWriter
+	Platform        *cloud.InfrastructurePlatformMaterializer
+	SharedEvidence  string
 }
 
 // Adapter implements runner.GraphPort over the production graph
@@ -211,10 +212,27 @@ func (a Adapter) RetractDedicated(ctx context.Context, step, repoID string, scop
 			err = a.deps.TaintWriter.RetractCodeTaintEvidenceByUIDs(ctx, uids, scopeIDs, taint.EvidenceSource())
 		}
 	case retirementrunner.StepRuntimeDeclaration:
-		if a.deps.RuntimeDeclaration == nil {
-			return fmt.Errorf("repository retirement graph retract: runtime declaration writer is not wired")
+		if a.deps.GenericEdge == nil || a.deps.GenericNode == nil {
+			return fmt.Errorf("repository retirement graph retract: generic graph writers are not wired")
 		}
-		err = a.deps.RuntimeDeclaration.RetractRuntimeDeclarations(ctx, []string{repoID}, declaration.EvidenceSource)
+		err = a.deps.GenericEdge.RetractEdgesByRepoIDs(ctx, generic.EdgeRepoRetractSpec{
+			SourceLabel:              "Repository",
+			SourceIdentityKey:        "id",
+			TargetLabel:              "RuntimeDeclaration",
+			EdgeTypes:                []string{"DECLARES_RUNTIME"},
+			EvidenceSource:           retirementRuntimeDeclarationEvidenceSource,
+			RulePack:                 "runtime_declaration_projection",
+			AdoptLegacyUnpackedOwner: true,
+		}, []string{repoID})
+		if err == nil {
+			err = a.deps.GenericNode.RetractNodesByRepoIDs(ctx, generic.NodeRepoRetractSpec{
+				Label:                    "RuntimeDeclaration",
+				RepoProperty:             "repo_id",
+				EvidenceSource:           retirementRuntimeDeclarationEvidenceSource,
+				RulePack:                 "runtime_declaration_projection",
+				AdoptLegacyUnpackedOwner: true,
+			}, []string{repoID})
+		}
 	case retirementrunner.StepIncidentRouting:
 		if a.deps.IncidentRouting == nil {
 			return fmt.Errorf("repository retirement graph retract: incident routing writer is not wired")

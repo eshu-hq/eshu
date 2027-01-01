@@ -28,7 +28,6 @@ import (
 	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
 	tfconfigstate "github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
@@ -420,12 +419,6 @@ type CodeEvidenceHandlers struct {
 	// CodeTaintEvidenceWriter projects taint findings into CodeTaintEvidence graph
 	// nodes attached to their Function.
 	CodeTaintEvidenceWriter taint.EvidenceWriter
-
-	// RuntimeDeclarationWriter projects runtime_declaration.version facts into
-	// RuntimeDeclaration nodes linked from their Repository by DECLARES_RUNTIME
-	// (#8816). The domain is always registered, so cmd/reducer must wire it;
-	// a nil writer fails every runtime_declaration_projection intent loudly.
-	RuntimeDeclarationWriter declaration.Writer
 
 	// AdvisoryGroupWinnersReader reads the supply-chain impact canonical
 	// winners an advisory_group_projection intent reconciles, plus the

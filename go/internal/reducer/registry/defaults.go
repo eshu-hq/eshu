@@ -147,10 +147,6 @@ type DefaultHandlers struct {
 	// exact documentation entity mentions.
 	DocumentationEdgeWriter model.EdgeWriter
 
-	// CodeownersOwnershipEdgeWriter writes canonical DECLARES_CODEOWNER edges from
-	// directly-emitted codeowners.ownership facts (issue #5419 Phase 3).
-	CodeownersOwnershipEdgeWriter model.EdgeWriter
-
 	// SubmodulePinEdgeWriter writes canonical PINS_SUBMODULE edges from
 	// directly-emitted submodule.pin facts (issue #5420 Phase 3).
 	SubmodulePinEdgeWriter model.EdgeWriter

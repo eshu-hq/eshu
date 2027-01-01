@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
@@ -80,6 +81,15 @@ func (h Handler) outputIdentityKeys(kind pack.OutputKind, label string) []string
 	return []string{"uid"}
 }
 
+func (h Handler) outputEdgeIdentityKeys(label string) []string {
+	for _, o := range h.Pack.Pack.Outputs {
+		if o.Kind == pack.OutputEdge && o.Label == label {
+			return o.EdgeIdentityKeys
+		}
+	}
+	return nil
+}
+
 func retractKindOrder(k pack.OutputKind) int {
 	switch k {
 	case pack.OutputEdge:
@@ -105,19 +115,30 @@ func writeKindOrder(k evaluator.IntentKind) int {
 }
 
 // retract removes this pack's earlier outputs for the scope before the write,
-// fenced by scope, evidence source, and rule_pack so foreign writers and other
-// packs are untouched. Edges retract before node_properties and nodes so a
-// pack that owns both never deletes a node before its edges. node_properties
-// retracts under the mandatory prefix, so a node's primary provenance is never
-// erased. It runs even when this generation admits nothing, which is how stale
-// outputs disappear.
-func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) error {
+// fenced by scope (or repository/path when delta_retraction is configured),
+// evidence source, and rule_pack so foreign writers and other packs are
+// untouched. Edges retract before node_properties and nodes so a pack that
+// owns both never deletes a node before its edges. node_properties retracts
+// under the mandatory prefix, so a node's primary provenance is never erased.
+// It runs even when this generation admits nothing, which is how stale outputs
+// disappear.
+func (h Handler) adoptLegacyOwner() bool {
+	return h.Pack.Source == SourceEmbedded && h.Pack.AdoptLegacyOwner
+}
+
+func (h Handler) adoptUnownedStub(label string) bool {
+	return h.adoptLegacyOwner() && slices.Contains(h.Pack.AdoptUnownedStubLabels, label)
+}
+
+func (h Handler) retract(ctx context.Context, intent reducercontract.Intent, deltaScope repoDeltaScope) error {
 	scopes := []string{intent.ScopeID}
 	name := h.Pack.Pack.Metadata.Name
+	adoptLegacy := h.adoptLegacyOwner()
 	ordered := slices.Clone(h.Pack.Pack.Outputs)
 	slices.SortStableFunc(ordered, func(a, b pack.Output) int {
 		return retractKindOrder(a.Kind) - retractKindOrder(b.Kind)
 	})
+	useDelta := h.Pack.DeltaRetraction != nil && (len(deltaScope.wholeRepos) > 0 || len(deltaScope.deltaRepos) > 0)
 	done := map[string]struct{}{}
 	for _, o := range ordered {
 		id := string(o.Kind) + "\x00" + o.Label
@@ -126,41 +147,15 @@ func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) err
 		}
 		done[id] = struct{}{}
 		var err error
-		switch o.Kind {
-		case pack.OutputNode:
-			if !h.Pack.RetractNodes {
-				continue
-			}
-			if h.Nodes == nil {
-				return fmt.Errorf("rule pack domain %s writes nodes but has no node writer", h.Pack.Domain)
-			}
-			err = h.Nodes.RetractNodesByScope(ctx, generic.NodeRetractSpec{
-				Label: o.Label, IdentityKeys: identityKeys(o), ScopeIDs: scopes,
-				EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
-				// Edges retract first; OrphanOnly ensures a shared node still
-				// referenced by another scope or writer is never DETACH DELETEd.
-				OrphanOnly: true,
-			})
-		case pack.OutputEdge:
-			if h.Edges == nil {
-				return fmt.Errorf("rule pack domain %s writes edges but has no edge writer", h.Pack.Domain)
-			}
-			b := h.Pack.Edges[o.Label]
-			err = h.Edges.RetractEdges(ctx, generic.EdgeRetractSpec{
-				SourceLabel: b.SourceLabel, TargetLabel: b.TargetLabel, EdgeTypes: []string{o.Label},
-				ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
-			})
-		case pack.OutputNodeProperties:
-			if h.Properties == nil {
-				return fmt.Errorf("rule pack domain %s writes node properties but has no property writer", h.Pack.Domain)
-			}
-			err = h.Properties.RetractNodeProperties(ctx, generic.NodePropertyRetractSpec{
-				Label: o.Label, IdentityKey: identityKeys(o)[0], Properties: h.outputProps(o.Kind, o.Label),
-				ProvenancePrefix: h.Pack.ProvenancePrefix, ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource,
-				RulePack: name, GenerationID: intent.GenerationID,
-			})
-		default:
+		// retract_nodes: false keeps shared identity nodes (CidrBlock,
+		// PrefixList, SecurityGroupRule) that another scope may still reference.
+		if o.Kind == pack.OutputNode && !h.Pack.RetractNodes {
 			continue
+		}
+		if useDelta {
+			err = h.retractDeltaOutput(ctx, intent, o, deltaScope, adoptLegacy)
+		} else {
+			err = h.retractScopeOutput(ctx, intent, o, scopes, adoptLegacy)
 		}
 		if err != nil {
 			return fmt.Errorf("retract rule pack %s %s outputs: %w", name, o.Kind, err)
@@ -169,6 +164,130 @@ func (h Handler) retract(ctx context.Context, intent reducercontract.Intent) err
 		h.recordOutput(ctx, "retracted", string(o.Kind), 1)
 	}
 	return nil
+}
+
+func (h Handler) retractScopeOutput(ctx context.Context, intent reducercontract.Intent, o pack.Output, scopes []string, adoptLegacy bool) error {
+	name := h.Pack.Pack.Metadata.Name
+	switch o.Kind {
+	case pack.OutputNode:
+		if h.Nodes == nil {
+			return fmt.Errorf("rule pack domain %s writes nodes but has no node writer", h.Pack.Domain)
+		}
+		return h.Nodes.RetractNodesByScope(ctx, generic.NodeRetractSpec{
+			Label: o.Label, IdentityKeys: identityKeys(o), ScopeIDs: scopes,
+			EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
+			AdoptLegacyUnpackedOwner: adoptLegacy,
+			// Edges retract first; OrphanOnly ensures a shared node still
+			// referenced by another scope or writer is never DETACH DELETEd.
+			OrphanOnly: true,
+		})
+	case pack.OutputEdge:
+		if h.Edges == nil {
+			return fmt.Errorf("rule pack domain %s writes edges but has no edge writer", h.Pack.Domain)
+		}
+		b := h.Pack.Edges[o.Label]
+		return h.Edges.RetractEdges(ctx, generic.EdgeRetractSpec{
+			SourceLabel: b.SourceLabel, TargetLabel: b.TargetLabel, EdgeTypes: []string{o.Label},
+			ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource, RulePack: name, GenerationID: intent.GenerationID,
+			AdoptLegacyUnpackedOwner: adoptLegacy,
+		})
+	case pack.OutputNodeProperties:
+		if h.Properties == nil {
+			return fmt.Errorf("rule pack domain %s writes node properties but has no property writer", h.Pack.Domain)
+		}
+		return h.Properties.RetractNodeProperties(ctx, generic.NodePropertyRetractSpec{
+			Label: o.Label, IdentityKey: identityKeys(o)[0], Properties: h.outputProps(o.Kind, o.Label),
+			ProvenancePrefix: h.Pack.ProvenancePrefix, ScopeIDs: scopes, EvidenceSource: h.Pack.EvidenceSource,
+			RulePack: name, GenerationID: intent.GenerationID, AdoptLegacyUnpackedOwner: adoptLegacy,
+		})
+	default:
+		return nil
+	}
+}
+
+func (h Handler) retractDeltaOutput(ctx context.Context, intent reducercontract.Intent, o pack.Output, deltaScope repoDeltaScope, adoptLegacy bool) error {
+	dr := h.Pack.DeltaRetraction
+	name := h.Pack.Pack.Metadata.Name
+	switch dr.Mode {
+	case DeltaRetractionRepoPathFenced:
+		wholeRepos := deltaScope.wholeRepoIDs()
+		switch o.Kind {
+		case pack.OutputEdge:
+			if h.Edges == nil {
+				return fmt.Errorf("rule pack domain %s writes edges but has no edge writer", h.Pack.Domain)
+			}
+			repoEdges, ok := h.Edges.(RepoEdgeRetracter)
+			if !ok {
+				return fmt.Errorf("rule pack domain %s uses delta_retraction but edge writer does not support repo retracts", h.Pack.Domain)
+			}
+			b := h.Pack.Edges[o.Label]
+			srcKeys := b.SourceIdentityKeys()
+			if len(srcKeys) != 1 {
+				return fmt.Errorf("rule pack domain %s delta_retraction requires a single source identity key on edge %q", h.Pack.Domain, o.Label)
+			}
+			spec := generic.EdgeRepoRetractSpec{
+				SourceLabel: b.SourceLabel, SourceIdentityKey: srcKeys[0],
+				TargetLabel: b.TargetLabel, TargetPathProperty: dr.PathProperty,
+				EdgeTypes: []string{o.Label}, EvidenceSource: h.Pack.EvidenceSource,
+				RulePack: name, AdoptLegacyUnpackedOwner: adoptLegacy, GenerationID: intent.GenerationID,
+			}
+			if err := repoEdges.RetractEdgesByRepoIDs(ctx, spec, wholeRepos); err != nil {
+				return err
+			}
+			return repoEdges.RetractEdgesByTargetRepoPaths(ctx, spec, deltaScope.deltaPaths)
+		case pack.OutputNode:
+			if h.Nodes == nil {
+				return fmt.Errorf("rule pack domain %s writes nodes but has no node writer", h.Pack.Domain)
+			}
+			repoNodes, ok := h.Nodes.(RepoNodeRetracter)
+			if !ok {
+				return fmt.Errorf("rule pack domain %s uses delta_retraction but node writer does not support repo retracts", h.Pack.Domain)
+			}
+			spec := generic.NodeRepoRetractSpec{
+				Label: o.Label, RepoProperty: dr.RepoProperty, PathProperty: dr.PathProperty,
+				EvidenceSource: h.Pack.EvidenceSource, RulePack: name,
+				AdoptLegacyUnpackedOwner: adoptLegacy, OrphanOnly: true, GenerationID: intent.GenerationID,
+			}
+			if err := repoNodes.RetractNodesByRepoIDs(ctx, spec, wholeRepos); err != nil {
+				return err
+			}
+			return repoNodes.RetractNodesByRepoPaths(ctx, spec, deltaScope.deltaPaths)
+		default:
+			return h.retractScopeOutput(ctx, intent, o, []string{intent.ScopeID}, adoptLegacy)
+		}
+	case DeltaRetractionCandidatePathsWholeRepo:
+		repoIDs := deltaScope.candidateTouchedRepoIDs(dr.CandidatePaths)
+		if len(repoIDs) == 0 {
+			return nil
+		}
+		switch o.Kind {
+		case pack.OutputEdge:
+			if h.Edges == nil {
+				return fmt.Errorf("rule pack domain %s writes edges but has no edge writer", h.Pack.Domain)
+			}
+			repoEdges, ok := h.Edges.(RepoEdgeRetracter)
+			if !ok {
+				return fmt.Errorf("rule pack domain %s uses delta_retraction but edge writer does not support repo retracts", h.Pack.Domain)
+			}
+			b := h.Pack.Edges[o.Label]
+			srcKeys := b.SourceIdentityKeys()
+			if len(srcKeys) != 1 {
+				return fmt.Errorf("rule pack domain %s delta_retraction requires a single source identity key on edge %q", h.Pack.Domain, o.Label)
+			}
+			return repoEdges.RetractEdgesByRepoIDs(ctx, generic.EdgeRepoRetractSpec{
+				SourceLabel: b.SourceLabel, SourceIdentityKey: srcKeys[0],
+				TargetLabel: b.TargetLabel, EdgeTypes: []string{o.Label},
+				EvidenceSource: h.Pack.EvidenceSource, RulePack: name,
+				AdoptLegacyUnpackedOwner: adoptLegacy, GenerationID: intent.GenerationID,
+			}, repoIDs)
+		case pack.OutputNode:
+			return h.retractScopeOutput(ctx, intent, o, []string{intent.ScopeID}, adoptLegacy)
+		default:
+			return h.retractScopeOutput(ctx, intent, o, []string{intent.ScopeID}, adoptLegacy)
+		}
+	default:
+		return fmt.Errorf("unsupported delta_retraction mode %q", dr.Mode)
+	}
 }
 
 // write applies admitted node, edge, and node_properties intents through the
@@ -235,8 +354,12 @@ func (h Handler) write(ctx context.Context, intent reducercontract.Intent, res e
 
 // writeGroup writes one batch and returns how many rows the graph wrote. Node
 // writes can write fewer than the batch (PreserveForeignOwner) and property
-// writes can match fewer nodes than rows; edge writes are unconditional
-// upserts, so they report the whole batch.
+// writes can match fewer nodes than rows. Edge writes are owner-fenced
+// (PreserveForeignOwner, optionally PreserveForeignTargetOwner), so a
+// foreign-owned edge or target is left untouched. With require_edge_endpoints
+// they run through WriteEdgesCounted and report the matched endpoint pairs,
+// deferring with NodesNotReadyError when any endpoint is missing; otherwise
+// they report the whole batch.
 func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, k groupKey, batch []evaluator.Intent) (int64, error) {
 	prov := h.provenance(intent, k.truth)
 	switch k.kind {
@@ -251,8 +374,12 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 		}
 		return h.Nodes.WriteNodesCounted(ctx, generic.NodeWriteSpec{
 			Label: k.label, IdentityKeys: keys, Properties: h.outputProps(pack.OutputNode, k.label),
-			// A node another writer owns keeps its properties and provenance.
-			PreserveForeignOwner: true,
+			// A node another writer owns keeps its properties and provenance;
+			// only embedded packs that explicitly opt in adopt legacy unpacked
+			// nodes (and bare-NULL stubs only for opted-in allow-listed labels).
+			PreserveForeignOwner:     true,
+			AdoptLegacyUnpackedOwner: h.adoptLegacyOwner(),
+			AdoptUnownedStubOwner:    h.adoptUnownedStub(k.label),
 		}, rows, prov)
 	case evaluator.IntentNodeProperties:
 		if h.Properties == nil {
@@ -272,9 +399,41 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 			return 0, fmt.Errorf("no edge writer")
 		}
 		b := h.Pack.Edges[k.label]
+		srcKeys := b.SourceIdentityKeys()
+		tgtKeys := b.TargetIdentityKeys()
 		rows := make([]map[string]any, 0, len(batch))
 		for _, in := range batch {
-			row := map[string]any{"source_" + b.SourceKey: in.From, "target_" + b.TargetKey: in.To}
+			row := make(map[string]any, len(srcKeys)+len(tgtKeys)+len(in.Properties))
+			if len(in.FromKeys) > 0 {
+				for _, key := range srcKeys {
+					coerced, err := coercePropertyValue(key, in.FromKeys[key], h.Pack.PropertyTypes)
+					if err != nil {
+						return 0, err
+					}
+					row["source_"+key] = coerced
+				}
+			} else {
+				coerced, err := coercePropertyValue(srcKeys[0], in.From, h.Pack.PropertyTypes)
+				if err != nil {
+					return 0, err
+				}
+				row["source_"+srcKeys[0]] = coerced
+			}
+			if len(in.ToKeys) > 0 {
+				for _, key := range tgtKeys {
+					coerced, err := coercePropertyValue(key, in.ToKeys[key], h.Pack.PropertyTypes)
+					if err != nil {
+						return 0, err
+					}
+					row["target_"+key] = coerced
+				}
+			} else {
+				coerced, err := coercePropertyValue(tgtKeys[0], in.To, h.Pack.PropertyTypes)
+				if err != nil {
+					return 0, err
+				}
+				row["target_"+tgtKeys[0]] = coerced
+			}
 			for name, v := range in.Properties {
 				if items, ok := in.ListProperties[name]; ok {
 					row[name] = items
@@ -288,11 +447,45 @@ func (h Handler) writeGroup(ctx context.Context, intent reducercontract.Intent, 
 			}
 			rows = append(rows, row)
 		}
-		return int64(len(batch)), h.Edges.WriteEdges(ctx, generic.EdgeWriteSpec{
+		spec := generic.EdgeWriteSpec{
 			SourceLabel: b.SourceLabel, TargetLabel: b.TargetLabel,
-			SourceIdentityKeys: []string{b.SourceKey}, TargetIdentityKeys: []string{b.TargetKey},
-			EdgeType: k.label, Properties: h.outputProps(pack.OutputEdge, k.label),
-		}, rows, prov)
+			SourceIdentityKeys: srcKeys, TargetIdentityKeys: tgtKeys,
+			EdgeType: k.label, RelationshipIdentityKeys: h.outputEdgeIdentityKeys(k.label),
+			Properties:                 h.outputProps(pack.OutputEdge, k.label),
+			PreserveForeignOwner:       true,
+			AdoptLegacyUnpackedOwner:   h.adoptLegacyOwner(),
+			PreserveForeignTargetOwner: b.PreserveForeignTargetOwner,
+		}
+		if h.Pack.RequireEdgeEndpoints {
+			counted, ok := h.Edges.(CountedEdgeWriter)
+			if !ok {
+				return 0, fmt.Errorf("rule pack domain %s sets require_edge_endpoints but edge writer does not support counted edge writes", h.Pack.Domain)
+			}
+			matched, err := counted.WriteEdgesCounted(ctx, spec, rows, prov)
+			if err != nil {
+				return 0, err
+			}
+			if matched < int64(len(batch)) {
+				missing := int64(len(batch)) - matched
+				h.logger().WarnContext(ctx, "rule pack edge writes deferred: missing endpoint node(s), failing closed until endpoints commit",
+					slog.String("domain", string(h.Pack.Domain)),
+					slog.String("rule_pack", h.Pack.Pack.Metadata.Name),
+					slog.String("edge_type", k.label),
+					slog.String("source_label", b.SourceLabel),
+					slog.String("target_label", b.TargetLabel),
+					slog.String(telemetry.LogKeyScopeID, intent.ScopeID),
+					slog.String(telemetry.LogKeyGenerationID, intent.GenerationID),
+					slog.Int("submitted", len(batch)), slog.Int64("matched", matched), slog.Int64("missing", missing))
+				return matched, NodesNotReadyError{
+					Domain:       string(h.Pack.Domain),
+					MissingPhase: string(phase.PhaseCanonicalNodesCommitted),
+					ScopeID:      intent.ScopeID,
+					GenerationID: intent.GenerationID,
+				}
+			}
+			return matched, nil
+		}
+		return int64(len(batch)), h.Edges.WriteEdges(ctx, spec, rows, prov)
 	}
 }
 

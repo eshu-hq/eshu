@@ -293,17 +293,18 @@ func RepositoryRetirementGraphDepsFor(
 	}
 	taintLedger := taintstore.NewCodeTaintEvidenceProjectedNodeStore(database)
 	return graphadapter.Deps{
-		EdgeWriter:         edgeWriter,
-		Executor:           executor,
-		Reader:             reader,
-		SemanticWriter:     semanticWriter,
-		TaintWriter:        graphWriters.CodeTaintEvidence,
-		TaintLedger:        taintLedger,
-		RuntimeDeclaration: graphWriters.RuntimeDeclaration,
-		IncidentRouting:    graphWriters.IncidentRoutingEvidence,
-		Provenance:         graphWriters.ProvenanceEdge,
-		Platform:           cloud.NewInfrastructurePlatformMaterializer(cypherExec),
-		SharedEvidence:     sharedEvidence,
+		EdgeWriter:      edgeWriter,
+		Executor:        executor,
+		Reader:          reader,
+		SemanticWriter:  semanticWriter,
+		TaintWriter:     graphWriters.CodeTaintEvidence,
+		TaintLedger:     taintLedger,
+		GenericNode:     graphWriters.GenericNode,
+		GenericEdge:     graphWriters.GenericEdge,
+		IncidentRouting: graphWriters.IncidentRoutingEvidence,
+		Provenance:      graphWriters.ProvenanceEdge,
+		Platform:        cloud.NewInfrastructurePlatformMaterializer(cypherExec),
+		SharedEvidence:  sharedEvidence,
 	}, nil
 }
 

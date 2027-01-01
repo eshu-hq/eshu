@@ -249,3 +249,83 @@ retraction:
 		})
 	}
 }
+
+func TestValidatePackPayloadPathsValidatesFromKeysAndToKeys(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	schema := `{
+		"type": "object",
+		"additionalProperties": false,
+		"properties": {
+			"repo_id": {"type": "string"},
+			"relative_path": {"type": "string"}
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "decl.v1.schema.json"), []byte(schema), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fks := map[string]FactKindInfo{
+		"decl_kind": {Kind: "decl_kind", TruthProfile: facts.FactKindTruthDeterministic, PayloadSchema: "decl.v1.schema.json"},
+	}
+
+	buildPack := func(t *testing.T, fromField, toField string) pack.Pack {
+		t.Helper()
+		raw := `
+api_version: correlation-pack/v1
+metadata: {name: composite_keys_test, version: 1.0.0, domain: composite_keys_domain}
+limits: {max_rules: 8, max_matches: 2, max_for_each: 8, max_intents: 100, max_expression_depth: 6, max_input_facts: 100}
+inputs:
+  - {name: decls, fact_kind: decl_kind}
+indexes:
+  - {name: decl_idx, rule: extract-decl}
+rules:
+  - name: extract-decl
+    kind: extract_key
+    input: decls
+    key: {ref: fact.attributes.repo_id}
+  - name: match-decl
+    kind: match
+    left: extract-decl
+    index: decl_idx
+    max_matches: 2
+  - name: admit-decl
+    kind: admit
+    match: match-decl
+    when: {op: exists, left: {ref: left.attributes.repo_id}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-decl
+    kind: derive
+    from: admit-decl
+    emit: [edge-out]
+outputs:
+  - name: edge-out
+    kind: edge
+    label: DECLARES_RUNTIME
+    from_keys:
+      id: {ref: left.attributes.` + fromField + `}
+    to_keys:
+      repo_id: {ref: left.attributes.repo_id}
+      relative_path: {ref: left.attributes.` + toField + `}
+    truth_level: derived
+retraction:
+  key: {ref: left.id}
+`
+		p, err := pack.Decode([]byte(raw))
+		if err != nil {
+			t.Fatalf("Decode: %v", err)
+		}
+		return p
+	}
+
+	if v, err := ValidatePacks([]DiscoveredPack{{RelPath: "ok.yaml", Pack: buildPack(t, "repo_id", "relative_path")}}, ValidateOptions{FactKinds: fks, SchemaDir: dir}); err != nil || len(v) != 0 {
+		t.Fatalf("valid from_keys/to_keys violations=%v err=%v, want none", v, err)
+	}
+	if v, err := ValidatePacks([]DiscoveredPack{{RelPath: "bad_from.yaml", Pack: buildPack(t, "missing_from", "relative_path")}}, ValidateOptions{FactKinds: fks, SchemaDir: dir}); err != nil || len(v) != 1 || v[0].Kind != "undeclared_payload_field" {
+		t.Fatalf("bad from_keys violations=%v err=%v, want 1 undeclared_payload_field", v, err)
+	}
+	if v, err := ValidatePacks([]DiscoveredPack{{RelPath: "bad_to.yaml", Pack: buildPack(t, "repo_id", "missing_to")}}, ValidateOptions{FactKinds: fks, SchemaDir: dir}); err != nil || len(v) != 1 || v[0].Kind != "undeclared_payload_field" {
+		t.Fatalf("bad to_keys violations=%v err=%v, want 1 undeclared_payload_field", v, err)
+	}
+}

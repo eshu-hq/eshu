@@ -438,6 +438,26 @@ func TestSingleTypeMaterializedEdgeTypesIncludesTerraformStateCloud(t *testing.T
 	}
 }
 
+func TestSingleTypeMaterializedEdgeFamiliesCodeMetadataUseGenericTemplates(t *testing.T) {
+	t.Parallel()
+
+	rd := singleTypeMaterializedEdgeFamilies["runtime_declaration"]
+	if !strings.Contains(rd.IdentityCypher, "MERGE (source)-[rel:DECLARES_RUNTIME]->(target)") {
+		t.Fatalf("runtime_declaration IdentityCypher missing generic MERGE:\n%s", rd.IdentityCypher)
+	}
+	if !strings.Contains(rd.RetractCypher, "coalesce(rel.rule_pack, $rule_pack) = $rule_pack") {
+		t.Fatalf("runtime_declaration RetractCypher missing rule_pack fence:\n%s", rd.RetractCypher)
+	}
+
+	co := singleTypeMaterializedEdgeFamilies["codeowners_ownership_edges"]
+	if !strings.Contains(co.IdentityCypher, "MERGE (source)-[rel:DECLARES_CODEOWNER {pattern: row.pattern, source_path: row.source_path}]->(target)") {
+		t.Fatalf("codeowners_ownership_edges IdentityCypher missing generic property-keyed MERGE:\n%s", co.IdentityCypher)
+	}
+	if !strings.Contains(co.RetractCypher, "coalesce(rel.rule_pack, $rule_pack) = $rule_pack") {
+		t.Fatalf("codeowners_ownership_edges RetractCypher missing rule_pack fence:\n%s", co.RetractCypher)
+	}
+}
+
 func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndRulePackPilots(t *testing.T) {
 	t.Parallel()
 

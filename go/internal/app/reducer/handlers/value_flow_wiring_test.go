@@ -90,4 +90,7 @@ func TestBuildCodeEvidenceAndDriftHandlersWireCodeSubpackages(t *testing.T) {
 	if _, ok := codeHandlers.CodeFunctionGraphIDWriter.(functions.FunctionGraphIDStore); !ok {
 		t.Fatalf("CodeFunctionGraphIDWriter = %T, want functions.FunctionGraphIDStore", codeHandlers.CodeFunctionGraphIDWriter)
 	}
+	if codeHandlers.AdvisoryGroupWinnersReader == nil {
+		t.Fatal("AdvisoryGroupWinnersReader = nil, want wired winners reader")
+	}
 }

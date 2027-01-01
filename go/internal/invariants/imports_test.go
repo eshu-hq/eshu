@@ -51,8 +51,11 @@ const repoRoot = "../../.."
 // bans remain).
 // Lowered from 595 -> 592 after the RDS posture reducer package and the
 // RDS/S3 Cypher writer packages were deleted with the remaining AWS
-// rule-pack migration (3 bans transitioned to gone; 592 enforced bans remain).
-const minBans = 592
+// rule-pack migration (3 bans transitioned to gone), then 592 -> 590 after
+// the code/owners and workload/runtime/declaration reducer packages migrated
+// to bundled correlation-pack/v1 YAML packs and were deleted (2 more bans
+// transitioned to gone; 590 enforced bans remain).
+const minBans = 590
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

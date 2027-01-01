@@ -16,7 +16,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
@@ -26,43 +25,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 
-	// replayRecordingCodeownersOwnershipEdgeWriter is a local copy of the
-	// [owners] package's own recordingCodeownersOwnershipEdgeWriter test fake,
-	// scoped to this replay case: it records every write request so the
-	// idempotency case can compare contents across replays. Go test files cannot
-	// share unexported symbols across a package boundary (issue #6061).
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
-
-type replayRecordingCodeownersOwnershipEdgeWriter struct {
-	retractDomain string
-	retractRows   []model.Row
-	writeDomain   string
-	writeRows     []model.Row
-}
-
-func (r *replayRecordingCodeownersOwnershipEdgeWriter) RetractEdges(
-	_ context.Context,
-	domain string,
-	rows []model.Row,
-	_ string,
-) error {
-	r.retractDomain = domain
-	r.retractRows = append(r.retractRows, rows...)
-	return nil
-}
-
-func (r *replayRecordingCodeownersOwnershipEdgeWriter) WriteEdges(
-	_ context.Context,
-	domain string,
-	rows []model.Row,
-	_ string,
-) (model.WriteReport, error) {
-	r.writeDomain = domain
-	r.writeRows = append(r.writeRows, rows...)
-	return model.WriteReport{}, nil
-}
 
 // codeownersOwnershipReplayEnvelope is a local copy of the [owners] package's
 // own codeownersOwnershipEnvelope test helper, scoped to this replay case.
@@ -450,26 +415,32 @@ func codeownersOwnershipReplayCase() idempotencyReplayCase {
 		domain: DomainCodeownersOwnership,
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
-			writer := &replayRecordingCodeownersOwnershipEdgeWriter{}
-			handler := owners.Handler{
-				FactLoader: &stubFactLoader{envelopes: fencedFacts(codeownersOwnershipReplayFacts())},
-				EdgeWriter: writer,
-				PriorGenerationCheck: func(context.Context, string, string) (bool, error) {
-					return true, nil
-				},
+			w := replayBundledRulePack(t, DomainCodeownersOwnership, "scope-codeowners", fencedFacts(codeownersOwnershipReplayFacts()))
+			out := make([]idempotencyRow, 0, len(w.edgeRows))
+			for _, row := range w.edgeRows {
+				out = append(out, idempotencyRow{
+					identity: fmt.Sprintf("%v|%v|%v|%v", row["source_id"], row["target_ref"], row["source_path"], row["pattern"]),
+					contents: stableRowContents(row),
+				})
 			}
-			intent := replayIntent(DomainCodeownersOwnership, "scope-codeowners", nil)
-			if _, err := handler.Handle(drainContext(), intent); err != nil {
-				t.Fatalf("codeowners ownership Handle: %v", err)
-			}
-			return sharedIntentRows(writer.writeRows)
+			return out
 		},
 	}
 }
 
 func codeownersOwnershipReplayFacts() []facts.Envelope {
+	env := codeownersOwnershipReplayEnvelope("repo-co", "CODEOWNERS", "*.go", []string{"@org/backend"}, 0)
+	env.FactID = "co-fact-0"
+	env.ScopeID = "scope-codeowners"
+	env.GenerationID = "gen-1"
+	env.SourceConfidence = facts.SourceConfidenceObserved
 	return []facts.Envelope{
-		codeownersOwnershipReplayEnvelope("repo-co", "CODEOWNERS", "*.go", []string{"@org/backend"}, 0),
+		{
+			FactID: "repo-co-fact", FactKind: "repository",
+			ScopeID: "scope-codeowners", GenerationID: "gen-1", SourceConfidence: facts.SourceConfidenceObserved,
+			Payload: map[string]any{"repo_id": "repo-co"},
+		},
+		env,
 	}
 }
 

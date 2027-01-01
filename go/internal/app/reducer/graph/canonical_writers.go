@@ -48,7 +48,6 @@ import (
 	cypherk8scorrwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/kubernetes/correlation"
 	cypherobswriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/observability"
 	cypherprovenancewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/provenance"
-	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 	supplychainwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/supplychain"
 	workitemwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
@@ -96,7 +95,6 @@ type CanonicalWriters struct {
 	ObservabilityCoverageEdge       *cypherobswriter.ObservabilityCoverageEdgeWriter
 	IncidentRoutingEvidence         *cypherincidentwriter.IncidentRoutingEvidenceWriter
 	CodeTaintEvidence               *cyphercodeevidencewriter.CodeTaintEvidenceWriter
-	RuntimeDeclaration              *cypherruntimedeclwriter.RuntimeDeclarationWriter
 	AdvisoryGroup                   *cypheradvisorywriter.AdvisoryGroupWriter
 	SupplyChain                     *supplychainwriter.Writer
 	WorkItemGraph                   *workitemwriter.Writer
@@ -211,7 +209,6 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		ObservabilityCoverageEdge:       cypherobswriter.NewObservabilityCoverageEdgeWriter(exec, batchSize),
 		IncidentRoutingEvidence:         cypherincidentwriter.NewIncidentRoutingEvidenceWriter(exec, batchSize),
 		CodeTaintEvidence:               cyphercodeevidencewriter.NewCodeTaintEvidenceWriter(exec, batchSize),
-		RuntimeDeclaration:              cypherruntimedeclwriter.NewRuntimeDeclarationWriter(exec, batchSize),
 		AdvisoryGroup:                   cypheradvisorywriter.NewAdvisoryGroupWriter(exec, batchSize),
 		SupplyChain:                     supplychainwriter.NewEvidenceGraphWriter(exec, batchSize),
 		WorkItemGraph:                   workitemwriter.NewWorkItemGraphWriter(exec, batchSize),

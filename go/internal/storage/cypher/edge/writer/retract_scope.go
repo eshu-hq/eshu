@@ -30,10 +30,11 @@ import (
 // buildCodeCallRepoRetractRows (reducer/code/call/projection/rows.go),
 // buildRepoDependencyRetractRows (reducer/repo_dependency_projection_replay.go),
 // buildSubmodulePinRepoRetractRows (reducer/submodule_pin_delta_scope.go), the
-// nil-payload rows codeowners selects on
-// (reducer/code/owners/scope.go), and the workload
-// dependency reconcile rows -- and none of them carries an intent_type,
-// because none of them came from a refresh intent. Requiring
+// workload dependency reconcile rows, and the repository-retirement rows
+// (retirementRepoRow in reducer/retirement/graphadapter/adapter.go, which
+// RetractDomain passes to RetractEdges for codeowners ownership and the other
+// repo-keyed domains) -- and none of them carries an intent_type, because none
+// of them came from a refresh intent. Requiring
 // sharedintent.RepoRefreshIntentType here empties the bound repo_ids for all of
 // them and every one of those retracts silently stops running, leaving stale
 // edges with no error and no dead letter. That is a worse failure than the

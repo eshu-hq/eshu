@@ -177,9 +177,7 @@ func TestDefaultDomainDefinitionOrderCharacterization(t *testing.T) {
 		DomainInheritanceMaterialization,
 		DomainDocumentationMaterialization,
 		DomainRationaleMaterialization,
-		DomainCodeownersOwnership,
 		DomainSubmodulePin,
-		DomainRuntimeDeclarationProjection,
 		DomainAdvisoryGroupProjection,
 	}
 

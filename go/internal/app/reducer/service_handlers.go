@@ -157,7 +157,6 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 		ShellExecIntentWriter:                              repoDependencyIntentWriter,
 		RationaleEdgeIntentWriter:                          repoDependencyIntentWriter,
 		DocumentationEdgeWriter:                            in.edgeWriterForHandlers,
-		CodeownersOwnershipEdgeWriter:                      in.edgeWriterForHandlers,
 		RationaleEdgeWriter:                                in.edgeWriterForHandlers,
 		EvidenceFactLoader:                                 in.relationshipStore,
 		AssertionLoader:                                    in.relationshipStore,
