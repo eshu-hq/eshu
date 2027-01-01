@@ -71,6 +71,18 @@ var frozenRelationshipsNonTestFiles = map[string]struct{}{
 	"yaml_iac_evidence.go":                                {},
 }
 
+// lineCapSplitFiles is the reviewed path for splitting an ALREADY-frozen file
+// that nears the repo's 800-line filelength cap: each entry maps a new
+// non-test file (relative to this package) to the frozen parent it was carved
+// from. A split file must name a parent present in
+// frozenRelationshipsNonTestFiles and must import no raw YAML or HCL v2
+// parser (it is not in frozenRawYAMLImportFiles / frozenHCLImportFiles, so the
+// import checks reject it). This is NOT a way to add a new IaC/CI parser: a new
+// format belongs in eshu-parser. Add an entry here in the same PR as the split
+// instead of reaching for //nolint:filelength, and remove it when the parent is
+// retired.
+var lineCapSplitFiles = map[string]string{}
+
 // frozenRawYAMLImportFiles is the exact allowlist of non-test Go files under
 // go/internal/relationships/ still permitted to import a raw YAML parser
 // (gopkg.in/yaml.v3, go.yaml.in/yaml/v3, gopkg.in/yaml.v2).
@@ -279,7 +291,30 @@ func TestRelationshipsBoundaryGuardRejectsNewExtractorAndParserImports(t *testin
 }
 
 func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string][]string) []string {
+	return checkRelationshipsBoundaryWithSplits(nonTestFiles, importsByFile, lineCapSplitFiles)
+}
+
+func checkRelationshipsBoundaryWithSplits(
+	nonTestFiles []string,
+	importsByFile map[string][]string,
+	splits map[string]string,
+) []string {
 	var violations []string
+
+	for split, parent := range splits {
+		if _, frozen := frozenRelationshipsNonTestFiles[parent]; !frozen {
+			violations = append(violations, fmt.Sprintf(
+				"lineCapSplitFiles entry %q names parent %q that is not in frozenRelationshipsNonTestFiles: a line-cap split must be carved from an already-frozen file",
+				split, parent,
+			))
+		}
+		if _, frozen := frozenRelationshipsNonTestFiles[split]; frozen {
+			violations = append(violations, fmt.Sprintf(
+				"lineCapSplitFiles entry %q is already in frozenRelationshipsNonTestFiles: drop one of the two entries",
+				split,
+			))
+		}
+	}
 
 	seenFiles := make(map[string]struct{}, len(nonTestFiles))
 	seenYAML := make(map[string]struct{})
@@ -291,10 +326,12 @@ func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string]
 	for _, rel := range sortedFiles {
 		seenFiles[rel] = struct{}{}
 		if _, allowed := frozenRelationshipsNonTestFiles[rel]; !allowed {
-			violations = append(violations, fmt.Sprintf(
-				"prohibited new non-test file %q under go/internal/relationships/: add IaC/CI format parsing in eshu-parser and consume structured facts instead (see docs/internal/design/iac-fact-schema-cutover-contract.md)",
-				rel,
-			))
+			if _, split := splits[rel]; !split {
+				violations = append(violations, fmt.Sprintf(
+					"prohibited new non-test file %q under go/internal/relationships/: a NEW IaC/CI format parser belongs in eshu-parser, consuming structured facts (see docs/internal/design/iac-fact-schema-cutover-contract.md); splitting an EXISTING frozen file for the 800-line filelength cap instead needs a reviewed lineCapSplitFiles entry in boundary_guard_test.go, never //nolint:filelength",
+					rel,
+				))
+			}
 		}
 
 		for _, imp := range importsByFile[rel] {
@@ -324,6 +361,14 @@ func checkRelationshipsBoundary(nonTestFiles []string, importsByFile map[string]
 			violations = append(violations, fmt.Sprintf(
 				"stale frozenRelationshipsNonTestFiles entry %q no longer exists: shrink the allowlist in boundary_guard_test.go",
 				allowed,
+			))
+		}
+	}
+	for split := range splits {
+		if _, present := seenFiles[split]; !present {
+			violations = append(violations, fmt.Sprintf(
+				"stale lineCapSplitFiles entry %q no longer exists: shrink the table in boundary_guard_test.go",
+				split,
 			))
 		}
 	}
@@ -357,4 +402,58 @@ func isRawYAMLImport(imp string) bool {
 func isHCLv2Import(imp string) bool {
 	return imp == "github.com/hashicorp/hcl/v2" ||
 		strings.HasPrefix(imp, "github.com/hashicorp/hcl/v2/")
+}
+
+// TestRelationshipsBoundaryGuardLineCapSplitFiles proves the reviewed
+// line-cap split path: a listed split of a frozen parent passes, an unlisted
+// new file or a split of a non-frozen parent fails, a split importing raw YAML
+// fails, and a stale split entry fails.
+func TestRelationshipsBoundaryGuardLineCapSplitFiles(t *testing.T) {
+	t.Parallel()
+
+	base := sortedMapKeys(frozenRelationshipsNonTestFiles)
+	baseImports := map[string][]string{
+		"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
+		"argocd_template_params.go": {"gopkg.in/yaml.v3"},
+		"salt_evidence.go":          {"gopkg.in/yaml.v3"},
+		"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
+		"tfconfig/parse.go":         {"github.com/hashicorp/hcl/v2/hclparse"},
+	}
+	withFile := func(name string) []string { return append(append([]string(nil), base...), name) }
+
+	if v := checkRelationshipsBoundaryWithSplits(
+		withFile("ansible_evidence_roles.go"), baseImports,
+		map[string]string{"ansible_evidence_roles.go": "ansible_evidence.go"},
+	); len(v) != 0 {
+		t.Fatalf("reviewed split unexpectedly rejected: %v", v)
+	}
+
+	rejected := []struct {
+		name    string
+		files   []string
+		imports map[string][]string
+		splits  map[string]string
+		want    string
+	}{
+		{"unlisted split file", withFile("ansible_evidence_roles.go"), baseImports, nil, "lineCapSplitFiles entry in boundary_guard_test.go"},
+		{"parent not frozen", withFile("pulumi_more.go"), baseImports, map[string]string{"pulumi_more.go": "pulumi_evidence.go"}, "not in frozenRelationshipsNonTestFiles"},
+		{"split imports raw yaml", withFile("ansible_evidence_roles.go"), map[string][]string{
+			"ansible_evidence.go":       {"gopkg.in/yaml.v3"},
+			"argocd_template_params.go": {"gopkg.in/yaml.v3"},
+			"salt_evidence.go":          {"gopkg.in/yaml.v3"},
+			"yaml_iac_evidence.go":      {"gopkg.in/yaml.v3"},
+			"tfconfig/parse.go":         {"github.com/hashicorp/hcl/v2/hclparse"},
+			"ansible_evidence_roles.go": {"gopkg.in/yaml.v3"},
+		}, map[string]string{"ansible_evidence_roles.go": "ansible_evidence.go"}, "prohibited raw YAML import"},
+		{"stale split entry", base, baseImports, map[string]string{"gone_split.go": "ansible_evidence.go"}, "stale lineCapSplitFiles entry"},
+	}
+	for _, tc := range rejected {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			joined := strings.Join(checkRelationshipsBoundaryWithSplits(tc.files, tc.imports, tc.splits), "\n")
+			if !strings.Contains(joined, tc.want) {
+				t.Fatalf("violations %q did not mention %q", joined, tc.want)
+			}
+		})
+	}
 }

@@ -9,6 +9,7 @@ import (
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	relcontract "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 )
 
 // discoverStructuredHelmEvidence and discoverStructuredArgoCDEvidence below
@@ -150,6 +151,7 @@ func discoverStructuredCloudFormationEvidence(
 	cfnExports cloudFormationExportIndex,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
 ) []EvidenceFact {
 	if len(parsedFileData) == 0 {
 		return nil
@@ -160,6 +162,7 @@ func discoverStructuredCloudFormationEvidence(
 	for _, resource := range payloadAnyMapSlice(parsedFileData["cloudformation_resources"]) {
 		if evaluated, _ := resource["condition_evaluated"].(bool); evaluated {
 			if value, _ := resource["condition_value"].(bool); !value {
+				stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeConditionSkipped)
 				continue
 			}
 		}
@@ -203,9 +206,6 @@ func discoverStructuredCloudFormationEvidence(
 			continue
 		}
 		exporters := cfnExports[exportName]
-		if len(exporters) == 0 {
-			continue
-		}
 		var targetRepoID string
 		var candidateCount int
 		for repoID := range exporters {
@@ -215,9 +215,15 @@ func discoverStructuredCloudFormationEvidence(
 			targetRepoID = repoID
 			candidateCount++
 		}
-		if candidateCount != 1 {
+		switch {
+		case candidateCount == 0:
+			stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeNoExporter)
+			continue
+		case candidateCount > 1:
+			stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeMultiExporter)
 			continue
 		}
+		stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeResolved)
 		key := evidenceKey{
 			EvidenceKind: EvidenceKindCloudFormationCrossStackImport,
 			SourceRepoID: sourceRepoID,

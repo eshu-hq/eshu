@@ -50,6 +50,11 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 	contentIndex := make(evidenceContentIndex)
 	coverage := make(structuredFileCoverage)
 	cfnExports := make(cloudFormationExportIndex)
+	// Keys whose ApplicationSet has generator repos, and keys whose raw content
+	// holds a Go template expression. A file in both sets mixes literal and
+	// templated sources, so the raw path must still render the templated ones.
+	generatorAppSets := make(map[structuredFileKey]struct{})
+	templatedContent := make(map[structuredFileKey]struct{})
 
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
@@ -57,6 +62,9 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 		}
 		repoID, filePath, content := envelopeContentIdentity(envelope)
 		if repoID != "" && filePath != "" && strings.TrimSpace(content) != "" {
+			if strings.Contains(content, "{{") {
+				templatedContent[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}] = struct{}{}
+			}
 			contentIndex[repoID] = append(contentIndex[repoID], indexedEvidenceFile{
 				path:    filePath,
 				content: content,
@@ -86,6 +94,9 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 			if hasStructuredArgoCDBucket(parsedFileData) {
 				flags.argocd = true
 			}
+			if hasGeneratorApplicationSet(parsedFileData) {
+				generatorAppSets[key] = struct{}{}
+			}
 			if hasStructuredAnsibleBucket(parsedFileData) {
 				flags.ansible = true
 			}
@@ -98,7 +109,27 @@ func buildEvidenceIndexes(envelopes []facts.Envelope) (
 			indexCloudFormationExports(cfnExports, repoID, parsedFileData)
 		}
 	}
+	for key := range generatorAppSets {
+		if _, templated := templatedContent[key]; templated {
+			flags := coverage[key]
+			flags.argocd = false
+			coverage[key] = flags
+		}
+	}
 	return contentIndex, coverage, cfnExports
+}
+
+// hasGeneratorApplicationSet reports whether parsed_file_data carries an
+// ApplicationSet with generator_source_repos, the shape whose template may
+// mix literal and templated repoURLs.
+func hasGeneratorApplicationSet(parsedFileData map[string]any) bool {
+	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	for _, appSet := range appSets {
+		if len(csvValues(appSet.GeneratorSourceRepos)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (c structuredFileCoverage) coversHelm(repoID, filePath string) bool {

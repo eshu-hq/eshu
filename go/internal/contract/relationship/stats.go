@@ -129,6 +129,43 @@ func (s *FluxCrossRepoURLResolutionStats) Record(outcome string) {
 	}
 }
 
+// CloudFormation cross-stack resolution outcome labels.
+const (
+	CloudFormationCrossStackOutcomeResolved         = "resolved"
+	CloudFormationCrossStackOutcomeNoExporter       = "no_exporter"
+	CloudFormationCrossStackOutcomeMultiExporter    = "multi_exporter"
+	CloudFormationCrossStackOutcomeConditionSkipped = "condition_skipped"
+)
+
+// CloudFormationCrossStackStats tallies CloudFormation fail-closed outcomes
+// for one discovery pass: imports resolved to exactly one exporting
+// repository, imports with no other exporter, imports with several exporters
+// (ambiguous), and TemplateURL resources skipped because their evaluated
+// condition is false.
+type CloudFormationCrossStackStats struct {
+	Resolved         int
+	NoExporter       int
+	MultiExporter    int
+	ConditionSkipped int
+}
+
+// Record increments the counter for outcome.
+func (s *CloudFormationCrossStackStats) Record(outcome string) {
+	if s == nil {
+		return
+	}
+	switch outcome {
+	case CloudFormationCrossStackOutcomeResolved:
+		s.Resolved++
+	case CloudFormationCrossStackOutcomeNoExporter:
+		s.NoExporter++
+	case CloudFormationCrossStackOutcomeMultiExporter:
+		s.MultiExporter++
+	case CloudFormationCrossStackOutcomeConditionSkipped:
+		s.ConditionSkipped++
+	}
+}
+
 // PackerParseErrorStats counts Packer template parse errors during discovery.
 type PackerParseErrorStats struct {
 	HCL  int
@@ -150,6 +187,7 @@ type DiscoveryStats struct {
 	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
 	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
 	CrossplanePackageResolution  CrossplanePackageResolutionStats
+	CloudFormationCrossStack     CloudFormationCrossStackStats
 	PackerParseErrors            PackerParseErrorStats
 	TerraformSchema              TerraformSchemaStats
 }
@@ -160,6 +198,14 @@ func (s *DiscoveryStats) RecordApplicationSetTemplateSource(outcome string) {
 		return
 	}
 	s.ApplicationSetTemplateSource.Record(outcome)
+}
+
+// RecordCloudFormationCrossStack tallies one CloudFormation outcome when s is non-nil.
+func (s *DiscoveryStats) RecordCloudFormationCrossStack(outcome string) {
+	if s == nil {
+		return
+	}
+	s.CloudFormationCrossStack.Record(outcome)
 }
 
 // RecordFluxCrossRepoURLResolution tallies one Flux cross-repo URL outcome when s is non-nil.

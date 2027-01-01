@@ -183,7 +183,7 @@ func discoverFromEnvelopeWithIndex(
 			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
 		)...)
 		evidence = append(evidence, discoverStructuredCloudFormationEvidence(
-			sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen,
+			sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen, stats,
 		)...)
 	}
 
