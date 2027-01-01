@@ -180,17 +180,11 @@ const DeferredRelationshipFamilyCandidatePredicateSQL = `(
 // deferred scoped-fact query builds from the relationship-family candidate
 // predicate plus the sidecar structured-Salt admission. Exported for the
 // root guard proof that the shipped query embeds the relationship-family
-// arm (issue #7794 extraction seam). The sidecar OR keeps YAML file facts
-// whose parser captured salt_gitfs_remotes inside payload-scanning arms
-// after source_facts UNION ALLs them in; the candidate predicate itself
-// stays identical to the v2 partial-index WHERE clause.
+// arm (issue #7794 extraction seam). source_facts already UNION ALLs
+// sidecar-admitted Salt rows and projects admitted_by_sidecar, so this
+// filter keeps those rows without a second relationship_reference_candidate_keys
+// probe. The candidate predicate itself stays identical to the v2
+// partial-index WHERE clause.
 const DeferredRelationshipFamilyPayloadFactsFilterSQL = `WHERE (` + DeferredRelationshipFamilyCandidatePredicateSQL + `
-          OR EXISTS (
-            SELECT 1
-            FROM relationship_reference_candidate_keys AS salt_keys
-            WHERE salt_keys.fact_id = fact.fact_id
-              AND salt_keys.scope_id = fact.scope_id
-              AND salt_keys.generation_id = fact.generation_id
-              AND salt_keys.salt_gitfs_nonempty
-          )
+          OR fact.admitted_by_sidecar
         )`

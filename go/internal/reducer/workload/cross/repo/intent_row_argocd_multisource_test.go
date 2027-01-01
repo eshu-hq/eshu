@@ -4,6 +4,7 @@
 package repo
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -24,9 +25,10 @@ func discoverArgoCDMultiSourceIntentRows(t *testing.T, content string, catalog [
 	envelopes := []facts.Envelope{{
 		ScopeID: "repo-gitops",
 		Payload: map[string]any{
-			"artifact_type": "argocd",
-			"relative_path": "apps/payments.yaml",
-			"content":       content,
+			"artifact_type":    "argocd",
+			"relative_path":    "apps/payments.yaml",
+			"content":          content,
+			"parsed_file_data": argoCDMultiSourceParsedFileData(content),
 		},
 	}}
 
@@ -41,6 +43,34 @@ func discoverArgoCDMultiSourceIntentRows(t *testing.T, content string, catalog [
 		byTarget[targetRepoID] = row
 	}
 	return byTarget
+}
+
+// argoCDMultiSourceParsedFileData returns the eshu-parser v0.5.0
+// argocd_applications bucket for the three Application documents these
+// tests drive. Discovery is structured-only and ignores raw content.
+func argoCDMultiSourceParsedFileData(content string) map[string]any {
+	app := map[string]any{
+		"source_path": "",
+		"source_repo": "",
+	}
+	switch {
+	case strings.Contains(content, "service-b.git") && strings.Contains(content, "v2.5.0"):
+		app["source_repo"] = "https://github.com/myorg/service-a.git"
+		app["source_repos"] = "https://github.com/myorg/service-a.git,https://github.com/myorg/service-b.git"
+		app["source_revision"] = "v1.0.0"
+		app["source_revisions"] = "v1.0.0,v2.5.0"
+	case strings.Contains(content, "service-b.git"):
+		app["source_repo"] = "https://github.com/myorg/service-a.git"
+		app["source_repos"] = "https://github.com/myorg/service-a.git,https://github.com/myorg/service-b.git"
+		app["source_revision"] = "v1.0.0"
+		app["source_revisions"] = "v1.0.0,"
+	default:
+		app["source_repo"] = "https://github.com/myorg/payments-service.git"
+		app["source_repos"] = "https://github.com/myorg/payments-service.git"
+		app["source_revision"] = "v1.4.0"
+		app["source_revisions"] = "v1.4.0"
+	}
+	return map[string]any{"argocd_applications": []any{app}}
 }
 
 // TestBuildResolvedEdgeIntentRowsPerSourceRevisionForMultiSourceApplication

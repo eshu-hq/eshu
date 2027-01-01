@@ -6,6 +6,7 @@ package repo
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,9 +35,10 @@ func crossplanePackageArtifactsFor(
 	envelopes := []facts.Envelope{{
 		ScopeID: "repo-gitops",
 		Payload: map[string]any{
-			"repo_id":      "repo-gitops",
-			"content_path": path,
-			"content_body": body,
+			"repo_id":          "repo-gitops",
+			"content_path":     path,
+			"content_body":     body,
+			"parsed_file_data": crossplanePackageParsedFileData(body),
 		},
 	}}
 	evidence := relationships.DiscoverEvidence(envelopes, catalog)
@@ -54,6 +56,46 @@ func crossplanePackageArtifactsFor(
 		t.Fatalf("len(resolved) = %d, want 1: %#v", len(resolved), resolved)
 	}
 	return resolvedRelationshipEvidenceArtifacts(resolved[0])
+}
+
+// crossplanePackageParsedFileData returns the eshu-parser v0.5.0
+// crossplane_packages bucket for the fixture bodies these tests drive.
+func crossplanePackageParsedFileData(body string) map[string]any {
+	switch {
+	case strings.Contains(body, "123456789012.dkr.ecr.us-east-1.amazonaws.com/xpkg/configuration-base"):
+		return map[string]any{"crossplane_packages": []any{
+			map[string]any{
+				"object_name":  "platform",
+				"package":      "ghcr.io/example-org/configuration-base",
+				"package_kind": "Configuration",
+				"ref_kind":     "crossplane_package_dependency",
+			},
+			map[string]any{
+				"object_name":  "platform",
+				"package":      "123456789012.dkr.ecr.us-east-1.amazonaws.com/xpkg/configuration-base",
+				"package_kind": "Configuration",
+				"ref_kind":     "crossplane_package_dependency",
+			},
+		}}
+	case strings.Contains(body, "dependsOn:"):
+		return map[string]any{"crossplane_packages": []any{
+			map[string]any{
+				"object_name":  "platform",
+				"package":      "ghcr.io/example-org/configuration-base",
+				"package_kind": "Configuration",
+				"ref_kind":     "crossplane_package_dependency",
+			},
+		}}
+	default:
+		return map[string]any{"crossplane_packages": []any{
+			map[string]any{
+				"object_name":  "base",
+				"package":      "ghcr.io/example-org/configuration-base:v1",
+				"package_kind": "Configuration",
+				"ref_kind":     "crossplane_package_install",
+			},
+		}}
+	}
 }
 
 // TestResolvedRelationshipEvidenceArtifactsReadsCrossplanePackageIdentity pins
@@ -177,6 +219,20 @@ func TestCrossplanePackageB7FixtureIntentRowsAndEvidenceArtifacts(t *testing.T) 
 				"repo_id":      "repo-crossplane-platform-packages",
 				"content_path": "packages/configuration-install.yaml",
 				"content_body": string(installBody),
+				"parsed_file_data": map[string]any{"crossplane_packages": []any{
+					map[string]any{
+						"object_name":  "platform-config-base",
+						"package":      "ghcr.io/acme/crossplane-config-base:v1.0.0",
+						"package_kind": "Configuration",
+						"ref_kind":     "crossplane_package_install",
+					},
+					map[string]any{
+						"object_name":  "provider-aws-upstream",
+						"package":      "xpkg.upbound.io/crossplane-contrib/provider-aws:v1.0.0",
+						"package_kind": "Provider",
+						"ref_kind":     "crossplane_package_install",
+					},
+				}},
 			},
 		},
 		{
@@ -185,6 +241,20 @@ func TestCrossplanePackageB7FixtureIntentRowsAndEvidenceArtifacts(t *testing.T) 
 				"repo_id":      "repo-crossplane-platform-packages",
 				"content_path": "crossplane.yaml",
 				"content_body": string(depBody),
+				"parsed_file_data": map[string]any{"crossplane_packages": []any{
+					map[string]any{
+						"object_name":  "platform-packages",
+						"package":      "ghcr.io/acme/crossplane-config-network",
+						"package_kind": "Configuration",
+						"ref_kind":     "crossplane_package_dependency",
+					},
+					map[string]any{
+						"object_name":  "platform-packages",
+						"package":      "xpkg.upbound.io/crossplane-contrib/provider-aws",
+						"package_kind": "Provider",
+						"ref_kind":     "crossplane_package_dependency",
+					},
+				}},
 			},
 		},
 	}

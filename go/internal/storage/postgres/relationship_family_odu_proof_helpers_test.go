@@ -290,7 +290,8 @@ func relationshipFamilyNarrowReferenceQuery() string {
 func relationshipFamilyAliasArmQuery() string {
 	return backfill.LatestGenerationCTE + `,
 source_facts AS MATERIALIZED (
-    SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind, fact.payload
+    SELECT fact.fact_id, fact.scope_id, fact.generation_id, fact.fact_kind, fact.payload,
+           FALSE AS admitted_by_sidecar
     FROM fact_records AS fact
     WHERE fact.scope_id = $2
       AND fact.generation_id = $3

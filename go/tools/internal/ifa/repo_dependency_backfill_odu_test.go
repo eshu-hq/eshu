@@ -161,8 +161,8 @@ func TestRepoDependencyBackfillProofOduCanonicalBytesAreDeterministic(t *testing
 	if !bytes.Equal(firstBytes, secondBytes) {
 		t.Fatal("proof Odù canonical bytes changed with input fact order")
 	}
-	const wantBytes = 277289309
-	const wantSHA256 = "09be4f2ed6380284a3a00f18d90a3ba10b53fb8e2aa168ce7ed69363d49979b7"
+	const wantBytes = 277291989
+	const wantSHA256 = "62905131e35c3e29291096eaf4719ee40dafd5c8409f710aa37f4a88dfe45999"
 	if len(firstBytes) != wantBytes {
 		t.Fatalf("canonical bytes = %d, want %d", len(firstBytes), wantBytes)
 	}

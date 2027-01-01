@@ -231,8 +231,11 @@ func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *test
 	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
 		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")
 	}
-	if !strings.Contains(guardedPayloadFilterSQL, "salt_gitfs_nonempty") {
+	if !strings.Contains(guardedPayloadFilterSQL, "fact.admitted_by_sidecar") {
 		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+	if strings.Contains(guardedPayloadFilterSQL, "relationship_reference_candidate_keys") {
+		t.Fatal("payload-facts filter re-probes relationship_reference_candidate_keys")
 	}
 }
 

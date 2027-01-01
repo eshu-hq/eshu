@@ -220,6 +220,16 @@ func kustomizeDeploysFromOdu() familyodu.CatalogOdu {
 				Payload: map[string]any{
 					"relative_path": "overlays/prod/kustomization.yaml",
 					"content":       "resources:\n  - ../../payments-service/base\n",
+					"parsed_file_data": map[string]any{
+						"kustomize_overlays": []any{
+							map[string]any{
+								"bases":         []any{"../../payments-service/base"},
+								"name":          "kustomization",
+								"resource_refs": []any{},
+								"resources":     []any{"../../payments-service/base"},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -253,6 +263,16 @@ func argocdDeploysFromOdu() familyodu.CatalogOdu {
 						"  source:\n" +
 						"    repoURL: 'https://github.com/myorg/payments-service.git'\n" +
 						"    targetRevision: HEAD\n",
+					"parsed_file_data": map[string]any{
+						"argocd_applications": []any{
+							map[string]any{
+								"source_repo":      "https://github.com/myorg/payments-service.git",
+								"source_repos":     "https://github.com/myorg/payments-service.git",
+								"source_revision":  "HEAD",
+								"source_revisions": "HEAD",
+							},
+						},
+					},
 				},
 			},
 		},

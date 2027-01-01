@@ -13,11 +13,13 @@
 -- and a following unbatched UPDATE ... FROM fact_records would hold that
 -- lock for the whole rewrite.
 --
--- No backfill UPDATE is required. Zero existing Postgres rows carry
--- parsed_file_data.salt_gitfs_remotes before the eshu-parser v0.5.0
--- rollout, so DEFAULT FALSE is already correct for every current sidecar
--- row. The relationship-reference key writer sets the flag on the next
--- generation commit. relationship_reference_candidate_keys_partition_idx
+-- No backfill UPDATE is required. There is a bounded merge window when
+-- eshu-collector-git rolls out eshu-parser v0.5.0 ahead of this core
+-- change: sidecar rows written in that window keep DEFAULT FALSE even if
+-- the fact payload already carries parsed_file_data.salt_gitfs_remotes.
+-- Those rows self-heal on the next source repository generation commit,
+-- when the relationship-reference key writer sets salt_gitfs_nonempty
+-- from the structured payload. relationship_reference_candidate_keys_partition_idx
 -- already leads with (scope_id, generation_id), so the sidecar UNION ALL
 -- arm does not need a new partial index on this boolean.
 --

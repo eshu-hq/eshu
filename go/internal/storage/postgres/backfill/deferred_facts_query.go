@@ -261,7 +261,8 @@ source_facts AS MATERIALIZED (
         fact.observed_at,
         fact.is_tombstone,
         fact.payload,
-        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id
+        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id,
+        FALSE AS admitted_by_sidecar
     FROM fact_records AS fact
     WHERE fact.scope_id = $3
       AND fact.generation_id = $4
@@ -295,7 +296,8 @@ source_facts AS MATERIALIZED (
         fact.observed_at,
         fact.is_tombstone,
         fact.payload,
-        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id
+        lower(COALESCE(fact.payload->>'repo_id', '')) AS own_repo_id,
+        TRUE AS admitted_by_sidecar
     FROM fact_records AS fact
     JOIN relationship_reference_candidate_keys AS salt_keys
       ON salt_keys.fact_id = fact.fact_id

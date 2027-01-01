@@ -109,6 +109,16 @@ func TestProofDomainTerraformSchemaEvidenceFlowsCollectorToStorage(t *testing.T)
 				"content": `resource "aws_s3_bucket" "logs" {
   bucket = "payments-service"
 }`,
+				"parsed_file_data": map[string]any{
+					"terraform_resources": []any{
+						map[string]any{
+							"name":          "aws_s3_bucket.logs",
+							"resource_name": "logs",
+							"resource_type": "aws_s3_bucket",
+							"attributes":    map[string]any{"bucket": "payments-service"},
+						},
+					},
+				},
 			},
 			SourceRef: facts.Ref{
 				SourceSystem: "git",

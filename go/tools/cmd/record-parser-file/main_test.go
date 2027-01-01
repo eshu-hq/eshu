@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,5 +105,19 @@ func TestRunWritesFixtureFromParserHelper(t *testing.T) {
 	}
 	if !bytes.Contains(body, []byte(repoRootPlaceholder+"/main.tf")) {
 		t.Fatalf("fixture did not tokenize repo root:\n%s", body)
+	}
+	var fixture recordedParserFixture
+	if err := json.Unmarshal(body, &fixture); err != nil {
+		t.Fatalf("decode fixture: %v", err)
+	}
+	if fixture.ParserCommit != "deadbeef" {
+		t.Fatalf("parser_commit = %q, want deadbeef", fixture.ParserCommit)
+	}
+	wantSHA, err := canonicalSHA256(fixture.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixture.PayloadSHA256 != wantSHA {
+		t.Fatalf("payload_sha256 = %q, want %q", fixture.PayloadSHA256, wantSHA)
 	}
 }

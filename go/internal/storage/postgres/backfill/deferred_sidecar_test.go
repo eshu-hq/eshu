@@ -109,8 +109,14 @@ func TestDeferredScopedQueryAdmitsStructuredSaltViaSidecarUnion(t *testing.T) {
 			t.Errorf("shipped deferred query lacks structured Salt sidecar fragment %q", want)
 		}
 	}
-	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "salt_gitfs_nonempty") {
+	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "fact.admitted_by_sidecar") {
 		t.Fatal("payload-facts filter drops sidecar-admitted structured Salt facts")
+	}
+	if strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "relationship_reference_candidate_keys") {
+		t.Fatal("payload-facts filter re-probes relationship_reference_candidate_keys; source_facts already admitted those rows")
+	}
+	if !strings.Contains(query, "FALSE AS admitted_by_sidecar") || !strings.Contains(query, "TRUE AS admitted_by_sidecar") {
+		t.Fatal("source_facts UNION ALL arms must project admitted_by_sidecar")
 	}
 	if !strings.Contains(DeferredRelationshipFamilySidecarPredicateSQL, "ref.salt_gitfs_nonempty") {
 		t.Fatal("sidecar predicate missing salt_gitfs_nonempty")

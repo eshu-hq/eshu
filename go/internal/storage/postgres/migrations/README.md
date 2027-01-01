@@ -104,9 +104,10 @@ definitions plus one committed deferred-variant body:
 - `029_relationship_reference_salt_gitfs_nonempty.sql` -- metadata-only
   `ADD COLUMN IF NOT EXISTS salt_gitfs_nonempty BOOLEAN NOT NULL DEFAULT FALSE`
   on `relationship_reference_candidate_keys`. No table rewrite and no
-  `UPDATE`: existing rows cannot carry `parsed_file_data.salt_gitfs_remotes`
-  before the eshu-parser v0.5.0 rollout, and the key writer sets the flag
-  on the next generation commit. Structured Salt extraction covers
+  `UPDATE`. There is a bounded merge window when `eshu-collector-git`
+  rolls out `eshu-parser` v0.5.0 ahead of core admission: pre-029 rows
+  default `FALSE` and self-heal on the next source repository generation
+  commit, when the key writer sets the flag. Structured Salt extraction covers
   YAML-admitted Salt configs (`*.yaml` / `*.yml`); non-YAML
   `master.d/*.conf` and extensionless `master` files remain raw_text. No
   new `fact_records` payload JSONB index is added.

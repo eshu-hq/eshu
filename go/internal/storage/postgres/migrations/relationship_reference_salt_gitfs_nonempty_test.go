@@ -11,10 +11,11 @@ import (
 // TestRelationshipReferenceSaltGitfsNonemptyMigrationIsMetadataOnly pins
 // migration 029 as instant ADD COLUMN DDL. Combining ALTER TABLE with an
 // unbatched UPDATE ... FROM fact_records held AccessExclusiveLock on
-// relationship_reference_candidate_keys for the whole rewrite. Existing
-// rows cannot carry parsed_file_data.salt_gitfs_remotes before the
-// eshu-parser v0.5.0 rollout, so the writer fills the flag on the next
-// generation commit and no migration backfill is required.
+// relationship_reference_candidate_keys for the whole rewrite. Pre-029
+// rows default FALSE, including any written in the bounded merge window
+// when eshu-collector-git rolls out eshu-parser v0.5.0 ahead of core
+// admission; the writer fills the flag on the next generation commit
+// and no migration backfill is required.
 func TestRelationshipReferenceSaltGitfsNonemptyMigrationIsMetadataOnly(t *testing.T) {
 	t.Parallel()
 

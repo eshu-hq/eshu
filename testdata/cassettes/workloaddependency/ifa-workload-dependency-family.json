@@ -49,7 +49,17 @@
             "commit_sha": "fedcba9876543210fedcba9876543210fedcba9",
             "content_body": "services:\n  app:\n    depends_on:\n      - workload-dependency-target\n",
             "content_path": "deploy/docker-compose.yml",
-            "repo_id": "repo-ifa-workload-dependency-source"
+            "repo_id": "repo-ifa-workload-dependency-source",
+            "parsed_file_data": {
+              "docker_compose_services": [
+                {
+                  "depends_on": [
+                    "workload-dependency-target"
+                  ],
+                  "name": "app"
+                }
+              ]
+            }
           }
         },
         {
@@ -236,7 +246,17 @@
             "commit_sha": "fedcba9876543210fedcba9876543210fedcba9",
             "content_body": "services:\n  app:\n    depends_on:\n      - workload-dependency-multi-target\n",
             "content_path": "deploy/docker-compose.yml",
-            "repo_id": "repo-ifa-workload-dependency-multi-source"
+            "repo_id": "repo-ifa-workload-dependency-multi-source",
+            "parsed_file_data": {
+              "docker_compose_services": [
+                {
+                  "depends_on": [
+                    "workload-dependency-multi-target"
+                  ],
+                  "name": "app"
+                }
+              ]
+            }
           }
         },
         {
@@ -423,7 +443,17 @@
             "commit_sha": "fedcba9876543210fedcba9876543210fedcba9",
             "content_body": "services:\n  app:\n    depends_on:\n      - workload-dependency-orphan-target\n",
             "content_path": "deploy/docker-compose.yml",
-            "repo_id": "repo-ifa-workload-dependency-orphan-source"
+            "repo_id": "repo-ifa-workload-dependency-orphan-source",
+            "parsed_file_data": {
+              "docker_compose_services": [
+                {
+                  "depends_on": [
+                    "workload-dependency-orphan-target"
+                  ],
+                  "name": "app"
+                }
+              ]
+            }
           }
         },
         {

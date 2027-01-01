@@ -116,6 +116,21 @@ func TestGoCollectorContentFactsProduceEvidenceDuringIngestion(t *testing.T) {
 				"repo_id":        "repo-infra-go",
 				"language":       "hcl",
 				"artifact_type":  "terraform_hcl",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":   "order",
+							"source": "git::https://github.com/example/order-service.git?ref=v1.2.0",
+						},
+					},
+					"terraform_repo_references": []any{
+						map[string]any{
+							"name":     "example/order-service",
+							"ref_kind": "github_repo",
+							"value":    "example/order-service",
+						},
+					},
+				},
 			},
 			SourceRef: facts.Ref{
 				SourceSystem: "git",
@@ -226,6 +241,21 @@ func TestGoCollectorContentFactsBackfillEvidenceWhenTargetArrivesLater(t *testin
 				"repo_id":        "repo-infra-go-late-target",
 				"language":       "hcl",
 				"artifact_type":  "terraform_hcl",
+				"parsed_file_data": map[string]any{
+					"terraform_modules": []any{
+						map[string]any{
+							"name":   "order",
+							"source": "git::https://github.com/example/order-service.git?ref=v1.2.0",
+						},
+					},
+					"terraform_repo_references": []any{
+						map[string]any{
+							"name":     "example/order-service",
+							"ref_kind": "github_repo",
+							"value":    "example/order-service",
+						},
+					},
+				},
 			},
 			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "deploy/main.tf"},
 		},
@@ -389,6 +419,14 @@ func TestGoCollectorHelmFactsProduceEvidenceDuringIngestion(t *testing.T) {
 				"content_body":   "apiVersion: v2\nname: auth\ndependencies:\n  - name: auth-service\n",
 				"content_digest": "sha256:def456",
 				"repo_id":        "repo-helm-deploy",
+				"parsed_file_data": map[string]any{
+					"helm_charts": []any{
+						map[string]any{
+							"name":         "auth",
+							"dependencies": "auth-service",
+						},
+					},
+				},
 			},
 			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "charts/auth/Chart.yaml"},
 		},
@@ -524,6 +562,20 @@ func TestGoCollectorArgoCDFactsProduceEvidenceDuringIngestion(t *testing.T) {
 				"content_body":   "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: billing-api\nspec:\n  source:\n    repoURL: https://github.com/example/billing-api.git\n    path: deploy\n",
 				"content_digest": "sha256:ghi789",
 				"repo_id":        "repo-argocd-infra",
+				"parsed_file_data": map[string]any{
+					"argocd_applications": []any{
+						map[string]any{
+							"name":            "billing-api",
+							"source_path":     "deploy",
+							"source_paths":    "deploy",
+							"source_repo":     "https://github.com/example/billing-api.git",
+							"source_repos":    "https://github.com/example/billing-api.git",
+							"source_revision": "",
+							"source_root":     "deploy/",
+							"source_roots":    "deploy/",
+						},
+					},
+				},
 			},
 			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "apps/billing.yaml"},
 		},
