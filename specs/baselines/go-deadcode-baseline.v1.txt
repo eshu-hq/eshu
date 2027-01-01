@@ -514,9 +514,10 @@ internal/ifa/materializededges/documentation.go:213:6: unreachable func: missing
 internal/ifa/materializededges/documentation.go:237:6: unreachable func: compareDocumentationExpectedEdges
 internal/ifa/materializededges/documentation.go:45:6: unreachable func: documentationFamilyExpectedEdgesPath
 internal/ifa/materializededges/documentation.go:81:6: unreachable func: resolveDocumentationEdgeMaterializedEdges
-internal/ifa/materializededges/ec2_uses_profile.go:22:6: unreachable func: ec2UsesProfileExpectedEdgesPath
-internal/ifa/materializededges/ec2_uses_profile.go:26:6: unreachable func: resolveEC2UsesProfileMaterializedEdges
-internal/ifa/materializededges/ec2_uses_profile.go:61:6: unreachable func: ec2UsesProfileIntentsToExpectedEdges
+internal/ifa/materializededges/ec2_uses_profile.go:28:6: unreachable func: ec2UsesProfileExpectedEdgesPath
+internal/ifa/materializededges/ec2_uses_profile.go:32:6: unreachable func: resolveEC2UsesProfileMaterializedEdges
+internal/ifa/materializededges/ec2_uses_profile.go:67:6: unreachable func: ec2UsesProfileIntentsToExpectedEdges
+internal/ifa/materializededges/ec2_uses_profile.go:82:6: unreachable func: evaluateBundledRulePackEdges
 internal/ifa/materializededges/grants_secret_read.go:35:6: unreachable func: grantsSecretReadExpectedEdgesPath
 internal/ifa/materializededges/grants_secret_read.go:60:6: unreachable func: resolveGrantsSecretReadMaterializedEdges
 internal/ifa/materializededges/grants_secret_read.go:93:6: unreachable func: grantsSecretReadRowsToExpectedEdges
@@ -594,7 +595,6 @@ internal/ifa/materializededges/repo_dependency.go:237:6: unreachable func: repoD
 internal/ifa/materializededges/repo_dependency.go:244:6: unreachable func: missingRepoDependencyExpectedTypes
 internal/ifa/materializededges/repo_dependency.go:259:6: unreachable func: compareRepoDependencyExpectedEdges
 internal/ifa/materializededges/repo_dependency.go:56:6: unreachable func: repoDependencyFamilyExpectedEdgesPath
-internal/ifa/materializededges/rulepack_eval.go:19:6: unreachable func: evaluateBundledRulePackEdges
 internal/ifa/materializededges/runs_in.go:144:6: unreachable func: runsInWorkloadIDsByRepo
 internal/ifa/materializededges/runs_in.go:171:6: unreachable func: runsInRowsToExpectedEdges
 internal/ifa/materializededges/runs_in.go:25:6: unreachable func: runsInExpectedEdgesPath
