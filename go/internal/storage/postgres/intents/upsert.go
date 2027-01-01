@@ -69,12 +69,14 @@ INSERT INTO shared_projection_intents (
 // Advance-only: completed_at. COALESCE keeps an existing completed_at, so a
 // completed intent stays completed after a retry, while a not-yet-completed row
 // takes EXCLUDED.completed_at when the writer supplies one. The upsert never
-// reopens (clears) completed_at; reopening stays the explicit act of two
-// sites: rebuild/reset (storage/postgres/rebuild/reset), and the
-// same-generation replace (#12724, upsertRepoDependencyRetractIntentSQL),
-// which reopens only the retract row of an acceptance unit whose rows the same
-// transaction pruned. A retry is not allowed to trigger a repo-wide retract
-// and rewrite.
+// reopens (clears) completed_at; reopening stays the explicit act of three
+// sites: rebuild/reset (storage/postgres/rebuild/reset), same-generation
+// replace (#12724, upsertRepoDependencyRetractIntentSQL), which reopens only
+// the retract row of an acceptance unit whose rows the same transaction pruned,
+// and stale-epoch backfill (ReopenStaleEpochIntents, Refs #13670), which
+// reopens one completed row per active accepted repo_dependency unit whose
+// projection_epoch lags behind RepoDependencyProjectionEpoch. A retry is not
+// allowed to trigger a repo-wide retract and rewrite.
 //
 // Why created_at moves: it is the acceptance epoch of the workload replay
 // fence (repoDependencyFenceRequests in the reducer hashes each active row's

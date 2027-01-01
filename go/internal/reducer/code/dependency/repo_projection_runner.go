@@ -259,7 +259,7 @@ func (r *RepoDependencyProjectionRunner) processOnce(ctx context.Context, now ti
 		result.LeaseAcquired = true
 		reopened, reopenErr := r.reopenStaleEpochWork(workCtx, now)
 		if reopenErr != nil {
-			return result, r.failCycle(ctx, errors.Join(reopenErr, stopHeartbeat()), &releaseLease)
+			return result, r.quarantineLease(errors.Join(reopenErr, stopHeartbeat()))
 		}
 		result.ReopenedStaleEpochIntents = reopened
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {

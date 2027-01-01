@@ -17,6 +17,14 @@ const (
 	repoDependencyProjectionDomain = "repo_dependency"
 	staleEpochCandidateMultiplier  = 8
 	minStaleEpochCandidateScan     = 128
+
+	// StaleEpochReopenCooldown bounds how soon a row that was already reopened
+	// (reopened_at stamped) may be reopened again by stale-epoch backfill.
+	// During a mixed-fleet rolling upgrade, if a terminating old reducer drains
+	// a reopened row without stamping projection_epoch, this cooldown prevents
+	// tight-loop flapping until old pods exit while still guaranteeing eventual
+	// self-healing to the target epoch.
+	StaleEpochReopenCooldown = 10 * time.Minute
 )
 
 const markIntentsCompletedWithEpochSQL = `
@@ -28,7 +36,8 @@ WHERE intent_id = ANY($2)
 
 // ListStaleEpochRepoDepCandidatesSQL scans completed repo_dependency intents
 // whose projection_epoch lags behind $1, skipping acceptance runs that already
-// carry a pending row. The literal projection_domain = 'repo_dependency' matches
+// carry a pending row or were reopened within the rolling-upgrade cooldown
+// cutoff ($2). The literal projection_domain = 'repo_dependency' matches
 // partial index shared_projection_intents_repo_dep_epoch_idx under both custom
 // and generic PostgreSQL plans.
 const ListStaleEpochRepoDepCandidatesSQL = `
@@ -49,6 +58,7 @@ FROM shared_projection_intents AS intent
 WHERE intent.projection_domain = 'repo_dependency'
   AND intent.completed_at IS NOT NULL
   AND intent.projection_epoch < $1
+  AND (intent.reopened_at IS NULL OR intent.reopened_at <= $2)
   AND NOT EXISTS (
       SELECT 1
       FROM shared_projection_intents AS pending
@@ -62,7 +72,7 @@ ORDER BY intent.projection_epoch ASC,
          intent.acceptance_unit_id ASC,
          intent.created_at DESC,
          intent.intent_id DESC
-LIMIT $2
+LIMIT $3
 `
 
 const lockStaleEpochIntentIDsSQL = `
@@ -83,6 +93,7 @@ SET completed_at = NULL,
 WHERE intent_id = ANY($1)
   AND completed_at IS NOT NULL
   AND projection_epoch < $3
+  AND (reopened_at IS NULL OR reopened_at <= $4)
 `
 
 // stampInactiveStaleEpochIntentsSQL advances projection_epoch on completed
@@ -125,8 +136,9 @@ func (s *SharedIntentStore) MarkIntentsCompletedWithEpoch(
 
 // ReopenStaleEpochIntents reopens at most limit distinct active accepted
 // repo_dependency acceptance units whose completed intents lag behind
-// targetEpoch, and monotonically advances inactive/superseded rows scanned in
-// the same window so steady-state probes return zero rows.
+// targetEpoch (honoring StaleEpochReopenCooldown so mixed-fleet rolling
+// upgrades never flap), and monotonically advances inactive/superseded rows
+// scanned in the same window so steady-state probes return zero rows.
 func (s *SharedIntentStore) ReopenStaleEpochIntents(
 	ctx context.Context,
 	domain string,
@@ -145,6 +157,8 @@ func (s *SharedIntentStore) ReopenStaleEpochIntents(
 		return 0, 0, errors.New("stale-epoch reopen requires db.Beginner")
 	}
 
+	nowUTC := now.UTC()
+	cooldownCutoff := nowUTC.Add(-StaleEpochReopenCooldown)
 	scanLimit := max(limit*staleEpochCandidateMultiplier, minStaleEpochCandidateScan)
 
 	tx, err := beginner.Begin(ctx)
@@ -158,7 +172,7 @@ func (s *SharedIntentStore) ReopenStaleEpochIntents(
 		}
 	}()
 
-	reopenIDs, inactiveIDs, err := listStaleEpochCandidates(ctx, tx, targetEpoch, limit, scanLimit)
+	reopenIDs, inactiveIDs, err := listStaleEpochCandidates(ctx, tx, targetEpoch, cooldownCutoff, limit, scanLimit)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -166,11 +180,25 @@ func (s *SharedIntentStore) ReopenStaleEpochIntents(
 		return 0, 0, nil
 	}
 
-	reopenedCount, err := lockAndReopenStaleEpochIDs(ctx, tx, reopenIDs, now.UTC(), targetEpoch)
+	// Lock all target intent IDs in one globally sorted FOR UPDATE SKIP LOCKED
+	// statement so reopen and inactive-stamp sets never take out-of-order row locks.
+	allIDs := make([]string, 0, len(reopenIDs)+len(inactiveIDs))
+	allIDs = append(allIDs, reopenIDs...)
+	allIDs = append(allIDs, inactiveIDs...)
+	sort.Strings(allIDs)
+
+	lockedSet, err := lockStaleEpochIDSet(ctx, tx, allIDs)
 	if err != nil {
 		return 0, 0, err
 	}
-	stampedCount, err := lockAndStampInactiveEpochIDs(ctx, tx, inactiveIDs, targetEpoch)
+	lockedReopen := filterLockedIDs(reopenIDs, lockedSet)
+	lockedInactive := filterLockedIDs(inactiveIDs, lockedSet)
+
+	reopenedCount, err := reopenLockedStaleEpochIDs(ctx, tx, lockedReopen, nowUTC, targetEpoch, cooldownCutoff)
+	if err != nil {
+		return 0, 0, err
+	}
+	stampedCount, err := stampLockedInactiveEpochIDs(ctx, tx, lockedInactive, targetEpoch)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -186,10 +214,11 @@ func listStaleEpochCandidates(
 	ctx context.Context,
 	tx db.ExecQueryer,
 	targetEpoch int,
+	cooldownCutoff time.Time,
 	unitLimit int,
 	scanLimit int,
 ) ([]string, []string, error) {
-	rows, err := tx.QueryContext(ctx, ListStaleEpochRepoDepCandidatesSQL, targetEpoch, scanLimit)
+	rows, err := tx.QueryContext(ctx, ListStaleEpochRepoDepCandidatesSQL, targetEpoch, cooldownCutoff, scanLimit)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list stale-epoch repo_dependency candidates: %w", err)
 	}
@@ -233,7 +262,7 @@ func listStaleEpochCandidates(
 	return reopenIDs, inactiveIDs, nil
 }
 
-func lockStaleEpochIDs(ctx context.Context, tx db.ExecQueryer, ids []string) ([]string, error) {
+func lockStaleEpochIDSet(ctx context.Context, tx db.ExecQueryer, ids []string) (map[string]struct{}, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -243,13 +272,13 @@ func lockStaleEpochIDs(ctx context.Context, tx db.ExecQueryer, ids []string) ([]
 	}
 	defer func() { _ = rows.Close() }()
 
-	locked := make([]string, 0, len(ids))
+	locked := make(map[string]struct{}, len(ids))
 	for rows.Next() {
 		var id string
 		if scanErr := rows.Scan(&id); scanErr != nil {
 			return nil, fmt.Errorf("scan locked stale-epoch intent id: %w", scanErr)
 		}
-		locked = append(locked, id)
+		locked[id] = struct{}{}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate locked stale-epoch intent ids: %w", err)
@@ -257,18 +286,31 @@ func lockStaleEpochIDs(ctx context.Context, tx db.ExecQueryer, ids []string) ([]
 	return locked, nil
 }
 
-func lockAndReopenStaleEpochIDs(
+func filterLockedIDs(ids []string, locked map[string]struct{}) []string {
+	if len(ids) == 0 || len(locked) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := locked[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func reopenLockedStaleEpochIDs(
 	ctx context.Context,
 	tx db.ExecQueryer,
-	ids []string,
+	locked []string,
 	reopenedAt time.Time,
 	targetEpoch int,
+	cooldownCutoff time.Time,
 ) (int, error) {
-	locked, err := lockStaleEpochIDs(ctx, tx, ids)
-	if err != nil || len(locked) == 0 {
-		return 0, err
+	if len(locked) == 0 {
+		return 0, nil
 	}
-	res, err := tx.ExecContext(ctx, reopenStaleEpochIntentsSQL, locked, reopenedAt, targetEpoch)
+	res, err := tx.ExecContext(ctx, reopenStaleEpochIntentsSQL, locked, reopenedAt, targetEpoch, cooldownCutoff)
 	if err != nil {
 		return 0, fmt.Errorf("reopen stale-epoch intents: %w", err)
 	}
@@ -279,15 +321,14 @@ func lockAndReopenStaleEpochIDs(
 	return int(affected), nil
 }
 
-func lockAndStampInactiveEpochIDs(
+func stampLockedInactiveEpochIDs(
 	ctx context.Context,
 	tx db.ExecQueryer,
-	ids []string,
+	locked []string,
 	targetEpoch int,
 ) (int, error) {
-	locked, err := lockStaleEpochIDs(ctx, tx, ids)
-	if err != nil || len(locked) == 0 {
-		return 0, err
+	if len(locked) == 0 {
+		return 0, nil
 	}
 	res, err := tx.ExecContext(ctx, stampInactiveStaleEpochIntentsSQL, locked, targetEpoch)
 	if err != nil {

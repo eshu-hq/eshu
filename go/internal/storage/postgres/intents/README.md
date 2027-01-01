@@ -91,8 +91,8 @@ See `doc.go` for the full godoc contract.
   pruning rows, rolling back and retrying on a wider lock set rather than
   locking incrementally.
 - `SharedIntentStore.UpsertIntents` preserves existing `completed_at` values via
-  `COALESCE`; only explicit retract reopening or rebuild reset clears
-  `completed_at`.
+  `COALESCE`; only explicit retract reopening, rebuild reset, or stale-epoch
+  backfill (`ReopenStaleEpochIntents`) clears `completed_at`.
 
 ## Related docs
 
