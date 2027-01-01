@@ -30,7 +30,7 @@ community-extension-index.yaml            kind: CommunityExtensionIndex
 release bundle                            index + signature + verification material
 ```
 
-- **Entry shape.** Each entry file is one element of `entries` in `eshu.dev/community-extension-index/v1alpha1`, the shape `eshu-admin component index verify` validates. The verifier requires `componentId`, `publisher`, `version`, `lifecycleChannel`, `manifestDigest`, `compatibleCore`, `componentType`, digest-pinned `artifacts`, `telemetry.metricsPrefix`, `source.repository`, `provenance`, `conformance`, `publication.status`, `compatibilityBadge`, and `review.pr`, plus `collectorKinds` for collectors, `emittedFacts` and `consumerContracts` for collectors, and `consumedFacts` for rule packs. `revocation` and `installable` carry the revoked state. See the [Component Package Manager](component-package-manager.md#community-extension-index) reference for the verifier behavior.
+- **Entry shape.** Each entry file is one element of `entries` in `eshu.dev/community-extension-index/v1alpha1`, the shape `eshu-admin component index verify` validates. The verifier requires `componentId`, `publisher`, `version`, `lifecycleChannel`, `manifestDigest`, `compatibleCore`, `componentType`, digest-pinned `artifacts`, `telemetry.metricsPrefix`, `source.repository`, `provenance`, `conformance`, `publication.status`, `compatibilityBadge`, and `review.pr`, plus `collectorKinds`, `emittedFacts`, and `consumerContracts` for collectors, and `consumedFacts` and `emittedGraph` for rule packs. `revocation` and `installable` carry the revoked state. See the [Component Package Manager](component-package-manager.md#community-extension-index) reference for the verifier behavior.
 - **Types.** The registry namespace covers `collector`, `rule-pack`, and `reducer`. Core admits `collector` and `rule-pack`. `reducer` is reserved, and the verifier reports `reserved_component_type` until the Tier-3 reducer decision gate opens (see [Architecture Decisions](../decisions/index.md#adr-007-ecosystem-scaling-architecture)).
 - **Determinism (planned).** The same entry files will always compile to the same bytes, so a reviewer or operator can rebuild the index and compare digests before trusting a signature.
 - **Badges are derived (planned).** Once registry CI ships, it will write the `compatibilityBadge` block from check results, and a submitted badge value that disagrees with the derived value will fail the pull request. Until then, the shipped verifier works the other way: it requires every submitted entry to carry the `compatibilityBadge` fields and reports `missing_compatibility_badge` when any are omitted or inconsistent with the entry.
@@ -73,9 +73,11 @@ Two kinds of signing identity are in play, and neither is learned from the index
 
 ### Append-Only Revocation Tombstones
 
-Revoking an extension version adds a record. It never deletes or rewrites one. The registry keeps every historical entry, including revoked versions, so a digest that was once published can always be looked up and shown as revoked.
+The registry tombstone layout and schema below are planned and take effect once `eshu-hq/eshu-registry` ships; no tombstone repository exists today.
 
-A tombstone is a separate record added under `tombstones/<publisher>/<id>/`. Its fields:
+Under that design, revoking an extension version adds a record and never deletes or rewrites one. The registry will keep every historical entry, including revoked versions, so a digest that was once published can always be looked up and shown as revoked.
+
+A tombstone will be stored as a separate record under `tombstones/<publisher>/<id>/` with these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -108,7 +110,7 @@ Badges are designed to be machine-derived from entry metadata and registry CI re
 | `unsupported_runtime` | The entry declares an SDK protocol, runtime adapter, or `componentType` the running core does not admit. | Manifest runtime validation (`collector-sdk/v1alpha1` through `v1alpha4`; adapters `oci` and `process`); `reserved_component_type` |
 | `blocked` | Any other verifier issue or registry check failure, such as a mutable tag, a namespace or fact-kind collision, or a signing-identity change without a rotation record. | Any issue in the `index verify` report; `fact_kind_collision`; `provenance_invalid` |
 
-When more than one badge applies, CI reports the first that matches this order: `revoked`, `unsupported_runtime`, `incompatible`, `blocked`, `missing_proof`, `installable`.
+When more than one badge applies, planned registry CI will report the first that matches this order: `revoked`, `unsupported_runtime`, `incompatible`, `blocked`, `missing_proof`, `installable`.
 
 Only `installable` and `missing_proof` exist as `policyResult` values in the verifier today. The other four are planned derivations for registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
 

@@ -118,15 +118,15 @@ repository under
   standalone repository per collector stays the default. Two additions sit
   beside it. `eshu-collectors-contrib` is an optional repository that holds
   several maintained collectors, each with its own manifest, version,
-  signature, and conformance proof. `eshu-registry` hosts a sharded,
+  signature, and conformance proof. `eshu-registry` will host a sharded,
   Cosign-signed `CommunityExtensionIndex` for `collector`, `rule-pack`, and
-  `reducer` entries, so a community extension publishes with no pull request
+  `reducer` entries so community extensions can publish with no pull request
   against `eshu`. Core admits `collector` and `rule-pack` today; `reducer`
   stays reserved behind ADR-007 Decision Gate 3. Index membership is
   discovery-only and never a runtime trust grant: operators keep explicit
   local trust policy, producer grants, and revocation lists, and core
-  re-verifies every package at install, enable, and claim. The registry keeps
-  revocations as append-only tombstones and rotates index and publisher
+  re-verifies every package at install, enable, and claim. The registry will
+  keep revocations as append-only tombstones and rotate index and publisher
   signing keys under a grace-window policy. Neither addition creates a
   repository yet or moves an existing collector; each move needs its own
   migration plan.
