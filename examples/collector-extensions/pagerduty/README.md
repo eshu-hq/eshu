@@ -27,9 +27,9 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- `github.com/eshu-hq/eshu-sdk/collector v0.3.0` — canonical module from
+- `github.com/eshu-hq/eshu-sdk/collector v0.6.1` — canonical module from
   `eshu-hq/eshu-sdk` with no `replace` directives (when using typed fact
-  schemas, also pin `github.com/eshu-hq/eshu-sdk/factschema v0.2.0`); see
+  schemas, also pin `github.com/eshu-hq/eshu-sdk/factschema v0.4.0`); see
   [SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning).
 
 The package imports no Eshu `go/internal` packages.

@@ -27,8 +27,8 @@ This template pins the published SDK pair for core `>=0.0.5 <0.2.0`:
 
 | Module | Pinned version | Role |
 | --- | --- | --- |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` | Wire contract (`collector-sdk/v1alpha1`), redaction helpers, and `conformance` harness |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.3.0` | Versioned fact schemas and `fixturepack` validation vectors |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.1` | Wire contract (`collector-sdk/v1alpha1`), redaction helpers, and `conformance` harness |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.4.0` | Versioned fact schemas and `fixturepack` validation vectors |
 
 ## Quickstart for a new collector
 

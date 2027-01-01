@@ -67,12 +67,12 @@ This example has no `replace` directives and imports the canonical modules from
 [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk) directly:
 
 ```
-require github.com/eshu-hq/eshu-sdk/collector v0.3.0
-require github.com/eshu-hq/eshu-sdk/factschema v0.2.0
+require github.com/eshu-hq/eshu-sdk/collector v0.6.1
+require github.com/eshu-hq/eshu-sdk/factschema v0.4.0
 ```
 
-`go get github.com/eshu-hq/eshu-sdk/collector@v0.3.0` and `go get
-github.com/eshu-hq/eshu-sdk/factschema@v0.2.0` resolve directly through the
+`go get github.com/eshu-hq/eshu-sdk/collector@v0.6.1` and `go get
+github.com/eshu-hq/eshu-sdk/factschema@v0.4.0` resolve directly through the
 public Go module proxy. The `eshu-sdk/factschema` pin is also the fixture-pack
 pin: `fixturepack_pin_test.go` in this directory demonstrates validating
 payloads against embedded schemas, as an external collector does with
