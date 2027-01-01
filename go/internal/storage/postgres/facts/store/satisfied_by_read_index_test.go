@@ -54,8 +54,8 @@ func TestCrossplaneCompositionReaderShapeRidesTheKeysetIndex(t *testing.T) {
 			}
 		}
 	}
-	if containsSQLForTest(factRecordSchemaSQL, "fact_records_crossplane_composition_entity_idx") {
-		t.Fatal("factRecordSchemaSQL carries the #12922-banned composition payload index")
+	if containsSQLForTest(factRecordSchemaSourceForTest, "fact_records_crossplane_composition_entity_idx") {
+		t.Fatal("factRecordSchemaSourceForTest carries the #12922-banned composition payload index")
 	}
 	for _, def := range BootstrapDefinitions() {
 		if containsSQLForTest(def.SQL, "fact_records_crossplane_composition_entity_idx") {

@@ -17,8 +17,8 @@ func TestFactRecordSchemaIncludesIncidentContextSourceRecordFallbackIndex(t *tes
 		"WHERE fact_kind = 'incident.record'",
 		"is_tombstone = FALSE",
 	} {
-		if !strings.Contains(factRecordSchemaSQL, want) {
-			t.Fatalf("factRecordSchemaSQL missing %q", want)
+		if !strings.Contains(factRecordSchemaSourceForTest, want) {
+			t.Fatalf("factRecordSchemaSourceForTest missing %q", want)
 		}
 	}
 }

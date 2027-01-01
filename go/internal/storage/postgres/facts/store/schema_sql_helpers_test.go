@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
@@ -15,9 +16,10 @@ import (
 
 var supplyChainImpactCanonicalKeyArgs = pgshared.SupplyChainImpactCanonicalKeyArgs
 
-// factRecordSchemaSQL concatenates the kernel fact_records DDL so index-name
-// assertions still observe the shipped schema after the FactStore move.
-var factRecordSchemaSQL = func() string {
+// factRecordSchemaSourceForTest reads the kernel fact_records Go source files
+// so static index-name assertions still inspect the shipped DDL constants
+// after the FactStore move. This is raw Go source text, never executable SQL.
+var factRecordSchemaSourceForTest = func() string {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		panic("runtime.Caller failed")
@@ -41,4 +43,33 @@ func factIDs(envelopes []facts.Envelope) []string {
 		ids = append(ids, envelope.FactID)
 	}
 	return ids
+}
+
+func statementContainsGoSource(stmt string) bool {
+	for _, token := range []string{"// SPDX-License-Identifier:", "\npackage postgres\n", "const factRecordSchemaSQL"} {
+		if strings.Contains(stmt, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestFactCrossBatchFencingSchemaStatementsAreExecutableSQL is the hermetic
+// regression guard for #13798: openFactCrossBatchFencingSchema must only pass
+// executable SQL migrations, never raw Go source files.
+func TestFactCrossBatchFencingSchemaStatementsAreExecutableSQL(t *testing.T) {
+	t.Parallel()
+
+	stmts := factCrossBatchFencingSchemaStatements()
+	if len(stmts) == 0 {
+		t.Fatal("factCrossBatchFencingSchemaStatements() returned 0 statements")
+	}
+	for i, stmt := range stmts {
+		if statementContainsGoSource(stmt) {
+			t.Fatalf("factCrossBatchFencingSchemaStatements()[%d] contains raw Go source instead of executable SQL", i)
+		}
+	}
+	if !statementContainsGoSource(factRecordSchemaSourceForTest) {
+		t.Fatal("seeded-RED: statementContainsGoSource must reject factRecordSchemaSourceForTest")
+	}
 }
