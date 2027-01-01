@@ -172,7 +172,7 @@ def workflow_steps(workflow: str) -> dict[str, str]:
         job_keys = canonical_keys(body, 4, JOB_KEYS)
         required_job_keys = JOB_KEYS - {"if"}
         if (not required_job_keys.issubset(set(job_keys))
-                or ("if" in job_keys and job_keys["if"] != EXPECTED_OWNER_IF)
+                or job_keys.get("if") != EXPECTED_OWNER_IF
                 or job_keys["services"] != "    services:"
                 or job_keys["steps"] != "    steps:"):
             raise ValueError("inactive or non-fail-closed contention owner job")

@@ -232,6 +232,8 @@ class RefreshV2Cases(unittest.TestCase):
         self.assertIn("p75 (linear inclusive)", stdout.getvalue())
 
     def test_rejects_feature_or_partial_run(self) -> None:
+        self.assertEqual(refresh.provenance.ALLOWED_EVENTS,
+                         frozenset({"push", "schedule", "workflow_dispatch"}))
         path = self.sources[0] / "run.json"
         run = json.loads(path.read_text())
         for field, value in (("head_branch", "feature"), ("conclusion", "failure"), ("event", "pull_request")):

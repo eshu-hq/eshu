@@ -183,7 +183,7 @@ def verify_canonical_workflow(workflow: str) -> None:
     if (not concurrency or canonical_keys(
             concurrency.group(1), 2, concurrency_keys
         ) != {
-            "group": "  group: live-postgres-${{ github.event_name }}-${{ github.ref }}",
+            "group": "  group: live-postgres-${{ github.event_name }}-${{ github.event_name == 'schedule' && github.event.schedule || github.ref }}",
             "cancel-in-progress": "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
         }):
         raise ValueError("non-fail-closed workflow PR concurrency")
@@ -302,7 +302,7 @@ def verify_trigger(workflow: str, inventory: dict[str, dict[str, object]],
                  if line.startswith("  - ")}
     if not set(JOB_ORDER) <= frag_jobs:
         raise ValueError("scheduled workflow PR paths or branches differ from exact enrollment")
-    group = "  group: live-postgres-${{ github.event_name }}-${{ github.ref }}"
+    group = "  group: live-postgres-${{ github.event_name }}-${{ github.event_name == 'schedule' && github.event.schedule || github.ref }}"
     cancel = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
     if (len(re.findall("(?m)^" + re.escape(group) + "$", workflow)) != 1
             or len(re.findall("(?m)^" + re.escape(cancel) + "$", workflow)) != 1):

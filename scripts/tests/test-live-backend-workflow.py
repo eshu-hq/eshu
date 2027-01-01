@@ -82,6 +82,8 @@ class FanInTest(unittest.TestCase):
                     "scripts/tests/test-live-postgres-readiness-gen-render.py",
                     "scripts/tests/test-live-postgres-readiness-gen-scan.py",
                     "scripts/tests/test-live-postgres-readiness-shards.py",
+                    "scripts/tests/test-live-postgres-readiness-shards.py",
+                    "scripts/tests/suites/test-live-postgres-readiness-tests.sh",
                     "scripts/tests/suites/test-verify-live-tests-ledger.sh",
                     "scripts/tests/suites/test-run-live-backend-tests.sh",
                     "scripts/tests/test-live-backend-shards.py",
@@ -146,6 +148,21 @@ class FanInTest(unittest.TestCase):
             "python3 scripts/tests/test-live-postgres-readiness-gen-render.py",
             "python3 scripts/tests/test-live-postgres-readiness-gen-scan.py",
         ])
+
+    def test_static_mirror_runs_the_live_backend_runner_unguarded(self) -> None:
+        """The live-backend runner step cannot skip, waive, or change shells (#13712)."""
+        source = WORKFLOW.read_text()
+        mirror = source.split("  live-backend-static-mirror:\n", 1)[1].split("  live-backend-shards:\n", 1)[0]
+        name = "Test the live-backend runner"
+        self.assertIn(f"      - name: {name}\n", mirror)
+        step = mirror.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
+        active = [line.strip() for line in step.splitlines()
+                  if line.strip() and not line.strip().startswith("#")]
+        self.assertFalse(any(line.startswith("continue-on-error:") for line in active), active)
+        self.assertFalse(any(line.startswith("if:") for line in active), active)
+        shells = [line for line in active if line.startswith("shell:")]
+        self.assertTrue(all(line == "shell: bash" for line in shells), shells)
+        self.assertTrue(any(line.startswith("run:") for line in active), active)
 
     def test_readiness_drift_import_closure_selects_the_mirror(self) -> None:
         """Every file the drift gate reads selects the mirror row and job (#11816)."""

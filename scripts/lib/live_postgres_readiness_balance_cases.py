@@ -2,8 +2,8 @@
 
 ``scripts/tests/test-live-postgres-readiness-shards.py`` imports ``BalanceContractTest``
 so one command runs the fail-closed accounting tests and these time-balance
-tests together. The cases here pin the v1 four-shard planner, which stays the
-fallback when the v2 file is absent:
+tests together. The cases here pin the v1 four-shard planner on synthetic
+weights; CI cuts the live plan with the committed v2 model:
 
 * a fixed synthetic plan bounds the cut's balance and tail growth,
 * the planner CLI, the cut cache, and malformed files fail closed,
@@ -45,6 +45,18 @@ def live_plan() -> list[str]:
             for test in tests]
 
 
+def synthetic_v1_document(runs: list[str]) -> dict[str, object]:
+    """Return a valid v1 weights document that prices every given run."""
+    packages = sorted({line.split("|")[0] for line in runs})
+    return {
+        "schema_version": 1, "source_runs": ["1"], "fixed_job_seconds": 80.0,
+        "cold_cache_seconds": 30.0, "default_test_seconds": 2.0,
+        "default_package_seconds": 20.0,
+        "package_seconds": {package: 20.0 for package in packages},
+        "test_seconds": {run: 2.0 for run in runs},
+    }
+
+
 def naive_count_bounds(count: int, shard_count: int = 4) -> list[int]:
     """Reproduce the retired count-quarter cut so the seeded cases can bite."""
     width = math.ceil(count / shard_count)
@@ -69,15 +81,15 @@ class BalanceContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.plan = live_plan()
-        cls.weights = wt.weights_from_json(json.loads(wt.WEIGHTS_PATH.read_text(
-            encoding="utf-8")))
+        cls.document = synthetic_v1_document(cls.plan)
+        cls.weights = wt.weights_from_json(cls.document)
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         self.legacy_weights_path = self.directory / "legacy.json"
-        self.legacy_weights_path.write_bytes(wt.WEIGHTS_PATH.read_bytes())
+        self.legacy_weights_path.write_text(json.dumps(self.document), encoding="utf-8")
 
     def job_seconds(self, runs: list[str], weights: wt.Weights,
                     bounds: list[int]) -> list[float]:
@@ -132,7 +144,7 @@ class BalanceContractTest(unittest.TestCase):
         self.assertEqual(planned, sizes[0])
 
     def test_gate_bites_when_unmeasured_tests_blow_the_budget(self) -> None:
-        """The v1 fallback names the cap; the active-model twin is in the budget cases."""
+        """The v1 planner names the cap; the active-model twin is in the budget cases."""
         extra = slow_runs(300)
         heavy = with_slow(self.weights, extra)
         errors = wt.budget_errors([*self.plan, *extra], heavy)
@@ -205,16 +217,16 @@ class BalanceContractTest(unittest.TestCase):
         return path
 
     def committed_json(self) -> dict[str, object]:
-        """Read the committed weights as a mutable JSON object."""
-        return json.loads(wt.WEIGHTS_PATH.read_text(encoding="utf-8"))
+        """Return the synthetic v1 weights as a mutable JSON object."""
+        return json.loads(json.dumps(self.document))
 
     def test_malformed_weights_fail_closed(self) -> None:
         good = self.committed_json()
         cases: dict[str, object] = {"missing": self.directory / "absent.json",
                                     "empty": "", "truncated": '{"schema_version": 1'}
-        duplicated = wt.WEIGHTS_PATH.read_text(encoding="utf-8")
+        duplicated = json.dumps(self.document)
         cases["duplicate-key"] = duplicated.replace(
-            '"schema_version": 1,', '"schema_version": 1, "schema_version": 1,', 1)
+            '"schema_version": 1', '"schema_version": 1, "schema_version": 1', 1)
         for key, bad in (("schema_version", 2), ("fixed_job_seconds", -1),
                          ("cold_cache_seconds", float("nan")),
                          ("default_test_seconds", True), ("test_seconds", [])):

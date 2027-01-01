@@ -62,7 +62,6 @@ sh_targets=(
 
 py_targets=(
   scripts/generate/postgres-v1-baseline.py
-  scripts/lib/live_postgres_readiness_calibration_provenance.py
   scripts/lib/live_postgres_readiness_refresh_v2.py
   scripts/lib/live_postgres_readiness_weights_refresh_fixture.py
 )

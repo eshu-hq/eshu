@@ -24,7 +24,7 @@ import live_postgres_readiness_weights_delta as delta
 
 LIMIT = wt.MAX_DEFAULTED_TESTS
 RESULTS_SCRIPT = "scripts/lib/live_postgres_readiness_results.py"
-WEIGHTS_FILE = "specs/generated/live-postgres-readiness-weights.v1.json"
+WEIGHTS_FILE = "specs/generated/live-postgres-readiness-weights.v2.json"
 
 
 def names(count: int, prefix: str = "TestPool",
@@ -229,7 +229,7 @@ class BaseResolutionTest(unittest.TestCase):
 
 def plant_inventory(repo: Path, tests: dict[str, list[str]], weighted: list[str],
                     exit_code: int = 0) -> None:
-    """Write a stub ``list-packages`` CLI and a v1 weights file into ``repo``."""
+    """Write a stub ``list-packages`` CLI and a v2 weights file into ``repo``."""
     rows = [f"{package}\t^({'|'.join(found)})$\t{' '.join(found)}"
             for package, found in tests.items()]
     script = repo / RESULTS_SCRIPT
@@ -239,9 +239,11 @@ def plant_inventory(repo: Path, tests: dict[str, list[str]], weighted: list[str]
     weights = repo / WEIGHTS_FILE
     weights.parent.mkdir(parents=True, exist_ok=True)
     weights.write_text(json.dumps({
-        "schema_version": 1, "source_runs": ["1"], "fixed_job_seconds": 60,
-        "cold_cache_seconds": 30, "default_test_seconds": 5, "default_package_seconds": 20,
-        "package_seconds": {package: 10 for package in tests},
+        "schema_version": 2, "source_runs": ["1", "2"], "shard_count": 8,
+        "fixed_job_seconds": 60, "cold_cache_seconds": 30, "default_test_seconds": 5,
+        "default_package_first_seconds": 20, "default_package_repeat_seconds": 5,
+        "package_first_seconds": {package: 10 for package in tests},
+        "package_repeat_seconds": {package: 5 for package in tests},
         "test_seconds": {line: 1 for line in weighted}}), encoding="utf-8")
 
 

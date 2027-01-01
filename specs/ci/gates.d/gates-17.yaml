@@ -173,25 +173,6 @@ gates:
       - go
     ci_only_reason: "scheduled verification, not a PR or merge gate pending repeated cost evidence"
 
-  - id: live-postgres-readiness-calibration-run
-    name: Live PostgreSQL readiness calibration (manual)
-    category: exactness
-    layer: secondary
-    purpose: "Manual fixed eight-shard calibration for the readiness suite; the shard legs feed this coverage job."
-    tier: manual
-    blocking: false
-    triggers:
-      - ".github/workflows/postgres-and-concurrency.yml"
-    ci:
-      workflow: postgres-and-concurrency.yml
-      job: "readiness-calibration coverage"
-      check_names:
-        - "readiness-calibration coverage"
-        - "calibration-shards"
-    requirements:
-      - go
-    ci_only_reason: "manual calibration evidence only; never a PR or main-push acceptance gate"
-
   - id: code-coverage-report-run
     name: Code coverage report (nightly)
     category: exactness

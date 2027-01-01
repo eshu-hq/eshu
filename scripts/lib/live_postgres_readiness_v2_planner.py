@@ -92,6 +92,132 @@ def _spread_ok(values: list[int], shards: int) -> bool:
             <= _SPREAD_PERCENT * total)
 
 
+def _floor_bounds(count: int, shards: int, cap: int,
+                  cost: Callable[[int, int], int], lower: int,
+                  ) -> tuple[int, int, list[int] | None]:
+    """Compute min-max, max-sum, and optimal spread cut for segments >= lower.
+
+    Assumes non-negative integer interval costs (tenths of a second).
+    Returns ``(upper, max_total, spread_bounds)`` where ``upper`` is the
+    minimum achievable largest shard and ``max_total`` is the maximum total
+    cost among cuts with every segment in ``[lower, cap]``. When ``upper *
+    shards * 100 > (100 + _SPREAD_PERCENT) * max_total``, no cut with
+    ``min >= lower`` can satisfy ``_spread_ok``. Otherwise ``spread_bounds``
+    is the exact lexicographically optimal cut in ``[lower, upper]`` if it
+    satisfies ``_spread_ok``, else ``None``.
+    """
+    infinity = 1 << 62
+    maxima = [[infinity] * (count + 1) for _ in range(shards + 1)]
+    max_sums = [[-1] * (count + 1) for _ in range(shards + 1)]
+    maxima[0][0] = 0
+    max_sums[0][0] = 0
+    for parts in range(1, shards + 1):
+        for end in range(parts, count - (shards - parts) + 1):
+            best_max = infinity
+            best_sum = -1
+            for begin in range(parts - 1, end):
+                prior_max = maxima[parts - 1][begin]
+                if prior_max == infinity:
+                    continue
+                segment = cost(begin, end)
+                if lower <= segment <= cap:
+                    cand_max = segment if segment > prior_max else prior_max
+                    if cand_max < best_max:
+                        best_max = cand_max
+                    cand_sum = max_sums[parts - 1][begin] + segment
+                    if cand_sum > best_sum:
+                        best_sum = cand_sum
+            maxima[parts][end] = best_max
+            max_sums[parts][end] = best_sum
+    upper = maxima[shards][count]
+    max_total = max_sums[shards][count]
+    if upper > cap or upper * shards * 100 > (100 + _SPREAD_PERCENT) * max_total:
+        return upper, max_total, None
+    best_at: list[list[tuple[int, tuple[int, ...]] | None]] = [
+        [None] * (count + 1) for _ in range(shards + 1)]
+    best_at[0][0] = (0, (0,))
+    for parts in range(1, shards + 1):
+        for end in range(parts, count - (shards - parts) + 1):
+            best_entry: tuple[int, tuple[int, ...]] | None = None
+            for begin in range(parts - 1, end):
+                prior = best_at[parts - 1][begin]
+                if prior is None:
+                    continue
+                segment = cost(begin, end)
+                if lower <= segment <= upper:
+                    candidate = (prior[0] + segment * segment,
+                                 prior[1] + (end,))
+                    if best_entry is None or candidate < best_entry:
+                        best_entry = candidate
+            best_at[parts][end] = best_entry
+    final = best_at[shards][count]
+    if final is None:
+        return upper, max_total, None
+    bounds = list(final[1])
+    values = [cost(low, high) for low, high in zip(bounds, bounds[1:])]
+    return upper, max_total, bounds if _spread_ok(values, shards) else None
+
+
+def _exact_spread_via_floor_dp(
+        count: int, shards: int, cap: int, cost: Callable[[int, int], int],
+        top_lower: int,
+) -> tuple[list[int] | None, list[int] | None]:
+    """Locate the highest spread-admissible floor by monotone binary search.
+
+    Because ``upper(L)`` is non-increasing and ``max_total(L)`` is
+    non-decreasing as ``L`` drops, the necessary spread inequality
+    ``upper(L) * shards * 100 <= 115 * max_total(L)`` is monotone in ``L``.
+    When the highest passing floor ``best_L`` yields a spread-legal optimal
+    cut while ``best_L + 1`` fails that necessary inequality, ``best_L``'s
+    cut is proven globally optimal without exploring the DFS tree.
+
+    Returns ``(proven_optimal, seed_cut)``: either an exact optimum or an
+    optional spread-legal seed cut to prune the fallback DFS.
+    """
+    upper_top, sum_top, cut_top = _floor_bounds(
+        count, shards, cap, cost, top_lower)
+    if (upper_top <= cap
+            and upper_top * shards * 100 <= (100 + _SPREAD_PERCENT) * sum_top):
+        return (cut_top, cut_top) if cut_top is not None else (None, None)
+    # Exponentially bracket downward from top_lower so near-top floors
+    # (typical when exact_bounds nudges min by tenths of a second) resolve in
+    # a few DP passes instead of log2(top_lower).
+    hi = top_lower
+    step = 1
+    lo = max(0, top_lower - step)
+    best_lo = -1
+    best_cut: list[int] | None = None
+    last_valid_cut: list[int] | None = None
+    while True:
+        upper, max_total, cut = _floor_bounds(count, shards, cap, cost, lo)
+        if upper <= cap and upper * shards * 100 <= (100 + _SPREAD_PERCENT) * max_total:
+            best_lo = lo
+            best_cut = cut
+            if cut is not None:
+                last_valid_cut = cut
+            break
+        hi = lo
+        if lo == 0:
+            return None, None
+        step *= 2
+        lo = max(0, top_lower - step)
+    left, right = best_lo + 1, hi - 1
+    while left <= right:
+        mid = (left + right) // 2
+        upper, max_total, cut = _floor_bounds(count, shards, cap, cost, mid)
+        if upper <= cap and upper * shards * 100 <= (100 + _SPREAD_PERCENT) * max_total:
+            best_lo = mid
+            best_cut = cut
+            if cut is not None:
+                last_valid_cut = cut
+            left = mid + 1
+        else:
+            right = mid - 1
+    if best_cut is not None:
+        return best_cut, best_cut
+    return None, last_valid_cut
+
+
 def exact_bounds_spread(count: int, shards: int, cap: int,
                         cost: Callable[[int, int], int]) -> list[int]:
     """Cut into shards meeting the cap at the same lexicographic optimum.
@@ -100,11 +226,13 @@ def exact_bounds_spread(count: int, shards: int, cap: int,
     maximizes the minimum, minimizes the maximum, then minimizes squared
     job costs. Ties keep the first ascending cut, matching exact_bounds.
 
-    The search seeds from exact_bounds, prunes cap-violating and
-    lexicographically dominated branches, and compares full keys
-    including the bounds so ties resolve identically. It evaluates at
-    most _SPREAD_SEARCH_BUDGET segments and fails closed with
-    ValueError when the budget is exhausted or no cut meets the spread.
+    The search seeds from exact_bounds, proves or seeds the floor via the
+    monotone floor DP, prunes cap-violating and lexicographically dominated
+    branches, and compares full keys including the bounds so ties resolve
+    identically. It fails closed when _SPREAD_SEARCH_BUDGET < 1, evaluates
+    at most _SPREAD_SEARCH_BUDGET DFS segments if the floor DP leaves a
+    gap, and raises ValueError when the budget is exhausted or no cut
+    meets the spread.
 
     Args:
         count: The number of items to partition.
@@ -121,6 +249,8 @@ def exact_bounds_spread(count: int, shards: int, cap: int,
     """
     if count < shards or shards < 1 or cap < 0:
         raise ValueError("invalid exact partition dimensions")
+    if _SPREAD_SEARCH_BUDGET < 1:
+        raise ValueError("no shard partition meets the spread budget")
     seed = exact_bounds(count, shards, cap, cost)
     seed_values = [cost(low, high) for low, high in zip(seed, seed[1:])]
     best_key: tuple[int, int, int, tuple[int, ...]] | None = None
@@ -128,6 +258,17 @@ def exact_bounds_spread(count: int, shards: int, cap: int,
         best_key = (-min(seed_values), max(seed_values),
                     sum(value * value for value in seed_values),
                     tuple(seed))
+    proven, dp_seed = _exact_spread_via_floor_dp(
+        count, shards, cap, cost, min(seed_values))
+    if proven is not None:
+        return proven
+    if dp_seed is not None:
+        dp_values = [cost(low, high) for low, high in zip(dp_seed, dp_seed[1:])]
+        dp_key = (-min(dp_values), max(dp_values),
+                  sum(value * value for value in dp_values),
+                  tuple(dp_seed))
+        if best_key is None or dp_key < best_key:
+            best_key = dp_key
     spent = 0
     cuts = [0]
     segments: list[int] = []

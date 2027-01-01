@@ -26,7 +26,7 @@ for workflow in ci conformance-suite e2e-integration postgres-and-concurrency; d
     failures=$((failures + 1))
   fi
 done
-for pair in 'postgres-and-concurrency ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|calibration|delta-union)-?' 'postgres-and-concurrency POSTGRES_IMAGE postgres ^(scheduled|contention-gate)' 'postgres-and-concurrency NEO4J_IMAGE neo4j .'; do
+for pair in 'postgres-and-concurrency ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|delta-union)-?' 'postgres-and-concurrency POSTGRES_IMAGE postgres ^(scheduled|contention-gate)' 'postgres-and-concurrency NEO4J_IMAGE neo4j .'; do
   read -r workflow variable service job_re <<< "${pair}"
   expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci/images.v1.json)"
   services="$(yq -o=json '.jobs' ".github/workflows/${workflow}.yml" | jq --arg name "${service}" --arg re "${job_re}" '[to_entries[] | select(.key | test($re)) | .value.services[$name] // empty]')"

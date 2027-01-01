@@ -24,10 +24,12 @@ import live_postgres_readiness_weights as wt
 
 OVERRIDE_ENV = "ESHU_READINESS_DRIFT_BASE"
 RESULTS_SCRIPT = "scripts/lib/live_postgres_readiness_results.py"
-ARCHIVE_PATHS = ("scripts/lib", "specs/generated/live-postgres-readiness-weights.v1.json",
-                 "specs/generated/live-postgres-readiness-weights.v2.json",
-                 "specs/live-postgres-readiness-weights.v1.json",
-                 "specs/live-postgres-readiness-weights.v2.json")
+ARCHIVE_PATHS = ("scripts/lib", "specs/generated/live-postgres-readiness-weights.v2.json",
+                 "specs/live-postgres-readiness-weights.v2.json",
+                 "specs/generated/live-postgres-readiness-weights.v1.json",
+                 "specs/live-postgres-readiness-weights.v1.json")
+WEIGHTS_V2 = "specs/generated/live-postgres-readiness-weights.v2.json"
+LEGACY_WEIGHTS_V2 = "specs/live-postgres-readiness-weights.v2.json"
 WEIGHTS_V1 = "specs/generated/live-postgres-readiness-weights.v1.json"
 LEGACY_WEIGHTS_V1 = "specs/live-postgres-readiness-weights.v1.json"
 LIST_TIMEOUT_SECONDS = 120
@@ -181,11 +183,11 @@ def load_base_drift(repo: Path, commit: str) -> wt.Drift:
     with tempfile.TemporaryDirectory(prefix="readiness-drift-base-") as tmp:
         root = Path(tmp)
         _extract(repo, commit, root)
-        weights_path = root / WEIGHTS_V1
-        if not weights_path.exists():
-            weights_path = root / LEGACY_WEIGHTS_V1
-        if not weights_path.exists():
-            raise BaseUnavailable(f"{WEIGHTS_V1} is absent at {commit}: no weights to measure")
+        weights_path = next((root / rel for rel in (
+            WEIGHTS_V2, LEGACY_WEIGHTS_V2, WEIGHTS_V1, LEGACY_WEIGHTS_V1)
+            if (root / rel).exists()), None)
+        if weights_path is None:
+            raise BaseUnavailable(f"{WEIGHTS_V2} is absent at {commit}: no weights to measure")
         try:
             weights = _history_weights(weights_path)
             return wt.drift_report(_plan(root, commit), weights)

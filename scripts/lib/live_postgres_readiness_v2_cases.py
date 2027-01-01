@@ -37,8 +37,11 @@ class V2ModelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             legacy = root / "weights.v1.json"
-            legacy.write_text(wt.WEIGHTS_PATH.read_text(encoding="utf-8"),
-                              encoding="utf-8")
+            legacy.write_text(json.dumps({
+                "schema_version": 1, "source_runs": ["1"], "fixed_job_seconds": 80.0,
+                "cold_cache_seconds": 30.0, "default_test_seconds": 2.0,
+                "default_package_seconds": 20.0, "package_seconds": {},
+                "test_seconds": {}}), encoding="utf-8")
             next_model = root / "weights.v2.json"
             self.assertIsInstance(wt.load_weights(legacy), wt.Weights)
             next_model.write_text('{"schema_version":2,"schema_version":2}',
@@ -241,6 +244,34 @@ class V2ModelTest(unittest.TestCase):
         with mock.patch.object(planner, "_SPREAD_SEARCH_BUDGET", 0):
             with self.assertRaises(ValueError):
                 planner.exact_bounds_spread(len(costs), 2, 20, interval)
+
+    def test_spread_fallback_breaks_equal_square_ties_by_earliest_bounds(self) -> None:
+        # Both [0, 1, 4, 5] and [0, 2, 3, 5] score (3, 3, 3) when middle costs
+        # sum to 3; lexicographic tie-breaking must pick [0, 1, 4, 5].
+        costs = [3, 1, 1, 1, 3]
+        interval = lambda a, b: sum(costs[a:b])
+        self.assertEqual(
+            planner.exact_bounds_spread(len(costs), 3, 10, interval),
+            [0, 1, 4, 5])
+
+    def test_spread_fallback_floor_dp_resolves_large_instance_without_dfs_exhaustion(
+            self) -> None:
+        # Primary exact_bounds picks min=101, max=139 (>15% spread), while
+        # dropping the floor by 1 to 100 yields a legal spread cut (max=112).
+        # At 57 items across 8 shards unpruned DFS exhausts a 1-step budget,
+        # whereas the monotone floor DP proves the global optimum directly.
+        costs = ([50, 50, 1, 99, 40, 61, 40]
+                 + [10, 10, 10, 10, 10, 10, 10, 10, 10, 11] * 5)
+        interval = lambda a, b: sum(costs[a:b])
+        primary = planner.exact_bounds(len(costs), 8, 200, interval)
+        primary_values = [interval(a, b) for a, b in zip(primary, primary[1:])]
+        self.assertFalse(planner._spread_ok(primary_values, 8), primary_values)
+        with mock.patch.object(planner, "_SPREAD_SEARCH_BUDGET", 1):
+            bounds = planner.exact_bounds_spread(len(costs), 8, 200, interval)
+        values = [interval(a, b) for a, b in zip(bounds, bounds[1:])]
+        self.assertTrue(planner._spread_ok(values, 8), values)
+        self.assertEqual(min(values), 100)
+        self.assertLessEqual(max(values), 112)
 
     def test_nonmonotone_interval_does_not_prune_a_feasible_cut(self) -> None:
         prices = {(0, 1): 5, (0, 2): 15, (0, 3): 5,

@@ -128,7 +128,7 @@ func TestClassifyConflictFollowsTheRecipeList(t *testing.T) {
 			"go/internal/collector/repo/git/testdata/content_version_pin.json",
 			"go/internal/collector/repo/git/snapshot_freshness.go",
 		}, "4a"},
-		{"readiness weights", []string{"specs/generated/live-postgres-readiness-weights.v1.json"}, "4a"},
+		{"readiness weights", []string{"specs/generated/live-postgres-readiness-weights.v2.json"}, "4a"},
 		{"generated list entry", []string{"specs/live-tests.v1.yaml", ".github/workflows/live-postgres.yml"}, "4a"},
 		{"generated list glob", []string{"scripts/lib/live_postgres_readiness_inventory_gen_aws.py"}, "4a"},
 		{"all recipe kinds together", []string{"CHANGELOG.md", "specs/live-tests.v1.yaml"}, "4a"},

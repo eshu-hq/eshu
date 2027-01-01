@@ -91,6 +91,13 @@ write_subset_events "${sproofs[@]}"
 out="$(run_shard "${invalid_shard}" "${shard_head}")" && fail "invalid shard passed"
 [[ "${out}" == *"invalid shard"* ]] || fail "invalid shard not named: ${out}"
 [[ ! -s "${fake}/calls" ]] || fail "go test ran for an invalid shard"
+# Retired --calibration must fail closed as an unknown argument.
+write_subset_events "${sproofs[@]}"
+: >"${fake}/calls"
+out="$(bash "${runner}" --calibration --shard "${first_shard}" --report "${fake}/retired-calibration.json" --head "${shard_head}" 2>&1)" &&
+  fail "retired --calibration flag was accepted"
+[[ "${out}" == *"unknown argument: --calibration"* ]] || fail "retired --calibration not named: ${out}"
+[[ ! -s "${fake}/calls" ]] || fail "go test ran for retired --calibration"
 # Subtests resolve to their enrolled parent: `go test -run` matches the
 # parent and emits Parent/child events, which the shard subset must accept
 # exactly as the full suite does. A child of an unenrolled parent fails.

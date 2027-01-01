@@ -272,6 +272,26 @@ class DeclarativeAuthWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes\\.filters\\.scheduled"):
             WORKFLOW.verify_trigger(mutated, inv, CONTRACT.PR_PATHS, frag_text)
 
+    def test_verify_concurrency_requires_schedule_cron_isolation(self) -> None:
+        import postgres_scheduled_runner as RUNNER
+
+        inv = RUNNER.load_inventory()
+        wf_text = (ROOT / ".github/workflows/postgres-and-concurrency.yml").read_text(encoding="utf-8")
+        frag_text = (ROOT / "specs/ci/pr-workflows.d/postgres-and-concurrency.yml").read_text(encoding="utf-8")
+        WORKFLOW.verify_canonical_workflow(RUNNER.expand_actions(wf_text, ROOT))
+        WORKFLOW.verify_trigger(wf_text, inv, CONTRACT.PR_PATHS, frag_text)
+        isolated = (
+            "  group: live-postgres-${{ github.event_name }}-"
+            "${{ github.event_name == 'schedule' && github.event.schedule || github.ref }}"
+        )
+        shared = "  group: live-postgres-${{ github.event_name }}-${{ github.ref }}"
+        self.assertIn(isolated, wf_text)
+        mutated = wf_text.replace(isolated, shared, 1)
+        with self.assertRaisesRegex(ValueError, "non-fail-closed workflow PR concurrency"):
+            WORKFLOW.verify_canonical_workflow(RUNNER.expand_actions(mutated, ROOT))
+        with self.assertRaisesRegex(ValueError, "workflow PR concurrency"):
+            WORKFLOW.verify_trigger(mutated, inv, CONTRACT.PR_PATHS, frag_text)
+
 
 if __name__ == "__main__":
     unittest.main()

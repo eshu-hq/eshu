@@ -72,7 +72,7 @@ func TestReadinessDriftGateIsSelectedOnPullRequests(t *testing.T) {
 		"README.md",
 		"go/internal/storage/postgres/README.md",
 		"apps/console/src/main.tsx",
-		"scripts/lib/live_postgres_readiness_calibration.py",
+		"scripts/lib/common/cgo-cflags.sh",
 	} {
 		jobSelected, gateSelected := selected(t, path)
 		if jobSelected || gateSelected {

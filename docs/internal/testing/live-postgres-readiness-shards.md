@@ -2,9 +2,8 @@
 
 The `live-postgres-readiness` workflow runs the enrolled PostgreSQL proofs in
 eight parallel jobs, cut from `specs/generated/live-postgres-readiness-weights.v2.json`
-(present since #9240). The four-job v1 cut is the fallback, used only when the
-v2 file is absent. Each job keeps the 30-minute cap (1800 s). This page
-explains the cut and calibration.
+(present since #9240). Each job keeps the 30-minute cap (1800 s). This page
+explains the cut.
 
 ## How the cut works
 
@@ -19,35 +18,23 @@ plan or shard fails or skips.
 
 The plan is the flat `package|test` list from
 `live_postgres_readiness_results.py list-packages`, in canonical inventory
-order. `scripts/lib/live_postgres_readiness_weights.py` reads the committed model.
-With v1, it cuts the plan into four contiguous slices using the existing
-longest-leg objective. With v2, it cuts into eight contiguous slices using
-measured first-use and repeat-row costs and the guard-constrained objective. Every proof is in exactly one slice. A new test
-enters the plan at its inventory position and the cut moves with it, so no one
-edits a pinned table.
+order. `scripts/lib/live_postgres_readiness_weights.py` reads the committed model
+and cuts the plan into eight contiguous slices using measured first-use and
+repeat-row costs and the guard-constrained objective. Every proof is in
+exactly one slice. A new test enters the plan at its inventory position and
+the cut moves with it, so no one edits a pinned table.
 
 The runner (`plan` and `report`) and the aggregate (`verify` and `select`) all
 call the same cut function with the same weights file from the same checkout.
-The aggregate requires exactly the active model's four or eight reports to
-be the exact union of the plan. A report cut under different weights fails with `plan mismatch`.
+The aggregate requires exactly eight reports to be the exact union of the
+plan. A report cut under different weights fails with `plan mismatch`.
 
 ## What the prediction counts
 
-`specs/generated/live-postgres-readiness-weights.v1.json` holds the v1 fallback cost model,
-in tenths of a second so the cut is identical on every machine:
-
-| Field | Meaning |
-| --- | --- |
-| `test_seconds` | Measured elapsed seconds per `package\|test`, averaged over the source runs. |
-| `package_seconds` | Compile and link cost paid each time a package appears in a shard. `./internal/storage/postgres` costs about 427 s per appearance, so it should span at most three shards. |
-| `cold_cache_seconds` | Extra build-cache cost paid by the first package of each shard. |
-| `fixed_job_seconds` | Container start, checkout, and toolchain setup per job. |
-| `default_test_seconds`, `default_package_seconds` | Used for a test or package with no measured entry (the mean of the measured values). |
-| `source_runs` | The CI run ids the numbers came from. |
-
-Predicted v1 job seconds are the sum of its tests, package costs, cold-cache
-constant, and fixed job overhead. A v2 model distinguishes the first use of a
-package from each later runner row. Its job score adds fixed and cold costs,
+`specs/generated/live-postgres-readiness-weights.v2.json` holds the cost model,
+in tenths of a second so the cut is identical on every machine. The v2 model
+distinguishes the first use of a package from each later runner row. Its job
+score adds fixed and cold costs,
 every test price, one first-use price per package, and one repeat price for
 every further row of that package. The model gate keeps each predicted job at
 or below 1440 s, spread within 15%, and defaults within 40 tests and 2
@@ -90,19 +77,18 @@ priced above the budget cannot be split and fails the gate.
 job. The budget, drift, seeded-overflow, and appended-tail cases
 (`scripts/lib/live_postgres_readiness_weights_budget_cases.py`) load the
 model the way the workflow's `matrix` step does: the committed default path,
-v2 and eight shards when the v2 file is present, v1 and four shards only when
-it is absent. Their first case fails if the contract's model or shard count
-differs from the `matrix` output or from the committed v2 `shard_count`. Before
-#9100 these cases ran on the v1 four-shard cut while CI ran five shards.
+v2 and eight shards. Their first case fails if the contract's model or shard
+count differs from the `matrix` output or from the committed v2 `shard_count`.
+Before #9100 these cases ran on the v1 four-shard cut while CI ran five shards.
 
 The statements below about eight jobs, eight-shard cuts, and the "no shard
 partition fits the job budget" error describe the v2 model. Three cases
-assert v2-only results and skip, with a stated reason, when the v2 file is
-absent and the loader returns v1: the drift-survives-a-rejected-plan case and
+assert v2-only results and skip, with a stated reason, only when a caller
+passes an explicit v1 model: the drift-survives-a-rejected-plan case and
 the appended-tail case here, and the planted 800 s lone-test case in
-`scripts/lib/live_postgres_readiness_row_clock_cases.py`. They never skip while
-the v2 file exists: a loader that returned v1 then fails them. Every other case
-runs on both models.
+`scripts/lib/live_postgres_readiness_row_clock_cases.py`. They never skip on
+the committed v2 default: a loader that returned v1 then fails them. Every
+other case runs on the loaded model.
 
 The planted cases do not plant a fixed size on the live plan (#9371): a fixed
 plant there measures the live plan's remaining headroom and its package lumps,
@@ -173,8 +159,8 @@ The suite fails when:
   head and not at its base, so a pool main already carries never fails a PR
   (#10171; [base and signal](live-postgres-readiness-hermetic.md#the-weights-drift-step)).
   New tests run on the model's default prices, so a feature PR must not edit
-  either weights file: review — not the gate — flags a weights edit inside a
-  feature PR. Only a standalone refit PR (see below) touches the weights files;
+  the weights file: review — not the gate — flags a weights edit inside a
+  feature PR. Only a standalone refit PR (see below) touches the weights file;
 - a v2 runner row's clock-timed price (tests plus the package repeat price)
   passes 608 s, the 900 s `go test -timeout` over the measured 1.48 tail. A
   splittable row is cut at its weight midpoint until it fits, so only a single
@@ -202,7 +188,11 @@ refit (p75 over eight main runs, 41168142712 through 41237451303), main plans 77
 (16 defaults) and the fit case (608 s row budget, #9469) accepts 120 appended tests with
 no failing `k` in 0..120. At `9ffd76a581` the #9519 refit (p75, nine runs) planned 749
 tests (10 defaults, accepted 42, failing 43..51 and 61..69); at `622c948497` the #10108
-refit (p75, runs 41911058891-41952209683) plans 838 (3 defaults), window k=0..120.
+refit (p75, runs 41911058891-41952209683) plans 838 (3 defaults), window k=0..120;
+at `48a54ef86c` the #13647 refit (p75, eight warm-era runs 53048808122, 53050576980,
+53094148766, 53096337891, 53102423104, 53107649368, 53117341034, 53122516282;
+6->2 holdout max 1.196 on shard 3 and 1.174 on shard 8, granted a one-time
+waiver for #13647; see #13801) plans 1241 tests (1 default), window `no failing k in 0..120`.
 
 Run this
 from the repository root to print the window for the checkout you are on. It
@@ -273,14 +263,12 @@ five-leg cut saturated at about 1270 s predicted mean and shard 1 started
 hitting the 30-minute cap on `main` itself (see
 [When a shard is still too slow](#when-a-shard-is-still-too-slow)).
 
-`specs/generated/live-postgres-readiness-weights.v2.json` is present, so the default
-matrix is `1/8` through `8/8`. The plan job computes it
-from the same checkout used by the runner and aggregate. Without the v2 file
-the matrix falls back to `1/4` through `4/4`.
-A malformed present v2 file fails the plan and the selected aggregate; it never
-falls back to v1. A present valid v2 file changes all eight check names to `/8`
-and requires eight matching reports. The selected aggregate fails if the plan,
-a shard, or report selection fails.
+`specs/generated/live-postgres-readiness-weights.v2.json` is the committed
+model, so the default matrix is `1/8` through `8/8`. The plan job computes it
+from the same checkout used by the runner and aggregate. A malformed v2 file
+fails the plan and the selected aggregate. A valid v2 file names all eight
+checks `/8` and requires eight matching reports. The selected aggregate fails
+if the plan, a shard, or report selection fails.
 
 To produce a v2 file (the first one, or a refit), collect at least three
 complete, successful `main` workflow runs with the same runner image
@@ -309,7 +297,7 @@ python3 scripts/lib/live_postgres_readiness_weights_refresh.py \
 
 The v2 output sorts top-level keys and places two sorted table entries per
 line. Re-run the command and compare the proposed file byte-for-byte before
-committing it. The v1 output retains its one-entry-per-line layout.
+committing it.
 
 Review the source run and job IDs, successful terminal states, complete rows,
 first-use/repeat identification, predicted row and job maxima, defaults, and
@@ -322,14 +310,11 @@ wall-time result is promised.
 
 ## Refit the weights
 
-A refit is a standalone bot-or-owner PR that touches only the weights files.
-While `specs/generated/live-postgres-readiness-weights.v2.json` is present, the budget
-and drift gates run on it, so a refit must regenerate it with the v2
-refresher (see [Move to six shards](#move-to-six-shards)); a v1-only refit
-cannot clear a tripped gate. Regenerating
-`specs/generated/live-postgres-readiness-weights.v1.json` in the same PR keeps the
-fallback current; no gate checks the v1 file against the live plan while v2
-is present. A refit is built from green `main` shard logs — never from a
+A refit is a standalone bot-or-owner PR that touches only the weights file.
+The budget and drift gates run on
+`specs/generated/live-postgres-readiness-weights.v2.json`, so a refit must
+regenerate it with the v2 refresher (see [Move to six shards](#move-to-six-shards)).
+A refit is built from green `main` shard logs — never from a
 feature branch, and never bundled with a feature change — so it cannot
 conflict with feature work, because no feature PR touches the files. Sorted
 entries keep the diff a local hunk instead of a whole-file rewrite.
@@ -339,8 +324,8 @@ defaulted tests; it never fails a case), when the budget or spread cases fail,
 when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
-**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
-None is a successful `main` push run, so no refit pools them. Until a refit pools four or more successful warm-era `main` push runs that all contain #12017, restore any of the 16 that it lowers or drops to the default.
+**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed were single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
+Superseded by the #13647 refit, which pooled eight successful warm-era `main` workflow runs (53048808122 through 53122516282) that all contain #12017.
 
 ### Pooled refit (four or more runs)
 
@@ -396,9 +381,10 @@ recorded in `ci-go-build-cache.md` (#9598).
 
 A pooled refit PR must meet these gates:
 
-- Declare the pool before the fit: every green `main` push run of
-  `postgres-and-concurrency.yml` in one cache era with one runner profile, at
-  any inventory, six- or eight-shard, in run-ID order. The minimum is
+- Declare the pool before the fit: every green `main` workflow run (`push`,
+  `schedule`, or `workflow_dispatch`) of `postgres-and-concurrency.yml` in one
+  cache era with one runner profile, at any inventory, six- or eight-shard, in
+  run-ID order. The minimum is
   4 runs, there is no maximum, and no run is skipped for its outcome. If the
   pool fails the cold fit, do not re-select runs; take the failure to the
   issue.
@@ -415,32 +401,6 @@ A pooled refit PR must meet these gates:
   budget does not change.
 - No timeout, skip, or serialization change rides along. The p90 and max were
   measured and rejected: they leave too little of the 1440 s budget.
-
-For the v1 fallback file, take two or more green full runs of the workflow on
-`main`, download each shard job's log, put each run's shard logs in its own
-directory, and run:
-
-```bash
-gh api repos/eshu-hq/eshu/actions/jobs/<JOB_ID>/logs > <RUN_DIR>/shard<N>.log   # per shard job
-python3 scripts/lib/live_postgres_readiness_weights_refresh.py \
-  --out specs/generated/live-postgres-readiness-weights.v1.json \
-  --fixed-job-seconds 82 \
-  --sample <RUN_ID_1>=<RUN_DIR_1> --sample <RUN_ID_2>=<RUN_DIR_2>
-```
-
-`--fixed-job-seconds` is the mean of the job duration minus the "Run live
-readiness proofs" step duration (v1 only; the v2 refresher infers it from the
-source jobs). Read both from
-`gh api repos/eshu-hq/eshu/actions/runs/<RUN_ID>/jobs`: the job's
-`completed_at - started_at`, and the matching entry under `steps`. The refresher keeps only tests in the current
-inventory, so a test missing from every log uses the default until the next
-refit. Commit only the regenerated weights file in the refit PR, then run
-the shard contract test again on it.
-
-Keep the earlier runs as extra `--sample` arguments and pass `--fixed-job-seconds`
-as the mean over every shard job of every sample. Use only runs whose shard jobs
-all passed (a failed shard log misses its package groups and the refresher fails
-closed), and refit before the log retention window expires.
 
 ### A feature PR that trips the drift gate
 

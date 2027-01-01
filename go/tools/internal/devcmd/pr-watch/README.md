@@ -36,7 +36,7 @@ it never counts choice lines.
 - **`4a`.** Every conflicted file is a recipe file: `CHANGELOG.md`,
   `go/internal/collector/repo/git/testdata/content_version_pin.json` (and
   `snapshot_freshness.go`, whose constant the same recipe re-pins),
-  `specs/generated/live-postgres-readiness-weights.v1.json`, or a path in the `GENERATED`
+  `specs/generated/live-postgres-readiness-weights.v2.json`, or a path in the `GENERATED`
   list of `scripts/verify/live-postgres-readiness-drift.sh` (read from the
   checkout). Follow the recipe and run its named check; row 4a holds at any size.
 - **`count-choice-lines`.** At least one conflicted file is not a recipe file.

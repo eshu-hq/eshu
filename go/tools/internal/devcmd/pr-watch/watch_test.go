@@ -224,7 +224,7 @@ func TestConflictBehindAndRecovery(t *testing.T) {
 	behind := clean
 	behind.mergeState = "BEHIND"
 	w.seed(1, clean, conflict, conflict, clean, conflict, movedBase, behind)
-	w.mergeTree["ba5e0001..aaaa1111"] = mergeTreeResult{out: "tree\nCHANGELOG.md\nspecs/generated/live-postgres-readiness-weights.v1.json\n", code: 1}
+	w.mergeTree["ba5e0001..aaaa1111"] = mergeTreeResult{out: "tree\nCHANGELOG.md\nspecs/generated/live-postgres-readiness-weights.v2.json\n", code: 1}
 	w.mergeTree["ba5e0002..aaaa1111"] = mergeTreeResult{out: "tree\ngo/internal/reducer/x.go\nCHANGELOG.md\n", code: 1}
 	h := newHarness(t, []int{1}, w)
 
@@ -233,7 +233,7 @@ func TestConflictBehindAndRecovery(t *testing.T) {
 	wantKinds(t, got, "CONFLICT")
 	e := parseEvent(t, got[0])
 	if e.kv["state"] != "CONFLICTING" || e.kv["test_merge"] != "conflict" || e.kv["recipe"] != "4a" ||
-		e.kv["files"] != "CHANGELOG.md,specs/generated/live-postgres-readiness-weights.v1.json" {
+		e.kv["files"] != "CHANGELOG.md,specs/generated/live-postgres-readiness-weights.v2.json" {
 		t.Fatalf("mechanical conflict misreported: %s", got[0])
 	}
 	if len(w.fetches) != 1 || !strings.Contains(w.fetches[0], "refs/pull/1/head") {

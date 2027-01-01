@@ -4,8 +4,7 @@
 ``ActiveBudgetContractTest`` next to the v1 mechanics in
 ``live_postgres_readiness_balance_cases``. Every case here loads the model
 the way the workflow's ``shards.py matrix`` step does: the committed default
-path, which prefers a present v2 file (eight shards) and falls back to v1 (four
-shards) only when v2 is absent. The shard count comes from
+path, which is the committed v2 file (eight shards). The shard count comes from
 ``live_postgres_readiness_reports.shard_ids``, the same derivation the matrix,
 report, select, and verify commands use. A contract run on a retired model
 would gate capacity CI no longer has, so the first case binds the model and
@@ -20,11 +19,10 @@ sized to the tail shard's own headroom. The count-split overflow runs on a fixed
 synthetic plan. The drift case asserts the drift message itself.
 
 Two cases price the live plan against the v2 row admission and its "no shard
-partition fits the job budget" error, which only the v2 planner raises (v1
-reports a per-shard cap error instead). They skip, with a reason, when the v2
-file is absent and the loader returns v1; every other case here runs on both
-models. When the v2 file exists the skip never applies: a loader that still
-returned v1 fails the case instead.
+partition fits the job budget" error, which only the v2 planner raises. They
+skip, with a reason, when the loader returns a v1 model; every other case here
+runs on the loaded model. When the v2 file exists the skip never applies: a
+loader that still returned v1 fails the case instead.
 """
 
 from __future__ import annotations
@@ -49,7 +47,7 @@ import live_postgres_readiness_weights_delta as delta  # noqa: E402
 
 REPO = LIB.parents[1]
 Model = wt.Weights | v2.WeightsV2
-V2_PATH = wt.WEIGHTS_PATH.with_name("live-postgres-readiness-weights.v2.json")
+V2_PATH = wt.WEIGHTS_PATH
 MATRIX_STEP = "python3 scripts/lib/live_postgres_readiness_shards.py matrix)"
 NO_FIT = "no shard partition fits the job budget"
 TAIL_COUNT = 10
@@ -72,7 +70,7 @@ def v2_skip_reason(weights: Model) -> str | None:
 
 
 def skip_unless_v2(case: unittest.TestCase, weights: Model) -> None:
-    """Skip a v2-only case on the v1 fallback, but never when v2 is committed."""
+    """Skip a v2-only case when a caller supplies an explicit v1 model, never on the committed v2 default."""
     if V2_PATH.exists():
         case.assertIsInstance(weights, v2.WeightsV2,
                               "v2 weights file exists but the loader returned v1")
