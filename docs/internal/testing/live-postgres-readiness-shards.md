@@ -463,12 +463,13 @@ pool).
 | C: Wall minus `Restore Go build cache` ratio | 0.938 / 1.222 / 1.234 (5/16) | 0.930 / 1.194 / 1.234 (7/80) |
 
 Options B and C are noisier than Option A because cache-restore duration and Go
-test speed are inversely correlated across the `ubuntu-24.04` fleet (`r = -0.824`
+test time are inversely correlated across the `ubuntu-24.04` fleet (`r = -0.824`
 on n=16; `r = -0.529` on n=80). Older CPUs (`AMD EPYC 7763`, `Intel Xeon Platinum
 8370C`, n=21) run tests slower (`tests ratio` p50 `1.056–1.097`, max `1.234`) but
-restore cache 70–90 s faster (p50 `134–148 s`, `119–161 s`); newer CPUs (`AMD EPYC
-9V74`, `9V45`, `Intel Xeon 6973P-C`, `8573C`, n=59) run tests faster (p50
-`0.716–0.973`) but restore slower (p50 `204–246 s`, `193–268 s`).
+restore cache `56–112 s` faster by per-CPU median (p50 `134–148 s`, min–max
+`119–161 s`); newer CPUs (`AMD EPYC 9V74`, `9V45`, `Intel Xeon 6973P-C`, `8573C`,
+n=59) run tests faster (p50 `0.716–0.973`) but restore slower (p50 `204–246 s`,
+min–max `193–268 s`).
 
 Stripping restore time removes that offset and exposes the full CPU spread, while
 the 1800 s cap kills on total job wall. Both n=80 job-wall exceedances
@@ -476,7 +477,7 @@ the 1800 s cap kills on total job wall. Both n=80 job-wall exceedances
 pre-refit shard 3 (`631.5 s` predicted); on the balanced cut, `53143586243` shard
 1 absorbed the same `268 s` restore at `1.069`. In `#13647`'s `6->2` split, shard
 8 missed (`1.174`) because it drew `0/6` older CPUs in training before reaching
-`2/8` in the 8-run pool. Reproduce with `refit_evidence.py telemetry --check`.
+`2/8` in the 8-run pool. Reproduce with `python3 -I -B scripts/dev/readiness-refit-evidence/refit_evidence.py telemetry --check --restore-baseline-seconds 185.1 specs/generated/live-postgres-readiness-weights.v2.json <run-dirs>` (runs `53143586243 53145688517` exit 0; all 10 post-`#13785` runs `53091357927 53094148766 53096337891 53102423104 53102437234 53107649368 53117341034 53122516282 53143586243 53145688517` exit 1 on the 2/80 pre-refit shard 3 exceedances).
 
 ## Race detector
 

@@ -328,46 +328,18 @@ def _telemetry_run(root: Path, run_id: str, shard_specs: list[dict[str, Any]]) -
     return run_dir
 
 
-class TelemetryMetadataCases(unittest.TestCase):
-    """Pure CPU SKU, step-duration, and test-measurement extraction helpers."""
+def _load_metadata_tests() -> type[unittest.TestCase]:
+    """Loads RefitMetadataTelemetryCases so CI runs test-refit-metadata.py too."""
+    import importlib.util
+    path = Path(__file__).with_name("test-refit-metadata.py")
+    spec = importlib.util.spec_from_file_location("test_refit_metadata", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.RefitMetadataTelemetryCases
 
-    def test_cpu_sku_extracts_lscpu_model_name_or_unknown(self) -> None:
-        """cpu_sku parses timestamped lscpu lines and falls back to unknown."""
-        log = ("2027-01-01T00:00:01Z Architecture:         x86_64\n"
-               "2027-01-01T00:00:01Z Model name:           AMD EPYC 7763 64-Core Processor  \r\n")
-        self.assertEqual(driver.cpu_sku(log), "AMD EPYC 7763 64-Core Processor")
-        self.assertEqual(driver.cpu_sku("no cpu info here\n"), "unknown")
 
-    def test_step_duration_computes_seconds_and_fails_closed(self) -> None:
-        """step_duration returns seconds, None when absent, and rejects bad data."""
-        job = {"steps": [
-            {"name": "Restore Go build cache",
-             "started_at": "2027-01-01T00:00:10Z",
-             "completed_at": "2027-01-01T00:03:50Z"},
-        ]}
-        self.assertEqual(driver.step_duration(job, "Restore Go build cache"), 220.0)
-        self.assertIsNone(driver.step_duration(job, "Run live readiness proofs"))
-        inverted = {"steps": [
-            {"name": "Restore Go build cache",
-             "started_at": "2027-01-01T00:03:50Z",
-             "completed_at": "2027-01-01T00:00:10Z"},
-        ]}
-        with self.assertRaisesRegex(ValueError, "negative duration"):
-            driver.step_duration(inverted, "Restore Go build cache")
-
-    def test_shard_test_measurements_accepts_non_refit_parallel_rows_and_rejects_partial(self) -> None:
-        """Scoring parser reads PASS rows regardless of negative wall residual."""
-        log = ("2027-01-01T00:10:00Z TestOne: PASS elapsed=40.50s\n"
-               "2027-01-01T00:10:00Z TestTwo: PASS elapsed=48.41s\n"
-               "2027-01-01T00:10:00Z live-postgres-readiness: ./pkg/a 2/2 PASS\n")
-        tests, measured = driver.shard_test_measurements(log)
-        self.assertEqual(tests, ["./pkg/a|TestOne", "./pkg/a|TestTwo"])
-        self.assertAlmostEqual(measured["./pkg/a|TestOne"], 40.50)
-        self.assertAlmostEqual(measured["./pkg/a|TestTwo"], 48.41)
-        with self.assertRaisesRegex(ValueError, "unclosed"):
-            driver.shard_test_measurements("2027-01-01T00:10:00Z TestOne: PASS elapsed=1.00s\n")
-        with self.assertRaisesRegex(ValueError, "no passing test"):
-            driver.shard_test_measurements("empty\n")
+RefitMetadataTelemetryCases = _load_metadata_tests()
 
 
 class TelemetrySubcommandCases(unittest.TestCase):

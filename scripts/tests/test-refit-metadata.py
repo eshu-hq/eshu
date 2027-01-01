@@ -108,6 +108,69 @@ class RefitMetadataTelemetryCases(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no readiness shard jobs"):
                 meta.format_telemetry(weights, [run_dir])
 
+    def test_format_telemetry_rejects_missing_shard_non_success_and_names_run_shard(self) -> None:
+        """format_telemetry requires 1..N success shards and names run/shard on errors."""
+        weights = v2.weights_from_json({
+            "schema_version": 2,
+            "source_runs": ["100", "101", "102"],
+            "shard_count": 8,
+            "fixed_job_seconds": 250.0,
+            "cold_cache_seconds": 10.0,
+            "default_test_seconds": 5.0,
+            "default_package_first_seconds": 20.0,
+            "default_package_repeat_seconds": 5.0,
+            "package_first_seconds": {"./pkg/a": 20.0},
+            "package_repeat_seconds": {"./pkg/a": 5.0},
+            "test_seconds": {"./pkg/a|TestOne": 500.0},
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            # Missing shard 2 of 2
+            missing = Path(tmp) / "53145688517"
+            missing.mkdir()
+            (missing / "jobs.json").write_text(json.dumps({"jobs": [{
+                "name": "live-postgres-readiness (postgres18) shard (1/2)",
+                "conclusion": "success",
+                "started_at": "2027-01-01T00:00:00Z",
+                "completed_at": "2027-01-01T00:10:00Z",
+            }]}))
+            (missing / "shard1.log").write_text(
+                "2027-01-01T00:10:00Z TestOne: PASS elapsed=500.00s\n"
+                "2027-01-01T00:10:00Z live-postgres-readiness: ./pkg/a 1/1 PASS\n"
+            )
+            with self.assertRaisesRegex(ValueError, r"53145688517.*missing shard"):
+                meta.format_telemetry(weights, [missing])
+
+            # Non-success shard conclusion (cancelled)
+            cancelled = Path(tmp) / "53145688518"
+            cancelled.mkdir()
+            (cancelled / "jobs.json").write_text(json.dumps({"jobs": [{
+                "name": "live-postgres-readiness (postgres18) shard (1/1)",
+                "conclusion": "cancelled",
+                "started_at": "2027-01-01T00:00:00Z",
+                "completed_at": "2027-01-01T00:10:00Z",
+            }]}))
+            (cancelled / "shard1.log").write_text(
+                "2027-01-01T00:10:00Z TestOne: PASS elapsed=500.00s\n"
+                "2027-01-01T00:10:00Z live-postgres-readiness: ./pkg/a 1/1 PASS\n"
+            )
+            with self.assertRaisesRegex(ValueError, r"53145688518 shard 1.*cancelled"):
+                meta.format_telemetry(weights, [cancelled])
+
+            # Truncated shard log names run and shard
+            truncated = Path(tmp) / "53143586243"
+            truncated.mkdir()
+            (truncated / "jobs.json").write_text(json.dumps({"jobs": [{
+                "name": "live-postgres-readiness (postgres18) shard (1/1)",
+                "conclusion": "success",
+                "started_at": "2027-01-01T00:00:00Z",
+                "completed_at": "2027-01-01T00:10:00Z",
+            }]}))
+            (truncated / "shard1.log").write_text(
+                "2027-01-01T00:10:00Z TestOne: PASS elapsed=500.00s\n"
+            )
+            with self.assertRaisesRegex(ValueError, r"53143586243 shard 1:.*unclosed"):
+                meta.format_telemetry(weights, [truncated])
+
 
 if __name__ == "__main__":
     unittest.main()

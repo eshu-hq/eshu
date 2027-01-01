@@ -28,7 +28,7 @@ import live_postgres_readiness_weights as wt  # noqa: E402
 # The readiness shard job name, as matched by fetch.sh. Key shard jobs by the
 # shard number this parses, not by a character offset: two-digit shard counts
 # such as "shard (10/12)" break fixed-offset keying.
-SHARD_JOB_RE = re.compile(r"live-postgres-readiness \(postgres18\) shard \((\d+)/\d+\)")
+SHARD_JOB_RE = re.compile(r"live-postgres-readiness \(postgres18\) shard \((\d+)/(\d+)\)")
 CPU_MODEL_RE = re.compile(r"Model name:\s*(.+)")
 RESTORE_STEP = "Restore Go build cache"
 PROOF_STEP = "Run live readiness proofs"
@@ -203,12 +203,36 @@ def format_telemetry(weights: Any, run_dirs: Sequence[Path], *,
         ordered = sorted((int(num), job) for num, job in jobs.items())
         if not ordered:
             raise ValueError(f"{run_dir.name}: no readiness shard jobs found")
+        totals = set()
+        for number, job in ordered:
+            match = SHARD_JOB_RE.fullmatch(job["name"])
+            if match is None:
+                raise ValueError(f"{run_dir.name} shard {number}: unexpected job name {job['name']!r}")
+            totals.add(int(match.group(2)))
+            conclusion = job.get("conclusion")
+            if conclusion != "success":
+                raise ValueError(
+                    f"{run_dir.name} shard {number}: job conclusion is {conclusion!r}, want 'success'"
+                )
+        if len(totals) != 1:
+            raise ValueError(f"{run_dir.name}: inconsistent shard totals {sorted(totals)}")
+        total = totals.pop()
+        present = [number for number, _ in ordered]
+        expected = list(range(1, total + 1))
+        if present != expected:
+            missing = sorted(set(expected) - set(present))
+            raise ValueError(
+                f"{run_dir.name}: missing shard(s) {missing} (present {present}, expected 1..{total})"
+            )
         plan: list[str] = []
         bounds = [0]
         per_shard: list[tuple[int, dict[str, Any], str, float]] = []
         for number, job in ordered:
-            log = (run_dir / f"shard{number}.log").read_text(encoding="utf-8")
-            tests, measured = shard_test_measurements(log)
+            try:
+                log = (run_dir / f"shard{number}.log").read_text(encoding="utf-8")
+                tests, measured = shard_test_measurements(log)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{run_dir.name} shard {number}: {error}") from error
             plan.extend(tests)
             bounds.append(len(plan))
             per_shard.append((number, job, log, sum(measured[k] for k in tests)))
@@ -220,9 +244,12 @@ def format_telemetry(weights: Any, run_dirs: Sequence[Path], *,
             pred_tests = sum(weights.test.get(k, weights.default_test)
                              for k in plan[low:high]) / wt.UNIT
             pred_proof = pred_job - fixed_s
-            wall = job_wall(job)
-            restore = step_duration(job, RESTORE_STEP)
-            proof = step_duration(job, PROOF_STEP)
+            try:
+                wall = job_wall(job)
+                restore = step_duration(job, RESTORE_STEP)
+                proof = step_duration(job, PROOF_STEP)
+            except (KeyError, ValueError) as error:
+                raise ValueError(f"{run_dir.name} shard {number}: {error}") from error
             rows.append({
                 "run": run_dir.name,
                 "shard": number,
