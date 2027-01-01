@@ -8,7 +8,15 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
+
+func hasAllDomainFamiliesPartialPredicate(sql string) bool {
+	stripped := sqlLineCommentPattern.ReplaceAllString(sql, "")
+	compact := strings.ToLower(strings.Join(strings.Fields(stripped), ""))
+	want := "whereis_tombstone=falseanddomain_familyin(" + pgshared.AllDomainFamiliesPredicateLiteral + ")"
+	return strings.Contains(compact, want)
+}
 
 // TestFactRecordsActiveFactKindIndexMigrations pins the #13745 split: a
 // metadata-only parent, eight bare concurrent leaf builds that
@@ -104,8 +112,11 @@ func TestFactRecordsActiveFactKindIndexV2Migrations(t *testing.T) {
 	if !containsSQLForTest(parent, "ON ONLY fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)") {
 		t.Fatal("019 parent migration must lead on (fact_kind, scope_id, generation_id, observed_at, fact_id) without domain_family")
 	}
-	if !containsSQLForTest(parent, "WHERE is_tombstone = FALSE AND domain_family IN (") {
-		t.Fatal("019 parent migration must gate partial predicate with domain_family IN (all 8 families)")
+	if !hasAllDomainFamiliesPartialPredicate(parent) {
+		t.Fatalf("019 parent migration partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s)", pgshared.AllDomainFamiliesPredicateLiteral)
+	}
+	if hasAllDomainFamiliesPartialPredicate(strings.Replace(parent, "'operations', ", "", 1)) {
+		t.Fatal("seeded-RED: dropping a family from 019 must fail the predicate parity check")
 	}
 	strippedParent := strings.ToUpper(sqlLineCommentPattern.ReplaceAllString(parent, ""))
 	if strings.Contains(strippedParent, "CONCURRENTLY") {
@@ -140,8 +151,8 @@ func TestFactRecordsActiveFactKindIndexV2Migrations(t *testing.T) {
 		if !containsSQLForTest(sql, "(fact_kind, scope_id, generation_id, observed_at, fact_id)") {
 			t.Fatalf("%s must lead on (fact_kind, scope_id, generation_id, observed_at, fact_id):\n%s", name, sql)
 		}
-		if !containsSQLForTest(sql, "WHERE is_tombstone = FALSE AND domain_family IN (") {
-			t.Fatalf("%s must gate partial predicate with domain_family IN (all 8 families):\n%s", name, sql)
+		if !hasAllDomainFamiliesPartialPredicate(sql) {
+			t.Fatalf("%s partial predicate does not match pgshared.AllDomainFamiliesPredicateLiteral (%s):\n%s", name, pgshared.AllDomainFamiliesPredicateLiteral, sql)
 		}
 	}
 
