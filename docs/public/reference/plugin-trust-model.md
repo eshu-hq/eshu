@@ -10,11 +10,117 @@ Before activating a plugin, Eshu verifies artifact identity, artifact provenance
 - **`allowlist`:** Only explicitly approved component IDs and publishers may load.
 - **`strict`:** Allowlist plus Cosign OCI signature and `slsaprovenance1` attestation verification with operator-configured Sigstore certificate identity and OIDC issuer (separate from manifest `metadata.publisher`). Required signature annotations bind component ID, publisher, version, compatible core range, SDK protocol, runtime adapter, collector kinds, emitted fact kinds, schema versions, source-confidence values, reducer phases, and telemetry prefix. Missing signatures, digest mismatches, revoked IDs/publishers, or incompatible core ranges fail closed.
 
-### Publication Policy and Compatibility Badges
+### Publication Policy
 
-Community index publication is a maintainer-reviewed discovery signal, never a runtime trust grant. Rule-pack index entries follow the same rule: a verified listing does not install, enable, or authorize graph writes. Eligibility requires digest-pinned signed artifacts, bound provenance, declared capabilities (egress, credential-reference classes, resource limits, adapter, scope class), credential handles only (no secret values or private endpoints), non-colliding namespaced fact kinds (or explicit core producer grants), declared provenance-only vs. core consumer contracts, and explicit revocation state. The offline community index verifier checks metadata only; local and hosted runtimes always re-verify before install, enable, or claiming.
+Community index publication is a maintainer-reviewed discovery signal, never a runtime trust grant. Rule-pack index entries follow the same rule: a verified listing does not install, enable, or authorize graph writes. Eligibility requires digest-pinned signed artifacts, bound provenance, declared capabilities (egress, credential-reference classes, resource limits, adapter, scope class), credential handles only (no secret values or private endpoints), non-colliding namespaced fact kinds (or explicit core producer grants), declared provenance-only vs. core consumer contracts, and explicit revocation state. The offline community index verifier (`eshu-admin component index verify`) checks metadata only; local and hosted runtimes always re-verify before install, enable, or claiming.
 
-Compatibility badges must be machine-derived from the same structured metadata (`installable`, `blocked`, `revoked`, `incompatible`, `missing_proof`, `unsupported_runtime`), never hand-authored from README prose.
+### Community Registry (`eshu-registry`)
+
+`eshu-hq/eshu-registry` is the public home of the community extension index. Publishers submit one entry file per version, and registry CI compiles the entries into a single signed document.
+
+```text
+entries/<publisher>/<id>/<version>.yaml   one reviewed entry per published version
+        |  deterministic compile (sorted, no timestamps in the body)
+        v
+community-extension-index.yaml            kind: CommunityExtensionIndex
+        |  Cosign signature over the exact bytes
+        v
+release bundle                            index + signature + verification material
+```
+
+- **Entry shape.** Each entry file is one element of `entries` in `eshu.dev/community-extension-index/v1alpha1`, the shape `eshu-admin component index verify` validates: `componentId`, `publisher`, `version`, `componentType`, `compatibleCore`, digest-pinned `artifacts`, `provenance`, `conformance`, `publication`, `revocation`, and the rest of the fields in the [Component Package Manager](component-package-manager.md) reference.
+- **Types.** The registry namespace covers `collector`, `rule-pack`, and `reducer`. Core admits `collector` and `rule-pack`. `reducer` is reserved, and the verifier reports `reserved_component_type` until the Tier-3 reducer decision gate opens (see [Architecture Decisions](../decisions/index.md#adr-007-ecosystem-scaling-architecture)).
+- **Determinism.** The same entry files always compile to the same bytes, so a reviewer or operator can rebuild the index and compare digests before trusting a signature.
+- **Badges are derived.** CI writes the `compatibilityBadge` block from check results. A submitted badge value that disagrees with the derived value fails the pull request.
+- **Not a package host.** The registry holds metadata and digests. Artifacts stay in the publisher's OCI registry and are referenced by digest.
+
+The index file is signed, but `eshu-admin component index verify` does not verify that signature today; it validates entry metadata offline. Verify the release bundle signature with Cosign against a pinned key before you read the index.
+
+### Signing Key Rotation
+
+Two kinds of signing identity are in play, and neither is learned from the index itself.
+
+| Identity | What it signs | How a verifier pins it |
+| --- | --- | --- |
+| Index signing key | The compiled `community-extension-index.yaml` release bundle. | The consumer pins the public key (or certificate identity and OIDC issuer) out of band. |
+| Publisher signing identity | Each digest-pinned artifact and its SLSA attestation. | The operator sets `--provenance-certificate-identity` and `--provenance-oidc-issuer` (or the `ESHU_COMPONENT_PROVENANCE_*` variables) in `strict` mode. This is separate from manifest `metadata.publisher`. |
+
+**Planned rotation of the index key.**
+
+1. The registry publishes the new public key or identity in release notes, at least one full grace window before the old key stops signing.
+2. Grace window: 30 days. Every release bundle in the window carries two signatures, one from the old key and one from the new key.
+3. A verifier that pins either key accepts the bundle. A verifier that pins both accepts a bundle with either signature. A bundle where no pinned key verifies fails closed.
+4. When the window ends, the registry stops signing with the old key. A verifier still pinned only to the old key now fails closed; it never falls back to an unsigned or unpinned read.
+
+**Planned rotation of a publisher identity** is an explicit trust transfer, never silent key replacement.
+
+1. The publisher opens a registry pull request that records the old and new identities. Where the old identity is still controlled, the record is signed by it.
+2. Maintainers review the record. The review confirms the publisher still controls the source repository and the new identity.
+3. Versions released during the same 30-day grace window may be signed by either identity. An entry whose signing identity changes without a rotation record fails CI and is badged `blocked`.
+4. The registry record does not change any operator policy. Each operator adds the new certificate identity to their own strict-mode settings. Until they do, new versions fail `provenance_invalid`.
+
+**Compromise** skips the grace window. The registry retires the affected key immediately and publishes a bundle signed only by the replacement key. For a publisher identity, it adds tombstones for every version signed since the suspected compromise (see below). Operators re-pin out of band; a rotation notice inside an index signed by a compromised key proves nothing.
+
+| Situation | Verifier result |
+| --- | --- |
+| Bundle signed by a pinned key | Accept for discovery. |
+| Bundle signed by an unpinned key only | Fail closed. |
+| Bundle with old and new signatures during a grace window | Accept if either key is pinned. |
+| Artifact signed by an identity that differs from the configured certificate identity | `provenance_invalid`; fail closed. |
+| Rotation record present, operator has not pinned the new identity | `provenance_invalid`; fail closed. |
+
+### Append-Only Revocation Tombstones
+
+Revoking an extension version adds a record. It never deletes or rewrites one. The registry keeps every historical entry, including revoked versions, so a digest that was once published can always be looked up and shown as revoked.
+
+A tombstone is a separate record added under `tombstones/<publisher>/<id>/`. Its fields:
+
+| Field | Meaning |
+| --- | --- |
+| `scope` | `version`, `component`, or `publisher`. `component` and `publisher` match the granularity of the local revoke lists. |
+| `publisher`, `componentId`, `version` | The revoked target. `componentId` and `version` are omitted for wider scopes. |
+| `reasonCode` | A closed code such as `key_compromise`, `malicious_behavior`, `vulnerability`, or `policy_violation`. |
+| `reason` | A short public explanation. Never contains credentials, private endpoints, or reporter details. |
+| `revokedAt` | RFC 3339 time the revocation takes effect, set by the approving maintainer. |
+| `review.pr` | The maintainer review that approved the tombstone. |
+
+Registry CI enforces the append-only rule:
+
+- A pull request cannot modify or delete a merged entry or tombstone file.
+- A tombstone cannot be lifted. To restore service, the publisher ships a new version under a new entry.
+- A later tombstone can widen scope or add detail. It cannot narrow an existing one.
+- The compile step sets `revocation.revoked` and `revocation.reason` on each matching compiled entry, forces `installable: false`, and derives the `revoked` badge. An entry marked revoked and installable fails verification with `revoked_installable`.
+
+**Runtime enforcement stays local and fails closed.** A revoked component ID or publisher returns `revoked_package` before any allowlist, compatible-core, or provenance check runs, so revocation overrides an allowlist, an installed state, an enabled instance, index membership, and a prior successful verification. Operators feed the tombstone targets into `--revoke-id` and `--revoke-publisher` or the matching `ESHU_COMPONENT_REVOKE_*` variables. Eshu does not import tombstones from the index automatically, and the local revoke lists match component ID and publisher, not a single version. A version-scoped tombstone therefore changes the index and its badge, and an operator who needs to block one version today revokes the component ID.
+
+### Compatibility Badges
+
+Badges are machine-derived from entry metadata and registry CI results, never hand-authored from README prose. A submission cannot set or override a badge.
+
+| Badge | Derived when | Shipped signal it maps to |
+| --- | --- | --- |
+| `installable` | The entry passes the verifier, is `published`, has signed and verified provenance, a passed conformance proof, and is not revoked. | `compatibilityBadge.policyResult: installable` |
+| `missing_proof` | Signature, provenance, or conformance evidence is pending, absent, or failed. | `compatibilityBadge.policyResult: missing_proof`; verifier codes `missing_provenance_signature`, `missing_conformance_proof`, `failed_conformance_proof`, `missing_compatibility_badge` |
+| `revoked` | A tombstone matches the entry. | `revocation.revoked`; `revoked_package`; readback state `revoked` |
+| `incompatible` | The entry's `compatibleCore` range excludes a core version in its declared test matrix. | `incompatible_core`; readback state `incompatible` |
+| `unsupported_runtime` | The entry declares an SDK protocol, runtime adapter, or `componentType` the running core does not admit. | Manifest runtime validation (`collector-sdk/v1alpha1` through `v1alpha4`; adapters `oci` and `process`); `reserved_component_type` |
+| `blocked` | Any other verifier issue or registry check failure, such as a mutable tag, a namespace or fact-kind collision, or a signing-identity change without a rotation record. | Any issue in the `index verify` report; `fact_kind_collision`; `provenance_invalid` |
+
+When more than one badge applies, CI reports the first that matches this order: `revoked`, `unsupported_runtime`, `incompatible`, `blocked`, `missing_proof`, `installable`.
+
+Only `installable` and `missing_proof` exist as `policyResult` values in the verifier today. The other four are derived by registry CI from the signals in the right-hand column, and `index verify` does not emit them by name.
+
+### Discovery Versus Runtime Trust
+
+Index membership is discovery-only for every extension type: `collector`, `rule-pack`, and `reducer`. A listing, a lifecycle channel (`experimental`, `community-maintained`, `verified`, `first-party`), a published status, or an `installable` badge never installs, enables, or authorizes anything.
+
+| Extension type | What the index may say | What only the operator's local policy grants |
+| --- | --- | --- |
+| `collector` | Emitted fact kinds, schema versions, reducer phases, digest-pinned artifacts. | Allowlist or strict trust, activation, claims, and any producer grant for a core-owned fact kind. |
+| `rule-pack` | Consumed fact kinds, emitted graph intents, a `correlation-dsl` conformance proof. | Allowlist or strict trust and activation. Graph writes still pass core admission. |
+| `reducer` | Nothing admitted. The type is reserved and rejected. | Nothing. No runtime path exists. |
+
+Core re-verifies identity, digest, provenance, revocation, and compatible core at install, enable, and claim time. Strict mode checks annotations that bind the package to what the operator approved: for collectors, component ID, publisher, version, compatible core, SDK protocol, adapter, collector kinds, fact kinds, schema versions, payload schema references, source confidence, reducer phases, and metrics prefix; for rule packs, component ID, publisher, version, compatible core, `eshu.component.type`, consumed facts, emitted graph intents, conformance schema and proof, and metrics prefix. The index cannot widen any of these checks, so a tampered or stale index can hide a package from discovery but cannot make an untrusted package run.
 
 ### CLI Policy Precedence and Revocation
 
@@ -22,7 +128,7 @@ Compatibility badges must be machine-derived from the same structured metadata (
 - **Flag over env:** `--trust-mode`, `--allow-id`, and `--allow-publisher` override `ESHU_COMPONENT_TRUST_MODE`, `ESHU_COMPONENT_ALLOW_IDS`, and `ESHU_COMPONENT_ALLOW_PUBLISHERS` (passing `--trust-mode disabled` beats env).
 - **Union for revocations:** `--revoke-id` and `--revoke-publisher` union with `ESHU_COMPONENT_REVOKE_IDS` and `ESHU_COMPONENT_REVOKE_PUBLISHERS`, so no flag can weaken a shell deny list.
 - Provenance/Cosign settings stay flag-only on the CLI. `component list` with no trust flags or env vars reports stored lifecycle state only without re-verifying.
-- Publisher key rotation requires an explicit trust-transfer procedure, never silent key replacement.
+- Publisher key rotation requires an explicit trust-transfer procedure, never silent key replacement. See [Signing Key Rotation](#signing-key-rotation).
 
 ## Component Producer Grants
 
