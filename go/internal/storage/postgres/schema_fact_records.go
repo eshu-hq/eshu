@@ -13,15 +13,22 @@ import (
 const factRecordSchemaSQL = "" + factRecordBaseSchemaSQL + documentationFactRecordReadIndexesSQL + factRecordReadIndexesSQL + terraformBackendsFactRecordReadIndexesSQL + terraformBackendsOuterLegFactRecordReadIndexesSQL + crossplaneXRDFactRecordReadIndexesSQL + vulnerabilityFactRecordReadIndexesSQL + incidentFactRecordReadIndexesSQL + incidentRuntimeFactRecordReadIndexesSQL + incidentWorkItemFactRecordReadIndexesSQL + codeFlowFactRecordReadIndexesSQL + containerimage.CutoverSchemaSQL + supplyChainImpactFactRecordReadIndexesSQL + SecretsIAMTrustChainFactRecordReadIndexesSQL + terraformRemoteStateReadersFactRecordReadIndexesSQL + factRecordActiveFactKindIndexSQL
 
 // factRecordActiveFactKindIndexSQL is the generic active fact_kind read index
-// behind facts/reader's cross-scope reads (#13745). It is created on the
-// partitioned parent, so Postgres builds and attaches one leaf index per
-// domain_family partition. Migrations 008-017 carry the same index name,
-// built leaf by leaf with concurrent leaf builds; keep the column list and
-// predicate identical.
+// behind facts/reader's cross-scope reads (#13745, #13789). It leads on
+// fact_kind (avoiding constant-partition-key correlation=1.0 in PostgreSQL 18
+// btcostestimate) and gates eligibility with domain_family IN (all 8 families)
+// in the partial predicate so legacy queries without a domain_family filter
+// cannot pick this index over narrower partial expression indexes under stale
+// statistics. Migrations 018-028 carry the same index name, rebuilt leaf by
+// leaf with concurrent leaf builds; keep the column list and predicate
+// identical.
 const factRecordActiveFactKindIndexSQL = `
 CREATE INDEX IF NOT EXISTS fact_records_active_fact_kind_idx
-    ON fact_records (domain_family, fact_kind, scope_id, generation_id, observed_at, fact_id)
-    WHERE is_tombstone = FALSE;
+    ON fact_records (fact_kind, scope_id, generation_id, observed_at, fact_id)
+    WHERE is_tombstone = FALSE
+      AND domain_family IN (
+          'code', 'documentation', 'cloud_infra', 'identity_secrets',
+          'kubernetes_runtime', 'supply_chain', 'operations', 'reducer_derived'
+      );
 `
 
 const factRecordBaseSchemaSQL = `

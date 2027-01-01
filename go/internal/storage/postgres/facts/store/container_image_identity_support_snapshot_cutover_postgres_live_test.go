@@ -492,46 +492,18 @@ func TestListActiveSBOMAttestationAttachmentFactsPlanAndParityPostgresLive(t *te
 	}
 	autoPlanJSON := assertSBOMPlan("auto")
 	_ = assertSBOMPlan("force_generic_plan")
-	// With migration 008-017's fact_records_active_fact_kind_idx installed, the
-	// un-LATERALed refQuery now seeks fact_records_supply_chain_active_fact_kind_idx
-	// directly rather than scanning the 40k noise rows. Verify that fast path,
-	// then measure the pre-index legacy baseline inside a rolled-back transaction
-	// so the >5x eligible_scopes+LATERAL cutover assertion still measures the
-	// original pre-index scan (#12901, #13745).
-	var indexedRefPlanJSON string
-	if err := database.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+refQuery, keys, "", 500).Scan(&indexedRefPlanJSON); err != nil {
-		t.Fatalf("EXPLAIN indexed legacy SBOM query: %v", err)
-	}
-	sawActiveFactKindIdx := false
-	for _, node := range flattenExplainPlanNodes(t, indexedRefPlanJSON) {
-		if strings.HasPrefix(node.IndexName, "fact_records_") && strings.HasSuffix(node.IndexName, "_active_fact_kind_idx") {
-			sawActiveFactKindIdx = true
-		}
-	}
-	if !sawActiveFactKindIdx {
-		t.Fatalf("expected refQuery to use fact_records_*_active_fact_kind_idx:\n%s", indexedRefPlanJSON)
-	}
-
-	legacyTx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin legacy SBOM explain tx: %v", err)
-	}
-	defer func() { _ = legacyTx.Rollback() }()
-	if _, err := legacyTx.ExecContext(ctx, `DROP INDEX IF EXISTS fact_records_active_fact_kind_idx`); err != nil {
-		t.Fatalf("drop active_fact_kind_idx in rolled-back tx: %v", err)
-	}
+	// Migrations 018-028 (#13789) gate fact_records_active_fact_kind_idx with
+	// domain_family IN (all 8 families), so the legacy refQuery (which carries
+	// no domain_family predicate) stays on its original pre-index scan without
+	// dropping the index.
 	var legacyPlanJSON string
-	if err := legacyTx.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+refQuery, keys, "", 500).Scan(&legacyPlanJSON); err != nil {
+	if err := database.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+refQuery, keys, "", 500).Scan(&legacyPlanJSON); err != nil {
 		t.Fatalf("EXPLAIN legacy SBOM query: %v", err)
-	}
-	if err := legacyTx.Rollback(); err != nil {
-		t.Fatalf("rollback legacy SBOM explain tx: %v", err)
 	}
 	legacyBlocks, legacyFactBlocks, legacyMS := explainAnalyzeBuffersMetrics(t, legacyPlanJSON)
 	newBlocks, newFactBlocks, newMS := explainAnalyzeBuffersMetrics(t, autoPlanJSON)
-	indexedBlocks, indexedFactBlocks, indexedMS := explainAnalyzeBuffersMetrics(t, indexedRefPlanJSON)
-	t.Logf("sbom_attestation_attachment (10k scopes, 40k noise facts) BEFORE (pre-index legacy): total=%d fact=%d exec=%.2fms | AFTER (eligible_scopes+LATERAL): total=%d fact=%d exec=%.2fms | WITH active_fact_kind_idx: total=%d fact=%d exec=%.2fms",
-		legacyBlocks, legacyFactBlocks, legacyMS, newBlocks, newFactBlocks, newMS, indexedBlocks, indexedFactBlocks, indexedMS)
+	t.Logf("sbom_attestation_attachment (10k scopes, 40k noise facts) BEFORE (legacy): total=%d fact=%d exec=%.2fms | AFTER (eligible_scopes+LATERAL): total=%d fact=%d exec=%.2fms",
+		legacyBlocks, legacyFactBlocks, legacyMS, newBlocks, newFactBlocks, newMS)
 	if newFactBlocks*5 >= legacyFactBlocks {
 		t.Fatalf("SBOM eligible_scopes+LATERAL fact_records buffers (%d) did not cut legacy buffers (%d) by >5x", newFactBlocks, legacyFactBlocks)
 	}

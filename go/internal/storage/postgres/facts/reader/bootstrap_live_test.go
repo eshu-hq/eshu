@@ -6,6 +6,7 @@ package reader
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,8 +17,10 @@ import (
 )
 
 // TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive proves a first
-// and second ApplyBootstrap leave migration 017 recorded and
-// StatusStore.CheckStatusReadiness passing.
+// and second ApplyBootstrap leave migration 028 recorded and
+// StatusStore.CheckStatusReadiness passing, that upgrading from an existing
+// 001-017 database replaces the v1 domain_family-led index with the v2 shape,
+// and that migration 028 fails closed when a leaf index is missing.
 func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 	db := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreaderboot", func(ctx context.Context, db *sql.DB) error {
 		return postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db})
@@ -27,7 +30,7 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 		t.Fatalf("second ApplyBootstrap: %v", err)
 	}
 	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
-		t.Fatalf("CheckStatusReadiness() after migration 017: %v", err)
+		t.Fatalf("CheckStatusReadiness() after migration 028: %v", err)
 	}
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM eshu_schema_migrations WHERE path = $1`, migrations.CurrentPath).Scan(&n); err != nil {
@@ -44,12 +47,58 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 		t.Fatalf("read parent index validity: %v", err)
 	}
 	if !parentValid {
-		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 017")
+		t.Fatal("fact_records_active_fact_kind_idx indisvalid = false after migration 028")
+	}
+	var parentDef string
+	if err := db.QueryRowContext(ctx, `SELECT pg_get_indexdef(to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx')))`).Scan(&parentDef); err != nil {
+		t.Fatalf("read parent indexdef: %v", err)
+	}
+	if strings.Contains(parentDef, "(domain_family,") || !strings.Contains(parentDef, "(fact_kind, scope_id, generation_id, observed_at, fact_id)") || !strings.Contains(parentDef, "domain_family = ANY") {
+		t.Fatalf("parent indexdef = %q, want (fact_kind, scope_id, generation_id, observed_at, fact_id) with domain_family partial predicate", parentDef)
 	}
 
-	t.Run("migration_017_fails_closed_when_leaf_index_is_missing", func(t *testing.T) {
-		incomplete := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader017fail", func(ctx context.Context, db *sql.DB) error {
-			return applyLiveSchemaThrough(ctx, db, "015_fact_records_reducer_derived_active_fact_kind_idx.sql")
+	t.Run("upgrade_from_017_replaces_v1_and_018_replay_is_noop", func(t *testing.T) {
+		upgraded := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader017up", func(ctx context.Context, db *sql.DB) error {
+			return applyLiveSchemaThrough(ctx, db, "017_fact_records_active_fact_kind_idx_attach.sql")
+		})
+		var v1Def string
+		if err := upgraded.QueryRowContext(ctx, `SELECT pg_get_indexdef(to_regclass(format('%I.%I', current_schema(), 'fact_records_supply_chain_active_fact_kind_idx')))`).Scan(&v1Def); err != nil {
+			t.Fatalf("read v1 supply_chain indexdef: %v", err)
+		}
+		if !strings.Contains(v1Def, "(domain_family, fact_kind,") {
+			t.Fatalf("pre-upgrade v1 indexdef = %q, want leading domain_family", v1Def)
+		}
+		if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: upgraded}); err != nil {
+			t.Fatalf("upgrade ApplyBootstrap from 017: %v", err)
+		}
+		var v2Def string
+		if err := upgraded.QueryRowContext(ctx, `SELECT pg_get_indexdef(to_regclass(format('%I.%I', current_schema(), 'fact_records_supply_chain_active_fact_kind_idx')))`).Scan(&v2Def); err != nil {
+			t.Fatalf("read v2 supply_chain indexdef: %v", err)
+		}
+		if strings.Contains(v2Def, "(domain_family,") || !strings.Contains(v2Def, "(fact_kind, scope_id, generation_id, observed_at, fact_id)") || !strings.Contains(v2Def, "domain_family = ANY") {
+			t.Fatalf("post-upgrade v2 indexdef = %q, want (fact_kind, scope_id, generation_id, observed_at, fact_id) with domain_family partial predicate", v2Def)
+		}
+		var dropV1SQL string
+		for _, def := range migrations.BootstrapDefinitions() {
+			if strings.HasSuffix(def.Path, "/018_fact_records_active_fact_kind_idx_drop_v1.sql") {
+				dropV1SQL = def.SQL
+				break
+			}
+		}
+		if dropV1SQL == "" {
+			t.Fatal("missing 018_fact_records_active_fact_kind_idx_drop_v1.sql")
+		}
+		if _, err := upgraded.ExecContext(ctx, dropV1SQL); err != nil {
+			t.Fatalf("replaying 018 on v2 failed: %v", err)
+		}
+		if got := mustCount(t, upgraded, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass(format('%I.%I', current_schema(), 'fact_records_active_fact_kind_idx'))`); got != 8 {
+			t.Fatalf("attached leaf indexes after 018 replay on v2 = %d, want 8", got)
+		}
+	})
+
+	t.Run("migration_028_fails_closed_when_leaf_index_is_missing", func(t *testing.T) {
+		incomplete := postgresproof.OpenIsolatedSchema(t, liveDSN(t), "factreader028fail", func(ctx context.Context, db *sql.DB) error {
+			return applyLiveSchemaThrough(ctx, db, "026_fact_records_reducer_derived_active_fact_kind_idx_v2.sql")
 		})
 		var attachSQL string
 		for _, def := range migrations.BootstrapDefinitions() {
@@ -62,7 +111,7 @@ func TestApplyBootstrapActiveFactKindIndexIdempotentAndReadyLive(t *testing.T) {
 			t.Fatalf("missing migration %s", migrations.CurrentPath)
 		}
 		if _, err := incomplete.ExecContext(ctx, attachSQL); err == nil {
-			t.Fatal("executing migration 017 with missing leaf 016 succeeded, want fail-closed RAISE EXCEPTION")
+			t.Fatal("executing migration 028 with missing leaf 027 succeeded, want fail-closed RAISE EXCEPTION")
 		}
 	})
 }

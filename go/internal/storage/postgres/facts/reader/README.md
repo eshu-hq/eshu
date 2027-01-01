@@ -9,11 +9,13 @@ A rule pack names fact kinds and gets envelopes. Before this package every new
 cross-scope read needed its own SQL file and its own partial index on
 `fact_records`. `FactReader` serves both same-scope and cross-scope reads from
 one partitioned partial index, `fact_records_active_fact_kind_idx`
-(`domain_family, fact_kind, scope_id, generation_id, observed_at, fact_id
-WHERE is_tombstone = FALSE`, migrations `008`–`017`). Leading with the
-partition key `domain_family` matches the baked-in partition-pruning literal
-and prevents legacy queries without a `domain_family` predicate from picking
-this index over narrower partial expression indexes under stale statistics.
+(`fact_kind, scope_id, generation_id, observed_at, fact_id WHERE is_tombstone
+= FALSE AND domain_family IN (...)`, rebuilt in migrations `018`–`028`).
+Leading on `fact_kind` prevents PostgreSQL 18 `btcostestimate` from treating
+every partition leaf as `correlation = 1.0` and keeps keyset order on the
+8-family fallback, while keeping the closed 8-family `domain_family IN` check
+in the partial predicate prevents legacy queries without a `domain_family`
+filter from selecting this index under stale statistics.
 
 ## Ownership boundary
 
@@ -92,9 +94,10 @@ package; `layering_port_test.go` enforces it.
   read; callers never see a scope's delta rows alone. That check runs for
   every delta-active target that needs a base, including scopes whose
   requested kinds have zero live rows.
-- Migrations `008`–`017` create the parent `ON ONLY`, build each leaf with
-  `CREATE INDEX CONCURRENTLY`, and attach the leaves. Concurrent leaf builds
-  do not block that leaf's writers.
+- Migrations `018`–`028` drop the v1 `domain_family`-led index (`018`), create
+  the v2 parent `ON ONLY` (`019`), build each leaf with `CREATE INDEX
+  CONCURRENTLY` (`020`–`027`), and attach the leaves (`028`). Concurrent leaf
+  builds do not block that leaf's writers.
 - Both reads fail closed with `*RowLimitExceededError` once more than
   `Env.MaxRows` (default `DefaultMaxRows` = 100,000) live rows are encountered
   across all requested kinds and keyset pages, bounding each page `LIMIT` to
