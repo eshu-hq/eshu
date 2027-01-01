@@ -15,7 +15,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:DEPLOYS_FROM]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'DEPLOYS_FROM',
@@ -37,7 +37,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:DISCOVERS_CONFIG_IN]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'DISCOVERS_CONFIG_IN',
@@ -59,7 +59,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:PROVISIONS_DEPENDENCY_FOR]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'PROVISIONS_DEPENDENCY_FOR',
@@ -81,7 +81,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:USES_MODULE]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'USES_MODULE',
@@ -103,7 +103,7 @@ ON CREATE SET target_repo.evidence_source = $evidence_source,
               target_repo.generation_id = $generation_id
 MERGE (source_repo)-[rel:READS_CONFIG_FROM]->(target_repo)
 SET rel.confidence = $confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = $reason,
     rel.evidence_source = $evidence_source,
     rel.evidence_type = $evidence_type,
     rel.relationship_type = 'READS_CONFIG_FROM',
@@ -126,7 +126,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:DEPLOYS_FROM]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'DEPLOYS_FROM',
@@ -149,7 +149,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:DISCOVERS_CONFIG_IN]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'DISCOVERS_CONFIG_IN',
@@ -172,7 +172,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:PROVISIONS_DEPENDENCY_FOR]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'PROVISIONS_DEPENDENCY_FOR',
@@ -195,7 +195,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:USES_MODULE]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'USES_MODULE',
@@ -218,7 +218,7 @@ ON CREATE SET target_repo.evidence_source = row.evidence_source,
               target_repo.generation_id = row.generation_id
 MERGE (source_repo)-[rel:READS_CONFIG_FROM]->(target_repo)
 SET rel.confidence = row.confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source,
     rel.evidence_type = row.evidence_type,
     rel.relationship_type = 'READS_CONFIG_FROM',

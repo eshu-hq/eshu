@@ -10,6 +10,7 @@ type RepoDependencyRow struct {
 	DependencyName string
 	RepoID         string
 	TargetRepoID   string
+	Reason         string
 }
 
 // WorkloadDependencyRow is one canonical workload DEPENDS_ON edge payload.

@@ -41,7 +41,14 @@ func copyRepoRelationshipMetadata(rowMap map[string]any, payload map[string]any,
 	rowMap["evidence_kinds"] = sourcecypher.PayloadStringSlice(payload, "evidence_kinds")
 	rowMap["resolution_source"] = sourcecypher.PayloadString(payload, "resolution_source")
 	rowMap["confidence"] = sourcecypher.RepoRelationshipConfidence(sourcecypher.PayloadFloat(payload, "confidence"))
-	rowMap["rationale"] = sourcecypher.PayloadString(payload, "rationale")
+	rationale := sourcecypher.PayloadString(payload, "rationale")
+	rowMap["rationale"] = rationale
+	rowMap["reason"] = sourcecypher.RepoRelationshipReason(
+		sourcecypher.PayloadString(payload, "reason"),
+		rationale,
+		sourcecypher.PayloadString(payload, "evidence_type"),
+		sourcecypher.PayloadString(payload, "relationship_type"),
+	)
 	rowMap["source_revision"] = sourcecypher.PayloadString(payload, "source_revision")
 	rowMap["first_party_ref_version"] = sourcecypher.PayloadString(payload, "first_party_ref_version")
 }

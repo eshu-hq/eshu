@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
@@ -321,6 +322,7 @@ func (m *WorkloadMaterializer) MaterializeDependencies(
 			rows[i] = map[string]any{
 				"repo_id":         row.RepoID,
 				"target_repo_id":  row.TargetRepoID,
+				"reason":          repoDependencyReason(row.Reason),
 				"evidence_source": EvidenceSourceWorkloads,
 			}
 		}
@@ -351,6 +353,15 @@ func (m *WorkloadMaterializer) MaterializeDependencies(
 	}
 
 	return result, nil
+}
+
+const defaultRepoDependencyReason = "Repository depends on target repository"
+
+func repoDependencyReason(reason string) string {
+	if trimmed := strings.TrimSpace(reason); trimmed != "" {
+		return trimmed
+	}
+	return defaultRepoDependencyReason
 }
 
 func runtimePlatformConfidence(confidence float64) float64 {

@@ -95,7 +95,7 @@ MATCH (source_repo:Repository {id: row.repo_id})
 MATCH (target_repo:Repository {id: row.target_repo_id})
 MERGE (source_repo)-[rel:DEPENDS_ON]->(target_repo)
 SET rel.confidence = $edge_confidence,
-    rel.reason = 'Runtime services list declares repository dependency',
+    rel.reason = row.reason,
     rel.evidence_source = row.evidence_source`
 
 	batchWorkloadDependencyUpsertCypher = `UNWIND $rows AS row
