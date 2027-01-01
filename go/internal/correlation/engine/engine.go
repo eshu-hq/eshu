@@ -193,57 +193,104 @@ func evaluateDeclarativeBatch(
 	}
 
 	batchResults := make([]Result, len(batch))
+	decisionIDByIdx := make([]string, len(batch))
 	tiedGroups := make(map[string][]int)
 	for _, d := range evalRes.Decisions {
 		idx, ok := factToIdx[d.LeftFactID]
 		if !ok {
 			continue
 		}
-		item := batch[idx]
-		cand := item.candidate
-		cand.State = d.State
-
-		if cand.State != model.CandidateStateAdmitted &&
-			cand.State != model.CandidateStateAmbiguous &&
-			cand.State != model.CandidateStateSuperseded {
-			if !item.outcome.MeetsConfidence {
-				cand.RejectionReasons = append(cand.RejectionReasons, model.RejectionReasonLowConfidence)
-			}
-			if !item.outcome.MeetsStructure {
-				cand.RejectionReasons = append(cand.RejectionReasons, model.RejectionReasonStructuralMismatch)
-			}
-		}
-
-		matchCounts := make(map[string]int, len(matchRuleNames))
-		matched := d.Reason != evaluator.ReasonKeyUnresolved && d.Reason != evaluator.ReasonNoMatch
-		for _, ruleName := range matchRuleNames {
-			if matched && slices.Contains(d.MatchedRules, ruleName) {
-				matchCounts[ruleName] = 1
-			}
-		}
-
-		batchResults[idx] = Result{
-			Candidate:     cand,
-			RulePack:      rulePack.Name,
-			MatchCounts:   matchCounts,
-			Explanation:   maps.Clone(d.Explanation),
-			CompetingWith: slices.Clone(d.CompetingWith),
-			Intents:       intentsByDecision[d.ID],
-		}
+		decisionIDByIdx[idx] = d.ID
+		batchResults[idx] = buildDeclarativeResult(batch[idx], rulePack.Name, matchRuleNames, d, intentsByDecision[d.ID])
 		if d.State == model.CandidateStateAmbiguous && d.Reason == evaluator.ReasonTiedConfidence && d.GroupKey != "" {
 			tiedGroups[d.GroupKey] = append(tiedGroups[d.GroupKey], idx)
 		}
 	}
 
-	resolveDeclarativeTiedGroups(batchResults, tiedGroups)
+	if err := resolveDeclarativeTiedGroups(
+		decl,
+		rulePack.Name,
+		matchRuleNames,
+		batch,
+		facts,
+		factToIdx,
+		batchResults,
+		decisionIDByIdx,
+		tiedGroups,
+	); err != nil {
+		return nil, err
+	}
 	return batchResults, nil
 }
 
+func buildDeclarativeResult(
+	item indexedCandidate,
+	packName string,
+	matchRuleNames []string,
+	d evaluator.Decision,
+	intents []evaluator.Intent,
+) Result {
+	cand := item.candidate
+	cand.State = d.State
+
+	if cand.State != model.CandidateStateAdmitted &&
+		cand.State != model.CandidateStateAmbiguous &&
+		cand.State != model.CandidateStateSuperseded {
+		if !item.outcome.MeetsConfidence {
+			cand.RejectionReasons = append(cand.RejectionReasons, model.RejectionReasonLowConfidence)
+		}
+		if !item.outcome.MeetsStructure {
+			cand.RejectionReasons = append(cand.RejectionReasons, model.RejectionReasonStructuralMismatch)
+		}
+	}
+
+	matchCounts := make(map[string]int, len(matchRuleNames))
+	matched := d.Reason != evaluator.ReasonKeyUnresolved && d.Reason != evaluator.ReasonNoMatch
+	for _, ruleName := range matchRuleNames {
+		if matched && slices.Contains(d.MatchedRules, ruleName) {
+			matchCounts[ruleName] = 1
+		}
+	}
+
+	return Result{
+		Candidate:     cand,
+		RulePack:      packName,
+		MatchCounts:   matchCounts,
+		Explanation:   maps.Clone(d.Explanation),
+		CompetingWith: slices.Clone(d.CompetingWith),
+		Intents:       intents,
+	}
+}
+
 // resolveDeclarativeTiedGroups mirrors TieAbstainAmbiguous with per-candidate
-// confidence: a strictly higher candidate confidence wins and supersedes
-// lower-confidence peers, while equal top confidence stays ambiguous.
-func resolveDeclarativeTiedGroups(batchResults []Result, tiedGroups map[string][]int) {
-	for _, members := range tiedGroups {
+// confidence: a strictly higher candidate confidence wins, re-evaluates
+// through pack/evaluator to emit its admitted admission_decision and derive
+// intents, and supersedes lower-confidence peers; equal top confidence stays
+// ambiguous with zero derive writes.
+func resolveDeclarativeTiedGroups(
+	decl pack.Pack,
+	packName string,
+	matchRuleNames []string,
+	batch []indexedCandidate,
+	facts []evaluator.Fact,
+	factToIdx map[string]int,
+	batchResults []Result,
+	decisionIDByIdx []string,
+	tiedGroups map[string][]int,
+) error {
+	if len(tiedGroups) == 0 {
+		return nil
+	}
+
+	groupKeys := make([]string, 0, len(tiedGroups))
+	for k := range tiedGroups {
+		groupKeys = append(groupKeys, k)
+	}
+	slices.Sort(groupKeys)
+
+	var winnerIndices []int
+	for _, groupKey := range groupKeys {
+		members := tiedGroups[groupKey]
 		if len(members) < 2 {
 			continue
 		}
@@ -257,16 +304,26 @@ func resolveDeclarativeTiedGroups(batchResults []Result, tiedGroups map[string][
 				topIndices = append(topIndices, idx)
 			}
 		}
+		topDecisionIDs := make([]string, 0, len(topIndices))
+		for _, idx := range topIndices {
+			if id := decisionIDByIdx[idx]; id != "" {
+				topDecisionIDs = append(topDecisionIDs, id)
+			}
+		}
+		slices.Sort(topDecisionIDs)
+		boundedTop := boundCompetingIDs(topDecisionIDs, "", decl.Limits.MaxMatches)
+
 		if len(topIndices) == 1 {
 			winner := topIndices[0]
-			batchResults[winner].Candidate.State = model.CandidateStateAdmitted
-			batchResults[winner].CompetingWith = nil
+			winnerIndices = append(winnerIndices, winner)
 			for _, idx := range members {
 				if idx == winner {
 					continue
 				}
 				batchResults[idx].Candidate.State = model.CandidateStateSuperseded
 				batchResults[idx].Candidate.RejectionReasons = append(batchResults[idx].Candidate.RejectionReasons, model.RejectionReasonLostTieBreak)
+				batchResults[idx].CompetingWith = slices.Clone(boundedTop)
+				rewriteDecisionIntent(&batchResults[idx], model.CandidateStateSuperseded, evaluator.ReasonOutranked, boundedTop)
 			}
 			continue
 		}
@@ -274,9 +331,82 @@ func resolveDeclarativeTiedGroups(batchResults []Result, tiedGroups map[string][
 			if batchResults[idx].Candidate.Confidence < topConf {
 				batchResults[idx].Candidate.State = model.CandidateStateSuperseded
 				batchResults[idx].Candidate.RejectionReasons = append(batchResults[idx].Candidate.RejectionReasons, model.RejectionReasonLostTieBreak)
+				batchResults[idx].CompetingWith = slices.Clone(boundedTop)
+				rewriteDecisionIntent(&batchResults[idx], model.CandidateStateSuperseded, evaluator.ReasonOutranked, boundedTop)
+				continue
 			}
+			peers := boundCompetingIDs(topDecisionIDs, decisionIDByIdx[idx], decl.Limits.MaxMatches)
+			batchResults[idx].CompetingWith = peers
+			rewriteDecisionIntent(&batchResults[idx], model.CandidateStateAmbiguous, evaluator.ReasonTiedConfidence, peers)
 		}
 	}
+
+	if len(winnerIndices) == 0 {
+		return nil
+	}
+
+	slices.Sort(winnerIndices)
+	winnerFacts := make([]evaluator.Fact, 0, len(winnerIndices))
+	for _, idx := range winnerIndices {
+		winnerFacts = append(winnerFacts, facts[idx])
+	}
+	winRes, err := evaluator.Evaluate(decl, winnerFacts)
+	if err != nil {
+		return fmt.Errorf("evaluate ranked winner for declarative correlation pack %q: %w", packName, err)
+	}
+	winIntentsByDecision := make(map[string][]evaluator.Intent, len(winRes.Decisions))
+	for _, intent := range winRes.Intents {
+		winIntentsByDecision[intent.DecisionID] = append(winIntentsByDecision[intent.DecisionID], intent)
+	}
+	for _, d := range winRes.Decisions {
+		idx, ok := factToIdx[d.LeftFactID]
+		if !ok {
+			continue
+		}
+		batchResults[idx] = buildDeclarativeResult(batch[idx], packName, matchRuleNames, d, winIntentsByDecision[d.ID])
+	}
+	return nil
+}
+
+func boundCompetingIDs(sortedIDs []string, self string, limit int) []string {
+	if limit <= 0 || len(sortedIDs) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(sortedIDs), limit))
+	for _, id := range sortedIDs {
+		if id == self {
+			continue
+		}
+		out = append(out, id)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out
+}
+
+func rewriteDecisionIntent(res *Result, state model.CandidateState, reason string, competing []string) {
+	filtered := make([]evaluator.Intent, 0, len(res.Intents))
+	for _, in := range res.Intents {
+		if in.Kind != evaluator.IntentAdmissionDecision {
+			continue
+		}
+		in.State = state
+		in.Label = string(state)
+		props := maps.Clone(in.Properties)
+		if props == nil {
+			props = map[string]string{}
+		}
+		props["reason"] = reason
+		if len(competing) > 0 {
+			props["competing_with"] = strings.Join(competing, ",")
+		} else {
+			delete(props, "competing_with")
+		}
+		in.Properties = props
+		filtered = append(filtered, in)
+	}
+	res.Intents = filtered
 }
 
 func candidateToEvaluatorFact(

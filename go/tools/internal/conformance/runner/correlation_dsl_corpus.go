@@ -91,6 +91,18 @@ func loadCorrelationDSLRun(opts CorrelationDSLOptions) (*correlationDSLRun, erro
 	if len(corpus.ValidPacks) == 0 {
 		return nil, fmt.Errorf("bundled correlation-dsl corpus %s lists zero valid packs", corpusPath)
 	}
+	if strings.TrimSpace(opts.CorpusDir) == "" {
+		repoRoot := strings.TrimSpace(opts.RepoRoot)
+		if repoRoot == "" {
+			repoRoot, err = stack.FindRepoRoot("")
+			if err != nil {
+				return nil, fmt.Errorf("locate repo root for first-party correlation packs: %w", err)
+			}
+		}
+		if err := appendFirstPartyPacksToCorpus(repoRoot, &corpus); err != nil {
+			return nil, err
+		}
+	}
 	return &correlationDSLRun{
 		root:         root,
 		corpus:       corpus,

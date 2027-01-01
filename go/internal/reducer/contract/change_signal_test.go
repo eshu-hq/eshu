@@ -120,13 +120,17 @@ func TestWorkloadMaterializationFingerprintChanged(t *testing.T) {
 	if !bumped.InputChanged() {
 		t.Fatal("InputChanged = false on logic-version move, want true")
 	}
-	// #12571 bumped both workload/DU logic versions to 2 so v1 recorded
-	// fingerprints reopen once under the updated noise-filtering rules.
-	if DeployableUnitCorrelationLogicVersion < 2 {
-		t.Fatalf("DeployableUnitCorrelationLogicVersion = %d, want >= 2 (#12571)", DeployableUnitCorrelationLogicVersion)
+	// #13749 bumped deployable-unit and workload logic versions to 3 and
+	// AWS runtime drift to 2 so previously recorded v2/v1 fingerprints reopen
+	// once under declarative correlation-pack/v1 abstain_ambiguous admission.
+	if DeployableUnitCorrelationLogicVersion < 3 {
+		t.Fatalf("DeployableUnitCorrelationLogicVersion = %d, want >= 3 (#13749)", DeployableUnitCorrelationLogicVersion)
 	}
-	if WorkloadMaterializationLogicVersion < 2 {
-		t.Fatalf("WorkloadMaterializationLogicVersion = %d, want >= 2 (#12571)", WorkloadMaterializationLogicVersion)
+	if WorkloadMaterializationLogicVersion < 3 {
+		t.Fatalf("WorkloadMaterializationLogicVersion = %d, want >= 3 (#13749)", WorkloadMaterializationLogicVersion)
+	}
+	if AWSRuntimeDriftLogicVersion < 2 {
+		t.Fatalf("AWSRuntimeDriftLogicVersion = %d, want >= 2 (#13749)", AWSRuntimeDriftLogicVersion)
 	}
 	reopenFromV1 := WorkloadMaterializationChangeSignal{
 		RecordedValue: "abc123", RecordedVersion: 1,
@@ -134,6 +138,13 @@ func TestWorkloadMaterializationFingerprintChanged(t *testing.T) {
 	}
 	if !reopenFromV1.InputChanged() {
 		t.Fatal("InputChanged = false for v1 recorded row under bumped WorkloadMaterializationLogicVersion, want true")
+	}
+	reopenFromV2 := WorkloadMaterializationChangeSignal{
+		RecordedValue: "abc123", RecordedVersion: 2,
+		CurrentValue: "abc123", CurrentVersion: WorkloadMaterializationLogicVersion,
+	}
+	if !reopenFromV2.InputChanged() {
+		t.Fatal("InputChanged = false for v2 recorded row under bumped WorkloadMaterializationLogicVersion, want true")
 	}
 }
 

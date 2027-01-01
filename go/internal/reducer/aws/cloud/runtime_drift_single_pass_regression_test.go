@@ -4,11 +4,13 @@
 package cloud
 
 import (
+	"context"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func TestEvaluateAWSCloudRuntimeDriftRulePackAbstainsOnCompetingSameARNCandidates(t *testing.T) {
@@ -120,4 +122,120 @@ func TestEvaluateAWSCloudRuntimeDriftRulePackEvaluatesSingleCoherentSortedPass(t
 		t.Fatalf("Results not coherently sorted in single pass: [0]=%q [1]=%q",
 			evaluation.Results[0].Candidate.CorrelationKey, evaluation.Results[1].Candidate.CorrelationKey)
 	}
+}
+
+func TestAWSCloudRuntimeDriftHandlerWritesAdmittedAndAbstainsZeroWritesOnCompetingARN(t *testing.T) {
+	t.Parallel()
+
+	const (
+		scopeID = "aws:123456789012:us-east-1"
+		arn     = "arn:aws:ec2:us-east-1:123456789012:instance/i-handle-regression"
+	)
+
+	t.Run("positive_admitted_writes_finding", func(t *testing.T) {
+		t.Parallel()
+
+		writer := &stubAWSCloudRuntimeDriftFindingWriter{}
+		handler := AWSCloudRuntimeDriftHandler{
+			EvidenceLoader: &stubAWSCloudRuntimeDriftEvidenceLoader{
+				rows: []cloudruntime.AddressedRow{{
+					ARN:          arn,
+					ResourceType: "aws_ec2_instance",
+					FindingKind:  cloudruntime.FindingKindOrphanedCloudResource,
+					Cloud: &cloudruntime.ResourceRow{
+						ARN:          arn,
+						ResourceID:   "i-handle-regression",
+						ResourceType: "aws_ec2_instance",
+						ScopeID:      scopeID,
+					},
+				}},
+			},
+			Writer:             writer,
+			FencingTokenIssuer: &stubAWSCloudRuntimeDriftFencingTokenIssuer{tokens: []int64{1}},
+		}
+
+		res, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:        "intent-aws-positive",
+			Domain:          reducercontract.DomainAWSCloudRuntimeDrift,
+			ScopeID:         scopeID,
+			GenerationID:    "gen-aws-1",
+			SourceSystem:    "aws",
+			Cause:           "positive_regression_test",
+			RelatedScopeIDs: []string{scopeID},
+		})
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.Status != reducercontract.ResultStatusSucceeded {
+			t.Fatalf("Status = %q, want succeeded", res.Status)
+		}
+		if res.CanonicalWrites != 1 {
+			t.Fatalf("CanonicalWrites = %d, want 1", res.CanonicalWrites)
+		}
+		if writer.calls != 1 {
+			t.Fatalf("writer calls = %d, want 1", writer.calls)
+		}
+		if len(writer.write.Candidates) != 1 {
+			t.Fatalf("written candidates = %d, want 1", len(writer.write.Candidates))
+		}
+		if writer.write.Candidates[0].CorrelationKey != arn {
+			t.Fatalf("written candidate key = %q, want %q", writer.write.Candidates[0].CorrelationKey, arn)
+		}
+	})
+
+	t.Run("ambiguous_competing_candidates_write_zero_findings", func(t *testing.T) {
+		t.Parallel()
+
+		writer := &stubAWSCloudRuntimeDriftFindingWriter{}
+		handler := AWSCloudRuntimeDriftHandler{
+			EvidenceLoader: &stubAWSCloudRuntimeDriftEvidenceLoader{
+				rows: []cloudruntime.AddressedRow{
+					{
+						ARN:         arn,
+						FindingKind: cloudruntime.FindingKindOrphanedCloudResource,
+						Cloud: &cloudruntime.ResourceRow{
+							ARN:     arn,
+							ScopeID: scopeID,
+						},
+					},
+					{
+						ARN:         arn,
+						FindingKind: cloudruntime.FindingKindUnmanagedCloudResource,
+						State: &cloudruntime.ResourceRow{
+							ARN:     arn,
+							Address: "aws_instance.app",
+							ScopeID: "state_snapshot:s3:abc",
+						},
+					},
+				},
+			},
+			Writer:             writer,
+			FencingTokenIssuer: &stubAWSCloudRuntimeDriftFencingTokenIssuer{tokens: []int64{2}},
+		}
+
+		res, err := handler.Handle(context.Background(), reducercontract.Intent{
+			IntentID:        "intent-aws-ambiguous",
+			Domain:          reducercontract.DomainAWSCloudRuntimeDrift,
+			ScopeID:         scopeID,
+			GenerationID:    "gen-aws-2",
+			SourceSystem:    "aws",
+			Cause:           "ambiguous_regression_test",
+			RelatedScopeIDs: []string{scopeID},
+		})
+		if err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if res.Status != reducercontract.ResultStatusSucceeded {
+			t.Fatalf("Status = %q, want succeeded", res.Status)
+		}
+		if res.CanonicalWrites != 0 {
+			t.Fatalf("CanonicalWrites = %d, want 0 on ambiguous competing ARN", res.CanonicalWrites)
+		}
+		if writer.calls != 1 {
+			t.Fatalf("writer calls = %d, want 1", writer.calls)
+		}
+		if got := len(writer.write.Candidates); got != 0 {
+			t.Fatalf("written candidates = %d, want 0 (abstain_ambiguous, zero findings written)", got)
+		}
+	})
 }

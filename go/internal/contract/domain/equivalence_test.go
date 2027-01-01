@@ -194,8 +194,8 @@ func TestMovedReopenVocabulary(t *testing.T) {
 	if EmptyResolvedReadFingerprint != "empty-resolved-input" {
 		t.Fatalf("EmptyResolvedReadFingerprint = %q, want empty-resolved-input", EmptyResolvedReadFingerprint)
 	}
-	if DeployableUnitCorrelationLogicVersion != 2 {
-		t.Fatalf("DeployableUnitCorrelationLogicVersion = %d, want 2", DeployableUnitCorrelationLogicVersion)
+	if DeployableUnitCorrelationLogicVersion != 3 {
+		t.Fatalf("DeployableUnitCorrelationLogicVersion = %d, want 3", DeployableUnitCorrelationLogicVersion)
 	}
 	if ServiceCatalogCorrelationLogicVersion != 1 {
 		t.Fatalf("ServiceCatalogCorrelationLogicVersion = %d, want 1", ServiceCatalogCorrelationLogicVersion)
@@ -236,14 +236,14 @@ func TestMovedChangeSignalVocabulary(t *testing.T) {
 	if first != second || first == "" || first == EmptyARNInputFingerprint {
 		t.Fatal("ComputeARNInputFingerprint must be deterministic and non-empty for input")
 	}
-	if AWSRuntimeDriftLogicVersion != 1 {
-		t.Fatalf("AWSRuntimeDriftLogicVersion = %d, want 1", AWSRuntimeDriftLogicVersion)
+	if AWSRuntimeDriftLogicVersion != 2 {
+		t.Fatalf("AWSRuntimeDriftLogicVersion = %d, want 2", AWSRuntimeDriftLogicVersion)
 	}
 	if SupplyChainImpactLogicVersion != 1 {
 		t.Fatalf("SupplyChainImpactLogicVersion = %d, want 1", SupplyChainImpactLogicVersion)
 	}
-	if WorkloadMaterializationLogicVersion != 2 {
-		t.Fatalf("WorkloadMaterializationLogicVersion = %d, want 2", WorkloadMaterializationLogicVersion)
+	if WorkloadMaterializationLogicVersion != 3 {
+		t.Fatalf("WorkloadMaterializationLogicVersion = %d, want 3", WorkloadMaterializationLogicVersion)
 	}
 	if ContainerImageIdentityLogicVersion != 1 {
 		t.Fatalf("ContainerImageIdentityLogicVersion = %d, want 1", ContainerImageIdentityLogicVersion)
@@ -271,9 +271,16 @@ func TestMovedChangeSignalVocabulary(t *testing.T) {
 	if got := signal.DirtyKeys(); len(got) != 1 || got[0] != "CVE-1" {
 		t.Fatalf("DirtyKeys = %v, want [CVE-1]", got)
 	}
-	workload := WorkloadMaterializationChangeSignal{RecordedValue: "a", RecordedVersion: 2, CurrentValue: "b", CurrentVersion: 2}
+	workload := WorkloadMaterializationChangeSignal{RecordedValue: "a", RecordedVersion: 3, CurrentValue: "b", CurrentVersion: 3}
 	if !workload.InputChanged() {
 		t.Fatal("changed fingerprint must report input changed")
+	}
+	staleV2 := WorkloadMaterializationChangeSignal{
+		RecordedValue: "a", RecordedVersion: 2,
+		CurrentValue: "a", CurrentVersion: WorkloadMaterializationLogicVersion,
+	}
+	if !staleV2.InputChanged() {
+		t.Fatal("previously recorded v2 row must reopen under bumped WorkloadMaterializationLogicVersion")
 	}
 	identity := ContainerImageIdentityChangeSignal{EpochCount: 1, EpochFingerprint: "f"}
 	if identity.EpochChanged(identity) {

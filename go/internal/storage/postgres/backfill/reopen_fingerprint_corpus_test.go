@@ -166,6 +166,11 @@ func TestListCorpusReopenCandidatesQueriesCoversGatedDomains(t *testing.T) {
 		if !strings.Contains(query, tc.table) {
 			t.Fatalf("gated listing for %s does not read %s", tc.domain, tc.table)
 		}
+		if tc.domain == "deployable_unit_correlation" || tc.domain == "workload_materialization" {
+			if !strings.Contains(query, "fingerprint.logic_version IS DISTINCT FROM 3") {
+				t.Fatalf("gated listing for %s does not reopen v2 recorded rows (want logic_version IS DISTINCT FROM 3):\n%s", tc.domain, query)
+			}
+		}
 	}
 }
 

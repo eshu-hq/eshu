@@ -17,16 +17,16 @@ const (
 	// this version. State/config inputs are NOT in the fingerprint: a
 	// state- or config-only move leaves it identical, and the daily audit
 	// (audit-stale reopen in the listing, audit_due full run, corrections
-	// counter) bounds that staleness instead (#11018 P1). Migration 317 is
-	// unshipped, so no recorded row exists to invalidate: the version
-	// stays 1.
+	// counter) bounds that staleness instead (#11018 P1). See
+	// contractdomain.AWSRuntimeDriftLogicVersion for version history.
 	AWSRuntimeDriftLogicVersion = contractdomain.AWSRuntimeDriftLogicVersion
 	// SupplyChainImpactLogicVersion versions the supply-chain marked key:
 	// the dirty (CVE, package, PURL) set deriving the scoped stamp.
 	SupplyChainImpactLogicVersion = contractdomain.SupplyChainImpactLogicVersion
 	// WorkloadMaterializationLogicVersion versions the workload
 	// materialization input fingerprint: the work unit's own generation
-	// plus ResolvedInputFingerprintSQL (v2: #12571 workload noise filtering).
+	// plus ResolvedInputFingerprintSQL. See
+	// contractdomain.WorkloadMaterializationLogicVersion for version history.
 	WorkloadMaterializationLogicVersion = contractdomain.WorkloadMaterializationLogicVersion
 	// ContainerImageIdentityLogicVersion versions the container-identity
 	// epoch gate: count, max observed_at, and the ordered-set SHA-256

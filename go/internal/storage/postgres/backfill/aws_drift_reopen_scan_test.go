@@ -175,10 +175,16 @@ func TestAWSDriftReopenSelectCarriesAllFiveGates(t *testing.T) {
 	if !strings.Contains(awsDriftReopenSelect, "fingerprint.work_item_id IS NULL") {
 		t.Fatalf("reopen select misses the missing-row leg:\n%s", awsDriftReopenSelect)
 	}
+	if reducercontract.AWSRuntimeDriftLogicVersion < 2 {
+		t.Fatalf("AWSRuntimeDriftLogicVersion = %d, want >= 2 so v1 rows reopen", reducercontract.AWSRuntimeDriftLogicVersion)
+	}
 	wantVersion := "fingerprint.logic_version IS DISTINCT FROM " +
 		strconv.Itoa(reducercontract.AWSRuntimeDriftLogicVersion)
 	if !strings.Contains(awsDriftReopenSelect, wantVersion) {
 		t.Fatalf("reopen select misses the logic-version leg %q:\n%s", wantVersion, awsDriftReopenSelect)
+	}
+	if strings.Contains(awsDriftReopenSelect, "fingerprint.logic_version IS DISTINCT FROM 1\n") {
+		t.Fatalf("reopen select still compares against v1, so recorded v1 rows would not reopen:\n%s", awsDriftReopenSelect)
 	}
 	if !strings.Contains(awsDriftReopenSelect, "fingerprint.arn_fingerprint IS DISTINCT FROM") {
 		t.Fatalf("reopen select misses the fingerprint-mismatch leg:\n%s", awsDriftReopenSelect)

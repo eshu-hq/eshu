@@ -3,23 +3,27 @@
 ## Purpose
 
 `correlation/engine` applies a validated rule pack to a candidate slice and
-emits deterministic, ordered admission results. It sorts rules by
-`(Priority ascending, Name ascending)`, delegates confidence and structural
-gating to `correlation/admission`, performs tie-breaking among admitted
-candidates that share a correlation key by confidence then ID, and returns
-results in a stable `(CorrelationKey, State, ID)` order.
+emits deterministic, ordered admission results. For shipped declarative
+`correlation-pack/v1` packs, it executes through `correlation/pack/evaluator`
+with `abstain_ambiguous` tie handling (equal top-confidence ties abstain as
+`ambiguous` with zero derive writes; strictly higher candidate confidence wins
+and supersedes lower-confidence peers). For legacy inline test packs without a
+declarative document, it sorts rules by `(Priority ascending, Name ascending)`,
+delegates confidence and structural gating to `correlation/admission`, and
+tie-breaks by confidence then ID. In both modes, results are returned in a
+stable `(CorrelationKey, State, ID)` order.
 
 ## Where this fits in the pipeline
 
 ```mermaid
 flowchart TB
   A["engine.Evaluate\n(pack, candidates)"] --> B["RulePack.Validate"]
-  B --> C["sort rules by\n(Priority asc, Name asc)"]
-  C --> D["for each candidate:\nadmission.Evaluate"]
-  D --> E["append rejection reasons\n(low_confidence, structural_mismatch)"]
-  E --> F["admitWinners\ntie-break by\n(Confidence desc, ID asc)"]
-  F --> G["sort results by\n(CorrelationKey, State, ID)"]
-  G --> H["engine.Evaluation\n(OrderedRuleNames, Results)"]
+  B -->|Declarative pack| C["group by CorrelationKey\npack/evaluator.Evaluate"]
+  C --> D["resolveDeclarativeTiedGroups\n(strict confidence wins;\nequal ties abstain ambiguous)"]
+  B -->|Legacy inline pack| E["sort rules by\n(Priority asc, Name asc)\nadmission.Evaluate + admitWinners"]
+  D --> F["sortEvaluationResults\n(CorrelationKey, State, ID)"]
+  E --> F
+  F --> G["engine.Evaluation\n(OrderedRuleNames, Results)"]
 ```
 
 ## Ownership boundary
@@ -79,26 +83,37 @@ counters, structured logs) around it.
 
 ## Gotchas / invariants
 
-- **DETERMINISM: rule sort** — rules are sorted by `(Priority ascending, Name
-  ascending)` before evaluation (`engine.go:31`). Two rules with the same
-  priority sort by name. `OrderedRuleNames` in the returned `Evaluation`
-  reflects this ordering.
+- **DETERMINISM: rule sort** — declarative packs use the canonical normalized
+  rule order from `pack.Pack.Normalized()` (`evaluateDeclarative`,
+  `engine.go:104`). Legacy inline test packs sort rules by `(Priority
+  ascending, Name ascending)` before evaluation (`engine.go:49-55`).
+  `OrderedRuleNames` in the returned `Evaluation` reflects this ordering.
 - **DETERMINISM: result sort** — final results are sorted by
-  `(CorrelationKey, State, ID)` (`engine.go:71`). Within a `CorrelationKey`,
-  admitted candidates sort before rejected; ties within a state sort by
+  `(CorrelationKey, State, ID)` in `sortEvaluationResults` (`engine.go:521`,
+  invoked at `engine.go:91` and `engine.go:164`). Within a `CorrelationKey`,
+  admitted candidates sort before non-admitted; ties within a state sort by
   `ID` ascending.
-- **DETERMINISM: tie-break** — `admitWinners` (`engine.go:92`) uses
-  `compareCandidates` (`engine.go:115`): higher `Confidence` wins; equal
-  `Confidence` breaks by lower lexicographic `ID`. The loser receives
-  rejection reason `lost_tie_break`.
+- **DETERMINISM: tie handling (declarative vs legacy)** — under declarative
+  packs (`resolveDeclarativeTiedGroups`, `engine.go:270`), equal-confidence
+  competing candidates abstain as `CandidateStateAmbiguous` with zero derive
+  writes (never breaking ties by lexicographic ID); a strictly higher
+  candidate confidence wins, re-evaluates through `pack/evaluator` so its
+  `Intents` carry both the admitted `admission_decision` and the pack's
+  `derive` output(s), and marks lower-confidence peers
+  `CandidateStateSuperseded` with `lost_tie_break`. Only legacy inline test
+  packs without `Declarative` run `admitWinners` (`engine.go:538`) and
+  `compareCandidates` (`engine.go:561`), which break equal-confidence ties by
+  lower lexicographic `ID`.
 - **No partial results** — `Evaluate` returns `(Evaluation{}, err)` on the
-  first validation error. There are no partial result returns on error.
+  first validation or evaluation error. There are no partial result returns on
+  error.
 - **MatchCounts only for RuleKindMatch** — non-match rule kinds do not add
   entries to `MatchCounts`. A key absent from the map means either the rule
   is not a match rule, or the pack has no match rule by that name.
 - **Rejection reason order** — `low_confidence` is appended before
   `structural_mismatch` because the confidence check runs first
-  (`engine.go:57-62`). Tests rely on this order.
+  (`engine.go:76-81` for legacy packs, `engine.go:239-244` in
+  `buildDeclarativeResult`). Tests rely on this order.
 - **Evidence slice is not re-sorted** — the engine does not reorder
   `candidate.Evidence`; callers that render evidence sort independently.
 
