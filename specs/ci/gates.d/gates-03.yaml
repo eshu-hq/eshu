@@ -224,14 +224,18 @@ gates:
       - "go/internal/collector/conformance/contract/**"
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/collector_fact_contract.v1.yaml"
+      - "scripts/generate/collector-fact-contract.sh"
       - "scripts/generate/contracttest.sh"
       - "scripts/tests/test-verify-contracttest.sh"
+      - "scripts/verify/collector-fact-contract.sh"
       - "scripts/verify/contracttest.sh"
       - "scripts/lib/common/gate-fix-hint.sh"
     self_test_triggers:
       - "go/internal/collector/conformance/contract/**"
+      - "scripts/generate/collector-fact-contract.sh"
       - "scripts/generate/contracttest.sh"
       - "scripts/tests/test-verify-contracttest.sh"
+      - "scripts/verify/collector-fact-contract.sh"
       - "scripts/verify/contracttest.sh"
     local:
       command: "bash scripts/verify/contracttest.sh"

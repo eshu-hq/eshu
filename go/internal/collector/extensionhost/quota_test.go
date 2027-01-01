@@ -75,9 +75,13 @@ func TestCollectPagesFailsClosedBeforeExceedingGenerationQuota(t *testing.T) {
 	page1 := nScorecardFacts(item, 1)
 	page1[0].StableKey = "scorecard:repo-eshu:page1"
 	page1[0].SourceRef.FactKey = page1[0].StableKey
+	page2 := nScorecardFacts(item, 1)
+	page2[0].StableKey = "scorecard:repo-eshu:page2"
+	page2[0].SourceRef.FactKey = page2[0].StableKey
 	runner := &scriptRunner{calls: []CallResult{
-		pagedCall(item, page0, &ResultPage{More: true, Cursor: "c1", PageIndex: 0, TotalFacts: 3}),
-		pagedCall(item, page1, &ResultPage{More: false, PageIndex: 1, TotalFacts: 3}),
+		pagedCall(item, page0, &ResultPage{More: true, Cursor: "c1", PageIndex: 0, TotalFacts: 4}),
+		pagedCall(item, page1, &ResultPage{More: true, Cursor: "c2", PageIndex: 1, TotalFacts: 4}),
+		pagedCall(item, page2, &ResultPage{More: false, PageIndex: 2, TotalFacts: 4}),
 	}}
 	source, err := NewSource(Config{
 		Manifest:            quotaManifestV1Alpha3(2),

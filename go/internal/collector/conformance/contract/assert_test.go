@@ -66,7 +66,7 @@ func TestEnvelopeCounts(t *testing.T) {
 	}
 }
 
-func TestGeneratedContractsIncludeAWSAndRepository(t *testing.T) {
+func TestGeneratedContractsIncludeAWS(t *testing.T) {
 	contracts := Contracts()
 	if len(contracts) == 0 {
 		t.Fatal("Contracts() returned empty slice")
