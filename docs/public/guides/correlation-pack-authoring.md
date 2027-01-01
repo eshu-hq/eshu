@@ -60,16 +60,15 @@ The fixture document uses the same shape as the bundled corpus at
 - `negative` cases that must suppress graph writes, still emit
   `admission_decision`, and match any declared `expect_state` and
   `expect_reason`
-
-Fixture and pack file reads stay confined to their containing directory
-(symlinks escaping that directory are rejected), and fixture YAML documents are
-decoded strictly (unknown fields and trailing YAML documents fail closed).
 - `ambiguous` cases that must abstain with bounded `CompetingWith`
 - `retraction` cases with sibling writes, a tombstoned left fact, a
   remaining sibling, and `expected_retracted_keys` naming the exact
   `retraction_key` literals that must disappear
 
-A fact with `tombstone: true` is omitted from the remaining evaluation.
+A fact with `tombstone: true` is omitted from the remaining evaluation. Fixture
+and pack file reads stay confined to their containing directory (symlinks
+escaping that directory are rejected), and fixture YAML documents are decoded
+strictly (unknown fields and trailing YAML documents fail closed).
 
 ## Run the suite
 

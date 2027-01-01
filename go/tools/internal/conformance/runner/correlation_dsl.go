@@ -145,7 +145,7 @@ func loadBundledCorrelationDSLCorpus(opts CorrelationDSLOptions) (sdkconf.Corpus
 	corpusPath := filepath.Join(root, "corpus.yaml")
 	corpus, err := sdkconf.ReadCorpus(corpusPath)
 	if err != nil {
-		return sdkconf.Corpus{}, "", err
+		return sdkconf.Corpus{}, "", fmt.Errorf("read bundled correlation-dsl corpus: %w", err)
 	}
 	if len(corpus.ValidPacks) == 0 {
 		return sdkconf.Corpus{}, "", fmt.Errorf("bundled correlation-dsl corpus %s lists zero valid packs", corpusPath)
