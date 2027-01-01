@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the replay coverage manifest and the source-of-truth registries; it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 547/551 surfaces satisfied (99.27%)** — mode: blocking.
+**Overall: 551/552 surfaces satisfied (99.82%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -19,9 +19,9 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Projections (cost/ordering) | 37 | 37 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
-| Retractable node types (delta) | 117 | 120 | 97.50% | 3 | 0 | 1 |
+| Retractable node types (delta) | 121 | 121 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **547** | **551** | **99.27%** | **4** | **0** | **38** |
+| **Total** | **551** | **552** | **99.82%** | **1** | **0** | **38** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 289 | 289 | 100.00% | 0 | 0 | 28 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 209 | 213 | 98.12% | 4 | 0 | 1 |
+| delta_tombstone | 213 | 214 | 99.53% | 1 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -44,19 +44,13 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 ## Gaps — surfaces still needing a replay scenario
 
-4 surface(s) uncovered or unresolved:
+1 surface(s) uncovered or unresolved:
 
 ### Retractable edge types (delta) (1)
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-### Retractable node types (delta) (3)
-
-- `retractable_node:CidrBlock` (delta_tombstone)
-- `retractable_node:ExternalPrincipal` (delta_tombstone)
-- `retractable_node:PrefixList` (delta_tombstone)
-
-## Covered surfaces (547)
+## Covered surfaces (551)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -480,6 +474,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:ArgoCDApplicationSet` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:AtlantisProject` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:AtlantisWorkflow` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
+| `retractable_node:CidrBlock` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:Class` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationCondition` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:CloudFormationExport` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -507,6 +502,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:DockerfileInstall` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:DocumentationDocument` | delta_tombstone | go_test | live-backend-tests | `go/internal/storage/cypher/edge/writer/document/writer_live_test.go` |
 | `retractable_node:Enum` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
+| `retractable_node:ExternalPrincipal` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:File` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:FluxBucket` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:FluxGitRepository` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -548,6 +544,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:PackageRegistryPackageVersion` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:PackageVersion` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:PagerDutyDeclaration` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
+| `retractable_node:PrefixList` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:Property` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:Protocol` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:ProtocolImplementation` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
@@ -555,6 +552,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `retractable_node:Record` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SSMHostApplication` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go` |
 | `retractable_node:SSMHostPlatform` | delta_tombstone | go_test | replay-tier | `go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go` |
+| `retractable_node:SecurityGroupRule` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:ShellCommand` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SqlColumn` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |
 | `retractable_node:SqlFunction` | delta_tombstone | cassette | replay-tier | `testdata/cassettes/replaydelta/multi-generation-tombstone.json` |

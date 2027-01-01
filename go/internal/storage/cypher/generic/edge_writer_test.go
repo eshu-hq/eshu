@@ -367,7 +367,7 @@ func TestGenericEdgeWriterRetractScopeFencedAndSequential(t *testing.T) {
 		"MATCH (source:CloudResource)-[rel:LOGS_TO|USES_PROFILE]->(:CloudResource)",
 		"WHERE rel.scope_id IN $scope_ids",
 		"AND rel.evidence_source = $evidence_source",
-		"AND rel.rule_pack = $rule_pack",
+		"coalesce(rel.rule_pack, $rule_pack) = $rule_pack",
 		"DELETE rel",
 	} {
 		if !strings.Contains(stmt.Cypher, want) {

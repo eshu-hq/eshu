@@ -165,6 +165,7 @@ retractable_node_types:
   # security-group CIDR and prefix-list endpoint nodes materialized by declarative rule pack
   - CidrBlock
   - PrefixList
+  - SecurityGroupRule
   # jira work items and documentation documents (eshu-hq/eshu#12263)
   - DocumentationDocument
   - WorkItem

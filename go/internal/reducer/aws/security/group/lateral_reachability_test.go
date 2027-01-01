@@ -169,7 +169,7 @@ func TestVPCLateralReachabilitySameVPCSGToSGRDS(t *testing.T) {
 		t.Fatalf("unexpected protocols/ports: %#v", edge)
 	}
 	// Phase 1 Option D stays completely intact alongside Phase 2.
-	if phase1Writer.ruleNodeCalls == 0 || phase1Writer.sgEdgeCalls == 0 || phase1Writer.toEdgeCalls == 0 {
+	if phase1Writer.sgEdgeCalls == 0 || phase1Writer.toEdgeCalls == 0 {
 		t.Fatalf("Phase 1 Option D writes must stay intact")
 	}
 }

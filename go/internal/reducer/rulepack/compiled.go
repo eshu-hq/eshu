@@ -56,6 +56,7 @@ type CompiledPack struct {
 	PropertyTypes              map[string]PropertyType
 	PublishKeyspace            phase.Keyspace
 	PublishPhase               phase.Phase
+	RetractNodes               bool
 }
 
 // Compile validates a decoded pack against its manifest entry and returns the
@@ -128,6 +129,7 @@ func Compile(p pack.Pack, e Entry, src Source) (CompiledPack, error) {
 		EvidenceSource:             strings.TrimSpace(e.EvidenceSource), Edges: e.Edges,
 		PublishKeyspace: phase.Keyspace(e.PublishKeyspace),
 		PublishPhase:    phase.Phase(e.PublishPhase),
+		RetractNodes:    e.RetractNodes == nil || *e.RetractNodes,
 	}
 	if cp.EvidenceSource == "" {
 		cp.EvidenceSource = "reducer/rule-pack/" + p.Metadata.Name

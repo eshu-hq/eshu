@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // evaluatorSource pairs an evaluator fact with its tombstone flag.
@@ -48,7 +49,7 @@ func toSources(envs []facts.Envelope) []evaluatorSource {
 			tombstone: env.IsTombstone,
 			fact: evaluator.Fact{
 				ID: env.FactID, Kind: env.FactKind, ScopeID: env.ScopeID, Attributes: env.Payload,
-				TruthLevel: truthFromConfidence(env.SourceConfidence),
+				TruthLevel: truthFromConfidence(env.SourceConfidence), SourceOrderKey: payload.SourceOrderKey(env),
 			},
 		})
 	}

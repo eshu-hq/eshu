@@ -26,7 +26,7 @@ inputs:
 indexes:
   - name: principals_by_arn
     rules: [extract-role-arn, extract-role-id, extract-user-arn, extract-user-id]
-    conflict_policy: mark_ambiguous
+    conflict_policy: first_writer_wins
 rules:
   - name: extract-assume-principal
     kind: extract_key

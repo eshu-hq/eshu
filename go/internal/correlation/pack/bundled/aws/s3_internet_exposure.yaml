@@ -7,6 +7,7 @@ metadata:
   owner: eshu-core
 tie_policy: abstain_ambiguous
 truth_ceiling: derived
+duplicate_policy: first_writer_wins
 limits:
   max_rules: 32
   max_matches: 4
@@ -26,7 +27,7 @@ inputs:
 indexes:
   - name: s3_buckets_by_name
     rules: [extract-bucket-by-name-or-arn, extract-bucket-by-anchor]
-    conflict_policy: mark_ambiguous
+    conflict_policy: first_writer_wins
 rules:
   - name: extract-posture-bucket
     kind: extract_key
@@ -136,12 +137,6 @@ rules:
           of:
             - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
             - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
-        - op: not
-          of:
-            - op: all_of
-              of:
-                - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
-                - {op: is_true, left: {ref: left.attributes.policy_present}}
         - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
         - op: any_of
           of:
@@ -155,7 +150,19 @@ rules:
     when:
       op: all_of
       of:
-        - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
+            - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: exists, left: {ref: left.attributes.policy_grants_public}}
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
+        - op: any_of
+          of:
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "true"}}
         - op: any_of
           of:
             - {op: is_true, left: {ref: left.attributes.block_public_access_all}}
@@ -172,12 +179,11 @@ rules:
           of:
             - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
             - {op: equals, left: {ref: left.attributes.policy_grants_public}, right: {literal: "false"}}
-        - op: not
+        - op: any_of
           of:
-            - op: all_of
-              of:
-                - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_grants_public}}]}
-                - {op: is_true, left: {ref: left.attributes.policy_present}}
+            - {op: exists, left: {ref: left.attributes.policy_grants_public}}
+            - {op: not, of: [{op: exists, left: {ref: left.attributes.policy_present}}]}
+            - {op: equals, left: {ref: left.attributes.policy_present}, right: {literal: "false"}}
         - op: any_of
           of:
             - {op: not, of: [{op: exists, left: {ref: left.attributes.block_public_access_all}}]}

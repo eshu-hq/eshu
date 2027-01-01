@@ -53,6 +53,18 @@ func bundledAWSIAMCanAssumeCorpus(packPath string) correlationDSLCorpus {
 			ID: "bundled-iam-can-assume-positive", Pack: packPath,
 			Facts:             []correlationDSLFact{role, user, target, perm},
 			ExpectIntentKinds: []string{"edge", "admission_decision"}, ExpectTruthLevel: "derived",
+		}, {
+			ID: "bundled-iam-can-assume-dup-resource-first-writer", Pack: packPath,
+			Facts: []correlationDSLFact{
+				target,
+				{ID: "dup-1", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": "dup-1", "arn": dupARN}},
+				{ID: "dup-2", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": "dup-2", "arn": dupARN}},
+				{ID: "p-dup", Kind: "aws_iam_permission", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{
+					"principal_arn": "arn:aws:iam::123456789012:role/target", "policy_source": "trust", "effect": "Allow",
+					"assume_principals": []any{dupARN},
+				}},
+			},
+			ExpectIntentKinds: []string{"edge", "admission_decision"}, ExpectTruthLevel: "derived",
 		}},
 		Negative: []correlationDSLCase{{
 			ID: "bundled-iam-can-assume-negative-wildcard", Pack: packPath,
@@ -64,19 +76,6 @@ func bundledAWSIAMCanAssumeCorpus(packPath string) correlationDSLCorpus {
 				},
 			}},
 			ExpectState: "missing_evidence",
-		}},
-		Ambiguous: []correlationDSLCase{{
-			ID: "bundled-iam-can-assume-ambiguous-dup", Pack: packPath,
-			Facts: []correlationDSLFact{
-				target,
-				{ID: "dup-1", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": "dup-1", "arn": dupARN}},
-				{ID: "dup-2", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": "dup-2", "arn": dupARN}},
-				{ID: "p-dup", Kind: "aws_iam_permission", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{
-					"principal_arn": "arn:aws:iam::123456789012:role/target", "policy_source": "trust", "effect": "Allow",
-					"assume_principals": []any{dupARN},
-				}},
-			},
-			ExpectReason: "index_ambiguous",
 		}},
 		Retraction: []correlationDSLRetract{{
 			ID: "bundled-iam-can-assume-retraction", Pack: packPath,
@@ -166,19 +165,18 @@ func bundledAWSRDSPostureCorpus(packPath string) correlationDSLCorpus {
 		Positive: []correlationDSLCase{{
 			ID: "bundled-rds-posture-positive", Pack: packPath, Facts: []correlationDSLFact{res, posture},
 			ExpectIntentKinds: []string{"node_properties", "admission_decision"}, ExpectTruthLevel: "derived",
-		}},
-		Negative: []correlationDSLCase{{
-			ID: "bundled-rds-posture-negative-unscanned", Pack: packPath, Facts: []correlationDSLFact{posture},
-			ExpectState: "missing_evidence",
-		}},
-		Ambiguous: []correlationDSLCase{{
-			ID: "bundled-rds-posture-ambiguous-dup", Pack: packPath,
+		}, {
+			ID: "bundled-rds-posture-dup-resource-first-writer", Pack: packPath,
 			Facts: []correlationDSLFact{
 				res,
 				{ID: "r-dup", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance", "resource_id": arn, "arn": arn}},
 				posture,
 			},
-			ExpectReason: "index_ambiguous",
+			ExpectIntentKinds: []string{"node_properties", "admission_decision"}, ExpectTruthLevel: "derived",
+		}},
+		Negative: []correlationDSLCase{{
+			ID: "bundled-rds-posture-negative-unscanned", Pack: packPath, Facts: []correlationDSLFact{posture},
+			ExpectState: "missing_evidence",
 		}},
 		Retraction: []correlationDSLRetract{{
 			ID: "bundled-rds-posture-retraction", Pack: packPath,
@@ -213,19 +211,18 @@ func bundledAWSS3InternetExposureCorpus(packPath string) correlationDSLCorpus {
 		Positive: []correlationDSLCase{{
 			ID: "bundled-s3-exposure-positive", Pack: packPath, Facts: []correlationDSLFact{bucket, posture},
 			ExpectIntentKinds: []string{"node_properties", "admission_decision"}, ExpectTruthLevel: "derived",
-		}},
-		Negative: []correlationDSLCase{{
-			ID: "bundled-s3-exposure-negative-unscanned", Pack: packPath, Facts: []correlationDSLFact{posture},
-			ExpectState: "missing_evidence",
-		}},
-		Ambiguous: []correlationDSLCase{{
-			ID: "bundled-s3-exposure-ambiguous-dup-bucket", Pack: packPath,
+		}, {
+			ID: "bundled-s3-exposure-dup-bucket-first-writer", Pack: packPath,
 			Facts: []correlationDSLFact{
 				bucket,
 				{ID: "b-dup", Kind: "aws_resource", ScopeID: correlationDSLWriterScope, Attributes: map[string]any{"account_id": "123456789012", "region": "us-west-2", "resource_type": "aws_s3_bucket", "resource_id": "dup", "name": "orders"}},
 				posture,
 			},
-			ExpectReason: "index_ambiguous",
+			ExpectIntentKinds: []string{"node_properties", "admission_decision"}, ExpectTruthLevel: "derived",
+		}},
+		Negative: []correlationDSLCase{{
+			ID: "bundled-s3-exposure-negative-unscanned", Pack: packPath, Facts: []correlationDSLFact{posture},
+			ExpectState: "missing_evidence",
 		}},
 		Retraction: []correlationDSLRetract{{
 			ID: "bundled-s3-exposure-retraction", Pack: packPath,
@@ -267,6 +264,40 @@ func bundledAWSSecurityGroupCIDRCorpus(packPath string) correlationDSLCorpus {
 			InitialFacts: []correlationDSLFact{rule, rule2}, RemainingFacts: []correlationDSLFact{tomb, rule2},
 			RetractLeftID: rule.ID, SiblingLeftID: rule2.ID,
 			ExpectedRetractedKeys: []string{firstPartyStableID("security_group_cidr", rule.ID)},
+		}},
+	}
+}
+
+func bundledAWSSecurityGroupRuleCorpus(packPath string) correlationDSLCorpus {
+	sg := correlationDSLFact{
+		ID: "sg-res", Kind: "aws_resource", ScopeID: correlationDSLWriterScope,
+		Attributes: map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-1"},
+	}
+	rule := correlationDSLFact{
+		ID: "sg-1", Kind: "aws_security_group_rule", ScopeID: correlationDSLWriterScope,
+		Attributes: map[string]any{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": 443, "to_port": 443, "source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8"},
+	}
+	rule2 := correlationDSLFact{
+		ID: "sg-2", Kind: "aws_security_group_rule", ScopeID: correlationDSLWriterScope,
+		Attributes: map[string]any{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": 80, "to_port": 80, "source_kind": "cidr_ipv4", "source_value": "192.168.0.0/16"},
+	}
+	tomb := rule
+	tomb.Tombstone = true
+	return correlationDSLCorpus{
+		ValidPacks: []string{packPath},
+		Positive: []correlationDSLCase{{
+			ID: "bundled-sg-rule-positive", Pack: packPath, Facts: []correlationDSLFact{sg, rule, rule2},
+			ExpectIntentKinds: []string{"node", "admission_decision"}, ExpectTruthLevel: "derived",
+		}},
+		Negative: []correlationDSLCase{{
+			ID: "bundled-sg-rule-negative-unscanned", Pack: packPath, Facts: []correlationDSLFact{rule},
+			ExpectState: "missing_evidence",
+		}},
+		Retraction: []correlationDSLRetract{{
+			ID: "bundled-sg-rule-retraction", Pack: packPath,
+			InitialFacts: []correlationDSLFact{sg, rule, rule2}, RemainingFacts: []correlationDSLFact{sg, tomb, rule2},
+			RetractLeftID: rule.ID, SiblingLeftID: rule2.ID,
+			ExpectedRetractedKeys: []string{firstPartyStableID("security_group_rule", rule.ID)},
 		}},
 	}
 }

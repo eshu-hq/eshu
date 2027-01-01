@@ -118,8 +118,8 @@ func validateExpr(e Expr, allowed roots, depth, maxDepth int) error {
 	}
 	if e.Literal != nil {
 		sources++
-		if err := checkText("literal", *e.Literal); err != nil {
-			return err
+		if len(*e.Literal) > HardMaxTextLength {
+			return fmt.Errorf("literal is longer than %d bytes", HardMaxTextLength)
 		}
 	}
 	if len(e.Coalesce) > 0 {
@@ -204,7 +204,7 @@ func validateExpr(e Expr, allowed roots, depth, maxDepth int) error {
 
 func validateNormalizer(n Normalizer) error {
 	switch n.Op {
-	case NormTrim, NormLower, NormUpper, NormARNTail, NormCIDRCanonical:
+	case NormTrim, NormLower, NormUpper, NormARNTail, NormCIDRCanonical, NormPortToken:
 		if n.Arg != "" || n.Pattern != "" || n.Group != 0 {
 			return fmt.Errorf("normalizer %q takes no arguments", n.Op)
 		}

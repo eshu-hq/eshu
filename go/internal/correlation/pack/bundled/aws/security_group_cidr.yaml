@@ -61,36 +61,36 @@ rules:
     kind: admit
     match: match-cidr-ipv4
     when:
-      op: equals
+      op: in
       left: {ref: key}
-      right: {literal: 0.0.0.0/0}
+      values: ["0.0.0.0/0", "::/0"]
     confidence: 0.95
     min_confidence: 0.9
   - name: admit-private-ipv4
     kind: admit
     match: match-cidr-ipv4
     when:
-      op: not_equals
-      left: {ref: key}
-      right: {literal: 0.0.0.0/0}
+      op: not
+      of:
+        - {op: in, left: {ref: key}, values: ["0.0.0.0/0", "::/0"]}
     confidence: 0.95
     min_confidence: 0.9
   - name: admit-internet-ipv6
     kind: admit
     match: match-cidr-ipv6
     when:
-      op: equals
+      op: in
       left: {ref: key}
-      right: {literal: "::/0"}
+      values: ["0.0.0.0/0", "::/0"]
     confidence: 0.95
     min_confidence: 0.9
   - name: admit-private-ipv6
     kind: admit
     match: match-cidr-ipv6
     when:
-      op: not_equals
-      left: {ref: key}
-      right: {literal: "::/0"}
+      op: not
+      of:
+        - {op: in, left: {ref: key}, values: ["0.0.0.0/0", "::/0"]}
     confidence: 0.95
     min_confidence: 0.9
   - name: admit-prefix-list

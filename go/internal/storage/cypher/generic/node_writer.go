@@ -239,11 +239,11 @@ func nodeWritePlanCacheKey(spec NodeWriteSpec, dialect search.Dialect) string {
 	return b.String()
 }
 
-// ownedNodePredicate is true when the matched node was written by this writer:
-// same evidence_source and same rule_pack as the incoming row. The ON MATCH
-// assignments never write evidence_source or rule_pack (an owned node already
-// equals the row), so the predicate reads values no earlier item changed.
-const ownedNodePredicate = "n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '')"
+// ownedNodePredicate is true when the matched node was written by this writer
+// or is a legacy row with the same evidence_source and no rule_pack. ON MATCH
+// stamps rule_pack so the next run owns the adopted node; evidence_source stays
+// unchanged.
+const ownedNodePredicate = "n.evidence_source = row.evidence_source AND coalesce(n.rule_pack, row.rule_pack) = row.rule_pack"
 
 type nodeAssignment struct{ lhs, rhs string }
 
@@ -306,7 +306,7 @@ func buildNodeUpsertCypher(
 	}
 	writeSet("\nON CREATE SET ", all, false)
 	matched := slices.DeleteFunc(slices.Clone(all), func(a nodeAssignment) bool {
-		return a.lhs == PropEvidenceSource || a.lhs == PropRulePack
+		return a.lhs == PropEvidenceSource
 	})
 	writeSet("\nON MATCH SET ", matched, true)
 	return b.String()
@@ -499,7 +499,8 @@ func (w *GenericNodeWriter) RetractNodesByScope(ctx context.Context, spec NodeRe
 	b.WriteString(spec.Label)
 	b.WriteString(")\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source")
 	if rulePack != "" {
-		b.WriteString("\n  AND n.rule_pack = $rule_pack")
+		b.WriteString("\n  AND ")
+		b.WriteString(rulePackAdoptPredicate("n.rule_pack"))
 	}
 	if spec.OrphanOnly {
 		b.WriteString("\n  AND NOT EXISTS { (n)--() }\nDELETE n")
@@ -561,7 +562,7 @@ func buildNodeIdentityRetractCypher(
 		predicates = append(predicates, "n.evidence_source = $evidence_source")
 	}
 	if fenceRulePack {
-		predicates = append(predicates, "n.rule_pack = $rule_pack")
+		predicates = append(predicates, rulePackAdoptPredicate("n.rule_pack"))
 	}
 	if orphanOnly {
 		predicates = append(predicates, "NOT EXISTS { (n)--() }")

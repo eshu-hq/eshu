@@ -194,8 +194,8 @@ func securityGroupReachabilityFacts() []facts.Envelope {
 }
 
 // TestSecurityGroupReachabilityProjectsResolvedGraph proves the post-gate happy
-// path writes one rule node, one SG->rule edge, one rule->endpoint edge, and
-// returns the right canonical-write count.
+// path writes one SG->rule edge and one rule->endpoint edge against a rule
+// node the security_group_rule pack already committed.
 func TestSecurityGroupReachabilityProjectsResolvedGraph(t *testing.T) {
 	t.Parallel()
 
@@ -213,8 +213,8 @@ func TestSecurityGroupReachabilityProjectsResolvedGraph(t *testing.T) {
 	if result.Status != reducercontract.ResultStatusSucceeded {
 		t.Fatalf("status = %q, want succeeded", result.Status)
 	}
-	if writer.ruleNodeCalls != 1 || len(writer.ruleNodeRows) != 1 {
-		t.Fatalf("rule node writes wrong: calls=%d rows=%d", writer.ruleNodeCalls, len(writer.ruleNodeRows))
+	if writer.ruleNodeCalls != 0 {
+		t.Fatalf("reachability must MATCH committed rule nodes, got %d node writes", writer.ruleNodeCalls)
 	}
 	if writer.sgEdgeCalls != 1 || len(writer.sgEdgeRows) != 1 {
 		t.Fatalf("SG->rule edge writes wrong: calls=%d rows=%d", writer.sgEdgeCalls, len(writer.sgEdgeRows))
@@ -222,9 +222,8 @@ func TestSecurityGroupReachabilityProjectsResolvedGraph(t *testing.T) {
 	if writer.toEdgeCalls != 1 || len(writer.toEdgeRows) != 1 {
 		t.Fatalf("rule->endpoint edge writes wrong: calls=%d rows=%d", writer.toEdgeCalls, len(writer.toEdgeRows))
 	}
-	// one rule node + one SG edge + one TO edge = three canonical writes.
-	if result.CanonicalWrites != 3 {
-		t.Fatalf("CanonicalWrites = %d, want 3", result.CanonicalWrites)
+	if result.CanonicalWrites != 2 {
+		t.Fatalf("CanonicalWrites = %d, want 2", result.CanonicalWrites)
 	}
 }
 
@@ -251,8 +250,8 @@ func TestSecurityGroupReachabilityIdempotentReprojection(t *testing.T) {
 	if _, err := newHandler(second).Handle(context.Background(), securityGroupReachabilityIntent()); err != nil {
 		t.Fatalf("second projection error: %v", err)
 	}
-	if first.ruleNodeRows[0]["uid"] != second.ruleNodeRows[0]["uid"] {
-		t.Fatal("reprojection must produce the same rule node uid (idempotent MERGE)")
+	if first.sgEdgeRows[0]["rule_uid"] != second.sgEdgeRows[0]["rule_uid"] {
+		t.Fatal("reprojection must MATCH the same rule node uid")
 	}
 	if second.retractCalls != 1 {
 		t.Fatalf("reprojection with a prior generation must retract first, got %d", second.retractCalls)
@@ -280,8 +279,8 @@ func TestSecurityGroupReachabilitySkipsFirstGenerationRetract(t *testing.T) {
 	if writer.retractCalls != 0 {
 		t.Fatalf("first generation must not retract, got %d", writer.retractCalls)
 	}
-	if writer.ruleNodeCalls != 1 {
-		t.Fatalf("first generation must still write nodes, got %d", writer.ruleNodeCalls)
+	if writer.sgEdgeCalls != 1 {
+		t.Fatalf("first generation must still write edges, got %d", writer.sgEdgeCalls)
 	}
 }
 
@@ -340,7 +339,7 @@ func TestSecurityGroupReachabilityEmptyGenerationIsNoOp(t *testing.T) {
 func TestSecurityGroupReachabilityPropagatesWriteError(t *testing.T) {
 	t.Parallel()
 
-	writer := &recordingSecurityGroupReachabilityWriter{nodeErr: errors.New("boom")}
+	writer := &recordingSecurityGroupReachabilityWriter{edgeErr: errors.New("boom")}
 	handler := SecurityGroupReachabilityMaterializationHandler{
 		FactLoader:           &stubFactLoader{envelopes: securityGroupReachabilityFacts()},
 		Writer:               writer,
@@ -348,7 +347,7 @@ func TestSecurityGroupReachabilityPropagatesWriteError(t *testing.T) {
 		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
 	}
 	if _, err := handler.Handle(context.Background(), securityGroupReachabilityIntent()); err == nil {
-		t.Fatal("expected the node write error to propagate")
+		t.Fatal("expected the edge write error to propagate")
 	}
 }
 

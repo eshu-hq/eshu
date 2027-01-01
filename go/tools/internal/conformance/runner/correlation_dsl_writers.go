@@ -434,19 +434,19 @@ func assertRetractFences(stmt sourcecypher.Statement, packName, propPrefix strin
 		whereAnchor = fmt.Sprintf("source.%s IN $source_ids", correlationDSLIdentityKey)
 		scopeClause = "rel.scope_id IN $scope_ids"
 		evidenceClause = "rel.evidence_source = $evidence_source"
-		packClause = "rel.rule_pack = $rule_pack"
+		packClause = "coalesce(rel.rule_pack, $rule_pack) = $rule_pack"
 	case strings.Contains(stmt.Cypher, "DETACH DELETE"):
 		actionClause = "\nDETACH DELETE"
 		matchAnchor = fmt.Sprintf("{%s: row.%s})", correlationDSLIdentityKey, correlationDSLIdentityKey)
 		scopeClause = "n.scope_id IN $scope_ids"
 		evidenceClause = "n.evidence_source = $evidence_source"
-		packClause = "n.rule_pack = $rule_pack"
+		packClause = "coalesce(n.rule_pack, $rule_pack) = $rule_pack"
 	case strings.Contains(stmt.Cypher, "REMOVE "):
 		actionClause = "\nREMOVE "
 		whereAnchor = fmt.Sprintf("n.%s IN $node_ids", correlationDSLIdentityKey)
 		scopeClause = fmt.Sprintf("n.%sscope_id IN $scope_ids", propPrefix)
 		evidenceClause = fmt.Sprintf("n.%sevidence_source = $evidence_source", propPrefix)
-		packClause = fmt.Sprintf("n.%srule_pack = $rule_pack", propPrefix)
+		packClause = fmt.Sprintf("coalesce(n.%srule_pack, $rule_pack) = $rule_pack", propPrefix)
 	default:
 		return fmt.Errorf("unrecognized retract statement shape for Cypher fence verification:\n%s", stmt.Cypher)
 	}

@@ -159,6 +159,7 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 				string(pack.NormTrim), string(pack.NormLower), string(pack.NormUpper), string(pack.NormARNTail),
 				string(pack.NormStripPrefix), string(pack.NormStripSuffix), string(pack.NormRegexExtract),
 				string(pack.NormCIDRCanonical),
+				string(pack.NormPortToken),
 			},
 		},
 		{

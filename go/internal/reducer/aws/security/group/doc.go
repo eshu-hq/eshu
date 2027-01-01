@@ -8,12 +8,12 @@
 // endpoint nodes now run as the bundled correlation-pack/v1 pack
 // aws/security_group_cidr.yaml, which publishes
 // [readiness.KeyspaceSecurityGroupEndpointUID] after the node write.
+// Port-precise :SecurityGroupRule nodes run as aws/security_group_rule.yaml,
+// which publishes [readiness.KeyspaceSecurityGroupRuleUID].
 //
-// The remaining domains are additive and gate on each other's canonical-nodes
-// readiness rather than on graph round trips: the rule-node domain publishes
-// [readiness.KeyspaceSecurityGroupRuleUID], and the reachability edge domain
-// gates on both of those plus [readiness.KeyspaceCloudResourceUID] before
-// writing a single edge. A miss on any of the three canonical-nodes phases is
+// The remaining reachability edge domain gates on those canonical-nodes
+// phases plus [readiness.KeyspaceCloudResourceUID] before writing a single
+// edge. A miss on any of the three canonical-nodes phases is
 // retryable ([SecurityGroupReachabilityNodesNotReadyFailureClass]), never a
 // fabricated edge against a node set that has not committed yet.
 //
@@ -30,9 +30,7 @@
 // per-fact (input_invalid) while every valid fact in the same batch still
 // projects.
 //
-// The exported surface is [RuleMaterializationDomainDefinition],
-// [SecurityGroupRuleNodeWriter], [SecurityGroupRuleMaterializationHandler],
-// [ReachabilityMaterializationDomainDefinition],
+// The exported surface is [ReachabilityMaterializationDomainDefinition],
 // [SecurityGroupReachabilityWriter],
 // [SecurityGroupReachabilityMaterializationHandler],
 // [SecurityGroupReachabilityResult], [ExtractSecurityGroupReachability],

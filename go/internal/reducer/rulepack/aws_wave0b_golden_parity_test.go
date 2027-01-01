@@ -169,6 +169,33 @@ func TestWave0BGoldenParityFrozenExtractors(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("security_group_rule", func(t *testing.T) {
+		t.Parallel()
+		sgUID := cloudUID("123456789012", "us-east-1", "aws_ec2_security_group", "sg-1")
+		envs := []facts.Envelope{
+			goldenFact("sg-res", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-1"}),
+			goldenFact("rule-1", "aws_security_group_rule", map[string]any{
+				"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1",
+				"direction": "ingress", "ip_protocol": "tcp", "from_port": 443, "to_port": 443,
+				"source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8",
+			}),
+		}
+		rows := packNodeRows(t, reducercontract.DomainSecurityGroupRuleMaterialization, envs)
+		if len(rows) != 1 {
+			t.Fatalf("pack nodes=%d want 1: %v", len(rows), rows)
+		}
+		wantUID := facts.StableID("SecurityGroupRule", map[string]any{
+			"direction": "ingress", "from_port": "443", "ip_protocol": "tcp", "sg_uid": sgUID,
+			"source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8", "to_port": "443",
+		})
+		if fmt.Sprint(rows[0]["uid"]) != wantUID {
+			t.Fatalf("uid pack=%v want %s", rows[0]["uid"], wantUID)
+		}
+		if rows[0]["name"] != "ingress/tcp/443-443" || rows[0]["from_port"] != "443" || rows[0]["is_internet"] != false {
+			t.Fatalf("rule node properties = %v", rows[0])
+		}
+	})
 }
 
 func packIntent(domain reducercontract.Domain, entity string) reducercontract.Intent {
@@ -212,7 +239,8 @@ func packNodeRows(t *testing.T, domain reducercontract.Domain, envs []facts.Enve
 	w := &recordingGraphWriters{}
 	published := 0
 	h := rulepack.Handler{Pack: cp, Reader: &recordingReader{envs: envs}, Nodes: w, AdmissionWriter: w, PhasePublisher: wave0bPhasePublisher{n: &published}}
-	if _, err := h.Handle(context.Background(), packIntent(domain, "security_group_cidr_materialization:scope-aws-1")); err != nil {
+	entity := string(domain) + ":scope-aws-1"
+	if _, err := h.Handle(context.Background(), packIntent(domain, entity)); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
 	var rows []map[string]any

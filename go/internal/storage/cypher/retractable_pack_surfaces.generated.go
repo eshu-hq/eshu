@@ -14,6 +14,7 @@ var correlationPackRetractNodeLabels = []string{
 	"CidrBlock",
 	"ExternalPrincipal",
 	"PrefixList",
+	"SecurityGroupRule",
 }
 
 // correlationPackRetractEdgeTypes lists graph edge types emitted by

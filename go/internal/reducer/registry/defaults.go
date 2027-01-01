@@ -606,13 +606,6 @@ type DefaultHandlers struct {
 	// graph. Nil keeps the correlation handler graph-free.
 	ObservabilityTopologyWriter coverage.ObservabilityTopologyWriter
 
-	// SecurityGroupRuleNodeWriter materializes aws_security_group_rule facts into
-	// canonical port-precise :SecurityGroupRule graph nodes and (via the handler)
-	// publishes the rule-uid canonical-nodes phase the edge slice gates on (issue
-	// #1135 PR2b, Option D). Required alongside factload.FactLoader to register
-	// reducercontract.DomainSecurityGroupRuleMaterialization.
-	SecurityGroupRuleNodeWriter group.SecurityGroupRuleNodeWriter
-
 	// SecurityGroupReachabilityWriter projects aws_security_group_rule facts into
 	// the Option D reachability edges (SecurityGroup -> rule ALLOWS_INGRESS/EGRESS,
 	// rule -[:TO]-> endpoint). Required alongside factload.FactLoader to register

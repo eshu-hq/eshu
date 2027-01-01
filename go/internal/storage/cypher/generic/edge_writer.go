@@ -580,7 +580,8 @@ func buildEdgeRetractCypher(sourceLabel, targetLabel string, edgeTypes []string,
 	b.WriteString(targetLabel)
 	b.WriteString(")\nWHERE rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source")
 	if rulePack != "" {
-		b.WriteString("\n  AND rel.rule_pack = $rule_pack")
+		b.WriteString("\n  AND ")
+		b.WriteString(rulePackAdoptPredicate("rel.rule_pack"))
 	}
 	b.WriteString("\nDELETE rel")
 	return b.String()
@@ -695,7 +696,8 @@ func (w *GenericEdgeWriter) RetractEdgesBySourceIDs(
 	b.WriteString(spec.SourceIdentityKey)
 	b.WriteString(" IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source")
 	if rulePack != "" {
-		b.WriteString("\n  AND rel.rule_pack = $rule_pack")
+		b.WriteString("\n  AND ")
+		b.WriteString(rulePackAdoptPredicate("rel.rule_pack"))
 	}
 	b.WriteString("\nDELETE rel")
 	cypher := b.String()

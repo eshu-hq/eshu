@@ -525,9 +525,10 @@ internal/ifa/materializededges/handles_route.go:133:6: unreachable func: handles
 internal/ifa/materializededges/handles_route.go:174:6: unreachable func: handlesRouteRowsToExpectedEdges
 internal/ifa/materializededges/handles_route.go:25:6: unreachable func: handlesRouteExpectedEdgesPath
 internal/ifa/materializededges/handles_route.go:86:6: unreachable func: resolveHandlesRouteMaterializedEdges
-internal/ifa/materializededges/iam_can_assume.go:21:6: unreachable func: iamCanAssumeExpectedEdgesPath
-internal/ifa/materializededges/iam_can_assume.go:25:6: unreachable func: resolveIAMCanAssumeMaterializedEdges
-internal/ifa/materializededges/iam_can_assume.go:57:6: unreachable func: iamCanAssumeIntentsToExpectedEdges
+internal/ifa/materializededges/iam_can_assume.go:22:6: unreachable func: iamCanAssumeExpectedEdgesPath
+internal/ifa/materializededges/iam_can_assume.go:26:6: unreachable func: resolveIAMCanAssumeMaterializedEdges
+internal/ifa/materializededges/iam_can_assume.go:62:6: unreachable func: iamCanAssumeFixtureFacts
+internal/ifa/materializededges/iam_can_assume.go:88:6: unreachable func: iamCanAssumeIntentsToExpectedEdges
 internal/ifa/materializededges/iam_can_perform.go:136:6: unreachable func: iamCanPerformExpectedMergedActions
 internal/ifa/materializededges/iam_can_perform.go:161:6: unreachable func: checkIAMCanPerformMergedActions
 internal/ifa/materializededges/iam_can_perform.go:201:6: unreachable func: iamCanPerformRowsToExpectedEdges

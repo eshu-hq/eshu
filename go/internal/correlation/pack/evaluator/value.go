@@ -236,7 +236,7 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 		if len(x.StableID.Fields) > 0 {
 			fields := make(map[string]any, len(x.StableID.Fields))
 			for _, name := range slices.Sorted(maps.Keys(x.StableID.Fields)) {
-				s, found := evalExpr(x.StableID.Fields[name], e, rc)
+				s, found := evalExprAllowEmpty(x.StableID.Fields[name], e, rc)
 				if !found {
 					return "", false
 				}
@@ -264,6 +264,53 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 		}
 	}
 	return value, value != ""
+}
+
+// evalExprAllowEmpty is evalExpr that keeps a proven empty string, which
+// Option D port tokens and other identity fields need.
+func evalExprAllowEmpty(x pack.Expr, e env, rc regexCache) (string, bool) {
+	if x.Literal != nil && *x.Literal == "" && x.Ref == "" && len(x.Coalesce) == 0 && len(x.Concat) == 0 && x.JoinList == "" && x.MapKV == "" && x.StableID == nil && len(x.Normalize) == 0 {
+		return "", true
+	}
+	if value, ok := evalExpr(x, e, rc); ok {
+		return value, true
+	}
+	if x.Ref != "" {
+		raw, found := resolve(e, x.Ref)
+		if !found {
+			return "", false
+		}
+		value, isScalar := scalar(raw)
+		if !isScalar {
+			return "", false
+		}
+		for _, n := range x.Normalize {
+			var ok bool
+			if value, ok = applyNormalizer(n, value, rc); !ok {
+				return "", false
+			}
+		}
+		return value, true
+	}
+	if len(x.Coalesce) > 0 {
+		for _, branch := range x.Coalesce {
+			if value, ok := evalExprAllowEmpty(branch, e, rc); ok {
+				return value, true
+			}
+		}
+	}
+	if len(x.Concat) > 0 {
+		var b strings.Builder
+		for _, part := range x.Concat {
+			s, found := evalExprAllowEmpty(part, e, rc)
+			if !found {
+				return "", false
+			}
+			b.WriteString(s)
+		}
+		return b.String(), true
+	}
+	return "", false
 }
 
 // evalPresence is evalExpr with three outcomes for exists. triTrue carries the
@@ -394,8 +441,27 @@ func applyNormalizer(n pack.Normalizer, value string, rc regexCache) (string, bo
 		return m[n.Group], true
 	case pack.NormCIDRCanonical:
 		return canonicalizeCIDR(value)
+	case pack.NormPortToken:
+		return normalizePortToken(value)
 	}
 	return "", false
+}
+
+// normalizePortToken folds an integral port representation to the decimal
+// token Option D keys SecurityGroupRule identities on. Empty stays empty so
+// all-ports rules remain distinct from port 0.
+func normalizePortToken(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", true
+	}
+	if n, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return strconv.FormatInt(n, 10), true
+	}
+	if f, err := strconv.ParseFloat(value, 64); err == nil && f == float64(int64(f)) {
+		return strconv.FormatInt(int64(f), 10), true
+	}
+	return value, true
 }
 
 func canonicalizeCIDR(value string) (string, bool) {
@@ -407,13 +473,21 @@ func canonicalizeCIDR(value string) (string, bool) {
 }
 
 func evalJoinList(e env, ref string) (string, bool) {
+	values, ok := evalJoinListItems(e, ref)
+	if !ok {
+		return "", false
+	}
+	return strings.Join(values, ","), true
+}
+
+func evalJoinListItems(e env, ref string) ([]string, bool) {
 	raw, status := resolveListRef(e, ref)
 	if status != refPresent {
-		return "", false
+		return nil, false
 	}
 	items, ok := asList(raw)
 	if !ok {
-		return "", false
+		return nil, false
 	}
 	seen := map[string]struct{}{}
 	var values []string
@@ -433,16 +507,24 @@ func evalJoinList(e env, ref string) (string, bool) {
 		values = append(values, text)
 	}
 	if len(values) == 0 {
-		return "", false
+		return nil, false
 	}
 	slices.Sort(values)
-	return strings.Join(values, ","), true
+	return values, true
 }
 
 func evalMapKV(e env, ref string) (string, bool) {
+	pairs, ok := evalMapKVItems(e, ref)
+	if !ok {
+		return "", false
+	}
+	return strings.Join(pairs, ","), true
+}
+
+func evalMapKVItems(e env, ref string) ([]string, bool) {
 	raw, found := resolve(e, ref)
 	if !found || raw == nil {
-		return "", false
+		return nil, false
 	}
 	var pairs []string
 	switch m := raw.(type) {
@@ -469,14 +551,14 @@ func evalMapKV(e env, ref string) (string, bool) {
 			pairs = append(pairs, k+"="+text)
 		}
 	default:
-		return "", false
+		return nil, false
 	}
 	if len(pairs) == 0 {
-		return "", false
+		return nil, false
 	}
 	slices.Sort(pairs)
 	pairs = slices.Compact(pairs)
-	return strings.Join(pairs, ","), true
+	return pairs, true
 }
 
 // arnTail returns the resource name of an ARN: the text after the last '/' when

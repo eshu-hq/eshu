@@ -160,7 +160,21 @@ packs:
     publish_keyspace: security_group_endpoint_uid
     publish_phase: canonical_nodes_committed
     evidence_source: reducer/security-group-endpoints
+    retract_nodes: false
     grants:
       node_labels: [CidrBlock, PrefixList]
+    property_types:
+      is_internet: bool
+
+  - file: aws/security_group_rule.yaml
+    domain: security_group_rule_materialization
+    worker_lane: reducer-cloud-infra
+    publish_keyspace: security_group_rule_uid
+    publish_phase: canonical_nodes_committed
+    evidence_source: reducer/security-group-reachability
+    retract_nodes: false
+    grants:
+      node_labels: [SecurityGroupRule]
+      labels: [CloudResource]
     property_types:
       is_internet: bool

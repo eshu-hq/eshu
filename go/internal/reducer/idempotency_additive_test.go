@@ -167,7 +167,7 @@ var idempotencyAdditiveExemptDomains = map[reducercontract.Domain]string{
 	// Security group + IAM edge materializers: readiness-gated graph edges, proven
 	// by their own suites.
 	DomainSecurityGroupCidrMaterialization:         "declarative correlation-pack/v1 bundle (aws/security_group_cidr.yaml) gated on RulePackFactReader+GenericNodeWriter; publishes security_group_endpoint_uid; idempotency proven by rulepack/aws_wave0b_parity_test.go and eshu-conformance correlation-dsl",
-	DomainSecurityGroupRuleMaterialization:         "additive, gated on FactLoader+security-group writers; idempotency proven by security_group_rule_materialization_*_test.go",
+	DomainSecurityGroupRuleMaterialization:         "declarative correlation-pack/v1 bundle (aws/security_group_rule.yaml) gated on RulePackFactReader+GenericNodeWriter; publishes security_group_rule_uid; idempotency proven by rulepack/aws_wave0b_fix_r1_test.go and eshu-conformance correlation-dsl",
 	DomainSecurityGroupReachabilityMaterialization: "additive, gated on FactLoader+security-group reachability writers; idempotency proven by security_group_reachability_materialization_*_test.go",
 	DomainIAMCanAssumeMaterialization:              "declarative correlation-pack/v1 bundle (aws/iam_can_assume.yaml) gated on RulePackFactReader+GenericEdgeWriter with readiness lookup; idempotency proven by rulepack/aws_wave0b_parity_test.go and eshu-conformance correlation-dsl",
 	DomainIAMCanPerformMaterialization:             "additive, gated on FactLoader+IAMCanPerformEdgeWriter with readiness lookup; idempotency proven by iam_can_perform_materialization_*_test.go",

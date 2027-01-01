@@ -50,6 +50,14 @@
       "default": "derived",
       "description": "Core caps every pack at derived; exact is reserved for authoritative core evidence."
     },
+    "duplicate_policy": {
+      "enum": [
+        "first_writer_wins",
+        "last_writer_wins",
+        "max_source_order_key"
+      ],
+      "description": "Collapses duplicate graph intents that share an identity. Empty keeps fail-closed intent collision."
+    },
     "limits": {
       "$ref": "#/$defs/limits"
     },
@@ -331,7 +339,8 @@
             "strip_prefix",
             "strip_suffix",
             "regex_extract",
-            "cidr_canonical"
+            "cidr_canonical",
+            "port_token"
           ]
         },
         "arg": {

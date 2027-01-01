@@ -38,6 +38,9 @@ type Fact struct {
 	// the weakest tier among the facts a decision used. Empty means
 	// pack.CoreTruthCeiling.
 	TruthLevel pack.TruthLevel
+	// SourceOrderKey is the envelope duplicate-winner key
+	// (observed_at + fact id). Empty when the caller did not supply one.
+	SourceOrderKey string
 }
 
 // Reason codes explain a non-admitted decision. They are stable identifiers
@@ -103,20 +106,23 @@ const (
 // Intent is one deterministic write request for core admission. Every intent
 // carries the pack identity and the rules that produced it.
 type Intent struct {
-	Kind          IntentKind
-	ID            string
-	Label         string
-	From          string
-	To            string
-	Properties    map[string]string
-	DecisionID    string
-	State         model.CandidateState
-	PackName      string
-	PackVersion   string
-	PackDigest    string
-	MatchedRules  []string
-	TruthLevel    pack.TruthLevel
-	RetractionKey string
+	Kind           IntentKind
+	ID             string
+	Label          string
+	From           string
+	To             string
+	Properties     map[string]string
+	ListProperties map[string][]string
+	SourceOrderKey string
+	LeftFactID     string
+	DecisionID     string
+	State          model.CandidateState
+	PackName       string
+	PackVersion    string
+	PackDigest     string
+	MatchedRules   []string
+	TruthLevel     pack.TruthLevel
+	RetractionKey  string
 }
 
 // Stats are operator-facing counters for one evaluation. The caller owns

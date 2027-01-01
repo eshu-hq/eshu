@@ -96,6 +96,10 @@ type Entry struct {
 	// generation). Node-creating packs that gate a later edge slice need this.
 	PublishKeyspace string `yaml:"publish_keyspace,omitempty"`
 	PublishPhase    string `yaml:"publish_phase,omitempty"`
+	// RetractNodes controls scope-fenced node deletion. Nil defaults to true.
+	// Shared identity nodes such as CidrBlock set this false so one scope
+	// cannot delete a node another scope still references.
+	RetractNodes *bool `yaml:"retract_nodes,omitempty"`
 }
 
 // Grants is the closed set of graph vocabulary a pack may write.

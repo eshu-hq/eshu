@@ -219,7 +219,6 @@ func attachCloudAndServiceHandlers(h *registry.DefaultHandlers, in defaultHandle
 	h.ECSBindingDeclarationCensus = serviceevidence.NewECSBindingDeclarationCensusStore(in.database, 0)
 	h.ECSBindingTfstateLookup = handlers.ECSBindingTfstateLookupFor(in.database)
 	h.ECSBindingInstanceEnvironments = appgraph.Neo4jECSBindingInstanceLookup{Reader: in.graphReader}
-	h.SecurityGroupRuleNodeWriter = gw.SecurityGroupReachability
 	h.SecurityGroupReachabilityWriter = gw.SecurityGroupReachability
 	h.VPCLateralReachabilityWriter = gw.VPCLateralReachability
 	h.IAMEscalationEdgeWriter = gw.IAMEscalationEdge

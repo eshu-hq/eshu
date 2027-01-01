@@ -29,4 +29,5 @@ pack_bindings:
     - pack/s3_external_principal_grant_aws
     - pack/s3_internet_exposure_aws
     - pack/s3_logs_to_aws
+    - pack/security_group_rule
 declaration: go/internal/facts/cloud/aws.go:157

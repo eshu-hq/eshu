@@ -14,9 +14,12 @@ type Pack struct {
 	Rules        []Rule     `json:"rules" yaml:"rules"`
 	TiePolicy    TiePolicy  `json:"tie_policy,omitempty" yaml:"tie_policy,omitempty"`
 	TruthCeiling TruthLevel `json:"truth_ceiling,omitempty" yaml:"truth_ceiling,omitempty"`
-	Limits       Limits     `json:"limits" yaml:"limits"`
-	Outputs      []Output   `json:"outputs,omitempty" yaml:"outputs,omitempty"`
-	Retraction   Retraction `json:"retraction" yaml:"retraction"`
+	// DuplicatePolicy collapses two graph intents that share an identity.
+	// Empty keeps the fail-closed ErrIntentCollision default.
+	DuplicatePolicy DuplicatePolicy `json:"duplicate_policy,omitempty" yaml:"duplicate_policy,omitempty"`
+	Limits          Limits          `json:"limits" yaml:"limits"`
+	Outputs         []Output        `json:"outputs,omitempty" yaml:"outputs,omitempty"`
+	Retraction      Retraction      `json:"retraction" yaml:"retraction"`
 }
 
 // Metadata identifies and owns a pack.

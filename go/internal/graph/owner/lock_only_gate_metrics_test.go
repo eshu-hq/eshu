@@ -122,7 +122,7 @@ func TestLockOnlyGateWriteChunkRecordsLockedRowsAndWaitMetrics(t *testing.T) {
 	wantAttrs := map[string]string{"family": familyEC2InternetExposure}
 	gotRows, ok := lockOnlyCounterValue(t, rm, "eshu_dp_lock_only_gate_locked_rows_total", wantAttrs)
 	if !ok {
-		t.Fatal("eshu_dp_lock_only_gate_locked_rows_total: no data point with family=rds_posture found")
+		t.Fatal("eshu_dp_lock_only_gate_locked_rows_total: no data point with family=ec2_internet_exposure found")
 	}
 	if gotRows != int64(len(rows)) {
 		t.Fatalf("eshu_dp_lock_only_gate_locked_rows_total = %d, want %d", gotRows, len(rows))
@@ -130,7 +130,7 @@ func TestLockOnlyGateWriteChunkRecordsLockedRowsAndWaitMetrics(t *testing.T) {
 
 	gotCount, ok := lockOnlyHistogramCount(t, rm, "eshu_dp_lock_only_gate_lock_wait_seconds", wantAttrs)
 	if !ok {
-		t.Fatal("eshu_dp_lock_only_gate_lock_wait_seconds: no data point with family=rds_posture found")
+		t.Fatal("eshu_dp_lock_only_gate_lock_wait_seconds: no data point with family=ec2_internet_exposure found")
 	}
 	if gotCount != 1 {
 		t.Fatalf("eshu_dp_lock_only_gate_lock_wait_seconds count = %d, want 1 (one chunk, one lock acquisition)", gotCount)

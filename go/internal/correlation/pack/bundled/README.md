@@ -7,8 +7,9 @@ First-party `correlation-pack/v1` packs, embedded with `//go:embed`.
 - `manifest.yaml`: the pack list and each pack's wiring and grants. Currently
   registers the 5 AWS pilot packs plus the Wave 0B packs
   (`iam_can_assume_materialization`, `ec2_instance_identity_materialization`,
-  `rds_posture_materialization`, `s3_internet_exposure_materialization`, and
-  `security_group_cidr_materialization`).
+  `rds_posture_materialization`, `s3_internet_exposure_materialization`,
+  `security_group_cidr_materialization`, and
+  `security_group_rule_materialization`).
 - `<family>/<pack>.yaml`: pack documents under `aws/`.
 
 ## Adding a pack

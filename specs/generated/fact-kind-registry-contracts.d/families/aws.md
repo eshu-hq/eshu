@@ -35,5 +35,5 @@
 | --- | --- |
 | `aws_iam_permission` | `pack/iam_can_assume` |
 | `aws_relationship` | `pack/ec2_block_device_kms_posture_aws, pack/s3_logs_to_aws` |
-| `aws_resource` | `pack/ec2_block_device_kms_posture_aws, pack/ec2_instance_identity, pack/ec2_uses_profile_aws, pack/iam_can_assume, pack/iam_instance_profile_role, pack/rds_posture_aws, pack/s3_external_principal_grant_aws, pack/s3_internet_exposure_aws, pack/s3_logs_to_aws` |
-| `aws_security_group_rule` | `pack/security_group_cidr` |
+| `aws_resource` | `pack/ec2_block_device_kms_posture_aws, pack/ec2_instance_identity, pack/ec2_uses_profile_aws, pack/iam_can_assume, pack/iam_instance_profile_role, pack/rds_posture_aws, pack/s3_external_principal_grant_aws, pack/s3_internet_exposure_aws, pack/s3_logs_to_aws, pack/security_group_rule` |
+| `aws_security_group_rule` | `pack/security_group_cidr, pack/security_group_rule` |

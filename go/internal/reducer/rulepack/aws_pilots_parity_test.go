@@ -155,8 +155,8 @@ func TestBundledManifestLoadsAllFiveAWSPilotPacks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadEmbedded(bundled.FS): %v", err)
 	}
-	if len(packs) != 10 {
-		t.Fatalf("embedded packs = %d, want 10", len(packs))
+	if len(packs) != 11 {
+		t.Fatalf("embedded packs = %d, want 11", len(packs))
 	}
 	gotDomains := make([]reducercontract.Domain, 0, len(packs))
 	for _, p := range packs {
@@ -177,6 +177,7 @@ func TestBundledManifestLoadsAllFiveAWSPilotPacks(t *testing.T) {
 		reducercontract.DomainS3InternetExposureMaterialization,
 		reducercontract.DomainS3LogsToMaterialization,
 		reducercontract.DomainSecurityGroupCidrMaterialization,
+		reducercontract.DomainSecurityGroupRuleMaterialization,
 	}
 	if !slices.Equal(gotDomains, want) {
 		t.Fatalf("domains = %v, want %v", gotDomains, want)

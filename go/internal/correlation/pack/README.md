@@ -43,6 +43,7 @@ flowchart LR
 | `indexes` | Bucket the keys of one `extract_key` rule (or multiple via `rules`). `conflict_policy` is `first_writer_wins` (first fact in sorted scope/ID order) or `mark_ambiguous` (default; the match abstains). |
 | `rules` | `extract_key` computes a key (optionally gated by `when` and/or per list element with `for_each`), `match` looks it up (with optional `joins` for multi-hop/3-way lookups), `rollup` classifies grouped items into a deterministic fail-closed summary, `admit` decides with a three-valued `when` predicate and a confidence, `derive` emits outputs, `explain` attaches a message. |
 | `tie_policy` | `abstain_ambiguous` (default) or `abstain_on_conflict`. Neither breaks a tie by identifier order. |
+| `duplicate_policy` | Optional. `first_writer_wins`, `last_writer_wins`, or `max_source_order_key` collapses duplicate node/node_properties intents that share an identity. Empty keeps fail-closed intent collision. |
 | `truth_ceiling` | `derived` (default), `partial`, or `fallback`. `exact` is rejected. |
 | `limits` | `max_rules`, `max_matches`, `max_for_each`, `max_intents`, `max_expression_depth`, `max_input_facts`. All required. |
 | `outputs` | `node`, `edge`, `node_properties`, or `finding` templates a `derive` rule emits. |

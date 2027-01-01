@@ -42,6 +42,7 @@ func appendBundledAWSPacksToCorpus(repoRoot string, corpus *correlationDSLCorpus
 		"s3_internet_exposure":         bundledAWSS3InternetExposureCorpus,
 		"s3_logs_to":                   bundledAWSS3LogsToCorpus,
 		"security_group_cidr":          bundledAWSSecurityGroupCIDRCorpus,
+		"security_group_rule":          bundledAWSSecurityGroupRuleCorpus,
 	}
 	wantNames := make([]string, 0, len(builders))
 	for name := range builders {

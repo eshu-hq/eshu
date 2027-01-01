@@ -3,11 +3,11 @@
 ## Purpose
 
 Projects `aws_security_group_rule` facts into the Option D network-reachability
-graph: port-precise `:SecurityGroupRule` nodes, the
-`SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges, and the
-`rule -[:TO]-> endpoint` edges. CidrBlock/PrefixList endpoint nodes now run as
-the bundled correlation-pack/v1 pack `aws/security_group_cidr.yaml`. This
-package moved out of the flat `internal/reducer` root.
+graph: the `SecurityGroup -[:ALLOWS_INGRESS|ALLOWS_EGRESS]-> rule` edges and the
+`rule -[:TO]-> endpoint` edges. CidrBlock/PrefixList endpoint nodes run as
+`aws/security_group_cidr.yaml`; port-precise `:SecurityGroupRule` nodes run as
+`aws/security_group_rule.yaml`. This package moved out of the flat
+`internal/reducer` root.
 
 ## Ownership boundary
 
@@ -28,14 +28,11 @@ Endpoint nodes write through `storage/cypher/generic` via the CIDR rule pack.
 
 | symbol | consumer |
 |---|---|
-| `RuleMaterializationDomainDefinition` | the root additive-domain registry |
-| `SecurityGroupRuleMaterializationHandler` | the root additive-domain registry |
-| `SecurityGroupRuleNodeWriter` | `cmd/reducer`; `defaults.go` declares the `DefaultHandlers` field with this type directly |
 | `ReachabilityMaterializationDomainDefinition` | the root additive-domain registry |
 | `SecurityGroupReachabilityMaterializationHandler` | the root additive-domain registry |
 | `SecurityGroupReachabilityWriter` | `cmd/reducer`; `defaults.go` declares the `DefaultHandlers` field with this type directly |
 | `SecurityGroupReachabilityResult` | no cross-package caller today; the bounded output type `ExtractSecurityGroupReachability` returns |
-| `ExtractSecurityGroupReachability` | no cross-package caller today; also the shared extractor `SecurityGroupRuleMaterializationHandler` calls for rule-node projection |
+| `ExtractSecurityGroupReachability` | the reachability edge handler; also the UID oracle for the security_group_rule pack parity test |
 | `SecurityGroupReachabilityEvidenceSource` | `cmd/reducer` (wires `ProjectedSourceEdgeBackfiller`) and `internal/reducer`'s own backfill-reader test call it directly -- no root compat forwarder |
 | `SecurityGroupReachabilityNodesNotReadyFailureClass` | `internal/storage/postgres`' readiness claim gate -- a storage contract literal, not just a Go identifier -- called directly, no root compat alias |
 | `VPCLateralReachabilityWriter` / `VPCLateralReachabilityResult` / `ExtractVPCLateralReachabilityRows` / `VPCLateralReachabilityEvidenceSource` | Phase 2 lateral VPC reachability (`CAN_REACH_LATERALLY` under `"reducer/vpc-lateral-reachability"`); wired on `SecurityGroupReachabilityMaterializationHandler.LateralWriter` |
