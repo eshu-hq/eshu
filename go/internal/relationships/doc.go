@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package relationships extracts Terraform and OpenTofu, Helm, Kustomize,
-// Argo CD, Flux, Crossplane package, GCP provider-resource, Terraform-provider
-// schema, and related deployment evidence before reducer admission.
+// Package relationships extracts Terraform and OpenTofu, CloudFormation,
+// Ansible, Helm, Kustomize, Argo CD, Flux, Crossplane package, GCP
+// provider-resource, Terraform-provider schema, and related deployment
+// evidence before reducer admission.
 //
 // The package describes evidence rather than inventing deployment truth:
 // extractors emit candidate references, template parameters, and
 // first-party reference signals that the reducer later admits or rejects.
+// Ansible and CloudFormation extraction are structured-only, consuming
+// parser-emitted parsed_file_data buckets (ansible_role_references /
+// ansible_roles / ansible_playbook_imports / ansible_metadata and
+// cloudformation_resources / cloudformation_cross_stack_imports /
+// cloudformation_cross_stack_exports) with no raw YAML re-parsing in core.
+// For Helm, Kustomize, and Argo CD, when a file fact in the discovery batch
+// already carries structured parsed_file_data for a (repository, path),
+// sibling content facts skip raw YAML fallback dispatch (preserving raw
+// template rendering only for templated Argo CD ApplicationSets).
+// boundary_guard_test.go freezes the *_evidence.go allowlist and raw
+// YAML/HCL imports under this package; new format parsers belong in
+// eshu-parser per docs/internal/design/iac-fact-schema-cutover-contract.md.
 // Argo CD extraction treats Application source_repos as independent deployment
 // source evidence while preserving singular source_repo compatibility and
 // positional source tuple details for path, root, and revision metadata.

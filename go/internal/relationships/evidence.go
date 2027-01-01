@@ -66,14 +66,16 @@ func DiscoverEvidenceWithStats(envelopes []facts.Envelope, catalog []CatalogEntr
 	var evidence []EvidenceFact
 	var stats DiscoveryStats
 	seen := make(map[evidenceKey]struct{})
-	contentIndex := buildEvidenceContentIndex(envelopes)
+	contentIndex, structuredCoverage, cfnExports := buildEvidenceIndexes(envelopes)
 	matcher := newCatalogMatcher(catalog)
 
 	for i := range envelopes {
 		if envelopes[i].IsTombstone {
 			continue
 		}
-		discovered := discoverFromEnvelopeWithIndex(envelopes[i], matcher, seen, contentIndex, &stats)
+		discovered := discoverFromEnvelopeWithIndex(
+			envelopes[i], matcher, seen, contentIndex, structuredCoverage, cfnExports, &stats,
+		)
 		evidence = append(evidence, discovered...)
 	}
 
@@ -108,6 +110,8 @@ func discoverFromEnvelopeWithIndex(
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 	contentIndex evidenceContentIndex,
+	structuredCoverage structuredFileCoverage,
+	cfnExports cloudFormationExportIndex,
 	stats *DiscoveryStats,
 ) []EvidenceFact {
 	if envelope.IsTombstone {
@@ -133,7 +137,7 @@ func discoverFromEnvelopeWithIndex(
 	// discoverStructuredHelmEvidence, discoverStructuredArgoCDEvidence, and
 	// discoverStructuredFluxEvidence below each decode their own bucket
 	// through a factschema.DecodeParsedFileData* accessor.
-	parsedFileData, _ := envelope.Payload["parsed_file_data"].(map[string]any)
+	parsedFileData := envelopeParsedFileData(envelope)
 	sourceRepoID, filePath, content := envelopeContentIdentity(envelope)
 	commitSHA := envelopeCommitSHA(envelope.Payload)
 
@@ -166,7 +170,7 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 		if !helmKustomizeBlocked {
 			evidence = append(evidence, discoverStructuredHelmEvidence(
-				sourceRepoID, filePath, parsedFileData, matcher, seen,
+				sourceRepoID, filePath, commitSHA, parsedFileData, matcher, seen,
 			)...)
 		}
 		evidence = append(evidence, discoverStructuredArgoCDEvidence(
@@ -174,6 +178,12 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 		evidence = append(evidence, discoverStructuredFluxEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		)...)
+		evidence = append(evidence, discoverStructuredAnsibleEvidence(
+			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
+		)...)
+		evidence = append(evidence, discoverStructuredCloudFormationEvidence(
+			sourceRepoID, filePath, commitSHA, parsedFileData, cfnExports, matcher, seen,
 		)...)
 	}
 
@@ -200,26 +210,15 @@ func discoverFromEnvelopeWithIndex(
 		// #12708: no Helm or Kustomize DEPLOYS_FROM under a banned segment,
 		// and no fall-through into another extractor for that file.
 	case isHelmArtifact(artifactType, filePath):
+		if structuredCoverage.coversHelm(sourceRepoID, filePath) {
+			break
+		}
 		evidence = append(evidence, discoverHelmEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
-	// Kustomize reads the parser's kustomize_overlays bucket when the file was
-	// parsed, and re-parses raw content only when it was not.
-	//
-	// Both reads draw from the same fields (resources, components, bases,
-	// helmCharts, images) and apply the same local-manifest guard, so they
-	// agree on what reaches the catalog matcher. Neither runs a whole-file
-	// scalar scan (issue #12696). TestStructuredKustomizeCoversEveryRawValue
-	// asserts that everything the structured read produces, the raw read also
-	// produces.
-	//
-	// Preferring the bucket here is about not parsing one file twice for one
-	// fact. It does NOT remove the second parse overall: the collector emits a
-	// content fact and a file fact per file, and only the file fact carries
-	// parsed_file_data, so the content fact still arrives here and takes the
-	// raw branch. That is why the two paths have to agree rather than one
-	// suppressing the other: they both run, on different facts, and their
-	// evidence unions through `seen` (#5609).
+	// Kustomize reads the parser's kustomize_overlays bucket when a file fact
+	// carries structured data for this (repo, path), and skips the raw YAML
+	// fallback on both the file fact and any sibling content fact (#13751).
 	case isKustomizeArtifact(filePath):
 		if len(parsedFileData) > 0 {
 			evidence = append(evidence, discoverStructuredKustomizeEvidence(
@@ -227,10 +226,16 @@ func discoverFromEnvelopeWithIndex(
 			)...)
 			break
 		}
+		if structuredCoverage.coversKustomize(sourceRepoID, filePath) {
+			break
+		}
 		evidence = append(evidence, discoverKustomizeEvidence(
 			sourceRepoID, filePath, content, commitSHA, matcher, seen,
 		)...)
 	case isArgoCDArtifact(artifactType, content):
+		if structuredCoverage.coversArgoCD(sourceRepoID, filePath) {
+			break
+		}
 		evidence = append(evidence, discoverArgoCDEvidence(
 			sourceRepoID, filePath, content, matcher, seen, contentIndex, stats,
 		)...)
@@ -259,9 +264,8 @@ func discoverFromEnvelopeWithIndex(
 			sourceRepoID, filePath, content, matcher, seen,
 		)...)
 	case isAnsibleArtifact(artifactType, filePath):
-		evidence = append(evidence, discoverAnsibleEvidence(
-			sourceRepoID, filePath, content, matcher, seen,
-		)...)
+		// Ansible extraction is structured-only via discoverStructuredAnsibleEvidence
+		// above; stop here so Ansible YAML files do not fall through to Salt (#13751).
 	case isSaltGitfsArtifact(content):
 		// Content-based fallback: runs only after every artifact-type-specific
 		// case above, so a known YAML artifact (Compose, GitHub Actions, …) is
@@ -273,6 +277,11 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	return evidence
+}
+
+func envelopeParsedFileData(envelope facts.Envelope) map[string]any {
+	parsedFileData, _ := envelope.Payload["parsed_file_data"].(map[string]any)
+	return parsedFileData
 }
 
 func sourceRepositoryIDFromEnvelope(envelope facts.Envelope) string {

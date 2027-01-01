@@ -452,6 +452,15 @@ func TestAnsibleJenkinsFixtureEmitsControllerRepoEvidence(t *testing.T) {
 					"artifact_type": "ansible_playbook",
 					"relative_path": "deploy.yml",
 					"content":       readAnsibleJenkinsFixture(t, "deploy.yml"),
+					"parsed_file_data": map[string]any{
+						"ansible_role_references": []any{
+							map[string]any{
+								"reference_key": "roles",
+								"role_name":     "website_import",
+								"source_ref":    "git+https://github.com/myorg/portal-websites.git",
+							},
+						},
+					},
 				},
 			},
 		},

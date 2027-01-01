@@ -5,12 +5,13 @@
 `relationships` extracts IaC and provider relationship evidence from fact
 envelopes and resolves that evidence into typed cross-repository relationships
 before reducer admission. It covers Terraform, Terraform provider schemas,
-Terragrunt, Helm, Kustomize, Argo CD, Flux (cross-repo GitRepository url
-resolution), Crossplane packages (package installs and dependsOn entries),
-GitHub Actions, Jenkins, Ansible (playbooks, roles, vars, and
-inventories), Packer (`.pkr.hcl` and `.pkr.json` base AMI and Ansible playbook
-links), Dockerfile, Docker Compose, and
-supported GCP cloud relationship signals.
+Terragrunt, CloudFormation (structured `TemplateURL` and cross-stack
+`Fn::ImportValue` resolution), Helm, Kustomize, Argo CD, Flux (cross-repo
+GitRepository url resolution), Crossplane packages (package installs and
+dependsOn entries), GitHub Actions, Jenkins, Ansible (structured
+`parsed_file_data` role and playbook references), Packer (`.pkr.hcl` and
+`.pkr.json` base AMI and Ansible playbook links), Dockerfile, Docker Compose,
+and supported GCP cloud relationship signals.
 
 The package describes evidence rather than inventing deployment truth.
 Extractors emit `EvidenceFact` values; the `Resolve` function promotes them to
@@ -41,15 +42,13 @@ flowchart TB
   C --> GCP["discoverGCPCloudRelationshipEvidence\nsupported cloud relationships"]
   C --> D{"artifact_type\nor path"}
   D -- terraform/hcl --> E["discoverTerraformEvidence\n+ discoverTerraformSchemaEvidence"]
-  D -- "helm (Chart.yaml)" --> F["discoverHelmEvidence\n(Chart.yaml fields; values: structured-only)"]
-  D -- kustomize --> G["discoverKustomizeEvidence\n(named fields only)"]
-  D -- argocd --> H["discoverArgoCDEvidence"]
+  D -- "helm / kustomize / argocd" --> F["structured parsed_file_data first\n(raw YAML fallback skipped when file fact covers path)"]
+  D -- "ansible / cloudformation" --> K["structured parsed_file_data only\n(ansible_*, cloudformation_*)"]
   D -- github_actions --> I["discoverGitHubActionsEvidence"]
   D -- jenkins --> J["discoverJenkinsEvidence"]
-  D -- ansible --> K["discoverAnsibleEvidence"]
   D -- dockerfile --> L["discoverDockerfileEvidence"]
   D -- docker_compose --> M["discoverDockerComposeEvidence"]
-  GCP & E & F & G & H & I & J & K & L & M --> N["matchCatalog\nCatalogEntry.Aliases"]
+  GCP & E & F & I & J & K & L & M --> N["matchCatalog\nCatalogEntry.Aliases"]
   N --> O["EvidenceFact slice"]
   O --> P["Resolve\nbuildCandidates → groupAssertions → filter"]
   P --> Q["[]Candidate\n[]ResolvedRelationship"]
@@ -57,18 +56,17 @@ flowchart TB
 
 ## Lifecycle / workflow
 
-`DiscoverEvidence` receives a slice of `facts.Envelope` values and a
-`CatalogEntry` slice that maps repository IDs to known aliases. It calls
-`buildEvidenceContentIndex` to build a `map[repoID][]file` index used by
-template-driven ArgoCD extractors. It then routes each envelope to one or more
-extractors based on `artifact_type` and file path heuristics. Every extractor
-calls `matchCatalog`, which uses a per-`DiscoverEvidence` alias index to match
-candidate strings against `CatalogEntry.Aliases`. Matching is case-insensitive
-and boundary-aware: exact aliases, URL path segments, image path segments before
-tag delimiters, and known config-file suffixes match; short aliases do not match
-inside larger hyphenated repository slugs. The private Terraform registry
-provider alias rule is preserved. A per-call `seen` map deduplicates facts
-within a single pass.
+`DiscoverEvidence` receives `facts.Envelope` and `CatalogEntry` slices. It calls
+`buildEvidenceIndexes` to build `contentIndex` (for templated Argo CD
+ApplicationSet evaluation), `structuredFileCoverage` (skipping raw YAML
+fallback on sibling `content` facts for Helm, Kustomize, and Argo CD when a
+`file` fact already carries structured data for that repository and path), and
+`cloudFormationExportIndex` (for fail-closed cross-stack `Fn::ImportValue`
+resolution against `cloudformation_cross_stack_exports`). Ansible
+(`ansible_evidence.go`) and CloudFormation
+(`discoverStructuredCloudFormationEvidence`) are structured-only. Every
+catalog-based extractor calls `matchCatalog`, which uses a per-call alias index
+with boundary-aware token matching and deduplicates through `seen`.
 
 Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
 `helm_kustomize_precision.go` (backed by the shared scoped-path helpers in
@@ -410,14 +408,14 @@ matching.
 
 ## Extension points
 
-- **Add a new extractor** — add a new `discover*Evidence` function following
-  the existing pattern, wire it into `discoverFromEnvelopeWithIndex` in
-  `evidence.go`, add a corresponding `EvidenceKind` constant to `evidence_canonical.go`,
-  and add a test file. The extractor must call `matchCatalog` and respect the
-  `seen` deduplication map.
+- **New IaC/CI formats belong in `eshu-parser`** — `boundary_guard_test.go`
+  freezes the existing `*_evidence.go` file allowlist and raw `yaml.v3` /
+  `hcl/v2` imports in this package. Add format parsing in `eshu-parser` and
+  consume structured `parsed_file_data` / `iac.*` facts per
+  `docs/internal/design/iac-fact-schema-cutover-contract.md`.
 - **Add a new relationship type** — add a `RelationshipType` constant to
-  `evidence_canonical.go` and use it in the appropriate extractor. Document the admission
-  semantics if the reducer needs a new domain for this edge kind.
+  `evidence_canonical.go` and document admission semantics if the reducer needs
+  a new domain for this edge kind.
 - **Add a new Terraform provider or major** — add the bundle in `eshu-sdk`
   (`terraformschema`) and bump its pin in `go/go.mod`.
 
@@ -443,6 +441,7 @@ matching.
 
 - `docs/public/architecture.md` — ownership table and pipeline overview
 - `docs/public/reference/local-testing.md` — verification gates
+- `docs/internal/design/iac-fact-schema-cutover-contract.md` — canonical `iac.*` schema and parser retirement gates
 - `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
 - `go/internal/contract/iac/reachability/README.md` — complement: reachability analysis
 

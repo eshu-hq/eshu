@@ -71,6 +71,9 @@ func TestSourceToolForEvidenceKind(t *testing.T) {
 		{relationships.EvidenceKindDockerComposeImage, "docker_compose"},
 		{relationships.EvidenceKindDockerfileSourceLabel, "docker"},
 		{relationships.EvidenceKindAnsibleRoleReference, "ansible"},
+		{relationships.EvidenceKindCloudFormationTemplateURL, "aws"},
+		{relationships.EvidenceKindCloudFormationCrossStackImport, "aws"},
+		{relationships.EvidenceKind("CLOUDFORMATION_FUTURE_KIND"), "aws"}, // prefix fallback
 		{relationships.EvidenceKindPackerAnsiblePlaybook, "ansible"},
 		{relationships.EvidenceKindPackerBaseAMI, "aws"},
 		{relationships.EvidenceKindPuppetModuleReference, "puppet"},

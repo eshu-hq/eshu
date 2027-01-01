@@ -19,4 +19,10 @@ func TestRelationshipContractSurface(t *testing.T) {
 	if id := ResolvedRelationshipID("gen-1", ResolvedRelationship{SourceRepoID: "a", TargetRepoID: "b", RelationshipType: RelDeploysFrom}); id == "" {
 		t.Fatal("ResolvedRelationshipID must be non-empty")
 	}
+	if EvidenceKindCloudFormationTemplateURL != "CLOUDFORMATION_TEMPLATE_URL" {
+		t.Fatalf("EvidenceKindCloudFormationTemplateURL = %q", EvidenceKindCloudFormationTemplateURL)
+	}
+	if EvidenceKindCloudFormationCrossStackImport != "CLOUDFORMATION_CROSS_STACK_IMPORT" {
+		t.Fatalf("EvidenceKindCloudFormationCrossStackImport = %q", EvidenceKindCloudFormationCrossStackImport)
+	}
 }

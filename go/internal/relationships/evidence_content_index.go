@@ -4,8 +4,10 @@
 package relationships
 
 import (
+	"path"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -16,22 +18,177 @@ type indexedEvidenceFile struct {
 	content string
 }
 
-func buildEvidenceContentIndex(envelopes []facts.Envelope) evidenceContentIndex {
-	index := make(evidenceContentIndex)
+type structuredFileKey struct {
+	repoID string
+	path   string
+}
+
+type structuredFileFlags struct {
+	helm      bool
+	kustomize bool
+	argocd    bool
+}
+
+// structuredFileCoverage tracks which (repoID, filePath) pairs already have
+// structured parsed_file_data buckets in the current discovery batch so
+// sibling content facts do not re-enter raw YAML fallback branches for Helm,
+// Kustomize, or Argo CD.
+type structuredFileCoverage map[structuredFileKey]structuredFileFlags
+
+// cloudFormationExportIndex maps a literal CloudFormation cross-stack Export
+// Name to the set of repository IDs exporting it in the current batch.
+type cloudFormationExportIndex map[string]map[string]struct{}
+
+func buildEvidenceIndexes(envelopes []facts.Envelope) (
+	evidenceContentIndex,
+	structuredFileCoverage,
+	cloudFormationExportIndex,
+) {
+	contentIndex := make(evidenceContentIndex)
+	coverage := make(structuredFileCoverage)
+	cfnExports := make(cloudFormationExportIndex)
+
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
 			continue
 		}
 		repoID, filePath, content := envelopeContentIdentity(envelope)
-		if repoID == "" || filePath == "" || strings.TrimSpace(content) == "" {
+		if repoID != "" && filePath != "" && strings.TrimSpace(content) != "" {
+			contentIndex[repoID] = append(contentIndex[repoID], indexedEvidenceFile{
+				path:    filePath,
+				content: content,
+			})
+		}
+
+		parsedFileData := envelopeParsedFileData(envelope)
+		if len(parsedFileData) == 0 {
 			continue
 		}
-		index[repoID] = append(index[repoID], indexedEvidenceFile{
-			path:    filePath,
-			content: content,
-		})
+
+		if filePath != "" {
+			key := structuredFileKey{
+				repoID: repoID,
+				path:   normalizeStructuredCoveragePath(filePath),
+			}
+			flags := coverage[key]
+			if hasStructuredHelmBucket(parsedFileData) {
+				flags.helm = true
+			}
+			if hasStructuredKustomizeBucket(parsedFileData) {
+				flags.kustomize = true
+			}
+			if hasStructuredArgoCDBucket(parsedFileData) {
+				flags.argocd = true
+			}
+			if flags.helm || flags.kustomize || flags.argocd {
+				coverage[key] = flags
+			}
+		}
+
+		if repoID != "" {
+			indexCloudFormationExports(cfnExports, repoID, parsedFileData)
+		}
 	}
-	return index
+	return contentIndex, coverage, cfnExports
+}
+
+func (c structuredFileCoverage) coversHelm(repoID, filePath string) bool {
+	if len(c) == 0 || filePath == "" {
+		return false
+	}
+	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].helm
+}
+
+func (c structuredFileCoverage) coversKustomize(repoID, filePath string) bool {
+	if len(c) == 0 || filePath == "" {
+		return false
+	}
+	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].kustomize
+}
+
+func (c structuredFileCoverage) coversArgoCD(repoID, filePath string) bool {
+	if len(c) == 0 || filePath == "" {
+		return false
+	}
+	return c[structuredFileKey{repoID: repoID, path: normalizeStructuredCoveragePath(filePath)}].argocd
+}
+
+func normalizeStructuredCoveragePath(raw string) string {
+	cleaned := path.Clean(strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/"))
+	cleaned = strings.TrimPrefix(cleaned, "./")
+	if cleaned == "." {
+		return ""
+	}
+	return cleaned
+}
+
+func hasStructuredHelmBucket(parsedFileData map[string]any) bool {
+	charts, _ := factschema.DecodeParsedFileDataHelmCharts(parsedFileData)
+	if len(charts) > 0 {
+		return true
+	}
+	values, _ := factschema.DecodeParsedFileDataHelmValues(parsedFileData)
+	return len(values) > 0
+}
+
+func hasStructuredKustomizeBucket(parsedFileData map[string]any) bool {
+	overlays, _ := factschema.DecodeParsedFileDataKustomizeOverlays(parsedFileData)
+	return len(overlays) > 0
+}
+
+// hasStructuredArgoCDBucket reports whether parsed_file_data carries structured
+// Argo CD Application or non-templated ApplicationSet data covering the file.
+// An ApplicationSet whose generator_source_repos is non-empty while
+// template_source_repos is empty indicates template-only repoURLs
+// (e.g. `{{ .git.repoURL }}`) that eshu-parser omits and that still require
+// content-index template rendering on the raw path.
+func hasStructuredArgoCDBucket(parsedFileData map[string]any) bool {
+	apps, _ := factschema.DecodeParsedFileDataArgoCDApplications(parsedFileData)
+	appSets, _ := factschema.DecodeParsedFileDataArgoCDApplicationSets(parsedFileData)
+	if len(apps) == 0 && len(appSets) == 0 {
+		return false
+	}
+	for _, appSet := range appSets {
+		if len(csvValues(appSet.GeneratorSourceRepos)) > 0 && len(csvValues(appSet.TemplateSourceRepos)) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func indexCloudFormationExports(
+	exports cloudFormationExportIndex,
+	repoID string,
+	parsedFileData map[string]any,
+) {
+	record := func(rawName string) {
+		name := normalizeCloudFormationLiteral(rawName)
+		if name == "" {
+			return
+		}
+		if exports[name] == nil {
+			exports[name] = make(map[string]struct{})
+		}
+		exports[name][repoID] = struct{}{}
+	}
+
+	for _, row := range payloadAnyMapSlice(parsedFileData["cloudformation_cross_stack_exports"]) {
+		record(stringValue(row["name"]))
+	}
+	for _, row := range payloadAnyMapSlice(parsedFileData["cloudformation_outputs"]) {
+		record(stringValue(row["export_name"]))
+	}
+}
+
+func normalizeCloudFormationLiteral(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "<nil>" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "map[") || strings.Contains(trimmed, "${") {
+		return ""
+	}
+	return trimmed
 }
 
 func envelopeContentIdentity(envelope facts.Envelope) (string, string, string) {

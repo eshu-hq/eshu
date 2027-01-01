@@ -24,11 +24,15 @@ func TestDiscoverAnsibleRoleReferenceEvidence(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "ansible_playbook",
 				"relative_path": "playbooks/site.yml",
-				"content": `- hosts: all
-  roles:
-    - role: payments-service
-      src: git+https://github.com/myorg/payments-service.git
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_role_references": []any{
+						map[string]any{
+							"reference_key": "roles",
+							"role_name":     "payments-service",
+							"source_ref":    "git+https://github.com/myorg/payments-service.git",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -60,9 +64,9 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "ansible_playbook",
 				"relative_path": "playbooks/site.yml",
-				"content": `- hosts: all
-  import_playbook: payments-service.yml
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_playbook_imports": []any{"payments-service.yml"},
+				},
 			},
 		},
 		{
@@ -70,10 +74,9 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "ansible_inventory",
 				"relative_path": "inventories/prod.yml",
-				"content": `all:
-  vars:
-    import_playbook: payments-service.yml
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_playbook_imports": []any{"payments-service.yml"},
+				},
 			},
 		},
 		{
@@ -81,8 +84,9 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 			Payload: map[string]any{
 				"artifact_type": "ansible_vars",
 				"relative_path": "group_vars/all.yml",
-				"content": `import_playbook: payments-service.yml
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_playbook_imports": []any{"payments-service.yml"},
+				},
 			},
 		},
 	}
@@ -120,18 +124,22 @@ func TestDiscoverAnsibleImportPlaybookEvidenceStaysOnPlaybooks(t *testing.T) {
 	}
 }
 
-func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
+func TestDiscoverAnsibleWithoutParsedDataEmitsNoEvidence(t *testing.T) {
 	t.Parallel()
 
-	doc := map[string]any{
-		"apiVersion": "kustomize.config.k8s.io/v1beta1",
-		"resources":  []any{"base"},
-	}
-	if !isNonAnsibleYAMLDocument(doc) {
-		t.Fatal("isNonAnsibleYAMLDocument() = false, want true for kustomize.config.k8s.io/* without kind")
-	}
-
 	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-ops",
+			Payload: map[string]any{
+				"artifact_type": "ansible_playbook",
+				"relative_path": "playbooks/site.yml",
+				"content": `- hosts: all
+  roles:
+    - role: payments-service
+      src: git+https://github.com/myorg/payments-service.git
+`,
+			},
+		},
 		{
 			ScopeID: "repo-ops",
 			Payload: map[string]any{
@@ -143,10 +151,8 @@ func TestIsNonAnsibleYAMLDocumentRecognizesKustomizeWithoutKind(t *testing.T) {
 	catalog := []CatalogEntry{
 		{RepoID: "repo-payments", Aliases: []string{"payments-service"}},
 	}
-	for _, ev := range DiscoverEvidence(envelopes, catalog) {
-		if ev.EvidenceKind == EvidenceKindAnsibleRoleReference {
-			t.Fatalf("Kustomize overlay without kind leaked Ansible evidence: %+v", ev)
-		}
+	if evidence := DiscoverEvidence(envelopes, catalog); len(evidence) != 0 {
+		t.Fatalf("raw Ansible content without structured parsed_file_data emitted evidence: %+v", evidence)
 	}
 }
 
@@ -175,6 +181,15 @@ func TestAnsiblePlatformPlaybooksB7FixtureResolves(t *testing.T) {
 			Payload: map[string]any{
 				"relative_path": "playbooks/site.yml",
 				"content":       string(content),
+				"parsed_file_data": map[string]any{
+					"ansible_role_references": []any{
+						map[string]any{
+							"reference_key": "roles",
+							"role_name":     "base",
+							"source_ref":    "https://github.com/acme/ansible-shared-roles.git",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -768,20 +783,31 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 			ScopeID: "repo-ops",
 			Payload: map[string]any{
 				"relative_path": "roles/app/tasks/main.yml",
-				"content": `- name: Include shared runtime role
-  ansible.builtin.include_role:
-    name: shared-java-role
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_role_references": []any{
+						map[string]any{
+							"reference_key": "ansible.builtin.include_role",
+							"role_name":     "shared-java-role",
+							"source_ref":    "shared-java-role",
+						},
+					},
+				},
 			},
 		},
 		{
 			ScopeID: "repo-ops",
 			Payload: map[string]any{
 				"relative_path": "roles/app/meta/main.yml",
-				"content": `dependencies:
-  - role: shared-tomcat-role
-    src: git+https://github.com/myorg/shared-tomcat-role.git
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_metadata": map[string]any{
+						"dependencies": []any{
+							map[string]any{
+								"role": "shared-tomcat-role",
+								"src":  "git+https://github.com/myorg/shared-tomcat-role.git",
+							},
+						},
+					},
+				},
 			},
 		},
 		{
@@ -789,6 +815,9 @@ func TestDiscoverAnsibleRoleTasksAndMetaDependenciesAndVaultSafety(t *testing.T)
 			Payload: map[string]any{
 				"relative_path": "group_vars/prod.yml",
 				"content":       "$ANSIBLE_VAULT;1.1;AES256\n3132333435363738\n",
+				"parsed_file_data": map[string]any{
+					"ansible_vault": true,
+				},
 			},
 		},
 	}

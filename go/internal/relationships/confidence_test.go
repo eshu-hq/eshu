@@ -52,6 +52,8 @@ var allEvidenceKinds = []EvidenceKind{
 	EvidenceKindKustomizeHelmChart,
 	EvidenceKindKustomizeImage,
 	EvidenceKindAnsibleRoleReference,
+	EvidenceKindCloudFormationTemplateURL,
+	EvidenceKindCloudFormationCrossStackImport,
 	EvidenceKindPackerAnsiblePlaybook,
 	EvidenceKindPackerBaseAMI,
 	EvidenceKindPuppetModuleReference,
@@ -273,7 +275,7 @@ func TestHelmEvidenceReadsConfidenceFromRegistry(t *testing.T) {
 				},
 			}
 
-			evidence := discoverStructuredHelmEvidence("repo-infra", "charts/app/values.yaml", parsedFileData, matcher, seen)
+			evidence := discoverStructuredHelmEvidence("repo-infra", "charts/app/values.yaml", "", parsedFileData, matcher, seen)
 
 			got := requireEvidenceConfidence(t, evidence, EvidenceKindHelmValues)
 			if got != 0.62 {
@@ -1027,6 +1029,32 @@ var goldenSet = []goldenCase{
 	{
 		ID: "ansible-role-neg-1", Kind: EvidenceKindAnsibleRoleReference, Label: goldenNegative, GoldenConfidence: 0.8096,
 		Rationale: "role name is a built-in community role (geerlingguy.docker) with no catalog match",
+	},
+	// CLOUDFORMATION_TEMPLATE_URL (prior 0.90; neg 0.792)
+	{
+		ID: "cfn-template-url-pos-1", Kind: EvidenceKindCloudFormationTemplateURL, Label: goldenPositive, GoldenConfidence: 0.90,
+		Rationale: "AWS::CloudFormation::Stack TemplateURL references the network-infra nested template repo",
+	},
+	{
+		ID: "cfn-template-url-pos-2", Kind: EvidenceKindCloudFormationTemplateURL, Label: goldenPositive, GoldenConfidence: 0.90,
+		Rationale: "AWS::Serverless::Application TemplateURL references a cataloged shared template repo",
+	},
+	{
+		ID: "cfn-template-url-neg-1", Kind: EvidenceKindCloudFormationTemplateURL, Label: goldenNegative, GoldenConfidence: 0.792,
+		Rationale: "dynamic or external vendor TemplateURL has no catalog repository match",
+	},
+	// CLOUDFORMATION_CROSS_STACK_IMPORT (prior 0.93; neg 0.8184)
+	{
+		ID: "cfn-cross-stack-import-pos-1", Kind: EvidenceKindCloudFormationCrossStackImport, Label: goldenPositive, GoldenConfidence: 0.93,
+		Rationale: "Fn::ImportValue matches a literal export owned by exactly one other repository",
+	},
+	{
+		ID: "cfn-cross-stack-import-pos-2", Kind: EvidenceKindCloudFormationCrossStackImport, Label: goldenPositive, GoldenConfidence: 0.93,
+		Rationale: "Fn::ImportValue SharedVpcId resolves uniquely to the network-infra repository export",
+	},
+	{
+		ID: "cfn-cross-stack-import-neg-1", Kind: EvidenceKindCloudFormationCrossStackImport, Label: goldenNegative, GoldenConfidence: 0.8184,
+		Rationale: "Fn::ImportValue with duplicate exporters across repos fails closed with no edge",
 	},
 	// PACKER_ANSIBLE_PLAYBOOK (prior 0.91; neg 0.8008)
 	{

@@ -4,39 +4,11 @@
 package relationships
 
 import (
-	"io"
 	"path/filepath"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
-
-	"gopkg.in/yaml.v3"
 )
-
-func discoverAnsibleEvidence(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(content), "\xef\xbb\xbf"))
-	if strings.HasPrefix(trimmed, "$ANSIBLE_VAULT;") {
-		return nil
-	}
-	kind := classifyAnsibleEvidenceSource(filePath, content)
-	if kind == ansibleSourceNone {
-		return nil
-	}
-	var evidence []EvidenceFact
-	for _, document := range parseAnsibleDocuments(content) {
-		if isNonAnsibleYAMLDocument(document) {
-			continue
-		}
-		evidence = append(evidence, discoverAnsibleDocumentEvidence(
-			sourceRepoID, filePath, kind, document, matcher, seen,
-		)...)
-	}
-	return evidence
-}
 
 type ansibleSourceClass uint8
 
@@ -47,15 +19,41 @@ const (
 	ansibleSourceVarsOrInventory
 )
 
-func discoverAnsibleDocumentEvidence(
-	sourceRepoID, filePath string,
-	sourceClass ansibleSourceClass,
-	document any,
+type ansibleRoleCandidate struct {
+	key      string
+	roleName string
+	value    string
+}
+
+// discoverStructuredAnsibleEvidence extracts Ansible role and playbook
+// relationship evidence exclusively from parser-emitted parsed_file_data
+// buckets (ansible_role_references, ansible_roles, ansible_playbook_imports,
+// and ansible_metadata). Core never re-parses raw Ansible YAML documents.
+func discoverStructuredAnsibleEvidence(
+	sourceRepoID, filePath, content string,
+	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
 ) []EvidenceFact {
+	if len(parsedFileData) == 0 {
+		return nil
+	}
+	if isAnsibleVaultPayload(content, parsedFileData) {
+		return nil
+	}
+	lower := strings.ToLower(filepath.ToSlash(filePath))
+	if lower == "" || pathrule.IsExcludedYAMLPath(lower) {
+		return nil
+	}
+
+	sourceClass := classifyAnsiblePath(filePath)
+	candidates := extractStructuredAnsibleCandidates(parsedFileData, sourceClass)
+	if len(candidates) == 0 {
+		return nil
+	}
+
 	var evidence []EvidenceFact
-	for _, candidate := range ansibleRoleCandidatesForClass(document, sourceClass) {
+	for _, candidate := range candidates {
 		refKind, refName, normalized := normalizeAnsibleReference(candidate)
 		evidence = append(evidence, matchCatalog(
 			sourceRepoID,
@@ -87,92 +85,162 @@ func discoverAnsibleDocumentEvidence(
 	return evidence
 }
 
-type ansibleRoleCandidate struct {
-	key      string
-	roleName string
-	value    string
+func isAnsibleVaultPayload(content string, parsedFileData map[string]any) bool {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(content), "\xef\xbb\xbf"))
+	if strings.HasPrefix(trimmed, "$ANSIBLE_VAULT;") {
+		return true
+	}
+	if vault, _ := parsedFileData["ansible_vault"].(bool); vault {
+		return true
+	}
+	if meta, ok := parsedFileData["ansible_metadata"].(map[string]any); ok {
+		if vault, _ := meta["is_vault"].(bool); vault {
+			return true
+		}
+	}
+	return false
 }
 
-func ansibleRoleCandidatesForClass(document any, sourceClass ansibleSourceClass) []ansibleRoleCandidate {
-	var candidates []ansibleRoleCandidate
-	switch typed := document.(type) {
-	case map[string]any:
-		candidates = append(candidates, ansibleRoleCandidatesFromMap(typed, sourceClass)...)
-	case []any:
-		for _, item := range typed {
-			play, ok := item.(map[string]any)
-			if !ok {
+func classifyAnsiblePath(filePath string) ansibleSourceClass {
+	lower := strings.ToLower(filepath.ToSlash(filePath))
+	if lower == "" {
+		return ansibleSourceNone
+	}
+	switch {
+	case strings.Contains(lower, "/inventories/"),
+		strings.Contains(lower, "/inventory/"),
+		strings.HasPrefix(lower, "inventories/"),
+		strings.HasPrefix(lower, "inventory/"),
+		strings.Contains(lower, "/group_vars/"),
+		strings.Contains(lower, "/host_vars/"),
+		strings.HasPrefix(lower, "group_vars/"),
+		strings.HasPrefix(lower, "host_vars/"):
+		return ansibleSourceVarsOrInventory
+	case strings.Contains(lower, "/roles/"), strings.HasPrefix(lower, "roles/"):
+		return ansibleSourceRole
+	case strings.Contains(lower, "/playbooks/"), strings.HasPrefix(lower, "playbooks/"):
+		return ansibleSourcePlaybook
+	}
+	lowerBase := strings.ToLower(filepath.Base(lower))
+	if lowerBase == "site.yml" || lowerBase == "site.yaml" || lowerBase == "playbook.yml" || lowerBase == "playbook.yaml" {
+		return ansibleSourcePlaybook
+	}
+	return ansibleSourceNone
+}
+
+func extractStructuredAnsibleCandidates(
+	parsedFileData map[string]any,
+	pathClass ansibleSourceClass,
+) []ansibleRoleCandidate {
+	sourceClass := pathClass
+	if meta, ok := parsedFileData["ansible_metadata"].(map[string]any); ok && sourceClass == ansibleSourceNone {
+		sourceClass = parseAnsibleSourceClass(stringValue(meta["source_class"]))
+	}
+
+	var raw []ansibleRoleCandidate
+	raw = append(raw, extractStructuredAnsibleReferenceRows(parsedFileData["ansible_role_references"], sourceClass)...)
+	raw = append(raw, extractStructuredAnsibleRoleRows(parsedFileData["ansible_roles"], defaultStructuredRoleKey(sourceClass))...)
+	raw = append(raw, extractStructuredAnsiblePlaybookImports(parsedFileData["ansible_playbook_imports"])...)
+
+	if meta, ok := parsedFileData["ansible_metadata"].(map[string]any); ok {
+		raw = append(raw, extractStructuredAnsibleReferenceRows(meta["role_references"], sourceClass)...)
+		raw = append(raw, extractStructuredAnsibleRoleRows(meta["roles"], "roles")...)
+		raw = append(raw, extractStructuredAnsibleRoleRows(meta["dependencies"], "dependencies")...)
+		raw = append(raw, extractStructuredAnsibleRoleRows(meta["ansible_roles"], "ansible_roles")...)
+		raw = append(raw, extractStructuredAnsibleReferenceRows(meta["task_roles"], sourceClass)...)
+		raw = append(raw, extractStructuredAnsiblePlaybookImports(meta["import_playbooks"])...)
+	}
+
+	filtered := make([]ansibleRoleCandidate, 0, len(raw))
+	for _, cand := range raw {
+		if cand.value == "" {
+			continue
+		}
+		// For group_vars/, host_vars/, and inventories/, never treat
+		// import_playbook variables as playbook imports; only accept explicit
+		// git-sourced role declarations so variable files cannot create false edges.
+		if sourceClass == ansibleSourceVarsOrInventory {
+			if cand.key == "import_playbook" {
 				continue
 			}
-			candidates = append(candidates, ansibleRoleCandidatesFromMap(play, sourceClass)...)
+			if !isExplicitGitRoleRef(cand.value) {
+				continue
+			}
 		}
+		filtered = append(filtered, cand)
 	}
-	return uniqueAnsibleCandidates(candidates)
+	return uniqueAnsibleCandidates(filtered)
 }
 
-func ansibleRoleCandidatesFromMap(document map[string]any, sourceClass ansibleSourceClass) []ansibleRoleCandidate {
+func parseAnsibleSourceClass(raw string) ansibleSourceClass {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "playbook":
+		return ansibleSourcePlaybook
+	case "role":
+		return ansibleSourceRole
+	case "vars", "inventory", "vars_or_inventory":
+		return ansibleSourceVarsOrInventory
+	default:
+		return ansibleSourceNone
+	}
+}
+
+func defaultStructuredRoleKey(sourceClass ansibleSourceClass) string {
+	switch sourceClass {
+	case ansibleSourceVarsOrInventory:
+		return "ansible_roles"
+	case ansibleSourceRole:
+		return "dependencies"
+	default:
+		return "roles"
+	}
+}
+
+func extractStructuredAnsibleReferenceRows(raw any, defaultClass ansibleSourceClass) []ansibleRoleCandidate {
 	var candidates []ansibleRoleCandidate
-	if sourceClass == ansibleSourcePlaybook {
-		candidates = append(candidates, extractRoleListCandidates(document["roles"], "roles")...)
-		if candidate := strings.TrimSpace(stringValue(document["import_playbook"])); candidate != "" {
-			candidates = append(candidates, ansibleRoleCandidate{
-				key:   "import_playbook",
-				value: candidate,
-			})
+	for _, row := range ansibleAnyMapSlice(raw) {
+		key := strings.TrimSpace(firstNonEmptyString(
+			stringValue(row["reference_key"]),
+			stringValue(row["key"]),
+		))
+		if key == "" {
+			key = defaultStructuredRoleKey(defaultClass)
 		}
-		for _, item := range sliceValue(document["import_playbook"]) {
-			if candidate := strings.TrimSpace(stringValue(item)); candidate != "" {
-				candidates = append(candidates, ansibleRoleCandidate{
-					key:   "import_playbook",
-					value: candidate,
-				})
-			}
+		roleName := strings.TrimSpace(firstNonEmptyString(
+			stringValue(row["role_name"]),
+			stringValue(row["role"]),
+			stringValue(row["name"]),
+		))
+		value := strings.TrimSpace(firstNonEmptyString(
+			stringValue(row["source_ref"]),
+			stringValue(row["src"]),
+			stringValue(row["value"]),
+			stringValue(row["path"]),
+		))
+		if value == "" {
+			value = roleName
 		}
-		for _, listKey := range []string{"tasks", "pre_tasks", "post_tasks", "handlers"} {
-			for _, taskRaw := range sliceValue(document[listKey]) {
-				if task, ok := taskRaw.(map[string]any); ok {
-					candidates = append(candidates, extractTaskRoleCandidates(task)...)
-				}
-			}
+		if value == "" {
+			continue
 		}
-		return candidates
+		if key == "import_playbook" {
+			roleName = ""
+		}
+		candidates = append(candidates, ansibleRoleCandidate{
+			key:      key,
+			roleName: roleName,
+			value:    value,
+		})
 	}
-
-	if sourceClass == ansibleSourceRole {
-		candidates = append(candidates, extractRoleListCandidates(document["dependencies"], "dependencies")...)
-		candidates = append(candidates, extractTaskRoleCandidates(document)...)
-		return candidates
-	}
-
-	// For group_vars/, host_vars/, and inventories/, never treat arbitrary
-	// import_playbook variables as playbook imports; only inspect explicit
-	// git-sourced role declarations so variable files cannot create false edges.
-	if sourceClass == ansibleSourceVarsOrInventory {
-		for _, cand := range extractRoleListCandidates(document["ansible_roles"], "ansible_roles") {
-			if isExplicitGitRoleRef(cand.value) {
-				candidates = append(candidates, cand)
-			}
-		}
-		if allMap, ok := document["all"].(map[string]any); ok {
-			if varsMap, ok := allMap["vars"].(map[string]any); ok {
-				for _, cand := range extractRoleListCandidates(varsMap["ansible_roles"], "ansible_roles") {
-					if isExplicitGitRoleRef(cand.value) {
-						candidates = append(candidates, cand)
-					}
-				}
-			}
-		}
-	}
-
 	return candidates
 }
 
-func extractRoleListCandidates(raw any, key string) []ansibleRoleCandidate {
+func extractStructuredAnsibleRoleRows(raw any, key string) []ansibleRoleCandidate {
 	var candidates []ansibleRoleCandidate
-	for _, item := range sliceValue(raw) {
-		switch typed := item.(type) {
-		case string:
-			roleName := strings.TrimSpace(typed)
+	switch typed := raw.(type) {
+	case []string:
+		for _, item := range typed {
+			roleName := strings.TrimSpace(item)
 			if roleName == "" {
 				continue
 			}
@@ -181,63 +249,147 @@ func extractRoleListCandidates(raw any, key string) []ansibleRoleCandidate {
 				roleName: roleName,
 				value:    roleName,
 			})
-		case map[string]any:
-			roleName := strings.TrimSpace(stringValue(typed["role"]))
-			if roleName == "" {
-				roleName = strings.TrimSpace(stringValue(typed["name"]))
+		}
+	case []map[string]any:
+		for _, row := range typed {
+			if cand, ok := structuredRoleRowCandidate(row, key); ok {
+				candidates = append(candidates, cand)
 			}
-			if roleName == "" {
-				continue
+		}
+	case []any:
+		for _, item := range typed {
+			switch elem := item.(type) {
+			case string:
+				roleName := strings.TrimSpace(elem)
+				if roleName == "" {
+					continue
+				}
+				candidates = append(candidates, ansibleRoleCandidate{
+					key:      key,
+					roleName: roleName,
+					value:    roleName,
+				})
+			case map[string]any:
+				if cand, ok := structuredRoleRowCandidate(elem, key); ok {
+					candidates = append(candidates, cand)
+				}
 			}
-			candidateValue := strings.TrimSpace(stringValue(typed["src"]))
-			if candidateValue == "" {
-				candidateValue = roleName
-			}
-			candidates = append(candidates, ansibleRoleCandidate{
-				key:      key,
-				roleName: roleName,
-				value:    candidateValue,
-			})
 		}
 	}
 	return candidates
 }
 
-func extractTaskRoleCandidates(task map[string]any) []ansibleRoleCandidate {
+func structuredRoleRowCandidate(row map[string]any, defaultKey string) (ansibleRoleCandidate, bool) {
+	key := strings.TrimSpace(firstNonEmptyString(
+		stringValue(row["reference_key"]),
+		stringValue(row["key"]),
+		defaultKey,
+	))
+	roleName := strings.TrimSpace(firstNonEmptyString(
+		stringValue(row["role_name"]),
+		stringValue(row["role"]),
+		stringValue(row["name"]),
+	))
+	value := strings.TrimSpace(firstNonEmptyString(
+		stringValue(row["source_ref"]),
+		stringValue(row["src"]),
+		stringValue(row["value"]),
+	))
+	if value == "" {
+		value = roleName
+	}
+	if value == "" {
+		return ansibleRoleCandidate{}, false
+	}
+	return ansibleRoleCandidate{
+		key:      key,
+		roleName: roleName,
+		value:    value,
+	}, true
+}
+
+func extractStructuredAnsiblePlaybookImports(raw any) []ansibleRoleCandidate {
 	var candidates []ansibleRoleCandidate
-	for _, modKey := range []string{
-		"include_role", "ansible.builtin.include_role",
-		"import_role", "ansible.builtin.import_role",
-	} {
-		raw, ok := task[modKey]
-		if !ok {
-			continue
+	switch typed := raw.(type) {
+	case []string:
+		for _, item := range typed {
+			if val := strings.TrimSpace(item); val != "" {
+				candidates = append(candidates, ansibleRoleCandidate{
+					key:   "import_playbook",
+					value: val,
+				})
+			}
 		}
-		switch typed := raw.(type) {
-		case map[string]any:
-			roleName := strings.TrimSpace(stringValue(typed["name"]))
-			if roleName == "" {
-				roleName = strings.TrimSpace(stringValue(typed["role"]))
-			}
-			if roleName != "" {
+	case []map[string]any:
+		for _, row := range typed {
+			val := strings.TrimSpace(firstNonEmptyString(
+				stringValue(row["import_playbook"]),
+				stringValue(row["source_ref"]),
+				stringValue(row["path"]),
+				stringValue(row["value"]),
+				stringValue(row["name"]),
+			))
+			if val != "" {
 				candidates = append(candidates, ansibleRoleCandidate{
-					key:      modKey,
-					roleName: roleName,
-					value:    roleName,
+					key:   "import_playbook",
+					value: val,
 				})
 			}
-		case string:
-			roleName := strings.TrimSpace(typed)
-			if roleName != "" {
-				candidates = append(candidates, ansibleRoleCandidate{
-					key:      modKey,
-					roleName: roleName,
-					value:    roleName,
-				})
+		}
+	case []any:
+		for _, item := range typed {
+			switch elem := item.(type) {
+			case string:
+				if val := strings.TrimSpace(elem); val != "" {
+					candidates = append(candidates, ansibleRoleCandidate{
+						key:   "import_playbook",
+						value: val,
+					})
+				}
+			case map[string]any:
+				val := strings.TrimSpace(firstNonEmptyString(
+					stringValue(elem["import_playbook"]),
+					stringValue(elem["source_ref"]),
+					stringValue(elem["path"]),
+					stringValue(elem["value"]),
+					stringValue(elem["name"]),
+				))
+				if val != "" {
+					candidates = append(candidates, ansibleRoleCandidate{
+						key:   "import_playbook",
+						value: val,
+					})
+				}
 			}
 		}
 	}
 	return candidates
+}
+
+func ansibleAnyMapSlice(raw any) []map[string]any {
+	switch typed := raw.(type) {
+	case []map[string]any:
+		return typed
+	case []any:
+		out := make([]map[string]any, 0, len(typed))
+		for _, item := range typed {
+			if row, ok := item.(map[string]any); ok {
+				out = append(out, row)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func isExplicitGitRoleRef(value string) bool {
@@ -259,38 +411,6 @@ func uniqueAnsibleCandidates(candidates []ansibleRoleCandidate) []ansibleRoleCan
 	return result
 }
 
-func classifyAnsibleEvidenceSource(filePath, content string) ansibleSourceClass {
-	lower := strings.ToLower(filepath.ToSlash(filePath))
-	if lower == "" {
-		return ansibleSourceNone
-	}
-
-	switch {
-	case strings.Contains(lower, "/inventories/"),
-		strings.Contains(lower, "/inventory/"),
-		strings.HasPrefix(lower, "inventories/"),
-		strings.HasPrefix(lower, "inventory/"),
-		strings.Contains(lower, "/group_vars/"),
-		strings.Contains(lower, "/host_vars/"),
-		strings.HasPrefix(lower, "group_vars/"),
-		strings.HasPrefix(lower, "host_vars/"):
-		return ansibleSourceVarsOrInventory
-	case strings.Contains(lower, "/roles/"), strings.HasPrefix(lower, "roles/"):
-		return ansibleSourceRole
-	case strings.Contains(lower, "/playbooks/"), strings.HasPrefix(lower, "playbooks/"):
-		return ansibleSourcePlaybook
-	}
-
-	lowerBase := strings.ToLower(filepath.Base(lower))
-	if lowerBase == "site.yml" || lowerBase == "site.yaml" {
-		return ansibleSourcePlaybook
-	}
-	if ansiblePlaybookLikeContent(content) {
-		return ansibleSourcePlaybook
-	}
-	return ansibleSourceNone
-}
-
 func isAnsibleArtifact(artifactType, filePath string) bool {
 	lower := strings.ToLower(filepath.ToSlash(filePath))
 	if !strings.HasSuffix(lower, ".yml") && !strings.HasSuffix(lower, ".yaml") {
@@ -308,80 +428,4 @@ func isAnsibleArtifact(artifactType, filePath string) bool {
 		}
 	}
 	return false
-}
-
-func isNonAnsibleYAMLDocument(document any) bool {
-	doc, ok := document.(map[string]any)
-	if !ok {
-		return false
-	}
-	if _, hasCFN := doc["AWSTemplateFormatVersion"]; hasCFN {
-		return true
-	}
-	if _, hasResources := doc["Resources"]; hasResources {
-		if _, hasTransform := doc["Transform"]; hasTransform {
-			return true
-		}
-		if _, hasOutputs := doc["Outputs"]; hasOutputs {
-			return true
-		}
-		if _, hasParams := doc["Parameters"]; hasParams {
-			return true
-		}
-	}
-	if apiVersion, hasAPI := doc["apiVersion"]; hasAPI {
-		if apiStr, ok := apiVersion.(string); ok && strings.HasPrefix(strings.TrimSpace(apiStr), "kustomize.config.k8s.io/") {
-			return true
-		}
-		if _, hasKind := doc["kind"]; hasKind {
-			return true
-		}
-	}
-	if kind, _ := doc["kind"].(string); strings.EqualFold(strings.TrimSpace(kind), "Kustomization") {
-		return true
-	}
-	if services, hasServices := doc["services"].(map[string]any); hasServices {
-		if _, hasVersion := doc["version"]; hasVersion {
-			return true
-		}
-		for _, svcRaw := range services {
-			svc, ok := svcRaw.(map[string]any)
-			if !ok {
-				continue
-			}
-			for _, k := range []string{"image", "build", "ports", "volumes", "environment", "depends_on", "command", "entrypoint", "container_name", "restart", "networks", "deploy", "env_file", "expose", "profiles"} {
-				if _, ok := svc[k]; ok {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func parseAnsibleDocuments(content string) []any {
-	decoder := yaml.NewDecoder(strings.NewReader(content))
-	documents := make([]any, 0)
-	for {
-		var document any
-		err := decoder.Decode(&document)
-		if err == io.EOF {
-			return documents
-		}
-		if err != nil {
-			return documents
-		}
-		if document == nil {
-			continue
-		}
-		documents = append(documents, document)
-	}
-}
-
-func ansiblePlaybookLikeContent(content string) bool {
-	lowered := strings.ToLower(content)
-	return strings.Contains(lowered, "hosts:") ||
-		strings.Contains(lowered, "roles:") ||
-		strings.Contains(lowered, "tasks:") ||
-		strings.Contains(lowered, "import_playbook:")
 }

@@ -67,6 +67,7 @@ Every file in `docs/internal/design/` must belong to one of three categories:
 | Repo ecosystem | [eshu-ecosystem-repository-migration.md](design/eshu-ecosystem-repository-migration.md) | Satellite repository extraction and deployment boundary contract. |
 | Ecosystem scaling | [ecosystem-scaling-architecture.md](design/ecosystem-scaling-architecture.md) | ADR-007: scaling boundaries for collectors, parsers, three-tier reducers, storage writers, and repo governance. |
 | Reducer SDK | [reducer-sdk-v1alpha1-spec.md](design/reducer-sdk-v1alpha1-spec.md) | Gated Tier-3 NDJSON reducer plugin protocol, ReducerGrant, sandbox quotas, and GA unlock criteria. |
+| IaC fact cutover | [iac-fact-schema-cutover-contract.md](design/iac-fact-schema-cutover-contract.md) | Canonical `iac.*` fact schema contract and parity gates for retiring raw IaC parsers from `go/internal/relationships/`. |
 | Naming conventions | [naming-remediation.md](design/naming-remediation.md) | Cross-package naming and stutter-prevention rules. |
 | Logging & signals | [observability-standards.md](design/observability-standards.md) | Cross-service structured logging and signal standards. |
 

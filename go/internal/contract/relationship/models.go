@@ -91,6 +91,14 @@ const (
 	EvidenceKindKustomizeImage EvidenceKind = "KUSTOMIZE_IMAGE_REFERENCE"
 	// EvidenceKindAnsibleRoleReference is an Ansible playbook role reference.
 	EvidenceKindAnsibleRoleReference EvidenceKind = "ANSIBLE_ROLE_REFERENCE"
+	// EvidenceKindCloudFormationTemplateURL is a CloudFormation resource
+	// TemplateURL reference (for example AWS::CloudFormation::Stack or
+	// AWS::Serverless::Application) pointing at a template-owning repository.
+	EvidenceKindCloudFormationTemplateURL EvidenceKind = "CLOUDFORMATION_TEMPLATE_URL"
+	// EvidenceKindCloudFormationCrossStackImport is a CloudFormation
+	// Fn::ImportValue cross-stack import resolved to the unique exporting
+	// repository via cloudformation_cross_stack_exports.
+	EvidenceKindCloudFormationCrossStackImport EvidenceKind = "CLOUDFORMATION_CROSS_STACK_IMPORT"
 	// EvidenceKindPackerAnsiblePlaybook is a Packer ansible provisioner
 	// playbook_file or role_paths reference pointing at an Ansible repository.
 	EvidenceKindPackerAnsiblePlaybook EvidenceKind = "PACKER_ANSIBLE_PLAYBOOK"

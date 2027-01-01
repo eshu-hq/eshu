@@ -1225,11 +1225,15 @@ func TestDiscoverAnsibleRoleReferenceEvidenceIncludesResolvedMetadata(t *testing
 			Payload: map[string]any{
 				"artifact_type": "ansible_playbook",
 				"relative_path": "playbooks/site.yml",
-				"content": `- hosts: all
-  roles:
-    - role: payments-service
-      src: git+https://github.com/myorg/payments-service.git
-`,
+				"parsed_file_data": map[string]any{
+					"ansible_role_references": []any{
+						map[string]any{
+							"reference_key": "roles",
+							"role_name":     "payments-service",
+							"source_ref":    "git+https://github.com/myorg/payments-service.git",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -2635,9 +2639,9 @@ spec:
 		},
 	}
 
-	idx := buildEvidenceContentIndex([]facts.Envelope{tombstonedConfigFile})
+	idx, _, _ := buildEvidenceIndexes([]facts.Envelope{tombstonedConfigFile})
 	if len(idx) != 0 {
-		t.Fatalf("buildEvidenceContentIndex(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
+		t.Fatalf("buildEvidenceIndexes(tombstone) indexed %d repos, want 0: %+v", len(idx), idx)
 	}
 
 	got := DiscoverEvidence([]facts.Envelope{liveAppSet, tombstonedConfigFile}, catalog)
