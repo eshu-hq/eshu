@@ -1,5 +1,5 @@
-github.com/eshu-hq/eshu-sdk/collector v0.6.0 h1:uxjHkDTFZrvGgcxhrumPE6xzvWpPuPcO/h89bg7xTjw=
-github.com/eshu-hq/eshu-sdk/collector v0.6.0/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
+github.com/eshu-hq/eshu-sdk/collector v0.6.1 h1:0lzF76dvf3vSEQd7iadLAoJEjJwJ/dvvd+wJpR8x/Lw=
+github.com/eshu-hq/eshu-sdk/collector v0.6.1/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
 github.com/eshu-hq/eshu-sdk/factschema v0.4.0 h1:jCDYZlXPYv5eSgh/9gQyVYlLaq1OnXQRGxVYlsFi3fY=
 github.com/eshu-hq/eshu-sdk/factschema v0.4.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
