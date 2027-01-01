@@ -14,20 +14,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
-	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // Local copies of the reducer-root test helpers this family's tests used before
 // the move (issue #6061). Go test files cannot share unexported symbols across a
 // package boundary, so each helper the moved tests still need is duplicated here
 // verbatim rather than exported from the root for test-only use.
-
-// anyToString forwards to [payloadcore.AnyToString] so the moved tests keep
-// their pre-move call sites unchanged.
-func anyToString(v any) string {
-	return payloadcore.AnyToString(v)
-}
 
 // cloudResourceUID forwards to [cloudjoin.CloudResourceUID] so the moved tests
 // keep their pre-move call sites unchanged.
@@ -68,23 +60,6 @@ type stubFactLoader struct {
 func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Envelope, error) {
 	f.calls++
 	return f.envelopes, nil
-}
-
-// recordingGraphProjectionPhasePublisher captures the readiness publications the
-// handler emits so a test can assert the keyspace and phase it published.
-type recordingGraphProjectionPhasePublisher struct {
-	calls [][]readiness.PhaseState
-	err   error
-}
-
-func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(
-	_ context.Context,
-	rows []readiness.PhaseState,
-) error {
-	cloned := make([]readiness.PhaseState, len(rows))
-	copy(cloned, rows)
-	r.calls = append(r.calls, cloned)
-	return r.err
 }
 
 // fakeProjectedSourceLedger is a call-recording [reducercontract.ProjectedSourceLedger]

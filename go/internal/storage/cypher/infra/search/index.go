@@ -37,10 +37,8 @@ func IndexState(ctx context.Context, runner Runner) (string, error) {
 // predicates read). The read cutover's readiness probe (#7245 PR-2) uses it
 // instead of CountUnkeyed: a node that holds none of those fields can never
 // match a non-empty search, so the index cannot lose it. Such nodes are
-// written today by the posture and identity writers that MERGE an infra node
-// by uid without the key clause (ec2_block_device_kms_posture_node_writer.go,
-// ec2_internet_exposure_node_writer.go, ec2_instance_identity_node_writer.go,
-// s3_internet_exposure_node_writer.go, rds_posture_node_writer.go, and the
+// written today by the remaining posture writer that MERGEs an infra node
+// by uid without the key clause (ec2_internet_exposure_node_writer.go and the
 // KustomizeOverlay base_refs write in canonical_kustomize_edges.go) when they
 // run before the canonical upsert. CountUnkeyed keeps counting every node
 // without a flag. A field counts when it is not null, whatever its type, so

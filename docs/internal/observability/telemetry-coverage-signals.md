@@ -36,18 +36,18 @@ the right name when adding a new stage.
 | reducer.cloudflare_resource_materialization | go/internal/telemetry/contract.go | `eshu_dp_cloudflare_matched_origins_total`, `eshu_dp_cloudflare_unresolved_origin_targets_total`, `eshu_dp_cloudflare_origin_bypass_findings_total` | span reducer |
 | reducer.gcp_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_gcp_relationship_edges_total` | span reducer |
 | reducer.observability_coverage_materialization | go/internal/telemetry/contract.go | `eshu_dp_observability_coverage_edges_total` | span reducer |
-| reducer.iam_can_assume_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_assume_edges_total` | span reducer |
+| reducer.iam_can_assume_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.kubernetes_correlation_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_correlation_edges_total` | span reducer |
 | reducer.kubernetes_topology_materialization | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_topology_writes_total` | span reducer |
 | reducer.crossplane_satisfied_by_materialization | go/internal/telemetry/contract.go | `eshu_dp_crossplane_satisfied_by_edges_total` | span reducer |
 | reducer.s3_logs_to_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
-| reducer.rds_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
-| reducer.ec2_instance_identity_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
+| reducer.rds_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
+| reducer.ec2_instance_identity_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.ec2_uses_profile_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.iam_instance_profile_role_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.ec2_internet_exposure_materialization | go/internal/telemetry/contract.go | `eshu_dp_ec2_internet_exposure_decisions_total` | span reducer |
 | reducer.ec2_block_device_kms_posture_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
-| reducer.s3_internet_exposure_materialization | go/internal/telemetry/contract.go | `eshu_dp_s3_internet_exposure_decisions_total` | span reducer |
+| reducer.s3_internet_exposure_materialization | go/internal/telemetry/contract.go | `eshu_dp_rule_pack_outputs_total` | span reducer |
 | reducer.security_group_reachability_materialization | go/internal/telemetry/contract.go | `eshu_dp_security_group_reachability_edges_total` | span reducer |
 | reducer.iam_escalation_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_escalation_edges_total` | span reducer |
 | reducer.iam_can_perform_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_perform_edges_total` | span reducer |

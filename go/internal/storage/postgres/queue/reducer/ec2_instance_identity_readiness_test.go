@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	ec2instance "github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -152,7 +152,7 @@ func TestReducerConflictBlockageReportsEC2InstanceIdentityReadiness(t *testing.T
 
 // ec2InstanceIdentityNodesNotReadyTestError stands in for the handler's
 // ec2InstanceIdentityNodesNotReadyError: a retryable readiness-gate miss that
-// self-classifies with ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass.
+// self-classifies with readiness.EC2InstanceIdentityNodesNotReadyFailureClass.
 // The queue must defer it without consuming the retry budget, mirroring the
 // GCP-relationship / kubernetes-correlation / secrets-IAM non-counting
 // contracts, so an in-handler readiness miss can never dead-letter a
@@ -167,14 +167,14 @@ func (ec2InstanceIdentityNodesNotReadyTestError) Error() string {
 func (ec2InstanceIdentityNodesNotReadyTestError) Retryable() bool { return true }
 
 func (ec2InstanceIdentityNodesNotReadyTestError) FailureClass() string {
-	return ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass
+	return readiness.EC2InstanceIdentityNodesNotReadyFailureClass
 }
 
 // TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget
 // proves the Go retry classifier treats an EC2 instance identity readiness
 // miss as non-counting: even at an attempt count far past MaxAttempts, Fail
 // re-queues the row as retrying rather than dead-lettering it. This fails red
-// without ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass registered in
+// without readiness.EC2InstanceIdentityNodesNotReadyFailureClass registered in
 // nonCountingReducerRetryFailureClasses, in which case Fail would dead-letter
 // instead of deferring.
 func TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget(t *testing.T) {
@@ -224,7 +224,7 @@ func TestReducerQueueFailDefersEC2InstanceIdentityReadinessPastAttemptBudget(t *
 			t.Fatalf("deferred retry query missing %q:\n%s", want, query)
 		}
 	}
-	if got, want := database.queries[0].args[1], ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass; got != want {
+	if got, want := database.queries[0].args[1], readiness.EC2InstanceIdentityNodesNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
 	// #10876: a parked readiness wait returns on the 10-minute backstop, not

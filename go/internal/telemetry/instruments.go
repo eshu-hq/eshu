@@ -1184,14 +1184,6 @@ type Instruments struct {
 	// #5476), by read: active, delta_base (#10094), or composition (#13482).
 	// Bounds visibility into fan-out size without per-scope cardinality.
 	CrossplaneRedrivePagesProcessed metric.Int64Counter
-	// SecurityGroupEndpointNodes counts canonical CidrBlock and PrefixList graph
-	// nodes committed by the security-group endpoint materialization reducer
-	// (issue #1135 PR2a). Label: endpoint_kind (cidr_block / prefix_list). It lets
-	// an operator see how many network-reachability endpoint nodes one generation
-	// committed — the substrate the later ALLOWS_INGRESS/EGRESS edge slice resolves
-	// against — and spot a generation that produced zero endpoints (every rule
-	// named a referenced group, or had an unparseable CIDR) at 3 AM.
-	SecurityGroupEndpointNodes metric.Int64Counter
 	// SecurityGroupReachabilityRuleNodes counts canonical :SecurityGroupRule graph
 	// nodes committed by the network-reachability edge projection (issue #1135
 	// PR2b, Option D). No label: it is the port-precise rule-node throughput for
@@ -1857,10 +1849,9 @@ type Instruments struct {
 	CrossScopeOwnershipContendedRows metric.Int64Counter
 	// LockOnlyGateLockedRows counts #5062/#5101 graphowner LockOnlyGate rows
 	// written under the per-uid advisory-lock critical section (RDS/EC2/S3
-	// posture and internet-exposure property writers, and the EC2 instance
-	// identity writer). Labels: family (rds_posture / ec2_internet_exposure /
-	// generic_node_property / s3_internet_exposure /
-	// ec2_instance_identity / indirect_exposure / cloudflare_node_properties). This is the operator-facing volume signal
+	// posture and internet-exposure property writers). Labels: family
+	// (ec2_internet_exposure / generic_node_property / indirect_exposure /
+	// cloudflare_node_properties). This is the operator-facing volume signal
 	// LockOnlyGate had no metric for before #5101 — how much lock-only gating
 	// traffic each posture/exposure writer is doing, alongside the pre-existing
 	// "slow lock wait" structured log.
@@ -2193,16 +2184,6 @@ type Instruments struct {
 	// applied_routing / live_routing / routing). It never labels incident ids,
 	// service names, PagerDuty object ids, Jira keys, commits, PRs, or image refs.
 	IncidentRoutingEvidence metric.Int64Counter
-	// IAMCanAssumeEdges counts IAM CAN_ASSUME trust-graph edge projection
-	// outcomes (issue #1134 PR2). Labels: principal_kind (role / user — the
-	// resolved assuming-principal node type) and resolution_mode (arn). It counts
-	// only materialized edges; external, AWS-service, wildcard, account-root, and
-	// unscanned assume-principals never produce an edge and are surfaced by the
-	// "iam can-assume materialization completed" completion log's skip tally
-	// instead. Lets an operator answer "which assuming-principal kind is
-	// materializing CAN_ASSUME edges, and did a generation produce zero?" at
-	// 3 AM.
-	IAMCanAssumeEdges metric.Int64Counter
 	// AWSCloudImageEdges counts AWS cloud-image edge projection outcomes (issue
 	// #5450). Label: resolution_mode (container_image_digest — the only
 	// resolution path, an exact registry+repository@digest reference). It
@@ -2329,16 +2310,6 @@ type Instruments struct {
 	// (missing_identity / tombstone). Missing identities are counted and logged,
 	// never fabricated.
 	EC2InternetExposureSkipped metric.Int64Counter
-	// S3InternetExposureDecisions counts S3 internet-exposure node-property
-	// decisions derived from s3_bucket_posture (issue #1232). Labels: outcome
-	// (exposed / not_exposed / unknown) and reason. Unknown preserves partial or
-	// absent evidence instead of converting it into a safe false.
-	S3InternetExposureDecisions metric.Int64Counter
-	// S3InternetExposureSkipped counts s3_bucket_posture facts that could not
-	// attach to an existing S3 CloudResource node. Label: skip_reason
-	// (source_unresolved). Missing bucket nodes are counted and logged, never
-	// fabricated.
-	S3InternetExposureSkipped metric.Int64Counter
 	// AWSScanStatusStaleFence counts AWS scan-status rejections caused by a
 	// stale fencing token, labeled by service, account, region, and the
 	// operation (start, observe, commit) that was rejected. Operators read
@@ -5816,14 +5787,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register CrossplaneRedrivePagesProcessed counter: %w", err)
 	}
 
-	inst.SecurityGroupEndpointNodes, err = meter.Int64Counter(
-		"eshu_dp_security_group_endpoint_nodes_total",
-		metric.WithDescription("Total canonical CidrBlock and PrefixList graph nodes committed by endpoint kind"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register SecurityGroupEndpointNodes counter: %w", err)
-	}
-
 	inst.SecurityGroupReachabilityRuleNodes, err = meter.Int64Counter(
 		"eshu_dp_security_group_reachability_rule_nodes_total",
 		metric.WithDescription("Total canonical SecurityGroupRule graph nodes committed by the network-reachability edge projection"),
@@ -6622,14 +6585,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register IncidentRoutingEvidence counter: %w", err)
 	}
 
-	inst.IAMCanAssumeEdges, err = meter.Int64Counter(
-		"eshu_dp_iam_can_assume_edges_total",
-		metric.WithDescription("Total IAM CAN_ASSUME trust-graph edge projection outcomes by principal_kind (role/user) and resolution_mode (arn)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register IAMCanAssumeEdges counter: %w", err)
-	}
-
 	inst.AWSCloudImageEdges, err = meter.Int64Counter(
 		"eshu_dp_aws_cloud_image_edges_total",
 		metric.WithDescription("Total AWS cloud-image (CloudResource -> ContainerImage) edge projection outcomes by resolution_mode (container_image_digest)"),
@@ -6789,22 +6744,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register EC2InternetExposureSkipped counter: %w", err)
-	}
-
-	inst.S3InternetExposureDecisions, err = meter.Int64Counter(
-		"eshu_dp_s3_internet_exposure_decisions_total",
-		metric.WithDescription("Total S3 internet-exposure posture decisions by outcome and reason"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register S3InternetExposureDecisions counter: %w", err)
-	}
-
-	inst.S3InternetExposureSkipped, err = meter.Int64Counter(
-		"eshu_dp_s3_internet_exposure_skipped_total",
-		metric.WithDescription("Total s3_bucket_posture facts skipped by the S3 internet-exposure projection by skip_reason (source_unresolved)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register S3InternetExposureSkipped counter: %w", err)
 	}
 
 	inst.CorrelationUnmanagedDetected, err = meter.Int64Counter(
@@ -9830,18 +9769,6 @@ func AttrCoverageSignal(v string) attribute.KeyValue {
 // coverage COVERS edge projection counter (arn / bare_id / correlation_anchor).
 func AttrResolutionMode(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionResolutionMode, v)
-}
-
-// AttrPrincipalKind returns a principal_kind attribute for the IAM CAN_ASSUME
-// edge projection counter (role / user).
-func AttrPrincipalKind(v string) attribute.KeyValue {
-	return attribute.String(MetricDimensionPrincipalKind, v)
-}
-
-// AttrEndpointKind returns an endpoint_kind attribute for the security-group
-// endpoint node materialization counter (cidr_block / prefix_list).
-func AttrEndpointKind(v string) attribute.KeyValue {
-	return attribute.String(MetricDimensionEndpointKind, v)
 }
 
 // AttrDriftKind returns a drift_kind attribute for drift-classification

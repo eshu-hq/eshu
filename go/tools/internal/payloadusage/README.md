@@ -55,7 +55,7 @@ hand-maintained list of field names. Concretely:
    (`resource, err := decodeAWSResource(env)`). Second, a read inside a helper
    whose parameter is typed with the qualified struct name — the decoded struct
    passed BY VALUE (for example `func deriveDecision(posture awsv1.S3BucketPosture)`
-   in `s3_internet_exposure_rows.go`); several AWS/IAM/security-group handlers
+   in a helper typed with the seam struct); several AWS/IAM/security-group handlers
    thread the decoded struct through one or two derivation helpers rather than
    reading every field at the decode call site. Third, a wrapper-mediated read
    `wrapper.<seamField>.<StructField>`, where a decoded value is stored in a

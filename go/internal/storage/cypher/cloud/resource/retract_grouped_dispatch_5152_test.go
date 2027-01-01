@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	ec2leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
-	rdsleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/rds"
-	s3leaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/s3"
 	azureleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcpleaf "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	codeevidencewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
@@ -111,26 +109,6 @@ func TestNonUIDRetractsRouteThroughAutocommitExecute(t *testing.T) {
 		w := obswriter.NewObservabilityCoverageEdgeWriter(rec, 0)
 		if err := w.RetractObservabilityCoverageEdges(context.Background(), scopeIDs, gen, src); err != nil {
 			t.Fatalf("RetractObservabilityCoverageEdges: %v", err)
-		}
-		assertAutocommitRoute(t, rec)
-	})
-
-	t.Run("rds-posture-nodes", func(t *testing.T) {
-		t.Parallel()
-		rec := &dispatchRouteRecorder{}
-		w := rdsleaf.NewRDSPostureNodeWriter(rec, &echoingPostureExistenceReader{}, 0)
-		if err := w.RetractRDSPostureNodes(context.Background(), scopeIDs, gen, src); err != nil {
-			t.Fatalf("RetractRDSPostureNodes: %v", err)
-		}
-		assertAutocommitRoute(t, rec)
-	})
-
-	t.Run("s3-internet-exposure-nodes", func(t *testing.T) {
-		t.Parallel()
-		rec := &dispatchRouteRecorder{}
-		w := s3leaf.NewS3InternetExposureNodeWriter(rec, &echoingPostureExistenceReader{}, 0)
-		if err := w.RetractS3InternetExposureNodes(context.Background(), scopeIDs, gen, src); err != nil {
-			t.Fatalf("RetractS3InternetExposureNodes: %v", err)
 		}
 		assertAutocommitRoute(t, rec)
 	})

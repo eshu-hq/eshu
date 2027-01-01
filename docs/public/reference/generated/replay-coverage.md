@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the replay coverage manifest and the source-of-truth registries; it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 547/549 surfaces satisfied (99.64%)** — mode: blocking.
+**Overall: 547/551 surfaces satisfied (99.27%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -19,9 +19,9 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Projections (cost/ordering) | 37 | 37 | 100.00% | 0 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
-| Retractable node types (delta) | 117 | 118 | 99.15% | 1 | 0 | 1 |
+| Retractable node types (delta) | 117 | 120 | 97.50% | 3 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **547** | **549** | **99.64%** | **2** | **0** | **38** |
+| **Total** | **547** | **551** | **99.27%** | **4** | **0** | **38** |
 
 ## Coverage by scenario type
 
@@ -30,7 +30,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | baseline | 289 | 289 | 100.00% | 0 | 0 | 28 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
-| delta_tombstone | 209 | 211 | 99.05% | 2 | 0 | 1 |
+| delta_tombstone | 209 | 213 | 98.12% | 4 | 0 | 1 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
 | ordering | 3 | 3 | 100.00% | 0 | 0 | 0 |
 
@@ -44,15 +44,17 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 ## Gaps — surfaces still needing a replay scenario
 
-2 surface(s) uncovered or unresolved:
+4 surface(s) uncovered or unresolved:
 
 ### Retractable edge types (delta) (1)
 
 - `retractable_edge:DERIVED_OWNED_BY` (delta_tombstone)
 
-### Retractable node types (delta) (1)
+### Retractable node types (delta) (3)
 
+- `retractable_node:CidrBlock` (delta_tombstone)
 - `retractable_node:ExternalPrincipal` (delta_tombstone)
+- `retractable_node:PrefixList` (delta_tombstone)
 
 ## Covered surfaces (547)
 

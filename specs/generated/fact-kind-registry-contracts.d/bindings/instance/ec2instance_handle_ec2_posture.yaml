@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/aws/ec2/instance
 symbol: Handle
 kinds:
     - ec2_instance_posture
-declaration: go/internal/reducer/aws/ec2/instance/fact_bindings.go:18
+declaration: go/internal/reducer/aws/ec2/instance/fact_bindings.go:10

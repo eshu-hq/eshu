@@ -48,10 +48,11 @@ flowchart LR
 | `outputs` | `node`, `edge`, `node_properties`, or `finding` templates a `derive` rule emits. |
 | `retraction` | The key a later run uses to retract what this run wrote. |
 
-Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`) and then
-apply a chain from the closed normalizer set: `trim`, `lower`, `upper`,
-`arn_tail`, `strip_prefix`, `strip_suffix`, `regex_extract`. Regexes must be valid RE2 and
-anchored with `^` and `$` around the whole pattern.
+Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`,
+`join_list`, `map_kv`) and then apply a chain from the closed normalizer set:
+`trim`, `lower`, `upper`, `arn_tail`, `strip_prefix`, `strip_suffix`,
+`regex_extract`, `cidr_canonical`. Regexes must be valid RE2 and anchored with
+`^` and `$` around the whole pattern.
 
 ## Exported surface
 

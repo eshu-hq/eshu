@@ -59,10 +59,9 @@ type parsedGoFile struct {
 //     regardless of which file declares the helper or how many call frames
 //     separate it from the original decode call. This covers the real
 //     handler pattern where a decoded struct is passed by value into one or
-//     more derivation helpers (s3_internet_exposure_rows.go is the reference
-//     case: deriveS3InternetExposureDecision and deriveS3PublicPolicyDecision
-//     both take awsv1.S3BucketPosture as a plain parameter, not a decode call
-//     result).
+//     more derivation helpers (the S3 internet-exposure decision helpers were
+//     the original reference case: they took awsv1.S3BucketPosture as a plain
+//     parameter, not a decode call result).
 //  3. Wrapper-mediated: a handler stores the decoded struct in a WRAPPER
 //     struct field typed as the seam struct (`iamPermissionStatement.permission
 //     iamv1.Permission`, `secretsIAMPrincipal.decoded iamv1.Principal`) and

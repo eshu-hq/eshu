@@ -109,39 +109,3 @@ func TestIndexListenerRouteToTGMatchesRuleARN(t *testing.T) {
 		t.Fatalf("routesByListener = %+v, want 1 hop with ruleUID=%q", hops, ruleUID)
 	}
 }
-
-func TestExtractS3InternetExposureRowsSortsByUIDAscending(t *testing.T) {
-	t.Parallel()
-
-	acct, region := "123456789012", "us-east-1"
-	resources := []facts.Envelope{
-		s3BucketResourceEnvelope(acct, region, "a-bucket"),
-		s3BucketResourceEnvelope(acct, region, "z-bucket"),
-	}
-	postures := []facts.Envelope{
-		s3InternetExposurePostureEnvelope("f-a", acct, region, "a-bucket", map[string]any{
-			"public_access_block_enabled": false,
-			"policy_allows_public_access": true,
-		}),
-		s3InternetExposurePostureEnvelope("f-z", acct, region, "z-bucket", map[string]any{
-			"public_access_block_enabled": false,
-			"policy_allows_public_access": true,
-		}),
-	}
-	rows, _, _, err := ExtractS3InternetExposureRows(resources, postures)
-	if err != nil {
-		t.Fatalf("ExtractS3InternetExposureRows: %v", err)
-	}
-	if len(rows) != 2 {
-		t.Fatalf("len(rows) = %d, want 2", len(rows))
-	}
-	uidA := s3BucketUID(acct, region, "a-bucket")
-	uidZ := s3BucketUID(acct, region, "z-bucket")
-	wantFirst, wantSecond := uidA, uidZ
-	if uidZ < uidA {
-		wantFirst, wantSecond = uidZ, uidA
-	}
-	if rows[0]["uid"] != wantFirst || rows[1]["uid"] != wantSecond {
-		t.Fatalf("row uid order = [%v, %v], want [%s, %s]", rows[0]["uid"], rows[1]["uid"], wantFirst, wantSecond)
-	}
-}

@@ -51,8 +51,9 @@
 //     over two in-package fixture rows through a
 //     [storage/cypher.InstrumentedExecutor].
 //   - rds_posture_materialization (rds_posture_cost_test.go) drives
-//     [storage/cypher.RDSPostureNodeWriter.WriteRDSPostureNodes] over two
-//     in-package fixture rows through a [storage/cypher.InstrumentedExecutor].
+//     [storage/cypher/generic.GenericNodePropertyWriter.WriteNodeProperties]
+//     over two in-package fixture rows through a
+//     [storage/cypher.InstrumentedExecutor].
 //   - s3_external_principal_grant_materialization
 //     (s3_external_principal_grant_cost_test.go) drives
 //     [storage/cypher/generic.GenericNodeWriter] +
@@ -60,7 +61,7 @@
 //     rows through a [storage/cypher.InstrumentedExecutor].
 //   - s3_internet_exposure_materialization (s3_internet_exposure_cost_test.go)
 //     drives
-//     [storage/cypher.S3InternetExposureNodeWriter.WriteS3InternetExposureNodes]
+//     [storage/cypher/generic.GenericNodePropertyWriter.WriteNodeProperties]
 //     over two in-package fixture rows through a
 //     [storage/cypher.InstrumentedExecutor].
 //   - secrets_iam_trust_chain (secrets_iam_graph_cost_test.go) drives

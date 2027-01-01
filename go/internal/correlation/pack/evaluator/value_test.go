@@ -49,6 +49,13 @@ func TestNormalizers(t *testing.T) {
 		{"Inf is not a scalar", pack.Expr{Ref: "v"}, env{"v": math.Inf(1)}, "", false},
 		{"list is not a scalar", pack.Expr{Ref: "v"}, env{"v": []any{"a"}}, "", false},
 		{"nil is not a scalar", pack.Expr{Ref: "v"}, env{"v": nil}, "", false},
+		{"cidr_canonical masks ipv4 host bits", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "10.1.2.3/8"}, "10.0.0.0/8", true},
+		{"cidr_canonical lowercases ipv6", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "2001:DB8::1/32"}, "2001:db8::/32", true},
+		{"cidr_canonical rejects garbage", pack.Expr{Ref: "v", Normalize: []pack.Normalizer{{Op: pack.NormCIDRCanonical}}}, env{"v": "not-a-cidr"}, "", false},
+		{"join_list sorts unique trimmed values", pack.Expr{JoinList: "v"}, env{"v": []any{"b", "a", "b", "  "}}, "a,b", true},
+		{"join_list empty is missing", pack.Expr{JoinList: "v"}, env{"v": []any{}}, "", false},
+		{"map_kv sorts key=value pairs", pack.Expr{MapKV: "v"}, env{"v": map[string]any{"tls": "1.2", "ssl": "1"}}, "ssl=1,tls=1.2", true},
+		{"map_kv absent is missing", pack.Expr{MapKV: "v"}, env{}, "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

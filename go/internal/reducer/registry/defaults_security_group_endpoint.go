@@ -13,18 +13,9 @@ import (
 // without a node writer would silently drop every aws_security_group_rule
 // endpoint before it reached the graph — so the registration is gated on both
 // dependencies, mirroring the AWS resource and Kubernetes workload node domains.
-func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader == nil || handlers.SecurityGroupEndpointNodeWriter == nil {
-		return definitions
-	}
-	endpoints := group.CidrMaterializationDomainDefinition()
-	endpoints.Handler = group.SecurityGroupCidrMaterializationHandler{
-		FactLoader:     handlers.FactLoader,
-		NodeWriter:     handlers.SecurityGroupEndpointNodeWriter,
-		PhasePublisher: handlers.GraphProjectionPhasePublisher,
-		Instruments:    handlers.Instruments,
-	}
-	return append(definitions, endpoints)
+func appendSecurityGroupEndpointDomain(definitions []DomainDefinition, _ DefaultHandlers) []DomainDefinition {
+	// security_group_cidr now registers through appendRulePackDomains.
+	return definitions
 }
 
 // appendSecurityGroupReachabilityDomains registers the additive :SecurityGroupRule

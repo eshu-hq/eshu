@@ -32,6 +32,7 @@ func appendRulePackDomains(definitions []DomainDefinition, handlers DefaultHandl
 			AdmissionWriter:      handlers.AdmissionDecisionWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
 			PriorGenerationCheck: handlers.PriorGenerationCheck,
+			PhasePublisher:       handlers.RulePackPhasePublisher,
 			Tracer:               handlers.Tracer,
 			Instruments:          handlers.Instruments,
 		}

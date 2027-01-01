@@ -162,6 +162,9 @@ retractable_node_types:
   - CloudSecurityFinding
   # external principal nodes materialized by declarative rule pack (eshu-hq/eshu#13750)
   - ExternalPrincipal
+  # security-group CIDR and prefix-list endpoint nodes materialized by declarative rule pack
+  - CidrBlock
+  - PrefixList
   # jira work items and documentation documents (eshu-hq/eshu#12263)
   - DocumentationDocument
   - WorkItem

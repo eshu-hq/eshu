@@ -118,6 +118,8 @@ func mapPackRuleKind(k pack.RuleKind) (RuleKind, error) {
 		return RuleKindExtractKey, nil
 	case pack.RuleKindMatch:
 		return RuleKindMatch, nil
+	case pack.RuleKindRollup:
+		return RuleKindRollup, nil
 	case pack.RuleKindAdmit:
 		return RuleKindAdmit, nil
 	case pack.RuleKindDerive:

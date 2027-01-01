@@ -127,7 +127,6 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 	// five families #6181 named by inspection.
 	"WriteIAMCanPerformEdges": "iam_can_perform",
 	"WriteIAMBroadGrants":     "iam_broad_grant",
-	"WriteIAMCanAssumeEdges":  "iam_can_assume",
 	"WriteIAMEscalationEdges": "iam_escalation",
 
 	// AWS resource / relationship materialization.
@@ -232,6 +231,7 @@ var directMaterializedEdgeFamilyByPort = map[string]string{
 // coverage and family-registry lockstep continue covering them end to end.
 var rulePackDirectMaterializedEdgeFamilies = []string{
 	"ec2_uses_profile",
+	"iam_can_assume",
 	"iam_instance_profile_role",
 	"s3_external_principal_grant",
 	"s3_logs_to",
@@ -280,14 +280,9 @@ var directMaterializedEdgeNodeOnlyPorts = map[string]string{
 	"WriteVaultPolicyNodes":                   "SecretsIAMVaultPolicy",
 	"WriteSecretMetadataPathNodes":            "SecretsIAMSecretMetadataPath",
 	"WriteSecurityGroupRuleNodes":             "SecurityGroupRule",
-	"WriteCidrBlockNodes":                     "CidrBlock",
-	"WritePrefixListNodes":                    "PrefixList",
 	"WriteCloudResourceNodes":                 "CloudResource",
 	"WriteEC2InstanceNodes":                   "EC2Instance",
-	"WriteEC2InstanceIdentityNodes":           "EC2InstanceIdentity",
 	"WriteEC2InternetExposureNodes":           "EC2InternetExposure",
-	"WriteRDSPostureNodes":                    "RDSPosture",
-	"WriteS3InternetExposureNodes":            "S3InternetExposure",
 	"WriteIndirectExposureNodes":              "IndirectExposure",
 	"WriteKubernetesWorkloadNodes":            "KubernetesWorkload",
 	"WriteCloudflareNodeProperties":           "CloudResource",

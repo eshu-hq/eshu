@@ -158,6 +158,7 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 			[]string{
 				string(pack.NormTrim), string(pack.NormLower), string(pack.NormUpper), string(pack.NormARNTail),
 				string(pack.NormStripPrefix), string(pack.NormStripSuffix), string(pack.NormRegexExtract),
+				string(pack.NormCIDRCanonical),
 			},
 		},
 		{
@@ -385,6 +386,16 @@ func validateSchema(root, node map[string]any, value any, at string) error {
 			}
 			if matches != 1 {
 				err = fmt.Errorf("%s: matches %d of oneOf branches, want exactly 1", at, matches)
+			}
+		case "anyOf":
+			matches := 0
+			for _, sub := range spec.([]any) {
+				if validateSchema(root, sub.(map[string]any), value, at) == nil {
+					matches++
+				}
+			}
+			if matches == 0 {
+				err = fmt.Errorf("%s: matches 0 of anyOf branches, want at least 1", at)
 			}
 		case "if", "then":
 			if keyword == "then" {

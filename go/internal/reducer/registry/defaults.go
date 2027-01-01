@@ -35,7 +35,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
 	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
@@ -246,6 +245,10 @@ type DefaultHandlers struct {
 	RulePackNodeWriter     rulepack.NodeWriter
 	RulePackEdgeWriter     rulepack.EdgeWriter
 	RulePackPropertyWriter rulepack.PropertyWriter
+	// RulePackPhasePublisher publishes a pack's declared canonical-nodes phase
+	// after a successful write. Required when any compiled pack sets
+	// publish_keyspace; nil is allowed only when no pack publishes.
+	RulePackPhasePublisher readiness.PhasePublisher
 
 	// Cohesive adapter groups split into defaults_handlers.go to keep this file
 	// within the repository file-size limit. They embed into DefaultHandlers, so
@@ -422,43 +425,6 @@ type DefaultHandlers struct {
 	// five handlers, distinguished by each handler's own evidence_source
 	// string; nil preserves each handler's pre-ledger whole-scope retract.
 	ProjectedSourceLedger reducercontract.ProjectedSourceLedger
-
-	// IAMCanAssumeEdgeWriter projects aws_iam_permission trust statements into
-	// canonical CAN_ASSUME edges between IAM CloudResource nodes (issue #1134
-	// PR2). It must be non-nil alongside factload.FactLoader for the registry to register
-	// reducercontract.DomainIAMCanAssumeMaterialization; missing either one would drop every
-	// CAN_ASSUME materialization intent before it reaches the graph. The handler
-	// also gates on ReadinessLookup so edges never resolve against uncommitted
-	// nodes.
-	IAMCanAssumeEdgeWriter permissions.IAMCanAssumeEdgeWriter
-
-	// RDSPostureNodeWriter projects rds_instance_posture facts onto existing RDS
-	// CloudResource nodes (issue #1233). It must be non-nil alongside factload.FactLoader
-	// for the registry to register reducercontract.DomainRDSPostureMaterialization; missing either
-	// one would drop every RDS posture intent before it reaches graph truth. The
-	// handler also gates on ReadinessLookup so posture fields never write against
-	// uncommitted CloudResource nodes.
-	RDSPostureNodeWriter posture.RDSPostureNodeWriter
-	// EC2InstanceIdentityNodeWriter projects the #5448 aws_ec2_instance
-	// aws_resource fact's ami_id onto the already-materialized EC2 instance
-	// CloudResource node (owned by reducercontract.DomainEC2InstanceNodeMaterialization). It
-	// must be non-nil alongside factload.FactLoader for the registry to register
-	// reducercontract.DomainEC2InstanceIdentityMaterialization; missing either one would drop
-	// every EC2 instance identity intent before it reaches graph truth. The
-	// handler gates on ReadinessLookup against the EC2 instance node phase
-	// (not the generic aws_resource phase) so ami_id never writes against an
-	// uncommitted EC2 instance CloudResource node, and it never creates a
-	// node — a missing uid is always a no-op.
-	EC2InstanceIdentityNodeWriter instance.EC2InstanceIdentityNodeWriter
-
-	// S3InternetExposureNodeWriter derives s3_bucket_posture internet exposure
-	// state and writes reducer-owned properties onto existing S3 CloudResource
-	// nodes (issue #1232). It must be non-nil alongside factload.FactLoader for the
-	// registry to register reducercontract.DomainS3InternetExposureMaterialization; missing either
-	// one would drop every exposure materialization intent before it reaches the
-	// graph. The handler also gates on ReadinessLookup so node properties never
-	// resolve against uncommitted S3 nodes.
-	S3InternetExposureNodeWriter exposure.S3InternetExposureNodeWriter
 
 	// EC2InternetExposureNodeWriter derives ec2_instance_posture internet
 	// exposure state and writes reducer-owned properties onto existing EC2
@@ -639,18 +605,6 @@ type DefaultHandlers struct {
 	// claim gate, so without this writer their facts would never reach the
 	// graph. Nil keeps the correlation handler graph-free.
 	ObservabilityTopologyWriter coverage.ObservabilityTopologyWriter
-
-	// SecurityGroupEndpointNodeWriter materializes the CIDR and managed
-	// prefix-list source endpoints of aws_security_group_rule facts into canonical
-	// CidrBlock and PrefixList graph nodes (issue #1135 PR2a). It must be non-nil
-	// alongside factload.FactLoader for the registry to register
-	// reducercontract.DomainSecurityGroupCidrMaterialization; missing either one would drop every
-	// security-group rule endpoint before it reaches the graph. The handler also
-	// publishes the canonical-nodes-committed phase through
-	// GraphProjectionPhasePublisher so the later network-reachability edge slice
-	// (#1135 PR2b) can gate on it exactly like the AWS relationship edge gates on
-	// the CloudResource node phase (#805).
-	SecurityGroupEndpointNodeWriter group.SecurityGroupEndpointNodeWriter
 
 	// SecurityGroupRuleNodeWriter materializes aws_security_group_rule facts into
 	// canonical port-precise :SecurityGroupRule graph nodes and (via the handler)

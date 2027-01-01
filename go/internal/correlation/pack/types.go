@@ -128,13 +128,15 @@ type ForEach struct {
 }
 
 // Expr yields one string. Exactly one source (ref, literal, coalesce, concat,
-// stable_id) must be set; Normalize then runs left to right.
+// stable_id, join_list, map_kv) must be set; Normalize then runs left to right.
 type Expr struct {
 	Ref       string       `json:"ref,omitempty" yaml:"ref,omitempty"`
 	Literal   *string      `json:"literal,omitempty" yaml:"literal,omitempty"`
 	Coalesce  []Expr       `json:"coalesce,omitempty" yaml:"coalesce,omitempty"`
 	Concat    []Expr       `json:"concat,omitempty" yaml:"concat,omitempty"`
 	StableID  *StableID    `json:"stable_id,omitempty" yaml:"stable_id,omitempty"`
+	JoinList  string       `json:"join_list,omitempty" yaml:"join_list,omitempty"`
+	MapKV     string       `json:"map_kv,omitempty" yaml:"map_kv,omitempty"`
 	Normalize []Normalizer `json:"normalize,omitempty" yaml:"normalize,omitempty"`
 }
 

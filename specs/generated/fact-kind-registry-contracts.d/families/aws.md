@@ -22,7 +22,7 @@
 | `aws_iam_permission` | `collector-aws-cloud` | `escalation/iamescalation_handle, permissions/iamcan_handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_iam_permission.v1.schema.json` |
 | `aws_image_reference` | `collector-aws-cloud` | `identity/containerimage_handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_image_reference.v1.schema.json` |
 | `aws_relationship` | `collector-aws-cloud` | `cloud/awscloud_handle, cloud/reducer_handle_aws, coverage/obscoverage_materialization_handler, exposure/internetexposure_handle_aws, group/secgroup_handle, identity/containerimage_handle_aws, join/cloudjoin_build_cloud_resource_index` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_relationship.v1.schema.json` |
-| `aws_resource` | `collector-aws-cloud` | `cloud/awscloud_handle, cloud/reducer_handle_aws, coverage/obscoverage_materialization_handler, dns/handle_aws, escalation/iamescalation_handle, exposure/internetexposure_handle_aws, finding/handle_aws, group/secgroup_handle, instance/ec2instance_handle_aws, join/cloudjoin_build_cloud_resource_index, permissions/iamcan_handle_aws, posture/rdsposture_handle_aws, tfstate/handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json` |
+| `aws_resource` | `collector-aws-cloud` | `cloud/awscloud_handle, cloud/reducer_handle_aws, coverage/obscoverage_materialization_handler, dns/handle_aws, escalation/iamescalation_handle, exposure/internetexposure_handle_aws, finding/handle_aws, group/secgroup_handle, join/cloudjoin_build_cloud_resource_index, permissions/iamcan_handle_aws, tfstate/handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json` |
 | `aws_resource_policy_permission` | `collector-aws-cloud` | `permissions/iamcan_handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource_policy_permission.v1.schema.json` |
 | `aws_security_group_rule` | `collector-aws-cloud` | `exposure/internetexposure_handle_aws, group/secgroup_handle` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_security_group_rule.v1.schema.json` |
 | `aws_service_attempt` | `collector-aws-cloud` | `finding/handle_aws` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_service_attempt.v1.schema.json` |
@@ -33,5 +33,7 @@
 
 | Kind | Pack bindings |
 | --- | --- |
+| `aws_iam_permission` | `pack/iam_can_assume` |
 | `aws_relationship` | `pack/ec2_block_device_kms_posture_aws, pack/s3_logs_to_aws` |
-| `aws_resource` | `pack/ec2_block_device_kms_posture_aws, pack/ec2_uses_profile_aws, pack/iam_instance_profile_role, pack/s3_external_principal_grant_aws, pack/s3_logs_to_aws` |
+| `aws_resource` | `pack/ec2_block_device_kms_posture_aws, pack/ec2_instance_identity, pack/ec2_uses_profile_aws, pack/iam_can_assume, pack/iam_instance_profile_role, pack/rds_posture_aws, pack/s3_external_principal_grant_aws, pack/s3_internet_exposure_aws, pack/s3_logs_to_aws` |
+| `aws_security_group_rule` | `pack/security_group_cidr` |

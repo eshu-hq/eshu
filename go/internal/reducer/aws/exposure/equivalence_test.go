@@ -22,8 +22,6 @@ var (
 	_ = ExtractIndirectExposureRows
 	_ = DeriveLambdaExposure
 	_ = WithPostureExposureProjection
-	_ = S3InternetExposureMaterializationDomainDefinition
-	_ = ExtractS3InternetExposureRows
 )
 
 func TestExportedTypeSurface(t *testing.T) {
@@ -47,8 +45,6 @@ func TestExportedTypeSurface(t *testing.T) {
 		{name: "PostureExposureStore", want: reflect.TypeOf((*PostureExposureStore)(nil)).Elem()},
 		{name: "PostureExposureProjector", want: reflect.TypeOf((*PostureExposureProjector)(nil)).Elem()},
 		{name: "GraphPostureExposureProjector", want: reflect.TypeOf((*GraphPostureExposureProjector)(nil)).Elem()},
-		{name: "S3InternetExposureNodeWriter", want: reflect.TypeOf((*S3InternetExposureNodeWriter)(nil)).Elem()},
-		{name: "S3InternetExposureMaterializationHandler", want: reflect.TypeOf((*S3InternetExposureMaterializationHandler)(nil)).Elem()},
 	}
 	for _, tt := range tests {
 		if tt.want.Name() != tt.name {
@@ -84,10 +80,8 @@ func TestExportedValueSurface(t *testing.T) {
 		LambdaTriggerFunctionURL,
 		LambdaTriggerCloudFront,
 		LambdaTriggerALB,
-		S3InternetExposureNodesNotReadyFailureClass,
 		AWSHandleBinding,
 		EC2InstancePostureHandleBinding,
-		S3BucketPostureHandleBinding,
 		CloudflareWAFRulesetHandleBinding,
 	}
 	for i, v := range values {

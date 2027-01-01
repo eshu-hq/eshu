@@ -28,8 +28,7 @@ import (
 const lockOnlySlowWaitThreshold = 100 * time.Millisecond
 
 // postureNodeWriteFunc is the shared shape of the #5062 posture/exposure
-// property writers' Write*Nodes methods (WriteRDSPostureNodes /
-// WriteEC2InternetExposureNodes / WriteS3InternetExposureNodes): a batch of
+// property writers' Write*Nodes methods (WriteEC2InternetExposureNodes): a batch of
 // rows plus the scope/generation/evidence-source metadata each writer stamps
 // onto its rows so a later Retract* call can remove only its own
 // reducer-owned properties.

@@ -1,0 +1,172 @@
+api_version: correlation-pack/v1
+metadata:
+  name: rds_posture
+  version: 1.0.0
+  domain: rds_posture_materialization
+  description: Joins rds_instance_posture facts to scanned RDS CloudResource nodes and writes posture properties.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 8
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: postures
+    fact_kind: rds_instance_posture
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: rds_by_uid
+    rules: [extract-rds-instance, extract-rds-cluster]
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-posture
+    kind: extract_key
+    input: postures
+    when:
+      op: all_of
+      of:
+        - {op: in, left: {ref: fact.attributes.resource_type, normalize: [{op: trim}]}, values: [aws_rds_db_instance, aws_rds_db_cluster]}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}}
+    key:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: fact.attributes.account_id}
+          region: {ref: fact.attributes.region}
+          resource_id: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+          resource_type: {ref: fact.attributes.resource_type, normalize: [{op: trim}]}
+  - name: extract-rds-instance
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_rds_db_instance}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}}
+    key:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: fact.attributes.account_id}
+          region: {ref: fact.attributes.region}
+          resource_id: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+          resource_type: {literal: aws_rds_db_instance}
+  - name: extract-rds-cluster
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_rds_db_cluster}}
+        - {op: exists, left: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}}
+    key:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: fact.attributes.account_id}
+          region: {ref: fact.attributes.region}
+          resource_id: {coalesce: [{ref: fact.attributes.resource_id, normalize: [{op: trim}]}, {ref: fact.attributes.arn, normalize: [{op: trim}]}]}
+          resource_type: {literal: aws_rds_db_cluster}
+  - name: match-rds-resource
+    kind: match
+    left: extract-posture
+    index: rds_by_uid
+    max_matches: 2
+  - name: admit-public-rds
+    kind: admit
+    match: match-rds-resource
+    when:
+      op: is_true
+      left: {ref: left.attributes.publicly_accessible}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: admit-private-rds
+    kind: admit
+    match: match-rds-resource
+    when:
+      op: not
+      of:
+        - {op: is_true, left: {ref: left.attributes.publicly_accessible}}
+    confidence: 0.95
+    min_confidence: 0.9
+  - name: derive-public-rds
+    kind: derive
+    from: admit-public-rds
+    emit: [rds-public-props]
+  - name: derive-private-rds
+    kind: derive
+    from: admit-private-rds
+    emit: [rds-private-props]
+  - name: explain-public-rds
+    kind: explain
+    for: admit-public-rds
+    message: rds posture matched a scanned RDS resource and is publicly accessible
+  - name: explain-private-rds
+    kind: explain
+    for: admit-private-rds
+    message: rds posture matched a scanned RDS resource and is not publicly accessible
+outputs:
+  - name: rds-public-props
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      rds_resource_type: {ref: left.attributes.resource_type, normalize: [{op: trim}]}
+      rds_publicly_accessible: {literal: "true"}
+      rds_public_exposure_state: {literal: candidate_public_endpoint}
+      rds_storage_encrypted: {ref: left.attributes.storage_encrypted}
+      rds_iam_database_authentication_enabled: {ref: left.attributes.iam_database_authentication_enabled}
+      rds_multi_az: {ref: left.attributes.multi_az}
+      rds_deletion_protection: {ref: left.attributes.deletion_protection}
+      rds_backup_retention_period: {ref: left.attributes.backup_retention_period}
+      rds_performance_insights_enabled: {ref: left.attributes.performance_insights_enabled}
+      rds_performance_insights_retention_days: {ref: left.attributes.performance_insights_retention_days}
+    optional_properties:
+      rds_identifier: {ref: left.attributes.identifier, normalize: [{op: trim}]}
+      rds_engine: {ref: left.attributes.engine, normalize: [{op: trim}]}
+      rds_kms_key_id: {ref: left.attributes.kms_key_id, normalize: [{op: trim}]}
+      rds_performance_insights_kms_key_id: {ref: left.attributes.performance_insights_kms_key_id, normalize: [{op: trim}]}
+      rds_ca_certificate_identifier: {ref: left.attributes.ca_certificate_identifier, normalize: [{op: trim}]}
+      rds_parameter_groups: {join_list: left.attributes.parameter_groups}
+      rds_option_groups: {join_list: left.attributes.option_groups}
+      rds_security_parameters: {map_kv: left.attributes.security_parameters}
+    truth_level: derived
+  - name: rds-private-props
+    kind: node_properties
+    label: CloudResource
+    id: {ref: key}
+    properties:
+      rds_resource_type: {ref: left.attributes.resource_type, normalize: [{op: trim}]}
+      rds_publicly_accessible: {literal: "false"}
+      rds_public_exposure_state: {literal: not_public_endpoint}
+      rds_storage_encrypted: {ref: left.attributes.storage_encrypted}
+      rds_iam_database_authentication_enabled: {ref: left.attributes.iam_database_authentication_enabled}
+      rds_multi_az: {ref: left.attributes.multi_az}
+      rds_deletion_protection: {ref: left.attributes.deletion_protection}
+      rds_backup_retention_period: {ref: left.attributes.backup_retention_period}
+      rds_performance_insights_enabled: {ref: left.attributes.performance_insights_enabled}
+      rds_performance_insights_retention_days: {ref: left.attributes.performance_insights_retention_days}
+    optional_properties:
+      rds_identifier: {ref: left.attributes.identifier, normalize: [{op: trim}]}
+      rds_engine: {ref: left.attributes.engine, normalize: [{op: trim}]}
+      rds_kms_key_id: {ref: left.attributes.kms_key_id, normalize: [{op: trim}]}
+      rds_performance_insights_kms_key_id: {ref: left.attributes.performance_insights_kms_key_id, normalize: [{op: trim}]}
+      rds_ca_certificate_identifier: {ref: left.attributes.ca_certificate_identifier, normalize: [{op: trim}]}
+      rds_parameter_groups: {join_list: left.attributes.parameter_groups}
+      rds_option_groups: {join_list: left.attributes.option_groups}
+      rds_security_parameters: {map_kv: left.attributes.security_parameters}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: rds_posture
+      parts: [{ref: left.id}]

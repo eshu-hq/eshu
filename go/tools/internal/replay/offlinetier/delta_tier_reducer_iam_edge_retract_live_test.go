@@ -42,6 +42,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 const (
@@ -95,22 +96,27 @@ func TestReducerIAMEdgeRetractGraphTruth(t *testing.T) {
 
 	seedIAMEdgeNodes(ctx, t, exec)
 
-	canAssumeWriter := iam.NewIAMCanAssumeEdgeWriter(exec, 0)
+	canAssumeWriter := generic.NewGenericEdgeWriter(exec, 0)
+	canAssumeSpec := generic.EdgeWriteSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
+		EdgeType: "CAN_ASSUME", Properties: []string{"principal_kind", "resolution_mode"},
+	}
 	escalationWriter := iam.NewIAMEscalationEdgeWriter(exec, 0)
 	canPerformWriter := iam.NewIAMCanPerformEdgeWriter(exec, 0)
 
 	// --- Write in-scope and out-of-scope rows, one call per scope. ---
-	if err := canAssumeWriter.WriteIAMCanAssumeEdges(ctx, []map[string]any{{
-		"principal_uid": canAssumePrincipalIn, "role_uid": canAssumeRoleIn,
-		"relationship_type": "CAN_ASSUME", "principal_kind": "role", "resolution_mode": "trust_policy",
-	}}, canAssumeScopeIn, iamEdgeGenerationID, canAssumeEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMCanAssumeEdges(in): %v", err)
+	if err := canAssumeWriter.WriteEdges(ctx, canAssumeSpec, []map[string]any{{
+		"source_uid": canAssumePrincipalIn, "target_uid": canAssumeRoleIn,
+		"principal_kind": "role", "resolution_mode": "arn",
+	}}, generic.Provenance{ScopeID: canAssumeScopeIn, GenerationID: iamEdgeGenerationID, EvidenceSource: canAssumeEvidenceSource, TruthLevel: generic.TruthLevelDerived, RulePack: "iam_can_assume", RulePackVersion: "1.0.0"}); err != nil {
+		t.Fatalf("WriteEdges CAN_ASSUME(in): %v", err)
 	}
-	if err := canAssumeWriter.WriteIAMCanAssumeEdges(ctx, []map[string]any{{
-		"principal_uid": canAssumePrincipalOut, "role_uid": canAssumeRoleOut,
-		"relationship_type": "CAN_ASSUME", "principal_kind": "role", "resolution_mode": "trust_policy",
-	}}, canAssumeScopeOut, iamEdgeGenerationID, canAssumeEvidenceSource); err != nil {
-		t.Fatalf("WriteIAMCanAssumeEdges(out): %v", err)
+	if err := canAssumeWriter.WriteEdges(ctx, canAssumeSpec, []map[string]any{{
+		"source_uid": canAssumePrincipalOut, "target_uid": canAssumeRoleOut,
+		"principal_kind": "role", "resolution_mode": "arn",
+	}}, generic.Provenance{ScopeID: canAssumeScopeOut, GenerationID: iamEdgeGenerationID, EvidenceSource: canAssumeEvidenceSource, TruthLevel: generic.TruthLevelDerived, RulePack: "iam_can_assume", RulePackVersion: "1.0.0"}); err != nil {
+		t.Fatalf("WriteEdges CAN_ASSUME(out): %v", err)
 	}
 
 	if err := escalationWriter.WriteIAMEscalationEdges(ctx, []map[string]any{{
@@ -160,8 +166,12 @@ func TestReducerIAMEdgeRetractGraphTruth(t *testing.T) {
 	assertEdgeCount(ctx, t, exec, canPerformQ, outCanPerform, 1, "write: out-of-scope CAN_PERFORM present")
 
 	// --- Retract only the in-scope scope_id for each domain. ---
-	if err := canAssumeWriter.RetractIAMCanAssumeEdges(ctx, []string{canAssumeScopeIn}, iamEdgeGenerationID, canAssumeEvidenceSource); err != nil {
-		t.Fatalf("RetractIAMCanAssumeEdges: %v", err)
+	if err := canAssumeWriter.RetractEdges(ctx, generic.EdgeRetractSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		EdgeTypes: []string{"CAN_ASSUME"}, ScopeIDs: []string{canAssumeScopeIn},
+		EvidenceSource: canAssumeEvidenceSource, RulePack: "iam_can_assume", GenerationID: iamEdgeGenerationID,
+	}); err != nil {
+		t.Fatalf("RetractEdges CAN_ASSUME: %v", err)
 	}
 	if err := escalationWriter.RetractIAMEscalationEdges(ctx, []string{escalationScopeIn}, iamEdgeGenerationID, escalationEvidenceSource); err != nil {
 		t.Fatalf("RetractIAMEscalationEdges: %v", err)

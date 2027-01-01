@@ -114,13 +114,14 @@ type NormalizerOp string
 // Normalizers applied after an expression source. coalesce and stable_id are
 // expression sources (see Expr), not chain steps.
 const (
-	NormTrim         NormalizerOp = "trim"
-	NormLower        NormalizerOp = "lower"
-	NormUpper        NormalizerOp = "upper"
-	NormARNTail      NormalizerOp = "arn_tail"
-	NormStripPrefix  NormalizerOp = "strip_prefix"
-	NormStripSuffix  NormalizerOp = "strip_suffix"
-	NormRegexExtract NormalizerOp = "regex_extract"
+	NormTrim          NormalizerOp = "trim"
+	NormLower         NormalizerOp = "lower"
+	NormUpper         NormalizerOp = "upper"
+	NormARNTail       NormalizerOp = "arn_tail"
+	NormStripPrefix   NormalizerOp = "strip_prefix"
+	NormStripSuffix   NormalizerOp = "strip_suffix"
+	NormRegexExtract  NormalizerOp = "regex_extract"
+	NormCIDRCanonical NormalizerOp = "cidr_canonical"
 )
 
 // PredicateOp names one predicate operator.

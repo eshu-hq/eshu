@@ -2,14 +2,15 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package group materializes aws_security_group_rule facts into the
-// Option D network-reachability graph: CidrBlock/PrefixList endpoint nodes,
-// port-precise :SecurityGroupRule nodes, the SecurityGroup -> rule
-// ALLOWS_INGRESS/EGRESS edges, and the rule -[:TO]-> endpoint edges (issue
-// #1135).
+// Option D network-reachability graph: port-precise :SecurityGroupRule
+// nodes, the SecurityGroup -> rule ALLOWS_INGRESS/EGRESS edges, and the
+// rule -[:TO]-> endpoint edges. CidrBlock/PrefixList
+// endpoint nodes now run as the bundled correlation-pack/v1 pack
+// aws/security_group_cidr.yaml, which publishes
+// [readiness.KeyspaceSecurityGroupEndpointUID] after the node write.
 //
-// The three domains are additive and gate on each other's canonical-nodes
-// readiness rather than on graph round trips: the endpoint domain publishes
-// [readiness.KeyspaceSecurityGroupEndpointUID], the rule-node domain publishes
+// The remaining domains are additive and gate on each other's canonical-nodes
+// readiness rather than on graph round trips: the rule-node domain publishes
 // [readiness.KeyspaceSecurityGroupRuleUID], and the reachability edge domain
 // gates on both of those plus [readiness.KeyspaceCloudResourceUID] before
 // writing a single edge. A miss on any of the three canonical-nodes phases is
@@ -29,9 +30,7 @@
 // per-fact (input_invalid) while every valid fact in the same batch still
 // projects.
 //
-// The exported surface is [CidrMaterializationDomainDefinition],
-// [SecurityGroupEndpointNodeWriter], [SecurityGroupCidrMaterializationHandler],
-// [ExtractSecurityGroupEndpointRows], [RuleMaterializationDomainDefinition],
+// The exported surface is [RuleMaterializationDomainDefinition],
 // [SecurityGroupRuleNodeWriter], [SecurityGroupRuleMaterializationHandler],
 // [ReachabilityMaterializationDomainDefinition],
 // [SecurityGroupReachabilityWriter],

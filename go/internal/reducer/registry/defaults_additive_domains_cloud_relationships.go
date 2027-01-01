@@ -10,11 +10,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
-	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
@@ -92,42 +90,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		}
 		definitions = append(definitions, coverageEdges)
 	}
-	if handlers.FactLoader != nil && handlers.IAMCanAssumeEdgeWriter != nil {
-		iamCanAssume := permissions.AssumeMaterializationDomainDefinition()
-		iamCanAssume.Handler = permissions.IAMCanAssumeMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			EdgeWriter:           handlers.IAMCanAssumeEdgeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, iamCanAssume)
-	}
-	if handlers.FactLoader != nil && handlers.RDSPostureNodeWriter != nil {
-		rdsPosture := posture.MaterializationDomainDefinition()
-		rdsPosture.Handler = posture.RDSPostureMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			NodeWriter:           handlers.RDSPostureNodeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, rdsPosture)
-	}
-	if handlers.FactLoader != nil && handlers.EC2InstanceIdentityNodeWriter != nil {
-		ec2Identity := instance.IdentityMaterializationDomainDefinition()
-		ec2Identity.Handler = instance.EC2InstanceIdentityMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			NodeWriter:           handlers.EC2InstanceIdentityNodeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, ec2Identity)
-	}
+	// iam_can_assume, rds_posture, and ec2_instance_identity now register
+	// through appendRulePackDomains via embedded correlation-pack/v1 YAML packs.
 	return definitions
 }
 

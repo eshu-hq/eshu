@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 549,
+    "total": 551,
     "covered": 509,
-    "uncovered": 2,
+    "uncovered": 4,
     "unresolved": 0,
     "exempt": 38,
     "proof_off": 0,
-    "percent_satisfied": 99.64
+    "percent_satisfied": 99.27
   },
   "registry_summaries": [
     {
@@ -103,13 +103,13 @@
     },
     {
       "registry": "retractable_type",
-      "total": 118,
+      "total": 120,
       "covered": 116,
-      "uncovered": 1,
+      "uncovered": 3,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.15
+      "percent_satisfied": 97.5
     },
     {
       "registry": "surface_inventory",
@@ -155,13 +155,13 @@
     },
     {
       "scenario_type": "delta_tombstone",
-      "total": 211,
+      "total": 213,
       "covered": 208,
-      "uncovered": 2,
+      "uncovered": 4,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 99.05
+      "percent_satisfied": 98.12
     },
     {
       "scenario_type": "fault",
@@ -4313,6 +4313,13 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:CidrBlock",
+      "scenario_type": "delta_tombstone",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:Class",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5000,6 +5007,13 @@
     },
     {
       "registry": "retractable_type",
+      "key": "retractable_node:PrefixList",
+      "scenario_type": "delta_tombstone",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type delta_tombstone"
+    },
+    {
+      "registry": "retractable_type",
       "key": "retractable_node:Property",
       "scenario_type": "delta_tombstone",
       "status": "covered",
@@ -5558,7 +5572,9 @@
   ],
   "gaps": [
     "retractable_edge:DERIVED_OWNED_BY|delta_tombstone",
-    "retractable_node:ExternalPrincipal|delta_tombstone"
+    "retractable_node:CidrBlock|delta_tombstone",
+    "retractable_node:ExternalPrincipal|delta_tombstone",
+    "retractable_node:PrefixList|delta_tombstone"
   ],
   "proof_off_surfaces": null,
   "stale_manifest_surfaces": null,

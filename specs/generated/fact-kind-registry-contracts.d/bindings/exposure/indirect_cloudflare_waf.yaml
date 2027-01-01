@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/aws/exposure
 symbol: ExtractIndirectExposureFromMixed
 kinds:
     - cloudflare_waf_ruleset
-declaration: go/internal/reducer/aws/exposure/fact_bindings.go:35
+declaration: go/internal/reducer/aws/exposure/fact_bindings.go:27

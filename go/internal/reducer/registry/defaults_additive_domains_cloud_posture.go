@@ -21,18 +21,7 @@ import (
 // Each registration is gated on the fact loader plus its edge/node writer so
 // the runtime never registers a domain without a durable publication path.
 func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
-	if handlers.FactLoader != nil && handlers.S3InternetExposureNodeWriter != nil {
-		s3Exposure := exposure.S3InternetExposureMaterializationDomainDefinition()
-		s3Exposure.Handler = exposure.S3InternetExposureMaterializationHandler{
-			FactLoader:           handlers.FactLoader,
-			NodeWriter:           handlers.S3InternetExposureNodeWriter,
-			ReadinessLookup:      handlers.ReadinessLookup,
-			PriorGenerationCheck: handlers.PriorGenerationCheck,
-			Tracer:               handlers.Tracer,
-			Instruments:          handlers.Instruments,
-		}
-		definitions = append(definitions, s3Exposure)
-	}
+	// s3_internet_exposure now registers through appendRulePackDomains.
 	if handlers.FactLoader != nil && handlers.EC2InternetExposureNodeWriter != nil {
 		ec2Exposure := exposure.EC2InternetExposureMaterializationDomainDefinition()
 		ec2Exposure.Handler = exposure.EC2InternetExposureMaterializationHandler{

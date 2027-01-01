@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -227,6 +228,10 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 			b.WriteString(s)
 		}
 		value = b.String()
+	case x.JoinList != "":
+		value, ok = evalJoinList(e, x.JoinList)
+	case x.MapKV != "":
+		value, ok = evalMapKV(e, x.MapKV)
 	case x.StableID != nil:
 		if len(x.StableID.Fields) > 0 {
 			fields := make(map[string]any, len(x.StableID.Fields))
@@ -309,6 +314,18 @@ func evalPresence(x pack.Expr, e env, rc regexCache) (string, tri) {
 			return "", out
 		}
 		value = b.String()
+	case x.JoinList != "":
+		v, found := evalJoinList(e, x.JoinList)
+		if !found {
+			return "", triFalse
+		}
+		value = v
+	case x.MapKV != "":
+		v, found := evalMapKV(e, x.MapKV)
+		if !found {
+			return "", triFalse
+		}
+		value = v
 	case x.StableID != nil:
 		if len(x.StableID.Fields) > 0 {
 			fields := make(map[string]any, len(x.StableID.Fields))
@@ -375,8 +392,91 @@ func applyNormalizer(n pack.Normalizer, value string, rc regexCache) (string, bo
 			return "", false
 		}
 		return m[n.Group], true
+	case pack.NormCIDRCanonical:
+		return canonicalizeCIDR(value)
 	}
 	return "", false
+}
+
+func canonicalizeCIDR(value string) (string, bool) {
+	prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
+	if err != nil {
+		return "", false
+	}
+	return prefix.Masked().String(), true
+}
+
+func evalJoinList(e env, ref string) (string, bool) {
+	raw, status := resolveListRef(e, ref)
+	if status != refPresent {
+		return "", false
+	}
+	items, ok := asList(raw)
+	if !ok {
+		return "", false
+	}
+	seen := map[string]struct{}{}
+	var values []string
+	for _, item := range items {
+		text, isScalar := scalar(item)
+		if !isScalar {
+			continue
+		}
+		text = strings.TrimSpace(text)
+		if text == "" {
+			continue
+		}
+		if _, dup := seen[text]; dup {
+			continue
+		}
+		seen[text] = struct{}{}
+		values = append(values, text)
+	}
+	if len(values) == 0 {
+		return "", false
+	}
+	slices.Sort(values)
+	return strings.Join(values, ","), true
+}
+
+func evalMapKV(e env, ref string) (string, bool) {
+	raw, found := resolve(e, ref)
+	if !found || raw == nil {
+		return "", false
+	}
+	var pairs []string
+	switch m := raw.(type) {
+	case map[string]any:
+		for key, value := range m {
+			k := strings.TrimSpace(key)
+			text, ok := scalar(value)
+			if k == "" || !ok {
+				continue
+			}
+			text = strings.TrimSpace(text)
+			if text == "" {
+				continue
+			}
+			pairs = append(pairs, k+"="+text)
+		}
+	case map[string]string:
+		for key, value := range m {
+			k := strings.TrimSpace(key)
+			text := strings.TrimSpace(value)
+			if k == "" || text == "" {
+				continue
+			}
+			pairs = append(pairs, k+"="+text)
+		}
+	default:
+		return "", false
+	}
+	if len(pairs) == 0 {
+		return "", false
+	}
+	slices.Sort(pairs)
+	pairs = slices.Compact(pairs)
+	return strings.Join(pairs, ","), true
 }
 
 // arnTail returns the resource name of an ARN: the text after the last '/' when

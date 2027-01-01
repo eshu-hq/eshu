@@ -47,9 +47,12 @@ type Handler struct {
 	// PriorGenerationCheck reports whether the scope has an older generation.
 	// Nil keeps retract conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
-	Tracer               trace.Tracer
-	Instruments          *telemetry.Instruments
-	Logger               *slog.Logger
+	// PhasePublisher records a pack's declared publish phase after a successful
+	// write. A pack that declares publish_phase fails closed when this is nil.
+	PhasePublisher gpphase.PhasePublisher
+	Tracer         trace.Tracer
+	Instruments    *telemetry.Instruments
+	Logger         *slog.Logger
 	// Clock supplies time for stage timing and decision stamps; nil uses the
 	// system clock.
 	Clock clock.Clock
@@ -123,6 +126,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, err
 	}
 	h.recordStage(ctx, "write", start)
+	if err := h.publishPhase(ctx, intent); err != nil {
+		return reducercontract.Result{}, err
+	}
 	h.recordSkips(ctx, res)
 	h.logCompleted(ctx, intent, res, written, suppressed, unmatched, skipRetract, h.now().Sub(total))
 
@@ -179,6 +185,19 @@ func (h Handler) checkReadiness(intent reducercontract.Intent) error {
 		return notReady
 	}
 	return nil
+}
+
+// publishPhase records the pack's declared canonical-nodes phase after a
+// successful write, including an empty generation, so a later edge slice is
+// never blocked forever. A pack that declares no publish phase is a no-op.
+func (h Handler) publishPhase(ctx context.Context, intent reducercontract.Intent) error {
+	if h.Pack.PublishPhase == "" {
+		return nil
+	}
+	if h.PhasePublisher == nil {
+		return fmt.Errorf("rule pack domain %s declares publish phase %s but has no phase publisher", h.Pack.Domain, h.Pack.PublishPhase)
+	}
+	return gpphase.PublishIntentGraphPhase(ctx, h.PhasePublisher, intent, h.Pack.PublishKeyspace, h.Pack.PublishPhase, h.now())
 }
 
 // shouldSkipRetract skips the prior-output retract only on the first attempt of

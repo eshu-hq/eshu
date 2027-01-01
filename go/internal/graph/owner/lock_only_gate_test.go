@@ -27,9 +27,9 @@ func TestLockOnlyGateNilGateWritesThrough(t *testing.T) {
 	rows := []map[string]any{{"uid": "a"}, {"uid": "b"}}
 
 	var gate *LockOnlyGate
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	if err := w.WriteRDSPostureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("WriteRDSPostureNodes error = %v", err)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v", err)
 	}
 	if !reflect.DeepEqual(got, rows) {
 		t.Fatalf("pass-through nil gate altered rows: got %v", got)
@@ -72,9 +72,9 @@ func TestLockOnlyGateEmptyRowsWritesThroughNoTx(t *testing.T) {
 		}
 		return nil
 	}
-	w := NewS3InternetExposureLockedWriter(gate, underlying, nil)
-	if err := w.WriteS3InternetExposureNodes(context.Background(), nil, "scope-1", "gen-1", "reducer/s3-internet-exposure"); err != nil {
-		t.Fatalf("WriteS3InternetExposureNodes error = %v", err)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), nil, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v", err)
 	}
 	if !called {
 		t.Fatal("underlying was not called for the empty-batch no-op")
@@ -99,9 +99,9 @@ func TestLockOnlyGateRejectsRowWithoutUID(t *testing.T) {
 		underlyingCalled = true
 		return nil
 	}
-	w := NewS3InternetExposureLockedWriter(gate, underlying, nil)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
 	rows := []map[string]any{{"uid": "cloud:aws:s3-1"}, {"uid": ""}}
-	err := w.WriteS3InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/s3-internet-exposure")
+	err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure")
 	if err == nil {
 		t.Fatal("expected an error for a row with a blank uid, got nil")
 	}
@@ -145,8 +145,8 @@ func TestLockOnlyGateLocksUIDsBeforeUnderlyingWrite(t *testing.T) {
 	var order []string
 	underlying := func(_ context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error {
 		order = append(order, "write")
-		if scopeID != "scope-1" || generationID != "gen-1" || evidenceSource != "reducer/rds-posture" {
-			t.Fatalf("underlying metadata = (%q,%q,%q), want (scope-1,gen-1,reducer/rds-posture)", scopeID, generationID, evidenceSource)
+		if scopeID != "scope-1" || generationID != "gen-1" || evidenceSource != "reducer/ec2-internet-exposure" {
+			t.Fatalf("underlying metadata = (%q,%q,%q), want (scope-1,gen-1,reducer/ec2-internet-exposure)", scopeID, generationID, evidenceSource)
 		}
 		return nil
 	}
@@ -155,9 +155,9 @@ func TestLockOnlyGateLocksUIDsBeforeUnderlyingWrite(t *testing.T) {
 	gate.store = orderedStore
 
 	rows := []map[string]any{{"uid": "a"}, {"uid": "b"}, {"uid": "c"}}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	if err := w.WriteRDSPostureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("WriteRDSPostureNodes error = %v", err)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v", err)
 	}
 
 	if len(order) != 2 || order[0] != "lock" || order[1] != "write" {
@@ -196,10 +196,10 @@ func TestLockOnlyGateUnderlyingErrorRollsBackAndPropagates(t *testing.T) {
 	underlying := func(_ context.Context, _ []map[string]any, _, _, _ string) error {
 		return wantErr
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	err := w.WriteRDSPostureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/rds-posture")
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	err := w.WriteEC2InternetExposureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/ec2-internet-exposure")
 	if !errors.Is(err, wantErr) {
-		t.Fatalf("WriteRDSPostureNodes error = %v, want %v", err, wantErr)
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v, want %v", err, wantErr)
 	}
 	if len(beginner.txs) != 1 || beginner.txs[0].committed || !beginner.txs[0].rolledBack {
 		t.Fatalf("tx state = %+v, want rolled back and NOT committed", beginner.txs)
@@ -220,10 +220,10 @@ func TestLockOnlyGateLockErrorRollsBackAndSkipsWrite(t *testing.T) {
 		called = true
 		return nil
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	err := w.WriteRDSPostureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/rds-posture")
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	err := w.WriteEC2InternetExposureNodes(context.Background(), []map[string]any{{"uid": "a"}}, "scope-1", "gen-1", "reducer/ec2-internet-exposure")
 	if err == nil {
-		t.Fatal("WriteRDSPostureNodes error = nil, want lock error")
+		t.Fatal("WriteEC2InternetExposureNodes error = nil, want lock error")
 	}
 	if called {
 		t.Fatal("underlying was called despite a lock failure")
@@ -257,9 +257,9 @@ func TestLockOnlyGateChunksAtLockChunkSize(t *testing.T) {
 		written = append(written, chunkRows...)
 		return nil
 	}
-	w := NewRDSPostureLockedWriter(gate, underlying, nil)
-	if err := w.WriteRDSPostureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("WriteRDSPostureNodes error = %v", err)
+	w := NewEC2InternetExposureLockedWriter(gate, underlying, nil)
+	if err := w.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-1", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("WriteEC2InternetExposureNodes error = %v", err)
 	}
 
 	wantTx := (rowCount + lockChunkSize - 1) / lockChunkSize
@@ -284,11 +284,11 @@ func TestLockOnlyGateChunksAtLockChunkSize(t *testing.T) {
 	}
 }
 
-// TestRDSPostureLockedWriterRetractPassesThroughUnwrapped proves Retract is
+// TestEC2InternetExposureLockedWriterRetractPassesThroughUnwrapped proves Retract is
 // forwarded directly to the underlying retract function, NOT gated: retraction
 // has no per-row uid list to lock (it targets a scope, not explicit uids), so
 // lock-only gating does not apply to it. See the LockOnlyGate doc comment.
-func TestRDSPostureLockedWriterRetractPassesThroughUnwrapped(t *testing.T) {
+func TestEC2InternetExposureLockedWriterRetractPassesThroughUnwrapped(t *testing.T) {
 	t.Parallel()
 
 	var gotScopeIDs []string
@@ -300,12 +300,12 @@ func TestRDSPostureLockedWriterRetractPassesThroughUnwrapped(t *testing.T) {
 		return nil
 	}
 	gate := &LockOnlyGate{database: &fakeChunkBeginner{}, store: &fakeLockOnlyStore{}}
-	w := NewRDSPostureLockedWriter(gate, nil, retract)
-	if err := w.RetractRDSPostureNodes(context.Background(), []string{"scope-1"}, "gen-1", "reducer/rds-posture"); err != nil {
-		t.Fatalf("RetractRDSPostureNodes error = %v", err)
+	w := NewEC2InternetExposureLockedWriter(gate, nil, retract)
+	if err := w.RetractEC2InternetExposureNodes(context.Background(), []string{"scope-1"}, "gen-1", "reducer/ec2-internet-exposure"); err != nil {
+		t.Fatalf("RetractEC2InternetExposureNodes error = %v", err)
 	}
-	if !reflect.DeepEqual(gotScopeIDs, []string{"scope-1"}) || gotGeneration != "gen-1" || gotEvidence != "reducer/rds-posture" {
-		t.Fatalf("retract forwarded (%v,%q,%q), want ([scope-1],gen-1,reducer/rds-posture)", gotScopeIDs, gotGeneration, gotEvidence)
+	if !reflect.DeepEqual(gotScopeIDs, []string{"scope-1"}) || gotGeneration != "gen-1" || gotEvidence != "reducer/ec2-internet-exposure" {
+		t.Fatalf("retract forwarded (%v,%q,%q), want ([scope-1],gen-1,reducer/ec2-internet-exposure)", gotScopeIDs, gotGeneration, gotEvidence)
 	}
 }
 

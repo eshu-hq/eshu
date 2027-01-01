@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package rulepack_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/phase"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
+)
+
+type wave0bPhasePublisher struct{ n *int }
+
+func (p wave0bPhasePublisher) PublishGraphProjectionPhases(context.Context, []phase.PhaseState) error {
+	*p.n++
+	return nil
+}
+
+func TestBundledIAMCanAssumeParity(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainIAMCanAssumeMaterialization)
+	roleARN := "arn:aws:iam::123456789012:role/target"
+	assuming := "arn:aws:iam::123456789012:role/ci"
+	envs := []facts.Envelope{
+		envFact("r-target", "aws_resource", map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": roleARN, "arn": roleARN}),
+		envFact("r-ci", "aws_resource", map[string]any{"account_id": "123456789012", "region": "aws-global", "resource_type": "aws_iam_role", "resource_id": assuming, "arn": assuming}),
+		envFact("p-1", "aws_iam_permission", map[string]any{
+			"principal_arn": roleARN, "policy_source": "trust", "effect": "Allow",
+			"assume_principals": []any{assuming, "*", "ec2.amazonaws.com"},
+		}),
+	}
+	w := &recordingGraphWriters{}
+	h := rulepack.Handler{Pack: cp, Reader: &recordingReader{envs: envs}, Edges: w, AdmissionWriter: w, ReadinessLookup: allReadyLookup}
+	intent := reducercontract.Intent{IntentID: "i-assume", ScopeID: "scope-aws-1", GenerationID: "gen-2", Domain: cp.Domain, EntityKeys: []string{"aws_resource_materialization:scope-aws-1"}, AttemptCount: 1}
+	res, err := h.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if res.CanonicalWrites != 1 || len(w.edgeRows) != 1 || len(w.edgeRows[0]) != 1 {
+		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.edgeRows)
+	}
+	row := w.edgeRows[0][0]
+	if row["principal_kind"] != "role" || row["resolution_mode"] != "arn" {
+		t.Fatalf("row = %v", row)
+	}
+}
+
+func TestBundledEC2InstanceIdentityParity(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainEC2InstanceIdentityMaterialization)
+	envs := []facts.Envelope{
+		envFact("i-1", "aws_resource", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_instance",
+			"resource_id": "i-1", "attributes": map[string]any{"ami_id": "ami-1", "display_name": "web"},
+		}),
+		envFact("i-bare", "aws_resource", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_instance", "resource_id": "i-bare",
+		}),
+	}
+	w := &recordingGraphWriters{}
+	h := rulepack.Handler{Pack: cp, Reader: &recordingReader{envs: envs}, Properties: w, AdmissionWriter: w, ReadinessLookup: allReadyLookup}
+	intent := reducercontract.Intent{IntentID: "i-ident", ScopeID: "scope-aws-1", GenerationID: "gen-2", Domain: cp.Domain, EntityKeys: []string{"ec2_instance_node_materialization:scope-aws-1"}, AttemptCount: 1}
+	res, err := h.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if res.CanonicalWrites != 1 || len(w.propRows) != 1 || len(w.propRows[0]) != 1 {
+		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.propRows)
+	}
+	if w.propRows[0][0]["ami_id"] != "ami-1" || w.propRows[0][0]["display_name"] != "web" {
+		t.Fatalf("row = %v", w.propRows[0][0])
+	}
+}
+
+func TestBundledRDSPostureParity(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainRDSPostureMaterialization)
+	arn := "arn:aws:rds:us-east-1:123456789012:db:orders"
+	envs := []facts.Envelope{
+		envFact("r-1", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance", "resource_id": arn, "arn": arn}),
+		envFact("p-1", "rds_instance_posture", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance",
+			"resource_id": arn, "arn": arn, "identifier": "orders", "engine": "postgres",
+			"publicly_accessible": true, "storage_encrypted": true, "iam_database_authentication_enabled": true,
+			"multi_az": true, "deletion_protection": true, "backup_retention_period": 7,
+			"performance_insights_enabled": true, "performance_insights_retention_days": 7,
+			"parameter_groups":    []any{"b", "a", "a"},
+			"security_parameters": map[string]any{"ssl": "1"},
+		}),
+		envFact("p-ghost", "rds_instance_posture", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance",
+			"resource_id":         "arn:aws:rds:us-east-1:123456789012:db:ghost",
+			"publicly_accessible": false, "storage_encrypted": false, "iam_database_authentication_enabled": false,
+			"multi_az": false, "deletion_protection": false, "backup_retention_period": 0,
+			"performance_insights_enabled": false, "performance_insights_retention_days": 0,
+		}),
+	}
+	w := &recordingGraphWriters{}
+	h := rulepack.Handler{Pack: cp, Reader: &recordingReader{envs: envs}, Properties: w, AdmissionWriter: w, ReadinessLookup: allReadyLookup}
+	intent := reducercontract.Intent{IntentID: "i-rds", ScopeID: "scope-aws-1", GenerationID: "gen-2", Domain: cp.Domain, EntityKeys: []string{"aws_resource_materialization:scope-aws-1"}, AttemptCount: 1}
+	res, err := h.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if res.CanonicalWrites != 1 || len(w.propRows) != 1 || len(w.propRows[0]) != 1 {
+		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.propRows)
+	}
+	row := w.propRows[0][0]
+	if row["rds_public_exposure_state"] != "candidate_public_endpoint" {
+		t.Fatalf("row = %v", row)
+	}
+	if row["rds_publicly_accessible"] != true {
+		t.Fatalf("rds_publicly_accessible = %#v", row["rds_publicly_accessible"])
+	}
+}
+
+func TestBundledS3InternetExposureParity(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainS3InternetExposureMaterialization)
+	envs := []facts.Envelope{
+		envFact("b-1", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_s3_bucket", "resource_id": "arn:aws:s3:::orders", "arn": "arn:aws:s3:::orders", "name": "orders"}),
+		envFact("p-1", "s3_bucket_posture", map[string]any{"bucket_name": "orders", "policy_grants_public": true, "restrict_public_buckets": false}),
+		envFact("p-ghost", "s3_bucket_posture", map[string]any{"bucket_name": "ghost", "policy_grants_public": true, "restrict_public_buckets": false}),
+	}
+	w := &recordingGraphWriters{}
+	h := rulepack.Handler{Pack: cp, Reader: &recordingReader{envs: envs}, Properties: w, AdmissionWriter: w, ReadinessLookup: allReadyLookup}
+	intent := reducercontract.Intent{IntentID: "i-s3", ScopeID: "scope-aws-1", GenerationID: "gen-2", Domain: cp.Domain, EntityKeys: []string{"aws_resource_materialization:scope-aws-1"}, AttemptCount: 1}
+	res, err := h.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if res.CanonicalWrites != 1 || len(w.propRows) == 0 || w.propRows[0][0]["s3_internet_exposure_state"] != "exposed" || w.propRows[0][0]["s3_internet_exposed"] != true {
+		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.propRows)
+	}
+}
+
+func TestBundledSecurityGroupCIDRParityAndPhasePublish(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainSecurityGroupCidrMaterialization)
+	envs := []facts.Envelope{
+		envFact("sg-1", "aws_security_group_rule", map[string]any{"account_id": "123456789012", "region": "us-east-1", "source_kind": "cidr_ipv4", "source_value": "10.1.2.3/8"}),
+		envFact("sg-2", "aws_security_group_rule", map[string]any{"account_id": "123456789012", "region": "us-east-1", "source_kind": "cidr_ipv4", "source_value": "0.0.0.0/0"}),
+		envFact("sg-3", "aws_security_group_rule", map[string]any{"account_id": "123456789012", "region": "us-east-1", "source_kind": "prefix_list", "source_value": "pl-1234"}),
+		envFact("sg-bad", "aws_security_group_rule", map[string]any{"source_kind": "cidr_ipv4", "source_value": "nope"}),
+	}
+	w := &recordingGraphWriters{}
+	published := 0
+	h := rulepack.Handler{
+		Pack: cp, Reader: &recordingReader{envs: envs}, Nodes: w, AdmissionWriter: w,
+		PhasePublisher: wave0bPhasePublisher{n: &published},
+	}
+	intent := reducercontract.Intent{IntentID: "i-cidr", ScopeID: "scope-aws-1", GenerationID: "gen-2", Domain: cp.Domain, EntityKeys: []string{"security_group_cidr_materialization:scope-aws-1"}, AttemptCount: 1}
+	res, err := h.Handle(context.Background(), intent)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if published != 1 {
+		t.Fatalf("published = %d, want 1", published)
+	}
+	if res.CanonicalWrites != 3 {
+		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.nodeRows)
+	}
+}

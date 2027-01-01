@@ -10,4 +10,6 @@ producers:
 reducer_bindings:
     - escalation/iamescalation_handle
     - permissions/iamcan_handle_aws
+pack_bindings:
+    - pack/iam_can_assume
 declaration: go/internal/facts/cloud/aws.go:154

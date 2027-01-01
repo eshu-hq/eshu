@@ -2,12 +2,13 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package exposure derives conservative internet-exposure state for
-// EC2 instances, S3 buckets, and Phase 2 indirect public exposure paths
+// EC2 instances and Phase 2 indirect public exposure paths
 // (ALB, NLB, CloudFront, API Gateway, WAFv2/Cloudflare WAF, target group,
-// ASG, and EC2 backend chains) projecting onto CloudResource graph nodes
-// (issues #1301, #1232, and #12305).
+// ASG, and EC2 backend chains) projecting onto CloudResource graph nodes.
+// Direct S3 internet exposure (DomainS3InternetExposureMaterialization)
+// now runs as the bundled correlation-pack/v1 pack aws/s3_internet_exposure.yaml.
 //
-// Two standalone domain handlers and one Phase 2 slice form the family:
+// One standalone domain handler and one Phase 2 slice form the family:
 //
 //   - [EC2InternetExposureMaterializationHandler] (DomainEC2InternetExposure-
 //     Materialization) projects ec2_instance_posture facts joined against ENI
@@ -16,13 +17,6 @@
 //     security group attached (through an ENI) to the instance. Missing ENI,
 //     SG, or rule evidence stays state=unknown, never a safe false, and raw
 //     public IP addresses are never persisted.
-//   - [S3InternetExposureMaterializationHandler] (DomainS3InternetExposure-
-//     Materialization) projects s3_bucket_posture facts resolved through the
-//     same scoped aws_resource S3 bucket join index LOGS_TO uses
-//     ([join.BuildS3BucketJoinIndex]). Posture whose source bucket did
-//     not scan as an S3 CloudResource produces no row. Unknown or partial
-//     posture stays state=unknown with a nil boolean, never a fabricated
-//     false.
 //   - Phase 2 indirect public exposure ([ExtractIndirectExposureRows],
 //     [ExtractIndirectExposureFromMixed], [ExtractIndirectExposureWithCrossScope],
 //     [CommitIndirectExposure]) runs inside DomainAWSRelationshipMaterialization
@@ -66,17 +60,14 @@
 // [DeriveEC2ExposureTier], [LambdaTriggerKind], [LambdaTrigger],
 // [LambdaExposureInput], [DeriveLambdaExposure],
 // [EC2InternetExposureMaterializationDomainDefinition],
-// [S3InternetExposureMaterializationDomainDefinition],
 // [EC2InternetExposureMaterializationHandler],
-// [S3InternetExposureMaterializationHandler], [EC2InternetExposureNodeWriter],
-// [S3InternetExposureNodeWriter], [IndirectExposureWriter],
+// [EC2InternetExposureNodeWriter], [IndirectExposureWriter],
 // [IndirectExposureInput], [CrossScopeIndirectExposureInput], [IndirectExposureResult],
-// [ExtractEC2InternetExposureRows], [ExtractS3InternetExposureRows],
+// [ExtractEC2InternetExposureRows],
 // [ExtractIndirectExposureRows], [ExtractIndirectExposureFromMixed],
 // [ExtractIndirectExposureWithCrossScope], [HasLiveEC2InstancePosture],
-// [CommitIndirectExposure],
-// [EC2InternetExposureNodesNotReadyFailureClass], and
-// [S3InternetExposureNodesNotReadyFailureClass]. Phase 2 indirect exposure
+// [CommitIndirectExposure], and
+// [EC2InternetExposureNodesNotReadyFailureClass]. Phase 2 indirect exposure
 // projects only :CloudResource nodes and does not fabricate aws_ecr_image
 // :CloudResource rows. This package never imports internal/reducer.
 //

@@ -330,7 +330,8 @@
             "arn_tail",
             "strip_prefix",
             "strip_suffix",
-            "regex_extract"
+            "regex_extract",
+            "cidr_canonical"
           ]
         },
         "arg": {
@@ -419,6 +420,16 @@
         "stable_id": {
           "$ref": "#/$defs/stable_id"
         },
+        "join_list": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "map_kv": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
         "normalize": {
           "type": "array",
           "maxItems": 32,
@@ -427,7 +438,7 @@
           }
         }
       },
-      "description": "Exactly one of ref, literal, coalesce, concat, stable_id is set; normalize then runs left to right. Nesting is bounded by limits.max_expression_depth.",
+      "description": "Exactly one of ref, literal, coalesce, concat, stable_id, join_list, map_kv is set; normalize then runs left to right. Nesting is bounded by limits.max_expression_depth.",
       "oneOf": [
         {
           "required": [
@@ -452,6 +463,16 @@
         {
           "required": [
             "stable_id"
+          ]
+        },
+        {
+          "required": [
+            "join_list"
+          ]
+        },
+        {
+          "required": [
+            "map_kv"
           ]
         }
       ]
@@ -1018,8 +1039,11 @@
           },
           "then": {
             "required": [
-              "id",
-              "properties"
+              "id"
+            ],
+            "anyOf": [
+              {"required": ["properties"]},
+              {"required": ["optional_properties"]}
             ]
           }
         }

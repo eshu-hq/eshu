@@ -287,27 +287,26 @@ histogram (`eshu_dp_rule_pack_stage_duration_seconds`), output counter
 
 ## RDS Posture Projection
 
-`DomainRDSPostureMaterialization` is the RDS posture graph slice. It loads the
-same scope generation's `aws_resource` and `rds_instance_posture` facts, resolves
-only RDS DB instance and Aurora cluster posture facts whose source resource
-already exists in the CloudResource node generation, and stamps properties such
-as `rds_public_exposure_state`, `rds_storage_encrypted`,
+`DomainRDSPostureMaterialization` is the RDS posture graph slice. It now runs
+as the bundled correlation-pack/v1 pack `aws/rds_posture.yaml`. The pack loads
+the same scope generation's `aws_resource` and `rds_instance_posture` facts,
+resolves only RDS DB instance and Aurora cluster posture facts whose source
+resource already exists in the CloudResource node generation, and stamps
+properties such as `rds_public_exposure_state`, `rds_storage_encrypted`,
 `rds_backup_retention_period`, `rds_deletion_protection`, IAM DB auth,
 Performance Insights, CA certificate, parameter/option group names, and curated
 security parameters onto the existing node. A `publicly_accessible=true` fact is
 only `candidate_public_endpoint`; internet reachability still requires a later
 security-group/path derivation.
 
-`go test ./internal/reducer -run 'RDSPosture' -count=1`
-proves source-resource gating, deterministic dedupe, first-generation retract
-skip, retryable readiness misses, additive registry wiring, and handler write
-counts.
+`go test ./internal/reducer/rulepack -run 'RDSPosture|Wave0B' -count=1`
+proves source-resource gating, deterministic output, retract, and handler write
+counts for the bundled pack.
 
-`reducer.rds_posture_materialization` wraps fact load,
-readiness, extraction, retract, and graph write. The completion log carries
-resource/posture counts, node-update count, skip tally, and stage durations; the
-Cypher writer adds `phase=rds_posture` and `label=CloudResource:RDSPosture`
-metadata for the existing graph query duration and batch-size metrics.
+The RDS posture domain now runs on the shared rule-pack handler. Execution is
+covered by `eshu_dp_rule_pack_outputs_total`,
+`eshu_dp_rule_pack_skipped_total`, and
+`eshu_dp_rule_pack_stage_duration_seconds`.
 
 ## EC2 Instance Identity Projection
 
@@ -330,10 +329,9 @@ to share zero property names
 (`TestEC2InstanceIdentityWriterDisjointFromEC2InstancePostureWriter`,
 `go/internal/storage/cypher`), so the write order between the two domains is
 commutative and neither domain's retract can delete the other's contribution.
-The identity writer is also wrapped in the `graphowner.LockOnlyGate` (like
-the RDS/EC2/S3 posture and exposure writers) so its per-uid critical section
-serializes against the owner-ledger gate's writes to the same uid,
-avoiding NornicDB OCC abort-retry churn on concurrent same-uid writes.
+The identity properties now write through `GenericNodePropertyWriter`,
+wrapped in the `graphowner.LockOnlyGate`, so the per-uid critical section
+serializes against the owner-ledger gate's writes to the same uid.
 
 The instance->AMI relationship now resolves: the EC2 collector
 emits one `aws_resource` fact for the AMI itself (`resource_type=aws_ec2_ami`,
@@ -351,17 +349,14 @@ creation-date): that AMI metadata requires a `DescribeImages` call the
 collector deliberately does not make, a separate, costed enrichment
 follow-up.
 
-`go test ./internal/reducer -run 'EC2InstanceIdentity' -count=1`
-proves the augment-only never-create contract, single-key readiness gate,
-first-generation retract skip, additive registry wiring, and the cross-domain
-disjoint-write proof against a shared instance uid.
+`go test ./internal/reducer/rulepack -run 'EC2InstanceIdentity|Wave0B' -count=1`
+proves the augment-only never-create contract, readiness gate, retract, and
+determinism of the bundled identity pack.
 
-`reducer.ec2_instance_identity_materialization` wraps
-fact load, readiness, extraction, retract, and graph write. The completion
-log carries resource fact count, node-update count, first-generation retract
-decision, and stage durations; the Cypher writer adds
-`phase=ec2_instance_identity` and `label=CloudResource:EC2InstanceIdentity`
-metadata for the existing graph query duration and batch-size metrics.
+The identity domain now runs on the shared rule-pack handler. Execution is
+covered by `eshu_dp_rule_pack_outputs_total`,
+`eshu_dp_rule_pack_skipped_total`, and
+`eshu_dp_rule_pack_stage_duration_seconds`.
 
 ## EC2 Internet Exposure Projection
 

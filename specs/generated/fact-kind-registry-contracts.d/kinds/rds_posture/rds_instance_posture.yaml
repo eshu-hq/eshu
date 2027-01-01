@@ -7,6 +7,6 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/rds_instance_postu
 payload_schema_registered: true
 producers:
     - collector-aws-cloud
-reducer_bindings:
-    - posture/rdsposture_handle_rds
+pack_bindings:
+    - pack/rds_posture_rds_posture
 declaration: go/internal/facts/cloud/rds_posture.go:67

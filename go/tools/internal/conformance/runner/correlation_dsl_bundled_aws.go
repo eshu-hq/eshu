@@ -33,10 +33,15 @@ func appendBundledAWSPacksToCorpus(repoRoot string, corpus *correlationDSLCorpus
 
 	builders := map[string]func(string) correlationDSLCorpus{
 		"ec2_block_device_kms_posture": bundledAWSKMSPostureCorpus,
+		"ec2_instance_identity":        bundledAWSEC2InstanceIdentityCorpus,
 		"ec2_uses_profile":             bundledAWSEC2UsesProfileCorpus,
+		"iam_can_assume":               bundledAWSIAMCanAssumeCorpus,
 		"iam_instance_profile_role":    bundledAWSIAMInstanceProfileRoleCorpus,
+		"rds_posture":                  bundledAWSRDSPostureCorpus,
 		"s3_external_principal_grant":  bundledAWSS3ExternalPrincipalGrantCorpus,
+		"s3_internet_exposure":         bundledAWSS3InternetExposureCorpus,
 		"s3_logs_to":                   bundledAWSS3LogsToCorpus,
+		"security_group_cidr":          bundledAWSSecurityGroupCIDRCorpus,
 	}
 	wantNames := make([]string, 0, len(builders))
 	for name := range builders {

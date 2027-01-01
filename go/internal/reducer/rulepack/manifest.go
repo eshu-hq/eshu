@@ -91,6 +91,11 @@ type Entry struct {
 	// Every key must name a property declared by at least one graph output;
 	// values are strictly parsed at write time and fail closed on invalid text.
 	PropertyTypes map[string]PropertyType `yaml:"property_types,omitempty"`
+	// PublishKeyspace and PublishPhase, when set together, publish that
+	// canonical-nodes phase after a successful write (including an empty
+	// generation). Node-creating packs that gate a later edge slice need this.
+	PublishKeyspace string `yaml:"publish_keyspace,omitempty"`
+	PublishPhase    string `yaml:"publish_phase,omitempty"`
 }
 
 // Grants is the closed set of graph vocabulary a pack may write.

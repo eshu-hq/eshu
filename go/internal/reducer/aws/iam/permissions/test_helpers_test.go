@@ -141,12 +141,6 @@ func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Enve
 	return f.envelopes, nil
 }
 
-func readyLookup(ready, found bool) readiness.ReadinessLookup {
-	return func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
-		return ready, found
-	}
-}
-
 // allKeyspacesReady reports the requested phase ready for every keyspace, so a
 // test can exercise the post-gate path.
 func allKeyspacesReady() readiness.ReadinessLookup {

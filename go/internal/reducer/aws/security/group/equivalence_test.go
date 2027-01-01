@@ -11,8 +11,6 @@ import (
 var (
 	_ = VPCLateralReachabilityEvidenceSource
 	_ = ExtractVPCLateralReachabilityRows
-	_ = CidrMaterializationDomainDefinition
-	_ = ExtractSecurityGroupEndpointRows
 	_ = ExtractSecurityGroupReachability
 	_ = SecurityGroupReachabilityEvidenceSource
 	_ = ReachabilityMaterializationDomainDefinition
@@ -26,8 +24,6 @@ func TestExportedTypeSurface(t *testing.T) {
 	}{
 		{name: "VPCLateralReachabilityWriter", want: reflect.TypeOf((*VPCLateralReachabilityWriter)(nil)).Elem()},
 		{name: "VPCLateralReachabilityResult", want: reflect.TypeOf((*VPCLateralReachabilityResult)(nil)).Elem()},
-		{name: "SecurityGroupEndpointNodeWriter", want: reflect.TypeOf((*SecurityGroupEndpointNodeWriter)(nil)).Elem()},
-		{name: "SecurityGroupCidrMaterializationHandler", want: reflect.TypeOf((*SecurityGroupCidrMaterializationHandler)(nil)).Elem()},
 		{name: "SecurityGroupReachabilityResult", want: reflect.TypeOf((*SecurityGroupReachabilityResult)(nil)).Elem()},
 		{name: "SecurityGroupReachabilityWriter", want: reflect.TypeOf((*SecurityGroupReachabilityWriter)(nil)).Elem()},
 		{name: "SecurityGroupReachabilityMaterializationHandler", want: reflect.TypeOf((*SecurityGroupReachabilityMaterializationHandler)(nil)).Elem()},
