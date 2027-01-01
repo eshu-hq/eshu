@@ -812,7 +812,7 @@ internal/reducer/container/image/identity/writer_atomic.go:362:6: unreachable fu
 internal/reducer/container/image/identity/writer_atomic.go:405:6: unreachable func: lockContainerImageIdentityCompletedCutoverClaim
 internal/reducer/contract/registry.go:113:22: unreachable func: HandlerFunc.Handle
 internal/reducer/contract/retract_decision.go:42:6: unreachable func: RetractReasons
-internal/reducer/domain.go:207:6: unreachable func: CanonicalWorkerLanes
+internal/reducer/domain.go:211:6: unreachable func: CanonicalWorkerLanes
 internal/reducer/engine/admission/admission.go:247:6: unreachable func: loadReducerAdmissionConfig
 internal/reducer/engine/admission/depth.go:319:34: unreachable func: admissionSharedRead.waiting
 internal/reducer/engine/cross/scope/dependencies.go:114:6: unreachable func: ConsumerDomains
@@ -1125,7 +1125,7 @@ internal/storage/cypher/edge/writer/target_probe.go:54:6: unreachable func: Buil
 internal/storage/cypher/execute_only_executor.go:18:30: unreachable func: ExecuteOnlyExecutor.Execute
 internal/storage/cypher/flux_statements.go:36:6: unreachable func: FluxRelationshipMaterializedEdgeTypes
 internal/storage/cypher/generic/edge_writer.go:551:29: unreachable func: GenericEdgeWriter.RetractEdges
-internal/storage/cypher/generic/node_writer.go:108:6: unreachable func: NewGenericNodeWriter
+internal/storage/cypher/generic/node_writer.go:109:6: unreachable func: NewGenericNodeWriter
 internal/storage/cypher/generic/node_writer.go:412:29: unreachable func: GenericNodeWriter.RetractNodesByScope
 internal/storage/cypher/generic/property_writer.go:115:6: unreachable func: NewGenericNodePropertyWriter
 internal/storage/cypher/generic/property_writer.go:131:6: unreachable func: NewGenericNodePropertyWriterWithExistenceReader
