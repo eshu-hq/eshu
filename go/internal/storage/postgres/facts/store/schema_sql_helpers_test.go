@@ -4,6 +4,9 @@
 package store
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -54,11 +57,91 @@ func statementContainsGoSource(stmt string) bool {
 	return false
 }
 
-// TestFactCrossBatchFencingSchemaStatementsAreExecutableSQL is the hermetic
-// regression guard for #13798: openFactCrossBatchFencingSchema must only pass
-// executable SQL migrations, never raw Go source files.
-func TestFactCrossBatchFencingSchemaStatementsAreExecutableSQL(t *testing.T) {
+func openFactCrossBatchFencingSchemaRangedOverOnlyHelper(src string) (bool, string) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "facts_cross_batch_fencing_proof_test.go", src, 0)
+	if err != nil {
+		return false, "parse failed: " + err.Error()
+	}
+	var fn *ast.FuncDecl
+	for _, decl := range file.Decls {
+		if d, ok := decl.(*ast.FuncDecl); ok && d.Name.Name == "openFactCrossBatchFencingSchema" {
+			fn = d
+			break
+		}
+	}
+	if fn == nil || fn.Body == nil {
+		return false, "openFactCrossBatchFencingSchema not found"
+	}
+	var rangeHelperCount int
+	var violation string
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == "factRecordSchemaSourceForTest" {
+			violation = "openFactCrossBatchFencingSchema references factRecordSchemaSourceForTest"
+			return false
+		}
+		rs, ok := n.(*ast.RangeStmt)
+		if !ok {
+			return true
+		}
+		call, ok := rs.X.(*ast.CallExpr)
+		if !ok {
+			violation = "range expression in openFactCrossBatchFencingSchema is not a direct call to factCrossBatchFencingSchemaStatements()"
+			return false
+		}
+		callee, ok := call.Fun.(*ast.Ident)
+		if !ok || callee.Name != "factCrossBatchFencingSchemaStatements" || len(call.Args) != 0 {
+			violation = "range expression in openFactCrossBatchFencingSchema must be factCrossBatchFencingSchemaStatements() with no wrapper"
+			return false
+		}
+		rangeHelperCount++
+		return true
+	})
+	if violation != "" {
+		return false, violation
+	}
+	if rangeHelperCount != 1 {
+		return false, "expected exactly one range over factCrossBatchFencingSchemaStatements()"
+	}
+	return true, ""
+}
+
+// TestOpenFactCrossBatchFencingSchemaUsesOnlyBootstrapStatements is the
+// hermetic regression guard for #13798: it pins openFactCrossBatchFencingSchema
+// at the AST level so its execution loop ranges directly over
+// factCrossBatchFencingSchemaStatements() (never referencing raw Go source from
+// factRecordSchemaSourceForTest), and verifies that helper emits no Go source
+// headers. Actual PostgreSQL executability is proven by the live callers.
+func TestOpenFactCrossBatchFencingSchemaUsesOnlyBootstrapStatements(t *testing.T) {
 	t.Parallel()
+
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	proofPath := filepath.Join(filepath.Dir(file), "facts_cross_batch_fencing_proof_test.go")
+	raw, err := os.ReadFile(proofPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", proofPath, err)
+	}
+	src := string(raw)
+	if ok, reason := openFactCrossBatchFencingSchemaRangedOverOnlyHelper(src); !ok {
+		t.Fatalf("openFactCrossBatchFencingSchema AST guard failed: %s", reason)
+	}
+	// Seeded-RED: wrapping the range expression with append(..., factRecordSchemaSourceForTest)
+	// restores the pre-#13798 shape and must be rejected.
+	mutated := strings.Replace(
+		src,
+		"range factCrossBatchFencingSchemaStatements()",
+		"range append(factCrossBatchFencingSchemaStatements(), factRecordSchemaSourceForTest)",
+		1,
+	)
+	if mutated == src {
+		t.Fatal("seeded-RED setup failed: target range expression not found")
+	}
+	if ok, _ := openFactCrossBatchFencingSchemaRangedOverOnlyHelper(mutated); ok {
+		t.Fatal("seeded-RED: AST guard must reject append(factCrossBatchFencingSchemaStatements(), factRecordSchemaSourceForTest)")
+	}
 
 	stmts := factCrossBatchFencingSchemaStatements()
 	if len(stmts) == 0 {
@@ -66,7 +149,7 @@ func TestFactCrossBatchFencingSchemaStatementsAreExecutableSQL(t *testing.T) {
 	}
 	for i, stmt := range stmts {
 		if statementContainsGoSource(stmt) {
-			t.Fatalf("factCrossBatchFencingSchemaStatements()[%d] contains raw Go source instead of executable SQL", i)
+			t.Fatalf("factCrossBatchFencingSchemaStatements()[%d] contains raw Go source instead of bootstrap SQL", i)
 		}
 	}
 	if !statementContainsGoSource(factRecordSchemaSourceForTest) {
