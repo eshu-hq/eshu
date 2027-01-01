@@ -536,6 +536,7 @@ func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack
 	switch {
 	case workload.HasProvenance(
 		candidate.Provenance,
+		"argocd_application",
 		"argocd_application_source",
 		"argocd_applicationset_deploy_source",
 		"argocd_applicationset_template_source",
@@ -543,7 +544,7 @@ func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack
 		return rules.ArgoCDRulePack()
 	case workload.HasProvenance(candidate.Provenance, "kustomize_resource"):
 		return rules.KustomizeRulePack()
-	case workload.HasProvenance(candidate.Provenance, "helm_deployment"):
+	case workload.HasProvenance(candidate.Provenance, "helm_deployment", "helm_chart"):
 		return rules.HelmRulePack()
 	case workload.HasProvenance(candidate.Provenance, "jenkins_pipeline") &&
 		workload.HasProvenance(candidate.Provenance, "dockerfile_runtime"):
@@ -699,7 +700,7 @@ func deployableUnitStructuralEvidence(
 			evidenceType = "kustomize"
 			key = "resource"
 			value = unitKey
-		case strings.HasPrefix(provenance, "helm_deployment"):
+		case strings.HasPrefix(provenance, "helm_deployment"), provenance == "helm_chart":
 			evidenceType = "helm"
 			key = "release"
 			value = unitKey

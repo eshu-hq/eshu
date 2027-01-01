@@ -311,32 +311,153 @@ func TestExtractDeployableUnitCorrelationRowsRecordsActualRulePackNotEvidenceTyp
 	}
 }
 
-func TestDeployableUnitFallbackPackRejectsCandidateWithoutRequiredEvidence(t *testing.T) {
+func TestDeployableUnitFallbackAndDirectProvenanceAdmission(t *testing.T) {
 	t.Parallel()
 
-	candidate := workload.WorkloadCandidate{
-		RepoID:       "repo-untyped",
-		RepoName:     "untyped-repo",
-		WorkloadName: "untyped-repo",
-		Confidence:   0.95,
-		Provenance:   []string{"unknown_signal"},
-	}
+	t.Run("fallback_rejects_k8s_candidate_without_resource_kind_evidence", func(t *testing.T) {
+		t.Parallel()
 
-	pack := deployableUnitRulePack(candidate)
-	if len(pack.RequiredEvidence) == 0 {
-		t.Fatalf("fallback pack %q has empty RequiredEvidence, want explicit structural requirements", pack.Name)
-	}
+		candidate := workload.WorkloadCandidate{
+			RepoID:       "repo-k8s-empty",
+			RepoName:     "k8s-empty",
+			WorkloadName: "k8s-empty",
+			Confidence:   0.98,
+			Provenance:   []string{string(workload.SignalK8sResource)},
+		}
 
-	evaluation, err := evaluateDeployableUnitCandidates(deployableUnitIntent("repo:repo-untyped"), []workload.WorkloadCandidate{candidate})
-	if err != nil {
-		t.Fatalf("evaluateDeployableUnitCandidates() error = %v", err)
-	}
-	if len(evaluation.Results) != 1 {
-		t.Fatalf("len(evaluation.Results) = %d, want 1", len(evaluation.Results))
-	}
-	if evaluation.Results[0].Candidate.State == correlationmodel.CandidateStateAdmitted {
-		t.Fatalf("fallback candidate without runtime resource evidence was admitted, want rejected")
-	}
+		pack := deployableUnitRulePack(candidate)
+		if pack.Name != deployableUnitFallbackPackName {
+			t.Fatalf("deployableUnitRulePack() = %q, want %q", pack.Name, deployableUnitFallbackPackName)
+		}
+		if len(pack.RequiredEvidence) == 0 {
+			t.Fatalf("fallback pack %q has empty RequiredEvidence, want explicit structural requirements", pack.Name)
+		}
+
+		evaluation, err := evaluateDeployableUnitCandidates(deployableUnitIntent("repo:repo-k8s-empty"), []workload.WorkloadCandidate{candidate})
+		if err != nil {
+			t.Fatalf("evaluateDeployableUnitCandidates() error = %v", err)
+		}
+		if len(evaluation.Results) != 1 {
+			t.Fatalf("len(evaluation.Results) = %d, want 1", len(evaluation.Results))
+		}
+		if evaluation.Results[0].Candidate.State == correlationmodel.CandidateStateAdmitted {
+			t.Fatalf("fallback candidate without resource_kind evidence was admitted, want rejected")
+		}
+	})
+
+	t.Run("helm_chart_and_argocd_application_and_k8s_resource_admit_through_production_seams", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			name         string
+			repoID       string
+			repoName     string
+			filePayload  map[string]any
+			wantRulePack string
+		}{
+			{
+				name:     "helm_chart_only_repo",
+				repoID:   "repo-helm-chart",
+				repoName: "billing-chart",
+				filePayload: map[string]any{
+					"repo_id":       "repo-helm-chart",
+					"language":      "yaml",
+					"relative_path": "chart/Chart.yaml",
+					"parsed_file_data": map[string]any{
+						"chart_type": "application",
+					},
+				},
+				wantRulePack: "helm",
+			},
+			{
+				name:     "argocd_application_only_repo",
+				repoID:   "repo-argocd-app",
+				repoName: "orders-gitops",
+				filePayload: map[string]any{
+					"repo_id":       "repo-argocd-app",
+					"language":      "yaml",
+					"relative_path": "argocd/application.yaml",
+					"parsed_file_data": map[string]any{
+						"argocd_applications": []any{
+							map[string]any{"name": "orders-app"},
+						},
+					},
+				},
+				wantRulePack: "argocd",
+			},
+			{
+				name:     "k8s_resource_repo_uses_fallback_pack",
+				repoID:   "repo-k8s-deploy",
+				repoName: "checkout-k8s",
+				filePayload: map[string]any{
+					"repo_id":       "repo-k8s-deploy",
+					"language":      "yaml",
+					"relative_path": "k8s/deployment.yaml",
+					"parsed_file_data": map[string]any{
+						"k8s_resources": []any{
+							map[string]any{"kind": "Deployment", "namespace": "prod"},
+						},
+					},
+				},
+				wantRulePack: deployableUnitFallbackPackName,
+			},
+		}
+
+		for _, tc := range cases {
+			tc := tc
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				envelopes := deployableUnitCorrelationEnvelopes(tc.repoID, tc.repoName, []map[string]any{tc.filePayload})
+				intent := deployableUnitIntent(tc.repoID)
+
+				loader := CorrelatedWorkloadProjectionInputLoader{
+					FactLoader: &stubFactLoader{envelopes: envelopes},
+				}
+				candidates, _, err := loader.LoadWorkloadProjectionInputs(context.Background(), intent)
+				if err != nil {
+					t.Fatalf("LoadWorkloadProjectionInputs() error = %v", err)
+				}
+				if len(candidates) != 1 {
+					t.Fatalf("LoadWorkloadProjectionInputs() len(candidates) = %d, want 1", len(candidates))
+				}
+
+				rawCandidates, _ := workload.ExtractWorkloadCandidates(envelopes)
+				evaluation, err := evaluateDeployableUnitCandidates(intent, rawCandidates)
+				if err != nil {
+					t.Fatalf("evaluateDeployableUnitCandidates() error = %v", err)
+				}
+				if len(evaluation.Results) != 1 {
+					t.Fatalf("len(evaluation.Results) = %d, want 1", len(evaluation.Results))
+				}
+				if got := evaluation.Results[0].Candidate.State; got != correlationmodel.CandidateStateAdmitted {
+					t.Fatalf("candidate state = %q, want %q", got, correlationmodel.CandidateStateAdmitted)
+				}
+				if got := evaluation.Results[0].RulePack; got != tc.wantRulePack {
+					t.Fatalf("evaluation rule_pack = %q, want %q", got, tc.wantRulePack)
+				}
+
+				resolved := []relationships.ResolvedRelationship{
+					{
+						SourceRepoID:     "repo-deploy-target",
+						TargetRepoID:     tc.repoID,
+						RelationshipType: relationships.RelDeploysFrom,
+						Confidence:       0.92,
+					},
+				}
+				rows, _, _, err := ExtractDeployableUnitCorrelationRows(intent, rawCandidates, resolved, nil)
+				if err != nil {
+					t.Fatalf("ExtractDeployableUnitCorrelationRows() error = %v", err)
+				}
+				if len(rows) != 1 {
+					t.Fatalf("ExtractDeployableUnitCorrelationRows() len(rows) = %d, want 1", len(rows))
+				}
+				if got, _ := rows[0].Payload["rule_pack"].(string); got != tc.wantRulePack {
+					t.Fatalf("row rule_pack = %q, want %q", got, tc.wantRulePack)
+				}
+			})
+		}
+	})
 }
 
 func TestDeployableUnitCorrelationHandlerWritesAdmittedAndAbstainsZeroWrites(t *testing.T) {
