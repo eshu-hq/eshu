@@ -188,7 +188,10 @@ refit (p75 over eight main runs, 41168142712 through 41237451303), main plans 77
 (16 defaults) and the fit case (608 s row budget, #9469) accepts 120 appended tests with
 no failing `k` in 0..120. At `9ffd76a581` the #9519 refit (p75, nine runs) planned 749
 tests (10 defaults, accepted 42, failing 43..51 and 61..69); at `622c948497` the #10108
-refit (p75, runs 41911058891-41952209683) plans 838 (3 defaults), window k=0..120.
+refit (p75, runs 41911058891-41952209683) plans 838 (3 defaults), window k=0..120;
+at `48a54ef86c` the #13647 refit (p75, six warm-era runs 53048808122, 53050576980,
+53094148766, 53096337891, 53102423104, 53107649368) plans 1241 tests (1 default),
+window `no failing k in 0..120`.
 
 Run this
 from the repository root to print the window for the checkout you are on. It
@@ -320,8 +323,8 @@ defaulted tests; it never fails a case), when the budget or spread cases fail,
 when a shard job runs near its cap, or on a regular schedule. Either trigger
 shape is acceptable; the choice is the reviewer's call on the refit PR.
 
-**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed are single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
-None is a successful `main` workflow run, so no refit pools them. Until a refit pools four or more successful warm-era `main` workflow runs (`push`, `schedule`, or `workflow_dispatch`) that all contain #12017, restore any of the 16 that it lowers or drops to the default.
+**Provisional prices (#12081):** the 16 v2 `test_seconds` entries #12132 changed were single-sample maxima from runs 46600241841, 46895967757, 47314204300, 47348046148, 47348955816, 47373176081, 47395549964, 47401448435.
+Superseded by the #13647 refit, which pooled six successful warm-era `main` workflow runs (53048808122 through 53107649368) that all contain #12017.
 
 ### Pooled refit (four or more runs)
 

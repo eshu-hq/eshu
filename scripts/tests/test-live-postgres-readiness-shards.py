@@ -42,6 +42,7 @@ from live_postgres_readiness_weights_delta_cases import (  # noqa: E402,F401
     BaseResolutionTest, ChangeDriftNoticeTest, DeltaGateTest, LoadBaseDriftTest,
     PoolSignalAnnotationTest, WorkflowWiringTest)
 import live_postgres_readiness_row_split as row_split  # noqa: E402
+import live_postgres_readiness_v2 as v2  # noqa: E402
 import live_postgres_readiness_weights as wt  # noqa: E402
 
 HEAD = "a" * 40
@@ -265,11 +266,13 @@ class ShardContractTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
 
     def test_live_shard_postgres_row_splits(self) -> None:
-        weights = self.weights
+        weights = wt.load_weights()
+        weights_arg = str(wt.WEIGHTS_PATH)
         postgres_rows: list[str] = []
-        max_postgres_rows_per_shard = 0
-        for shard in shards.SHARDS:
-            rows = self.invoke("plan", "--shard", shard,
+        for shard in [f"{index}/{weights.shard_count}"
+                      for index in range(1, weights.shard_count + 1)]:
+            rows = self.invoke("plan", "--weights", weights_arg,
+                               "--shard", shard,
                                input_text=self.full_tsv_text)
             self.assertEqual(rows.returncode, 0, rows.stderr)
             shard_rows = rows.stdout.splitlines()
@@ -284,19 +287,42 @@ class ShardContractTest(unittest.TestCase):
                     for test in row.split(chr(9))[2].split(" ")
                 ]
                 expected = shards.partition_runs(
-                    self.flat, shard, self.weights)
+                    self.flat, shard, weights)
                 self.assertCountEqual(flat, expected)
                 self.assertEqual(flat, expected)
-                max_postgres_rows_per_shard = max(
-                    max_postgres_rows_per_shard, len(shard_postgres))
                 postgres_rows.extend(shard_postgres)
-        self.assertGreaterEqual(max_postgres_rows_per_shard, 2)
+        self.assertGreaterEqual(len(postgres_rows), 1)
         for row in postgres_rows:
             tests = row.split(chr(9))[2].split(" ")
             lines = [f"./internal/storage/postgres|{test}" for test in tests]
             self.assertLessEqual(
-                row_split.group_cost_tenths(lines, weights),
-                row_split.ROW_BUDGET_TENTHS)
+                v2.row_cost_tenths(lines, weights),
+                v2.ROW_BUDGET)
+        # With balanced 8-way sharding after #13785 extracted facts/store, each
+        # shard carries under 608 s of ./internal/storage/postgres test time;
+        # verify the unsharded live TSV under the committed v2 weights still
+        # splits ./internal/storage/postgres (>608 s) into multiple rows.
+        all_rows = self.invoke("plan", "--weights", weights_arg,
+                               "--shard", "all",
+                               input_text=self.full_tsv_text)
+        self.assertEqual(all_rows.returncode, 0, all_rows.stderr)
+        all_postgres = [
+            row for row in all_rows.stdout.splitlines()
+            if row.startswith("./internal/storage/postgres\t")
+        ]
+        self.assertGreaterEqual(len(all_postgres), 2)
+        all_postgres_tests = [
+            test for row in all_postgres
+            for test in row.split(chr(9))[2].split(" ")
+        ]
+        self.assertEqual(all_postgres_tests,
+                         self.full_tests["./internal/storage/postgres"])
+        for row in all_postgres:
+            tests = row.split(chr(9))[2].split(" ")
+            lines = [f"./internal/storage/postgres|{test}" for test in tests]
+            self.assertLessEqual(
+                v2.row_cost_tenths(lines, weights),
+                v2.ROW_BUDGET)
 
     def test_report_accepts_split_package_manifest(self) -> None:
         result = self.invoke("plan", "--shard", "3/4",
