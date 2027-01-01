@@ -199,10 +199,13 @@ func TestWave0BGoldenParityFrozenExtractors(t *testing.T) {
 
 	t.Run("security_group_rule_duplicate_first_writer_wins", func(t *testing.T) {
 		t.Parallel()
-		// Three same-identity rule facts where f2531 (lowest LeftFactID) and
-		// f7282 disagree with f3860 on is_internet. Under duplicate_policy
-		// first_writer_wins, f2531 (is_internet=false) must win regardless of
-		// decision-hash evaluation order.
+		// Three same-identity rule facts where the earliest LeftFactID and the
+		// latest LeftFactID carry is_internet=false while the middle LeftFactID
+		// carries is_internet=true. Looping across 64 ID prefixes (including
+		// right-fact "g1" with f2531/f3860/f7282) guarantees decision-hash
+		// orders where the two false facts land before and after true; under
+		// duplicate_policy first_writer_wins, is_internet=false must win in
+		// every trial.
 		ruleAttrs := func(isInternet bool) map[string]any {
 			return map[string]any{
 				"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1",
@@ -211,18 +214,26 @@ func TestWave0BGoldenParityFrozenExtractors(t *testing.T) {
 				"is_internet": isInternet,
 			}
 		}
-		envs := []facts.Envelope{
-			goldenFact("sg-res", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-1"}),
-			goldenFact("f3860", "aws_security_group_rule", ruleAttrs(true)),
-			goldenFact("f2531", "aws_security_group_rule", ruleAttrs(false)),
-			goldenFact("f7282", "aws_security_group_rule", ruleAttrs(false)),
+		check := func(sgID, lowID, midID, highID string) {
+			t.Helper()
+			envs := []facts.Envelope{
+				goldenFact(sgID, "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-1"}),
+				goldenFact(midID, "aws_security_group_rule", ruleAttrs(true)),
+				goldenFact(lowID, "aws_security_group_rule", ruleAttrs(false)),
+				goldenFact(highID, "aws_security_group_rule", ruleAttrs(false)),
+			}
+			rows := packNodeRows(t, reducercontract.DomainSecurityGroupRuleMaterialization, envs)
+			if len(rows) != 1 {
+				t.Fatalf("sg=%s pack nodes=%d want 1: %v", sgID, len(rows), rows)
+			}
+			if rows[0]["is_internet"] != false {
+				t.Fatalf("sg=%s low=%s mid=%s high=%s: is_internet = %v, want false (first_writer_wins)", sgID, lowID, midID, highID, rows[0]["is_internet"])
+			}
 		}
-		rows := packNodeRows(t, reducercontract.DomainSecurityGroupRuleMaterialization, envs)
-		if len(rows) != 1 {
-			t.Fatalf("pack nodes=%d want 1: %v", len(rows), rows)
-		}
-		if rows[0]["is_internet"] != false {
-			t.Fatalf("is_internet = %v, want false (f2531 first_writer_wins)", rows[0]["is_internet"])
+		check("g1", "f2531", "f3860", "f7282")
+		for i := range 64 {
+			pfx := fmt.Sprintf("t%02d", i)
+			check("sg-"+pfx, pfx+"-a", pfx+"-m", pfx+"-z")
 		}
 	})
 }

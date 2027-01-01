@@ -109,9 +109,28 @@ func RunCorrelationDSL(ctx context.Context, opts CorrelationDSLOptions) (SuiteRe
 	}
 	report.Finalize(suiteStart)
 	if runErr != nil {
-		return report, fmt.Errorf("%s", translateSDKConformanceError(runErr.Error()))
+		return report, wrapTranslatedConformanceError(runErr)
 	}
 	return report, nil
+}
+
+type translatedConformanceError struct {
+	msg   string
+	cause error
+}
+
+func (e translatedConformanceError) Error() string { return e.msg }
+func (e translatedConformanceError) Unwrap() error { return e.cause }
+
+func wrapTranslatedConformanceError(err error) error {
+	if err == nil {
+		return nil
+	}
+	translated := translateSDKConformanceError(err.Error())
+	if translated == err.Error() {
+		return err
+	}
+	return translatedConformanceError{msg: translated, cause: err}
 }
 
 func translateSDKConformanceError(msg string) string {

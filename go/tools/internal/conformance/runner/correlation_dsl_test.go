@@ -6,6 +6,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -918,5 +919,33 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 				t.Fatalf("assertRetractFences() = nil for %s, want failure on dropped Cypher fence", tc.name)
 			}
 		})
+	}
+}
+
+func TestRunCorrelationDSLPreservesErrorCauseAndTranslatesFlags(t *testing.T) {
+	t.Parallel()
+
+	missingPack := filepath.Join(t.TempDir(), "does-not-exist.yaml")
+	_, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{PackPath: missingPack})
+	if err == nil {
+		t.Fatal("RunCorrelationDSL(missing pack) = nil, want error")
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("RunCorrelationDSL(missing pack) error = %v, want errors.Is(err, os.ErrNotExist)", err)
+	}
+
+	lonelyPack := filepath.Join(t.TempDir(), "lonely.yaml")
+	if err := os.WriteFile(lonelyPack, []byte("api_version: correlation-pack/v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{PackPath: lonelyPack})
+	if err == nil {
+		t.Fatal("RunCorrelationDSL(no companion fixtures) = nil, want error")
+	}
+	if !strings.Contains(err.Error(), "pass -fixtures") || strings.Contains(err.Error(), "pass FixturesPath") {
+		t.Fatalf("RunCorrelationDSL(no companion fixtures) error = %q, want translated 'pass -fixtures'", err.Error())
+	}
+	if len(rep.Checks) == 0 || !strings.Contains(rep.Checks[0].Error, "pass -fixtures") {
+		t.Fatalf("report check error = %+v, want translated 'pass -fixtures'", rep.Checks)
 	}
 }
