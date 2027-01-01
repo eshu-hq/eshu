@@ -16,6 +16,20 @@ func TestDefaultRegistryBuilds(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryIncludesRulePackDir(t *testing.T) {
+	t.Parallel()
+	entry, ok := Default().Lookup("ESHU_RULE_PACK_DIR")
+	if !ok {
+		t.Fatal("ESHU_RULE_PACK_DIR missing from Default()")
+	}
+	if entry.Type != VarString || entry.Subsystem != "reducer" || entry.Default != "" {
+		t.Fatalf("ESHU_RULE_PACK_DIR metadata = (%q, %q, %q), want (string, reducer, empty)", entry.Type, entry.Subsystem, entry.Default)
+	}
+	if findings := Default().Validate(map[string]string{"ESHU_RULE_PACK_DIR": "/etc/eshu/packs"}, true); len(findings) != 0 {
+		t.Fatalf("registered ESHU_RULE_PACK_DIR rejected: %+v", findings)
+	}
+}
+
 func TestDefaultRegistryRetiresInfraInventoryBackfillRunner(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_REDUCER_MAINTENANCE_ENABLED")

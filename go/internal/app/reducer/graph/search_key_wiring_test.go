@@ -113,3 +113,17 @@ func TestNewCanonicalWritersWiresKubernetesWorkloadRetraction(t *testing.T) {
 		t.Fatalf("calls = %+v, want 1 OperationCanonicalRetract call", rec.calls)
 	}
 }
+
+func TestNewCanonicalWritersWiresGenericRulePackWriters(t *testing.T) {
+	t.Parallel()
+
+	searchKey, err := search.DialectForBackend("neo4j")
+	if err != nil {
+		t.Fatalf("DialectForBackend(neo4j) error = %v", err)
+	}
+	rec := &infraSearchKeyRecorder{}
+	writers := NewCanonicalWriters(rec, nil, 0, nil, nil, searchKey)
+	if writers.GenericNode == nil || writers.GenericEdge == nil || writers.GenericNodeProperty == nil {
+		t.Fatalf("generic writers = (%v, %v, %v), want all non-nil", writers.GenericNode, writers.GenericEdge, writers.GenericNodeProperty)
+	}
+}
