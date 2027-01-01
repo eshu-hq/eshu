@@ -124,7 +124,8 @@ ci_gates_flat_view "${repo_root}/specs/ci-gates.v1.yaml" "${registry}" "${repo_r
 triggers_ok=0
 for watched_path in \
   'go/internal/reducer/**' \
-  'go/internal/correlation/pack/bundled/**' \
+  'go/internal/graph/**' \
+  'go/internal/correlation/pack/**' \
   'go/internal/projector/**' \
   'go/internal/storage/postgres/**' \
   'go/internal/relationships/**' \

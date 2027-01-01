@@ -184,7 +184,8 @@ gates:
     triggers:
       - "go/internal/facts/**"
       - "go/internal/reducer/**"
-      - "go/internal/correlation/pack/bundled/**"
+      - "go/internal/graph/**"
+      - "go/internal/correlation/pack/**"
       - "go/internal/storage/cypher/retractable_pack_surfaces.generated.go"
       - "go/tools/cmd/fact-kind-registry/**"
       - "go/tools/internal/correlation/pack/contract/**"
@@ -282,7 +283,8 @@ gates:
     triggers:
       - "scripts/lib/common/ci-gates-resolved-fixtures.sh"
       - "go/internal/reducer/**"
-      - "go/internal/correlation/pack/bundled/**"
+      - "go/internal/graph/**"
+      - "go/internal/correlation/pack/**"
       - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
       - "go/internal/projector/**"
       - "go/internal/storage/postgres/**"

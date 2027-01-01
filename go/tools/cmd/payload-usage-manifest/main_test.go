@@ -124,6 +124,44 @@ func TestRunGateFailsOnUndeclaredField(t *testing.T) {
 			t.Errorf("gate failure output = %q, want it to contain %q", out, want)
 		}
 	}
+	if !strings.Contains(err.Error(), "contract violation(s) found") {
+		t.Errorf("gate failure err = %q, want category-neutral closing error", err.Error())
+	}
+}
+
+// TestRunGateFailsOnCorrelationPackViolationWithNeutralSummary proves a
+// correlation-pack contract failure reports a category-neutral closing error
+// rather than claiming a Go handler read an undeclared field.
+func TestRunGateFailsOnCorrelationPackViolationWithNeutralSummary(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	bundledPath := filepath.Join(root, "go", "internal", "correlation", "pack", "bundled", "aws", "s3_logs_to.yaml")
+	raw, err := os.ReadFile(bundledPath)
+	if err != nil {
+		t.Fatalf("read bundled pack: %v", err)
+	}
+	tmpPacks := t.TempDir()
+	broken := strings.ReplaceAll(string(raw), "fact.attributes.logging_target_bucket", "fact.attributes.logging_target_bucket_typo")
+	if err := os.WriteFile(filepath.Join(tmpPacks, "s3_logs_to.yaml"), []byte(broken), 0o600); err != nil {
+		t.Fatalf("write broken pack: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	err = run([]string{
+		"-repo-root", root,
+		"-packs-dir", tmpPacks,
+		"-mode", "gate",
+	}, &stdout, &stderr)
+	if err == nil {
+		t.Fatalf("run() error = nil, want a gate failure; stdout = %s", stdout.String())
+	}
+	if !strings.Contains(err.Error(), "contract violation(s) found") {
+		t.Errorf("gate failure err = %q, want category-neutral closing error", err.Error())
+	}
+	if strings.Contains(err.Error(), "handler(s) read a payload field") {
+		t.Errorf("gate failure err = %q, must not blame Go handlers for a pack violation", err.Error())
+	}
 }
 
 // TestRunHelpDocumentsModes proves -help documents both modes, per the

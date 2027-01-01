@@ -533,4 +533,14 @@ func TestBundledPacksAndSyntheticTestdataProof(t *testing.T) {
 	if len(violations) == 0 {
 		t.Fatal("ValidatePacks(testdata/aws) reported 0 violations, want unknown_fact_kind and unregistered_edge_type failures")
 	}
+	foundUnknownFactKind := false
+	for _, v := range violations {
+		if v.Kind == "unknown_fact_kind" && v.FactKind != "" {
+			foundUnknownFactKind = true
+			break
+		}
+	}
+	if !foundUnknownFactKind {
+		t.Fatalf("expected unknown_fact_kind violation to populate FactKind, got %+v", violations)
+	}
 }

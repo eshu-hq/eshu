@@ -25,6 +25,7 @@ type Violation struct {
 	PackPath string
 	Location string
 	Kind     string
+	FactKind string
 	Message  string
 }
 
@@ -171,6 +172,7 @@ func validateRegistryAndTruth(dp DiscoveredPack, factKinds map[string]FactKindIn
 				PackPath: dp.RelPath,
 				Location: loc,
 				Kind:     "unknown_fact_kind",
+				FactKind: in.FactKind,
 				Message:  fmt.Sprintf("input %q references unknown fact_kind %q not registered in fact-kind-registry", in.Name, in.FactKind),
 			})
 			continue
@@ -184,6 +186,7 @@ func validateRegistryAndTruth(dp DiscoveredPack, factKinds map[string]FactKindIn
 				PackPath: dp.RelPath,
 				Location: loc,
 				Kind:     "truth_profile",
+				FactKind: in.FactKind,
 				Message:  fmt.Sprintf("input %q (%s): %v", in.Name, in.FactKind, err),
 			})
 			continue
@@ -200,6 +203,7 @@ func validateRegistryAndTruth(dp DiscoveredPack, factKinds map[string]FactKindIn
 			PackPath: dp.RelPath,
 			Location: "truth_ceiling",
 			Kind:     "truth_ceiling",
+			FactKind: limitingInput,
 			Message: fmt.Sprintf("pack truth_ceiling %q exceeds maximum %q allowed by input %q (truth_profile %q)",
 				p.TruthCeiling, maxAllowedTruth, limitingInput, limitingProfile),
 		})
@@ -214,6 +218,7 @@ func validateRegistryAndTruth(dp DiscoveredPack, factKinds map[string]FactKindIn
 				PackPath: dp.RelPath,
 				Location: fmt.Sprintf("outputs.%s", o.Name),
 				Kind:     "truth_ceiling",
+				FactKind: limitingInput,
 				Message: fmt.Sprintf("output %q truth_level %q exceeds maximum %q allowed by input %q (truth_profile %q)",
 					o.Name, eff, maxAllowedTruth, limitingInput, limitingProfile),
 			})
@@ -236,6 +241,7 @@ func checkInputSchemaVersion(packPath, loc string, in pack.Input, info FactKindI
 			PackPath: packPath,
 			Location: loc,
 			Kind:     "incompatible_schema_version",
+			FactKind: in.FactKind,
 			Message:  fmt.Sprintf("input %q references admission-exempt fact_kind %q and must not declare schema_version %q", in.Name, in.FactKind, candidate),
 		}
 	}
@@ -244,6 +250,7 @@ func checkInputSchemaVersion(packPath, loc string, in pack.Input, info FactKindI
 			PackPath: packPath,
 			Location: loc,
 			Kind:     "incompatible_schema_version",
+			FactKind: in.FactKind,
 			Message:  fmt.Sprintf("input %q schema_version %q is not canonical MAJOR.MINOR.PATCH", in.Name, candidate),
 		}
 	}
@@ -253,6 +260,7 @@ func checkInputSchemaVersion(packPath, loc string, in pack.Input, info FactKindI
 			PackPath: packPath,
 			Location: loc,
 			Kind:     "incompatible_schema_version",
+			FactKind: in.FactKind,
 			Message:  fmt.Sprintf("input %q references fact_kind %q which has no valid registered schema_version (%q)", in.Name, in.FactKind, supported),
 		}
 	}
@@ -266,6 +274,7 @@ func checkInputSchemaVersion(packPath, loc string, in pack.Input, info FactKindI
 			PackPath: packPath,
 			Location: loc,
 			Kind:     "incompatible_schema_version",
+			FactKind: in.FactKind,
 			Message:  fmt.Sprintf("input %q fact_kind %q schema_version %q has incompatible major version; registry supports %q", in.Name, in.FactKind, candidate, supported),
 		}
 	}
@@ -274,6 +283,7 @@ func checkInputSchemaVersion(packPath, loc string, in pack.Input, info FactKindI
 			PackPath: packPath,
 			Location: loc,
 			Kind:     "incompatible_schema_version",
+			FactKind: in.FactKind,
 			Message:  fmt.Sprintf("input %q fact_kind %q schema_version %q exceeds registered supported version %q", in.Name, in.FactKind, candidate, supported),
 		}
 	}

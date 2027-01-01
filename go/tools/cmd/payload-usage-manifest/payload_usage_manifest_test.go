@@ -43,7 +43,7 @@ func TestPayloadUsageManifest(t *testing.T) {
 			msg += v.String() + "\n"
 		}
 		t.Fatalf(
-			"payload-usage manifest gate found %d violation(s): a reducer handler reads a payload field its fact kind's declared schema does not cover:\n%s",
+			"payload-usage manifest gate found %d contract violation(s):\n%s",
 			len(violations), msg,
 		)
 	}

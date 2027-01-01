@@ -37,14 +37,30 @@ func TestGateValidatesCorrelationPackPayloadFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Gate() error = %v, want violation list", err)
 	}
-	found := false
-	for _, v := range violations {
+	var matched *Violation
+	for i := range violations {
+		v := &violations[i]
 		if strings.Contains(v.String(), "logging_target_bucket_typo") && strings.Contains(v.String(), "s3_bucket_posture") {
-			found = true
+			matched = v
 			break
 		}
 	}
-	if !found {
+	if matched == nil {
 		t.Fatalf("Gate() violations = %v, want violation naming logging_target_bucket_typo on s3_bucket_posture", violations)
+	}
+	if matched.FactKind != "s3_bucket_posture" {
+		t.Errorf("violation FactKind = %q, want %q (not violation category)", matched.FactKind, "s3_bucket_posture")
+	}
+	if matched.ViolationKind != "undeclared_payload_field" {
+		t.Errorf("violation ViolationKind = %q, want %q", matched.ViolationKind, "undeclared_payload_field")
+	}
+	if !strings.Contains(matched.Location, "extract-logging-target-name") {
+		t.Errorf("violation Location = %q, want pack rule location", matched.Location)
+	}
+	if matched.GoFieldName != "" {
+		t.Errorf("violation GoFieldName = %q, want empty for correlation-pack violation", matched.GoFieldName)
+	}
+	if matched.DecodeFunc != "" {
+		t.Errorf("violation DecodeFunc = %q, want empty for correlation-pack violation", matched.DecodeFunc)
 	}
 }

@@ -130,7 +130,7 @@ func reportGate(manifest payloadusage.Manifest, violations []payloadusage.Violat
 	for _, v := range violations {
 		_, _ = fmt.Fprintln(stdout, v.String())
 	}
-	return fmt.Errorf("payload-usage-manifest: %d handler(s) read a payload field no declared schema covers (see violations above)", len(violations))
+	return fmt.Errorf("payload-usage-manifest: %d contract violation(s) found (see violations above)", len(violations))
 }
 
 func parseOptions(args []string, stderr io.Writer) (options, error) {

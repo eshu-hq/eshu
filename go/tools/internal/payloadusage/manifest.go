@@ -74,6 +74,14 @@ type Violation struct {
 	DecodeFunc  string
 	File        string
 	GoFieldName string
+	// ViolationKind classifies declarative correlation-pack/v1 contract
+	// violations (e.g. "undeclared_payload_field", "unknown_fact_kind").
+	// Empty for Go-handler field-usage violations.
+	ViolationKind string
+	// Location identifies the offending YAML path inside a correlation pack
+	// (e.g. "rules.extract_target.key", "outputs.logs-edge"). Empty for
+	// Go-handler field-usage violations.
+	Location string
 	// Detail, when non-empty, overrides the Go-handler message format for
 	// declarative correlation-pack/v1 contract violations.
 	Detail string

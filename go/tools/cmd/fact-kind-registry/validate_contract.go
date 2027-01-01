@@ -63,8 +63,8 @@ func validateContracts(repoRoot, factschemaModDir string, families []discoveredF
 	ctx.symbols = symbols
 	ctx.validateFamilies(&diags)
 	ctx.validatePayloadSchemaDispositions(&diags)
-	bound := ctx.validateBindings(&diags)
-	ctx.validateKindStates(bound, &diags)
+	bound, packBound := ctx.validateBindings(&diags)
+	ctx.validateKindStates(bound, packBound, &diags)
 	return diags
 }
 
@@ -287,9 +287,11 @@ func (c *validationContext) validatePayloadSchemaDispositions(diags *diagnostics
 
 // validateBindings checks binding identity, colocation, symbol
 // existence, subset validity, duplicate edges, and per-kind reducer
-// evidence. It returns the set of kinds covered by valid bindings.
-func (c *validationContext) validateBindings(diags *diagnostics) map[string][]discoveredBinding {
+// evidence. It returns separate maps for Go reducer bindings and
+// correlation-pack bindings.
+func (c *validationContext) validateBindings(diags *diagnostics) (map[string][]discoveredBinding, map[string][]discoveredBinding) {
 	bound := map[string][]discoveredBinding{}
+	packBound := map[string][]discoveredBinding{}
 	seenID := map[string]sourcePos{}
 	for _, bind := range c.bindings {
 		b := bind.binding
@@ -370,16 +372,20 @@ func (c *validationContext) validateBindings(diags *diagnostics) map[string][]di
 		}
 		if valid {
 			for _, kind := range b.Kinds {
-				bound[kind] = append(bound[kind], bind)
+				if bind.isPack {
+					packBound[kind] = append(packBound[kind], bind)
+				} else {
+					bound[kind] = append(bound[kind], bind)
+				}
 			}
 		}
 	}
-	return bound
+	return bound, packBound
 }
 
 // validateKindStates enforces exactly one reducer-consumption state
 // per kind and detects stale no-reducer disclosures.
-func (c *validationContext) validateKindStates(bound map[string][]discoveredBinding, diags *diagnostics) {
+func (c *validationContext) validateKindStates(bound, packBound map[string][]discoveredBinding, diags *diagnostics) {
 	reducerRoot := filepath.Join(c.repoRoot, "go", "internal", "reducer")
 	var treeEvidence map[string]sourcePos
 	for name, fam := range c.kindFamily {
@@ -391,6 +397,7 @@ func (c *validationContext) validateKindStates(bound map[string][]discoveredBind
 		}
 		pos := fam.kindPos[name]
 		bindings := bound[name]
+		packBindings := packBound[name]
 		hasDisposition := declared.Disposition != "" || declared.NoReducerReason != "" || declared.NoReducerEvidence != ""
 		if len(bindings) > 0 {
 			if hasDisposition {
@@ -401,6 +408,17 @@ func (c *validationContext) validateKindStates(bound map[string][]discoveredBind
 		if !hasDisposition {
 			diags.addf(pos, "kind %q has no reducer binding and no no-reducer disposition; ACTION: add a contract.Bind beside the consuming reducer implementation, or set Disposition with NoReducerReason and NoReducerEvidence", name)
 			continue
+		}
+		if len(packBindings) > 0 {
+			if declared.Disposition == contract.DispositionUnconsumed {
+				diags.addf(pos, "kind %q has correlation pack binding %q (at %s) and cannot declare Disposition %q; ACTION: use a non-unconsumed disposition citing the pack in NoReducerReason, or add a reducer contract.Bind", name, packBindings[0].binding.ID, packBindings[0].pos, declared.Disposition)
+			} else {
+				for _, pb := range packBindings {
+					if !reasonCitesToken(declared.NoReducerReason, pb.binding.ID) && !reasonCitesToken(declared.NoReducerReason, pb.packName) {
+						diags.addf(pos, "kind %q has correlation pack binding %q (at %s) without citing it in NoReducerReason; ACTION: reference %q or %q in NoReducerReason", name, pb.binding.ID, pb.pos, pb.binding.ID, pb.packName)
+					}
+				}
+			}
 		}
 		switch declared.Disposition {
 		case contract.DispositionReadOnly, contract.DispositionProjectorOnly, contract.DispositionCollectorOnly, contract.DispositionUnconsumed:
@@ -544,4 +562,21 @@ func safePathComponent(s string) bool {
 		return false
 	}
 	return !strings.HasPrefix(s, ".")
+}
+
+// reasonCitesToken reports whether reason contains token as an exact
+// delimiter-bounded token (so "beta_pack" does not match "beta_pack_extra").
+func reasonCitesToken(reason, token string) bool {
+	if token == "" {
+		return false
+	}
+	isIdent := func(r rune) bool {
+		return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '/' || r == '.'
+	}
+	for _, field := range strings.FieldsFunc(reason, func(r rune) bool { return !isIdent(r) }) {
+		if strings.Trim(field, ".") == token {
+			return true
+		}
+	}
+	return false
 }
