@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
@@ -227,6 +228,238 @@ func TestEvaluateAccumulatesAllFailedAdmissionReasonsInStableOrder(t *testing.T)
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("RejectionReasons[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *testing.T) {
+	t.Parallel()
+
+	pack := rules.DockerfileRulePack()
+	admittedOnly, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-1",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(single) error = %v", err)
+	}
+	if len(admittedOnly.Results) != 1 {
+		t.Fatalf("len(Results) = %d, want 1", len(admittedOnly.Results))
+	}
+	got := admittedOnly.Results[0]
+	if got.Candidate.State != model.CandidateStateAdmitted {
+		t.Fatalf("State = %q, want admitted", got.Candidate.State)
+	}
+	if got.RulePack != "dockerfile" {
+		t.Fatalf("RulePack = %q, want dockerfile", got.RulePack)
+	}
+	if got.Explanation["message"] == "" {
+		t.Fatalf("Explanation = %#v, want non-empty explain message", got.Explanation)
+	}
+	if len(got.Intents) < 2 {
+		t.Fatalf("len(Intents) = %d, want edge + admission_decision intents", len(got.Intents))
+	}
+
+	// Equal-confidence competing candidates on the same CorrelationKey must abstain as ambiguous.
+	tied, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-a",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-a", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df-a", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+		{
+			ID:             "cand-b",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.95,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-b", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.95},
+				{ID: "ev-df-b", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.95},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(tied) error = %v", err)
+	}
+	for _, r := range tied.Results {
+		if r.Candidate.State != model.CandidateStateAmbiguous {
+			t.Fatalf("tied candidate %q state = %q, want ambiguous", r.Candidate.ID, r.Candidate.State)
+		}
+		if len(r.CompetingWith) == 0 {
+			t.Fatalf("tied candidate %q CompetingWith = empty, want competing peer", r.Candidate.ID)
+		}
+		var sawAmbiguousDecision bool
+		for _, in := range r.Intents {
+			if in.Kind == evaluator.IntentAdmissionDecision {
+				if in.State != model.CandidateStateAmbiguous {
+					t.Fatalf("tied candidate %q decision intent state = %q, want ambiguous", r.Candidate.ID, in.State)
+				}
+				sawAmbiguousDecision = true
+				continue
+			}
+			t.Fatalf("tied candidate %q emitted unexpected derive intent %+v", r.Candidate.ID, in)
+		}
+		if !sawAmbiguousDecision {
+			t.Fatalf("tied candidate %q missing ambiguous admission_decision intent", r.Candidate.ID)
+		}
+	}
+
+	// Strictly higher confidence wins and supersedes the lower-confidence peer,
+	// emitting an admitted admission_decision intent plus the pack's derive intent.
+	ranked, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-low",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.91,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-l", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.91},
+				{ID: "ev-df-l", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.91},
+			},
+		},
+		{
+			ID:             "cand-high",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.98,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-h", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.98},
+				{ID: "ev-df-h", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.98},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(ranked) error = %v", err)
+	}
+	winner := ranked.Results[0]
+	loser := ranked.Results[1]
+	if winner.Candidate.ID != "cand-high" || winner.Candidate.State != model.CandidateStateAdmitted {
+		t.Fatalf("ranked winner = (%q, %q), want (cand-high, admitted)", winner.Candidate.ID, winner.Candidate.State)
+	}
+	if len(winner.CompetingWith) != 0 {
+		t.Fatalf("ranked winner CompetingWith = %v, want empty", winner.CompetingWith)
+	}
+	var sawWinnerDecision, sawWinnerEdge bool
+	for _, in := range winner.Intents {
+		switch in.Kind {
+		case evaluator.IntentAdmissionDecision:
+			sawWinnerDecision = true
+			if in.State != model.CandidateStateAdmitted || in.Label != string(model.CandidateStateAdmitted) {
+				t.Fatalf("ranked winner decision intent = (state=%q label=%q), want admitted", in.State, in.Label)
+			}
+			if gotReason := in.Properties["reason"]; gotReason != evaluator.ReasonAdmitted {
+				t.Fatalf("ranked winner decision reason = %q, want %q", gotReason, evaluator.ReasonAdmitted)
+			}
+		case evaluator.IntentEdge:
+			sawWinnerEdge = true
+			if in.State != model.CandidateStateAdmitted || in.Label != "CORRELATES_DEPLOYABLE_UNIT" {
+				t.Fatalf("ranked winner derive edge intent = %+v, want admitted CORRELATES_DEPLOYABLE_UNIT", in)
+			}
+		}
+	}
+	if !sawWinnerDecision || !sawWinnerEdge {
+		t.Fatalf("ranked winner Intents = %+v, want both admitted admission_decision and derive edge intent", winner.Intents)
+	}
+
+	if loser.Candidate.ID != "cand-low" || loser.Candidate.State != model.CandidateStateSuperseded {
+		t.Fatalf("ranked loser = (%q, %q), want (cand-low, superseded)", loser.Candidate.ID, loser.Candidate.State)
+	}
+	var sawLoserDecision bool
+	for _, in := range loser.Intents {
+		if in.Kind == evaluator.IntentAdmissionDecision {
+			sawLoserDecision = true
+			if in.State != model.CandidateStateSuperseded || in.Label != string(model.CandidateStateSuperseded) {
+				t.Fatalf("ranked loser decision intent = (state=%q label=%q), want superseded", in.State, in.Label)
+			}
+			if gotReason := in.Properties["reason"]; gotReason != evaluator.ReasonOutranked {
+				t.Fatalf("ranked loser decision reason = %q, want %q", gotReason, evaluator.ReasonOutranked)
+			}
+			continue
+		}
+		t.Fatalf("ranked loser emitted unexpected derive intent %+v", in)
+	}
+	if !sawLoserDecision {
+		t.Fatalf("ranked loser missing superseded admission_decision intent")
+	}
+
+	// Partial tie: two equal top-confidence candidates abstain as ambiguous with
+	// zero derive writes while a strictly lower-confidence peer is superseded.
+	partialTie, err := Evaluate(pack, []model.Candidate{
+		{
+			ID:             "cand-top-a",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.97,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-ta", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.97},
+				{ID: "ev-df-ta", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.97},
+			},
+		},
+		{
+			ID:             "cand-top-b",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.97,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-tb", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.97},
+				{ID: "ev-df-tb", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.97},
+			},
+		},
+		{
+			ID:             "cand-lower",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.91,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo-lo", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.91},
+				{ID: "ev-df-lo", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.91},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Evaluate(partialTie) error = %v", err)
+	}
+	for _, r := range partialTie.Results {
+		for _, in := range r.Intents {
+			if in.Kind != evaluator.IntentAdmissionDecision {
+				t.Fatalf("partialTie candidate %q emitted unexpected derive intent %+v", r.Candidate.ID, in)
+			}
+			if in.State != r.Candidate.State {
+				t.Fatalf("partialTie candidate %q intent state %q != candidate state %q", r.Candidate.ID, in.State, r.Candidate.State)
+			}
+		}
+		if r.Candidate.ID == "cand-lower" {
+			if r.Candidate.State != model.CandidateStateSuperseded {
+				t.Fatalf("partialTie lower candidate state = %q, want superseded", r.Candidate.State)
+			}
+		} else {
+			if r.Candidate.State != model.CandidateStateAmbiguous {
+				t.Fatalf("partialTie top candidate %q state = %q, want ambiguous", r.Candidate.ID, r.Candidate.State)
+			}
+			if len(r.CompetingWith) != 1 {
+				t.Fatalf("partialTie top candidate %q CompetingWith = %v, want 1 top peer", r.Candidate.ID, r.CompetingWith)
+			}
 		}
 	}
 }

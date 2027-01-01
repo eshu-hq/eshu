@@ -4,15 +4,20 @@
 package correlation
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation"
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -24,8 +29,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
-
-const deployableUnitCorrelationFallbackThreshold = 0.90
 
 // DeployableUnitCorrelationHandler reduces one intent into evidence-backed
 // candidate evaluation and admitted exact deployable-unit correlation edges.
@@ -246,34 +249,294 @@ func (h DeployableUnitCorrelationHandler) Handle(
 	}, nil
 }
 
+const deployableUnitFallbackPackName = "deployable-unit-fallback"
+
+var deployableUnitFallbackPack = mustDecodeDeployableUnitFallbackPack()
+
+func mustDecodeDeployableUnitFallbackPack() rules.RulePack {
+	const raw = `api_version: correlation-pack/v1
+metadata:
+  name: deployable-unit-fallback
+  version: 1.0.0
+  domain: deployable_unit_correlation
+  description: Fallback deployable-unit correlation requiring explicit runtime resource-kind and repository identity evidence.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 8
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: resource_kind
+rules:
+  - name: extract-normalized-deployable-unit-key
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.correlation_key, normalize: [{op: trim}]}
+  - name: match-evidence-within-bounded-scope
+    kind: match
+    left: extract-normalized-deployable-unit-key
+    max_matches: 8
+  - name: admit-strong-runtime-evidence
+    kind: admit
+    match: match-evidence-within-bounded-scope
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: resource_kind}}
+        - {op: equals, left: {ref: left.attributes.evidence_key}, right: {literal: resource_kind}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+        - {op: exists, left: {ref: left.attributes.repo_id}}
+        - {op: exists, left: {ref: left.attributes.deployable_unit_key}}
+    confidence: 0.95
+    min_confidence: 0.9
+    group_by: {ref: key}
+  - name: derive-admission-shape
+    kind: derive
+    from: admit-strong-runtime-evidence
+    emit: [deployable-unit-correlation-edge]
+  - name: explain-correlation-decision
+    kind: explain
+    for: admit-strong-runtime-evidence
+    message: explicit runtime resource-kind evidence correlates deployable unit
+    fields:
+      correlation_key: {ref: key}
+      repo_id: {ref: left.attributes.repo_id}
+outputs:
+  - name: deployable-unit-correlation-edge
+    kind: edge
+    label: CORRELATES_DEPLOYABLE_UNIT
+    from: {ref: left.attributes.repo_id}
+    to:
+      coalesce:
+        - {ref: left.attributes.deployment_repo_id}
+        - {ref: key}
+    properties:
+      correlation_key: {ref: key}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: deployable-unit-fallback
+      parts: [{ref: left.id}, {ref: key}]
+`
+	decoded, err := pack.Decode([]byte(raw))
+	if err != nil {
+		panic(fmt.Sprintf("decode deployable-unit-fallback pack: %v", err))
+	}
+	rp, err := rules.PackToRulePack(decoded)
+	if err != nil {
+		panic(fmt.Sprintf("project deployable-unit-fallback pack: %v", err))
+	}
+	return rp
+}
+
 func evaluateDeployableUnitCandidates(
 	intent reducercontract.Intent,
 	candidates []workload.WorkloadCandidate,
 ) (engine.Evaluation, error) {
-	var merged engine.Evaluation
+	if len(candidates) == 0 {
+		return engine.Evaluation{}, nil
+	}
 
+	type packBatch struct {
+		pack       rules.RulePack
+		candidates []correlationmodel.Candidate
+	}
+	batchesByPack := make(map[string]*packBatch, len(candidates))
 	for _, candidate := range candidates {
-		pack := deployableUnitRulePack(candidate)
+		selectedPack := deployableUnitRulePack(candidate)
 		modelCandidates := deployableUnitModelCandidates(intent, candidate)
-		evaluation, err := engine.Evaluate(pack, modelCandidates)
+		batch, ok := batchesByPack[selectedPack.Name]
+		if !ok {
+			batch = &packBatch{pack: selectedPack}
+			batchesByPack[selectedPack.Name] = batch
+		}
+		batch.candidates = append(batch.candidates, modelCandidates...)
+	}
+
+	packNames := make([]string, 0, len(batchesByPack))
+	for name := range batchesByPack {
+		packNames = append(packNames, name)
+	}
+	slices.Sort(packNames)
+
+	var merged engine.Evaluation
+	seenRule := make(map[string]struct{})
+	for _, name := range packNames {
+		batch := batchesByPack[name]
+		evaluation, err := engine.Evaluate(batch.pack, batch.candidates)
 		if err != nil {
 			return engine.Evaluation{}, fmt.Errorf(
-				"evaluate deployable unit candidate %q: %w",
-				candidate.RepoName,
+				"evaluate deployable unit pack %q: %w",
+				name,
 				err,
 			)
 		}
-		merged.OrderedRuleNames = append(merged.OrderedRuleNames, evaluation.OrderedRuleNames...)
+		for _, ruleName := range evaluation.OrderedRuleNames {
+			if _, dup := seenRule[ruleName]; dup {
+				continue
+			}
+			seenRule[ruleName] = struct{}{}
+			merged.OrderedRuleNames = append(merged.OrderedRuleNames, ruleName)
+		}
 		merged.Results = append(merged.Results, evaluation.Results...)
 	}
 
+	resolveCrossPackDeployableUnitTies(merged.Results)
+	slices.SortFunc(merged.Results, compareDeployableUnitResults)
 	return merged, nil
+}
+
+func compareDeployableUnitResults(left, right engine.Result) int {
+	if left.Candidate.CorrelationKey != right.Candidate.CorrelationKey {
+		return cmp.Compare(left.Candidate.CorrelationKey, right.Candidate.CorrelationKey)
+	}
+	if left.Candidate.State != right.Candidate.State {
+		if left.Candidate.State == correlationmodel.CandidateStateAdmitted {
+			return -1
+		}
+		if right.Candidate.State == correlationmodel.CandidateStateAdmitted {
+			return 1
+		}
+	}
+	return cmp.Compare(left.Candidate.ID, right.Candidate.ID)
+}
+
+// resolveCrossPackDeployableUnitTies enforces abstain_ambiguous when two
+// admitted candidates from different rule packs share one CorrelationKey, and
+// keeps Result.Intents and CompetingWith aligned with the rewritten state so
+// downgraded candidates never retain admitted or derive intents.
+func resolveCrossPackDeployableUnitTies(results []engine.Result) {
+	admittedByKey := make(map[string][]int)
+	for i := range results {
+		if results[i].Candidate.State == correlationmodel.CandidateStateAdmitted {
+			key := results[i].Candidate.CorrelationKey
+			admittedByKey[key] = append(admittedByKey[key], i)
+		}
+	}
+	keys := make([]string, 0, len(admittedByKey))
+	for key := range admittedByKey {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+
+	for _, key := range keys {
+		indices := admittedByKey[key]
+		if len(indices) < 2 {
+			continue
+		}
+		topConf := -1.0
+		for _, idx := range indices {
+			topConf = max(topConf, results[idx].Candidate.Confidence)
+		}
+		var top []int
+		for _, idx := range indices {
+			if results[idx].Candidate.Confidence == topConf {
+				top = append(top, idx)
+			}
+		}
+		topDecisionIDs := make([]string, 0, len(top))
+		for _, idx := range top {
+			if id := decisionIDOfResult(results[idx]); id != "" {
+				topDecisionIDs = append(topDecisionIDs, id)
+			}
+		}
+		slices.Sort(topDecisionIDs)
+
+		if len(top) == 1 {
+			winner := top[0]
+			for _, idx := range indices {
+				if idx == winner {
+					continue
+				}
+				results[idx].Candidate.State = correlationmodel.CandidateStateSuperseded
+				results[idx].Candidate.RejectionReasons = append(results[idx].Candidate.RejectionReasons, correlationmodel.RejectionReasonLostTieBreak)
+				results[idx].CompetingWith = slices.Clone(topDecisionIDs)
+				rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateSuperseded, evaluator.ReasonOutranked, topDecisionIDs)
+			}
+			continue
+		}
+		for _, idx := range indices {
+			if results[idx].Candidate.Confidence < topConf {
+				results[idx].Candidate.State = correlationmodel.CandidateStateSuperseded
+				results[idx].Candidate.RejectionReasons = append(results[idx].Candidate.RejectionReasons, correlationmodel.RejectionReasonLostTieBreak)
+				results[idx].CompetingWith = slices.Clone(topDecisionIDs)
+				rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateSuperseded, evaluator.ReasonOutranked, topDecisionIDs)
+				continue
+			}
+			peers := otherDecisionIDs(topDecisionIDs, decisionIDOfResult(results[idx]))
+			results[idx].Candidate.State = correlationmodel.CandidateStateAmbiguous
+			results[idx].CompetingWith = peers
+			rewriteCrossPackDecisionIntent(&results[idx], correlationmodel.CandidateStateAmbiguous, evaluator.ReasonTiedConfidence, peers)
+		}
+	}
+}
+
+func decisionIDOfResult(res engine.Result) string {
+	for _, in := range res.Intents {
+		if in.Kind == evaluator.IntentAdmissionDecision {
+			if in.DecisionID != "" {
+				return in.DecisionID
+			}
+			if in.ID != "" {
+				return in.ID
+			}
+		}
+	}
+	return res.Candidate.ID
+}
+
+func otherDecisionIDs(sortedIDs []string, self string) []string {
+	out := make([]string, 0, len(sortedIDs))
+	for _, id := range sortedIDs {
+		if id == self {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+func rewriteCrossPackDecisionIntent(
+	res *engine.Result,
+	state correlationmodel.CandidateState,
+	reason string,
+	competing []string,
+) {
+	filtered := make([]evaluator.Intent, 0, len(res.Intents))
+	for _, in := range res.Intents {
+		if in.Kind != evaluator.IntentAdmissionDecision {
+			continue
+		}
+		in.State = state
+		in.Label = string(state)
+		props := maps.Clone(in.Properties)
+		if props == nil {
+			props = map[string]string{}
+		}
+		props["reason"] = reason
+		if len(competing) > 0 {
+			props["competing_with"] = strings.Join(competing, ",")
+		} else {
+			delete(props, "competing_with")
+		}
+		in.Properties = props
+		filtered = append(filtered, in)
+	}
+	res.Intents = filtered
 }
 
 func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack {
 	switch {
 	case workload.HasProvenance(
 		candidate.Provenance,
+		"argocd_application",
 		"argocd_application_source",
 		"argocd_applicationset_deploy_source",
 		"argocd_applicationset_template_source",
@@ -281,7 +544,7 @@ func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack
 		return rules.ArgoCDRulePack()
 	case workload.HasProvenance(candidate.Provenance, "kustomize_resource"):
 		return rules.KustomizeRulePack()
-	case workload.HasProvenance(candidate.Provenance, "helm_deployment"):
+	case workload.HasProvenance(candidate.Provenance, "helm_deployment", "helm_chart"):
 		return rules.HelmRulePack()
 	case workload.HasProvenance(candidate.Provenance, "jenkins_pipeline") &&
 		workload.HasProvenance(candidate.Provenance, "dockerfile_runtime"):
@@ -299,18 +562,14 @@ func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack
 		return rules.JenkinsRulePack()
 	case workload.HasProvenance(candidate.Provenance, "github_actions_workflow"):
 		return rules.GitHubActionsRulePack()
+	case workload.HasProvenance(candidate.Provenance, "terraform_config", "terraform_module"):
+		return rules.TerraformConfigRulePack()
+	case workload.HasProvenance(candidate.Provenance, "terragrunt_config"):
+		return rules.TerragruntRulePack()
+	case workload.HasProvenance(candidate.Provenance, "ansible_role"):
+		return rules.AnsibleRulePack()
 	default:
-		return rules.RulePack{
-			Name:                   "deployable-unit-fallback",
-			MinAdmissionConfidence: deployableUnitCorrelationFallbackThreshold,
-			Rules: []rules.Rule{
-				{Name: "extract-normalized-deployable-unit-key", Kind: rules.RuleKindExtractKey, Priority: 10},
-				{Name: "match-evidence-within-bounded-scope", Kind: rules.RuleKindMatch, Priority: 20, MaxMatches: 8},
-				{Name: "derive-admission-shape", Kind: rules.RuleKindDerive, Priority: 30},
-				{Name: "admit-strong-runtime-evidence", Kind: rules.RuleKindAdmit, Priority: 40},
-				{Name: "explain-correlation-decision", Kind: rules.RuleKindExplain, Priority: 50},
-			},
-		}
+		return deployableUnitFallbackPack
 	}
 }
 
@@ -441,7 +700,7 @@ func deployableUnitStructuralEvidence(
 			evidenceType = "kustomize"
 			key = "resource"
 			value = unitKey
-		case strings.HasPrefix(provenance, "helm_deployment"):
+		case strings.HasPrefix(provenance, "helm_deployment"), provenance == "helm_chart":
 			evidenceType = "helm"
 			key = "release"
 			value = unitKey
@@ -456,6 +715,14 @@ func deployableUnitStructuralEvidence(
 		case strings.HasPrefix(provenance, "terraform"):
 			evidenceType = "terraform_config"
 			key = "module"
+			value = unitKey
+		case strings.HasPrefix(provenance, "terragrunt"):
+			evidenceType = "terragrunt"
+			key = "config_path"
+			value = unitKey
+		case strings.HasPrefix(provenance, "ansible"):
+			evidenceType = "ansible"
+			key = "role"
 			value = unitKey
 		case strings.HasPrefix(provenance, "cloudformation_template"):
 			evidenceType = "cloudformation"

@@ -274,7 +274,7 @@ func deployableUnitCorrelationRows(
 			deploymentRepoIDs = []string{""}
 		}
 		for _, deploymentRepoID := range deploymentRepoIDs {
-			rows = append(rows, deployableUnitCorrelationRow(intent, candidate, repoID, deploymentRepoID, now))
+			rows = append(rows, deployableUnitCorrelationRow(intent, result, repoID, deploymentRepoID, now))
 		}
 	}
 	return rows
@@ -346,13 +346,18 @@ func deployableUnitIntentMatchesRepository(entityKeys map[string]struct{}, repoI
 
 func deployableUnitCorrelationRow(
 	intent reducercontract.Intent,
-	candidate correlationmodel.Candidate,
+	result engine.Result,
 	repoID string,
 	deploymentRepoID string,
 	now func() time.Time,
 ) model.Row {
+	candidate := result.Candidate
 	unitKey := deployableUnitEvidenceValue(candidate, "deployable_unit_key")
 	acceptanceUnitID := deployableUnitAcceptanceUnitID(intent)
+	rulePack := strings.TrimSpace(result.RulePack)
+	if rulePack == "" {
+		rulePack = deployableUnitFallbackPackName
+	}
 	return model.Row{
 		IntentID:         intent.IntentID,
 		ProjectionDomain: reducercontract.DomainDeployableUnitEdges,
@@ -379,7 +384,7 @@ func deployableUnitCorrelationRow(
 			"confidence":          candidate.Confidence,
 			"evidence_count":      len(candidate.Evidence),
 			"evidence_kinds":      deployableUnitEvidenceKinds(candidate),
-			"rule_pack":           deployableUnitRulePackName(candidate),
+			"rule_pack":           rulePack,
 			"reason":              deployableUnitDecisionReason(candidate),
 			"resolved_id":         fmt.Sprintf("deployable-unit-correlation:%s:%s", intent.GenerationID, candidate.CorrelationKey),
 		},
@@ -422,41 +427,19 @@ func deployableUnitEvidenceKinds(candidate correlationmodel.Candidate) []string 
 	return payload.UniqueSortedStrings(kinds)
 }
 
-func deployableUnitRulePackName(candidate correlationmodel.Candidate) string {
-	switch {
-	case deployableUnitHasEvidence(candidate, "argocd"):
-		return "argocd"
-	case deployableUnitHasEvidence(candidate, "kustomize"):
-		return "kustomize"
-	case deployableUnitHasEvidence(candidate, "helm"):
-		return "helm"
-	case deployableUnitHasEvidence(candidate, "jenkins"):
-		return "jenkins"
-	case deployableUnitHasEvidence(candidate, "github_actions"):
-		return "github_actions"
-	case deployableUnitHasEvidence(candidate, "docker_compose"):
-		return "docker_compose"
-	case deployableUnitHasEvidence(candidate, "cloudformation"):
-		return "cloudformation"
-	case deployableUnitHasEvidence(candidate, "dockerfile"):
-		return "dockerfile"
-	default:
-		return "deployable-unit-fallback"
-	}
-}
-
-func deployableUnitHasEvidence(candidate correlationmodel.Candidate, evidenceType string) bool {
-	for _, evidence := range candidate.Evidence {
-		if evidence.EvidenceType == evidenceType || strings.HasPrefix(evidence.EvidenceType, evidenceType+":") {
-			return true
-		}
-	}
-	return false
-}
-
 func deployableUnitDecisionReason(candidate correlationmodel.Candidate) string {
-	if candidate.State == correlationmodel.CandidateStateAdmitted {
+	switch candidate.State {
+	case correlationmodel.CandidateStateAdmitted:
 		return "admitted deployable unit correlation"
+	case correlationmodel.CandidateStateAmbiguous:
+		return "deployable unit correlation abstained: ambiguous competing candidates"
+	case correlationmodel.CandidateStateRejected,
+		correlationmodel.CandidateStateProvisional,
+		correlationmodel.CandidateStateMissingEvidence,
+		correlationmodel.CandidateStateConflict,
+		correlationmodel.CandidateStateStale,
+		correlationmodel.CandidateStateSuperseded:
+		// Fall through to build the rejection-reason summary below.
 	}
 	reasons := make([]string, 0, len(candidate.RejectionReasons))
 	for _, reason := range candidate.RejectionReasons {

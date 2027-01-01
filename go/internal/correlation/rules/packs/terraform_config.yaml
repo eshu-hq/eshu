@@ -1,0 +1,69 @@
+api_version: correlation-pack/v1
+metadata:
+  name: terraform_config
+  version: 1.0.0
+  domain: deployable_unit_correlation
+  description: Correlates Terraform module mapping evidence to provisioning ownership.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 8
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: terraform_config
+rules:
+  - name: extract-module-and-repository-keys
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.correlation_key, normalize: [{op: trim}]}
+  - name: match-app-repo-module-and-config-paths
+    kind: match
+    left: extract-module-and-repository-keys
+    max_matches: 8
+  - name: admit-provisioning-evidence
+    kind: admit
+    match: match-app-repo-module-and-config-paths
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: terraform_config}}
+        - {op: equals, left: {ref: left.attributes.evidence_key}, right: {literal: module}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+        - {op: exists, left: {ref: left.attributes.repo_id}}
+    confidence: 0.95
+    min_confidence: 0.91
+    group_by: {ref: key}
+  - name: derive-provisioning-ownership
+    kind: derive
+    from: admit-provisioning-evidence
+    emit: [provisioning-ownership-edge]
+  - name: explain-terraform-correlation
+    kind: explain
+    for: admit-provisioning-evidence
+    message: terraform module mapping evidence correlates provisioning ownership
+    fields:
+      correlation_key: {ref: key}
+      repo_id: {ref: left.attributes.repo_id}
+outputs:
+  - name: provisioning-ownership-edge
+    kind: edge
+    label: PROVISIONS_DEPENDENCY_FOR
+    from: {ref: left.attributes.repo_id}
+    to:
+      coalesce:
+        - {ref: left.attributes.deployment_repo_id}
+        - {ref: key}
+    properties:
+      correlation_key: {ref: key}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: terraform_config
+      parts: [{ref: left.id}, {ref: key}]

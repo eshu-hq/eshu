@@ -1,0 +1,69 @@
+api_version: correlation-pack/v1
+metadata:
+  name: terragrunt
+  version: 1.0.0
+  domain: deployable_unit_correlation
+  description: Correlates Terragrunt config path evidence to config discovery scope.
+  owner: eshu-core
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 8
+  max_for_each: 16
+  max_intents: 10000
+  max_expression_depth: 6
+  max_input_facts: 100000
+inputs:
+  - name: candidates
+    fact_kind: terragrunt
+rules:
+  - name: extract-terragrunt-config-and-module-keys
+    kind: extract_key
+    input: candidates
+    key: {ref: fact.attributes.correlation_key, normalize: [{op: trim}]}
+  - name: match-terragrunt-dependencies-with-config-assets
+    kind: match
+    left: extract-terragrunt-config-and-module-keys
+    max_matches: 8
+  - name: admit-config-discovery-evidence
+    kind: admit
+    match: match-terragrunt-dependencies-with-config-assets
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: terragrunt}}
+        - {op: equals, left: {ref: left.attributes.evidence_key}, right: {literal: config_path}}
+        - {op: is_true, left: {ref: left.attributes.meets_confidence}}
+        - {op: exists, left: {ref: left.attributes.repo_id}}
+    confidence: 0.85
+    min_confidence: 0.76
+    group_by: {ref: key}
+  - name: derive-config-discovery-scope
+    kind: derive
+    from: admit-config-discovery-evidence
+    emit: [config-discovery-edge]
+  - name: explain-terragrunt-correlation
+    kind: explain
+    for: admit-config-discovery-evidence
+    message: terragrunt config path evidence correlates config discovery scope
+    fields:
+      correlation_key: {ref: key}
+      repo_id: {ref: left.attributes.repo_id}
+outputs:
+  - name: config-discovery-edge
+    kind: edge
+    label: DISCOVERS_CONFIG_IN
+    from: {ref: left.attributes.repo_id}
+    to:
+      coalesce:
+        - {ref: left.attributes.deployment_repo_id}
+        - {ref: key}
+    properties:
+      correlation_key: {ref: key}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: terragrunt
+      parts: [{ref: left.id}, {ref: key}]

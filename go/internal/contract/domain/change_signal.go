@@ -37,22 +37,22 @@ import (
 // domain's version, and a change that cannot MUST NOT.
 const (
 	// AWSRuntimeDriftLogicVersion versions the AWS runtime-drift change
-	// signal: the ARN-set fingerprint plus the collapsed per-ARN aws-fact
-	// payload identity (the D4 collapse rule: one identity per ARN) and
-	// this version. State/config inputs are NOT in the fingerprint: a
-	// state- or config-only move leaves it identical, and the daily audit
-	// (audit-stale reopen in the listing, audit_due full run, corrections
-	// counter) bounds that staleness instead (#11018 P1). Migration 317 is
-	// unshipped, so no recorded row exists to invalidate: the version
-	// stays 1.
-	AWSRuntimeDriftLogicVersion = 1
+	// signal (ARN-set fingerprint + collapsed per-ARN aws-fact payload
+	// identity; state/config moves are bounded by the daily audit, #11018).
+	//
+	// Version history:
+	//   - 1: initial AWS runtime-drift reopen fingerprint contract (#10878).
+	//   - 2: single-pass correlation-pack/v1 abstain_ambiguous across
+	//     standard and launch-template candidates (#13749).
+	AWSRuntimeDriftLogicVersion = 2
 	// SupplyChainImpactLogicVersion versions the supply-chain marked key:
 	// the dirty (CVE, package, PURL) set deriving the scoped stamp.
 	SupplyChainImpactLogicVersion = 1
-	// WorkloadMaterializationLogicVersion versions the workload
-	// materialization input fingerprint: the work unit's own generation
-	// plus ResolvedInputFingerprintSQL (v2: #12571 workload noise filtering).
-	WorkloadMaterializationLogicVersion = 2
+	// WorkloadMaterializationLogicVersion versions the workload input
+	// fingerprint (own generation + ResolvedInputFingerprintSQL):
+	// v1 (#10878), v2 (#12571 noise filtering), v3 (#13749 deployable-unit
+	// correlation abstain_ambiguous + explicit resource_kind fallback).
+	WorkloadMaterializationLogicVersion = 3
 	// ContainerImageIdentityLogicVersion versions the container-identity
 	// epoch gate: count, max observed_at, and the ordered-set SHA-256
 	// fingerprint of active (scope, generation) pairs.

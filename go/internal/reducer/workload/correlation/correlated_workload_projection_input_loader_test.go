@@ -1008,3 +1008,35 @@ func TestCorrelatedWorkloadProjectionInputLoaderWrapsFactLoadError(t *testing.T)
 		t.Fatalf("LoadWorkloadProjectionScopeInputs() error = %v, want wrapped %v", err, sentinel)
 	}
 }
+
+func TestAdmittedCorrelatedWorkloadCandidatesWrapsEvaluationError(t *testing.T) {
+	t.Parallel()
+
+	_, err := admittedCorrelatedWorkloadCandidates(
+		reducercontract.Intent{
+			IntentID:     "intent-err",
+			ScopeID:      "scope-err",
+			GenerationID: "gen-err",
+			SourceSystem: "",
+		},
+		[]workload.WorkloadCandidate{
+			{
+				RepoID:       "repo-err",
+				RepoName:     "svc",
+				WorkloadName: "svc",
+				Confidence:   0.95,
+				Provenance:   []string{"dockerfile_runtime"},
+			},
+		},
+	)
+	if err == nil {
+		t.Fatal("admittedCorrelatedWorkloadCandidates() error = nil, want wrapped evaluation error")
+	}
+	inner := errors.Unwrap(err)
+	if inner == nil {
+		t.Fatalf("admittedCorrelatedWorkloadCandidates() error %q dropped wrapped cause", err)
+	}
+	if errors.Unwrap(inner) == nil {
+		t.Fatalf("admittedCorrelatedWorkloadCandidates() inner error %q dropped engine cause", inner)
+	}
+}

@@ -47,6 +47,9 @@ func TestRunCorrelationDSLBundledCorpusPasses(t *testing.T) {
 	if len(report.Checks) != 6 {
 		t.Fatalf("len(Checks) = %d, want 6", len(report.Checks))
 	}
+	if !strings.Contains(report.Checks[0].Detail, "validated 21 pack(s)") {
+		t.Fatalf("schema-validation detail = %q, want 21 packs (7 bundled + 14 first-party)", report.Checks[0].Detail)
+	}
 }
 
 func TestRunCorrelationDSLShardRunsAssignedCells(t *testing.T) {

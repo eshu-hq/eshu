@@ -261,6 +261,16 @@ func (h AWSCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reducerc
 	}
 
 	admitted := admittedAWSCloudRuntimeDriftCandidates(evaluation)
+	ambiguousAbstained := countAmbiguousAWSCloudRuntimeDriftCandidates(evaluation)
+	if ambiguousAbstained > 0 && h.Logger != nil {
+		h.Logger.LogAttrs(ctx, slog.LevelWarn, "aws cloud runtime drift candidates abstained as ambiguous",
+			log.Domain(string(intent.Domain)),
+			log.ScopeID(intent.ScopeID),
+			log.GenerationID(intent.GenerationID),
+			slog.String("drift.pack", rules.AWSCloudRuntimeDriftPackName),
+			slog.Int("ambiguous_abstained", ambiguousAbstained),
+		)
+	}
 	summary := summarizeAWSCloudRuntimeDriftCandidates(admitted)
 	if plan != nil && plan.Mode == AWSDriftIncrementalModeFull && plan.Reason == AWSDriftIncrementalReasonAuditDue {
 		h.recordAuditCorrections(ctx, intent, rows, admitted, plan.Diff)
@@ -359,6 +369,16 @@ func (h AWSCloudRuntimeDriftHandler) recordReopenSnapshot(
 		return fmt.Errorf("record aws drift reopen fingerprint: %w", err)
 	}
 	return nil
+}
+
+func countAmbiguousAWSCloudRuntimeDriftCandidates(evaluation engine.Evaluation) int {
+	n := 0
+	for _, result := range evaluation.Results {
+		if result.Candidate.State == model.CandidateStateAmbiguous {
+			n++
+		}
+	}
+	return n
 }
 
 func admittedAWSCloudRuntimeDriftCandidates(evaluation engine.Evaluation) []model.Candidate {

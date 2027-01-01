@@ -13,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	correlationmodel "github.com/eshu-hq/eshu/go/internal/correlation/model"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
@@ -391,32 +390,42 @@ func admittedCorrelatedWorkloadCandidates(
 	intent reducercontract.Intent,
 	candidates []workload.WorkloadCandidate,
 ) ([]workload.WorkloadCandidate, error) {
-	admitted := make([]workload.WorkloadCandidate, 0, len(candidates))
-	seen := make(map[string]struct{}, len(candidates))
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	evaluation, err := evaluateDeployableUnitCandidates(intent, candidates)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate correlated workload candidates: %w", err)
+	}
 
+	byRepoID := make(map[string]workload.WorkloadCandidate, len(candidates))
 	for _, candidate := range candidates {
-		evaluation, err := engine.Evaluate(
-			deployableUnitRulePack(candidate),
-			deployableUnitModelCandidates(intent, candidate),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("evaluate correlated workload candidate %q: %w", candidate.RepoName, err)
+		if _, exists := byRepoID[candidate.RepoID]; !exists {
+			byRepoID[candidate.RepoID] = candidate
 		}
-		for _, result := range evaluation.Results {
-			if result.Candidate.State != correlationmodel.CandidateStateAdmitted {
-				continue
-			}
-			correlatedCandidate := candidate
-			correlatedCandidate.WorkloadName = correlatedWorkloadName(candidate, result.Candidate)
-			correlatedCandidate.Confidence = result.Candidate.Confidence
+	}
 
-			candidateKey := fmt.Sprintf("%s:%s", correlatedCandidate.RepoID, correlatedCandidate.WorkloadName)
-			if _, ok := seen[candidateKey]; ok {
-				continue
-			}
-			seen[candidateKey] = struct{}{}
-			admitted = append(admitted, correlatedCandidate)
+	admitted := make([]workload.WorkloadCandidate, 0, len(evaluation.Results))
+	seen := make(map[string]struct{}, len(evaluation.Results))
+	for _, result := range evaluation.Results {
+		if result.Candidate.State != correlationmodel.CandidateStateAdmitted {
+			continue
 		}
+		repoID := deployableUnitEvidenceValue(result.Candidate, "repo_id")
+		base, ok := byRepoID[repoID]
+		if !ok {
+			continue
+		}
+		correlatedCandidate := base
+		correlatedCandidate.WorkloadName = correlatedWorkloadName(base, result.Candidate)
+		correlatedCandidate.Confidence = result.Candidate.Confidence
+
+		candidateKey := fmt.Sprintf("%s:%s", correlatedCandidate.RepoID, correlatedCandidate.WorkloadName)
+		if _, ok := seen[candidateKey]; ok {
+			continue
+		}
+		seen[candidateKey] = struct{}{}
+		admitted = append(admitted, correlatedCandidate)
 	}
 
 	return admitted, nil

@@ -19,8 +19,8 @@ func TestBackfillUsesLayer0DomainPort(t *testing.T) {
 	if contractdomain.EmptyARNInputFingerprint != "empty-arn-input" {
 		t.Fatalf("EmptyARNInputFingerprint = %q", contractdomain.EmptyARNInputFingerprint)
 	}
-	if contractdomain.AWSRuntimeDriftLogicVersion != 1 {
-		t.Fatalf("AWSRuntimeDriftLogicVersion = %d", contractdomain.AWSRuntimeDriftLogicVersion)
+	if contractdomain.AWSRuntimeDriftLogicVersion != 2 {
+		t.Fatalf("AWSRuntimeDriftLogicVersion = %d, want 2", contractdomain.AWSRuntimeDriftLogicVersion)
 	}
 	snapshot := map[string]string{"arn:aws:iam::123:role/a": "hash-a"}
 	first, second := contractdomain.ComputeARNInputFingerprint(snapshot), contractdomain.ComputeARNInputFingerprint(snapshot)

@@ -33,6 +33,8 @@ const EmptyResolvedReadFingerprint = contractdomain.EmptyResolvedReadFingerprint
 //   - 1: initial reopen fingerprint contract (#8283).
 //   - 2: skip generic Dockerfile wrapper dirs, fixture/example Dockerfiles,
 //     Helm library charts, and multi-chart Helm chart repositories (#12571).
+//   - 3: declarative correlation-pack/v1 abstain_ambiguous tie policy and
+//     explicit resource_kind fallback requirement (#13749).
 const DeployableUnitCorrelationLogicVersion = contractdomain.DeployableUnitCorrelationLogicVersion
 
 // DeployableUnitReopenFingerprintRecorder stores the ResolvedReadFingerprint

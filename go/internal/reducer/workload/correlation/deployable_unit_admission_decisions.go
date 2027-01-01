@@ -107,7 +107,7 @@ func (h DeployableUnitCorrelationHandler) writeDeployableUnitAdmissionDecisions(
 		for _, deploymentRepoID := range deploymentRepoIDs {
 			writes = append(writes, deployableUnitAdmissionDecision(
 				intent,
-				candidate,
+				result,
 				repoID,
 				deploymentRepoID,
 				canonicalWrites,
@@ -120,12 +120,13 @@ func (h DeployableUnitCorrelationHandler) writeDeployableUnitAdmissionDecisions(
 
 func deployableUnitAdmissionDecision(
 	intent reducercontract.Intent,
-	candidate correlationmodel.Candidate,
+	result engine.Result,
 	repoID string,
 	deploymentRepoID string,
 	canonicalWrites int,
 	now time.Time,
 ) admissiondecision.AdmissionDecisionWrite {
+	candidate := result.Candidate
 	state := admissiondecision.AdmissionStateRejected
 	canonical := admissiondecision.AdmissionCanonicalWrite{
 		Eligible:      false,
@@ -133,7 +134,11 @@ func deployableUnitAdmissionDecision(
 		TargetKind:    reducercontract.DomainDeployableUnitEdges,
 		SkippedReason: "candidate was not admitted",
 	}
-	if candidate.State == correlationmodel.CandidateStateAdmitted {
+	switch candidate.State {
+	case correlationmodel.CandidateStateAmbiguous:
+		state = admissiondecision.AdmissionStateAmbiguous
+		canonical.SkippedReason = "ambiguous competing candidates"
+	case correlationmodel.CandidateStateAdmitted:
 		if strings.TrimSpace(deploymentRepoID) == "" {
 			state = admissiondecision.AdmissionStateMissingEvidence
 			canonical.SkippedReason = "deployment repository evidence missing"
@@ -154,6 +159,13 @@ func deployableUnitAdmissionDecision(
 				canonical.SkippedReason = ""
 			}
 		}
+	case correlationmodel.CandidateStateRejected,
+		correlationmodel.CandidateStateProvisional,
+		correlationmodel.CandidateStateMissingEvidence,
+		correlationmodel.CandidateStateConflict,
+		correlationmodel.CandidateStateStale,
+		correlationmodel.CandidateStateSuperseded:
+		// Keep default AdmissionStateRejected and non-eligible canonical write.
 	}
 	anchorID := strings.TrimSpace(repoID)
 	candidateID := admissiondecision.StableAdmissionDecisionID(
@@ -176,7 +188,11 @@ func deployableUnitAdmissionDecision(
 	)
 	decision.ConfidenceScore = candidate.Confidence
 	decision.ConfidenceBucket = admissiondecision.AdmissionConfidenceBucket(candidate.Confidence)
-	decision.ConfidenceBasis = deployableUnitRulePackName(candidate)
+	rulePack := strings.TrimSpace(result.RulePack)
+	if rulePack == "" {
+		rulePack = deployableUnitFallbackPackName
+	}
+	decision.ConfidenceBasis = rulePack
 	decision.SourceHandles = deployableUnitAdmissionSourceHandles(candidate, intent.ScopeID)
 	decision.CanonicalWrite = canonical
 	decision.RecommendedAction = deployableUnitAdmissionNextAction(state, candidate)

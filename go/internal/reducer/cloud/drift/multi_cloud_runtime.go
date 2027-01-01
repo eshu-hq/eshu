@@ -147,6 +147,16 @@ func (h MultiCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reduce
 	}
 
 	admitted := admittedMultiCloudRuntimeDriftCandidates(evaluation)
+	ambiguousAbstained := countAmbiguousMultiCloudRuntimeDriftCandidates(evaluation)
+	if ambiguousAbstained > 0 && h.Logger != nil {
+		h.Logger.LogAttrs(ctx, slog.LevelWarn, "multi cloud runtime drift candidates abstained as ambiguous",
+			log.Domain(string(intent.Domain)),
+			log.ScopeID(intent.ScopeID),
+			log.GenerationID(intent.GenerationID),
+			slog.String("drift.pack", rules.MultiCloudRuntimeDriftPackName),
+			slog.Int("ambiguous_abstained", ambiguousAbstained),
+		)
+	}
 	summary := summarizeMultiCloudRuntimeDriftCandidates(admitted)
 
 	writeResult, err := h.Writer.WriteMultiCloudRuntimeDriftFindings(ctx, MultiCloudRuntimeDriftWrite{
@@ -207,6 +217,16 @@ func excludeAWSOwnedRows(rows []multicloud.Row) []multicloud.Row {
 		out = append(out, row)
 	}
 	return out
+}
+
+func countAmbiguousMultiCloudRuntimeDriftCandidates(evaluation engine.Evaluation) int {
+	n := 0
+	for _, result := range evaluation.Results {
+		if result.Candidate.State == model.CandidateStateAmbiguous {
+			n++
+		}
+	}
+	return n
 }
 
 func admittedMultiCloudRuntimeDriftCandidates(evaluation engine.Evaluation) []model.Candidate {

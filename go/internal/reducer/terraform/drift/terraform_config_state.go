@@ -226,6 +226,14 @@ func (h TerraformConfigStateDriftHandler) Handle(
 		return reducercontract.Result{}, fmt.Errorf("evaluate drift rule pack: %w", err)
 	}
 
+	for _, result := range evaluation.Results {
+		if result.Candidate.State == model.CandidateStateAmbiguous {
+			h.logRejection(ctx, intent, DriftRejection{
+				FailureClass: "ambiguous_drift_candidate",
+				Reason:       fmt.Sprintf("abstained on ambiguous competing drift candidates for %s", result.Candidate.CorrelationKey),
+			})
+		}
+	}
 	admitted := h.emitTelemetry(ctx, intent, pack, evaluation)
 
 	canonicalWrites := 0

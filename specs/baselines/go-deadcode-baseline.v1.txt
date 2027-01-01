@@ -190,11 +190,8 @@ internal/correlation/exposure/source_catalog.go:301:6: unreachable func: hashSou
 internal/correlation/exposure/source_catalog.go:322:6: unreachable func: boolToken
 internal/correlation/extraction/evaluate.go:26:18: unreachable func: Profile.Validate
 internal/correlation/extraction/extraction.go:89:6: unreachable func: Criteria
-internal/correlation/rules/ansible.go:8:6: unreachable func: AnsibleRulePack
 internal/correlation/rules/container_rulepacks.go:24:6: unreachable func: FirstPartyRulePacks
 internal/correlation/rules/container_rulepacks.go:8:6: unreachable func: ContainerRulePacks
-internal/correlation/rules/terraform_config.go:7:6: unreachable func: TerraformConfigRulePack
-internal/correlation/rules/terragrunt.go:8:6: unreachable func: TerragruntRulePack
 internal/env/eol/catalog.go:310:6: unreachable func: ResolveVersion
 internal/env/eol/snapshot.go:235:6: unreachable func: DefaultSnapshot
 internal/env/eol/snapshot.go:80:19: unreachable func: Snapshot.Err
