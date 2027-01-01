@@ -29,15 +29,17 @@ func TestCompileFailsClosed(t *testing.T) {
 		src    Source
 		want   error
 	}{
-		"digest mismatch":    {func(e *Entry) { e.Digest = "sha256:00" }, SourceEmbedded, ErrDigestMismatch},
-		"external no pin":    {func(e *Entry) {}, SourceExternal, ErrDigestRequired},
-		"unknown lane":       {func(e *Entry) { e.WorkerLane = "reducer-nope" }, SourceEmbedded, ErrManifest},
-		"unknown phase":      {func(e *Entry) { e.ReadinessPhase = "nope" }, SourceEmbedded, ErrManifest},
-		"half readiness":     {func(e *Entry) { e.ReadinessKeyspace = "" }, SourceEmbedded, ErrManifest},
-		"ungranted label":    {func(e *Entry) { e.Grants.Labels = nil }, SourceEmbedded, ErrGrant},
-		"ungranted edge":     {func(e *Entry) { e.Grants.EdgeTypes = nil }, SourceEmbedded, ErrGrant},
-		"unregistered edge":  {func(e *Entry) { e.Grants.EdgeTypes = []string{"LOGS_TO"}; e.Edges = nil }, SourceEmbedded, ErrGrant},
-		"unregistered label": {func(e *Entry) { e.Edges["LOGS_TO"] = EdgeBinding{"Nope", "uid", "CloudResource", "uid"} }, SourceEmbedded, ErrGrant},
+		"digest mismatch":   {func(e *Entry) { e.Digest = "sha256:00" }, SourceEmbedded, ErrDigestMismatch},
+		"external no pin":   {func(e *Entry) {}, SourceExternal, ErrDigestRequired},
+		"unknown lane":      {func(e *Entry) { e.WorkerLane = "reducer-nope" }, SourceEmbedded, ErrManifest},
+		"unknown phase":     {func(e *Entry) { e.ReadinessPhase = "nope" }, SourceEmbedded, ErrManifest},
+		"half readiness":    {func(e *Entry) { e.ReadinessKeyspace = "" }, SourceEmbedded, ErrManifest},
+		"ungranted label":   {func(e *Entry) { e.Grants.Labels = nil }, SourceEmbedded, ErrGrant},
+		"ungranted edge":    {func(e *Entry) { e.Grants.EdgeTypes = nil }, SourceEmbedded, ErrGrant},
+		"unregistered edge": {func(e *Entry) { e.Grants.EdgeTypes = []string{"LOGS_TO"}; e.Edges = nil }, SourceEmbedded, ErrGrant},
+		"unregistered label": {func(e *Entry) {
+			e.Edges["LOGS_TO"] = EdgeBinding{SourceLabel: "Nope", SourceKey: "uid", TargetLabel: "CloudResource", TargetKey: "uid"}
+		}, SourceEmbedded, ErrGrant},
 	}
 	for name, tc := range cases {
 		e := pilotEntry()

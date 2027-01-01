@@ -24,6 +24,5 @@
 // spelled out or omitted. The committed JSON Schema at
 // specs/schemas/correlation-pack.v1.schema.json documents the same shape; a
 // test keeps the two in lockstep. Evaluation lives in the evaluator
-// sub-package. This package imports only correlation/model and the YAML
-// decoder.
+// sub-package. This package re-exports github.com/eshu-hq/eshu-sdk/rulepack.
 package pack

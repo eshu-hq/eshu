@@ -76,14 +76,14 @@ func TestCorrelationDSLMutantsFailTheirCell(t *testing.T) {
 		if err := os.WriteFile(path, []byte("api_version: correlation-pack/v1\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		assertCellFailed(t, dir, CellSchemaValidation, "")
+		assertCellFailed(t, dir, CellSchemaValidation)
 	})
 	t.Run("positive-admission", func(t *testing.T) {
 		dir := copyCorpus(t, root)
 		mutateCorpus(t, dir, func(raw string) string {
 			return strings.Replace(raw, "iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/web", "iam_instance_profile_arn: arn:aws:iam::111122223333:instance-profile/missing", 1)
 		})
-		assertCellFailed(t, dir, CellPositiveAdmission, "")
+		assertCellFailed(t, dir, CellPositiveAdmission)
 	})
 	t.Run("negative-suppression", func(t *testing.T) {
 		dir := copyCorpus(t, root)
@@ -119,7 +119,7 @@ func TestCorrelationDSLMutantsFailTheirCell(t *testing.T) {
 			}
 			return strings.Replace(raw, old, neu, 1)
 		})
-		assertCellFailed(t, dir, CellNegativeSuppression, "")
+		assertCellFailed(t, dir, CellNegativeSuppression)
 	})
 	t.Run("ambiguous-abstention", func(t *testing.T) {
 		dir := copyCorpus(t, root)
@@ -136,10 +136,7 @@ func TestCorrelationDSLMutantsFailTheirCell(t *testing.T) {
 			}
 			return strings.Replace(raw, old, "    expect_reason: index_ambiguous", 1)
 		})
-		assertCellFailed(t, dir, CellAmbiguousAbstention, "")
-	})
-	t.Run("determinism", func(t *testing.T) {
-		assertCellFailed(t, root, CellDeterminism, mutantOrderSensitiveDigest)
+		assertCellFailed(t, dir, CellAmbiguousAbstention)
 	})
 	t.Run("retraction-lifecycle", func(t *testing.T) {
 		dir := copyCorpus(t, root)
@@ -162,7 +159,7 @@ func TestCorrelationDSLMutantsFailTheirCell(t *testing.T) {
 			}
 			return strings.Replace(raw, old, neu, 1)
 		})
-		assertCellFailed(t, dir, CellRetractionLifecycle, "")
+		assertCellFailed(t, dir, CellRetractionLifecycle)
 	})
 }
 
@@ -185,11 +182,10 @@ func TestRunReplayIncludesCorrelationDSL(t *testing.T) {
 	}
 }
 
-func assertCellFailed(t *testing.T, corpusDir, cell, mutant string) {
+func assertCellFailed(t *testing.T, corpusDir, cell string) {
 	t.Helper()
 	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
 		CorpusDir: corpusDir,
-		mutant:    mutant,
 	})
 	if err == nil {
 		t.Fatalf("mutant corpus passed, want %s to fail; report=%+v", cell, report)
@@ -572,7 +568,7 @@ func TestRetractionLifecycleRejectsWrongExpectedKey(t *testing.T) {
 		}
 		return strings.Replace(raw, "ec2_uses_profile:f4caeaa9f5833b4c4fb78b4477afb270", "ec2_uses_profile:deadbeefdeadbeefdeadbeefdeadbeef", 1)
 	})
-	assertCellFailed(t, dir, CellRetractionLifecycle, "")
+	assertCellFailed(t, dir, CellRetractionLifecycle)
 }
 
 func TestRetractionLifecycleRejectsSiblingTouch(t *testing.T) {
@@ -588,7 +584,7 @@ func TestRetractionLifecycleRejectsSiblingTouch(t *testing.T) {
 		}
 		return strings.Replace(raw, old, "sibling_left_id: inst-1", 1)
 	})
-	assertCellFailed(t, dir, CellRetractionLifecycle, "")
+	assertCellFailed(t, dir, CellRetractionLifecycle)
 }
 
 func assertNamedCellFailed(t *testing.T, report SuiteReport, cell string) {

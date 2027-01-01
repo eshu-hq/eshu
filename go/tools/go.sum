@@ -44,6 +44,10 @@ github.com/eshu-hq/eshu-sdk/otel v0.1.0 h1:gXqS0S4Pn7/PEAQtzCiXGZP/wKY5M7L5wPENO
 github.com/eshu-hq/eshu-sdk/otel v0.1.0/go.mod h1:H5peLjXe09AINeknQTGITr/vezdHdG7BxjapuLeUBvk=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 h1:QgvfGGxwN+GuuELwQbbZRr2GvQVGSwq02fVW9xq5H0w=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0/go.mod h1:iTzK5HYLYj2ysVJoR2mJWhrfuhd+QiRHMyTu2R5ZdLM=
+github.com/eshu-hq/eshu-sdk/registry v0.1.0 h1:hDy2AsM9wfDwxpt423kugVEguB/xSSak2sypBB4FgMs=
+github.com/eshu-hq/eshu-sdk/registry v0.1.0/go.mod h1:qQlijNW2IuIkXZSsCcdHt7ns0OiGbtPZ0rvVlv/P11E=
+github.com/eshu-hq/eshu-sdk/rulepack v0.1.0 h1:9QrcX3ExdG7+/rr4P40yeuAqo/30I6ZNlYkoSEEfbfM=
+github.com/eshu-hq/eshu-sdk/rulepack v0.1.0/go.mod h1:dzC9IbJvn10XWSNWIXp8k1AFiaeGMt0wOyCgj855/ro=
 github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1 h1:5utaiP4J5SQ6mSuYB9ioXSWcOJdezEGYKIpXhHYhiz0=
 github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1/go.mod h1:Yxfq6VhFpXQS4LV/65cBQUknud/3QZDcGKgMRkwSoVE=
 github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 h1:FJX9zhGsmum+UCWlJCmEbPRH0vQdlGJMFIL9NcCTb1s=

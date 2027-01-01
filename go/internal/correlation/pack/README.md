@@ -68,11 +68,13 @@ Expressions pick one source (`ref`, `literal`, `coalesce`, `concat`, `stable_id`
   `HardMaxRecords` (100,000 — bounds total extracted records per `Evaluate`
   run across all `extract_key` rules, so a run's total extracted records, not
   just its input fact count, must fit under that bound, failing closed with
-  `ErrInputLimit`), and the list-size caps in `limits.go`.
+  `ErrInputLimit`), and the list-size caps re-exported from
+  `github.com/eshu-hq/eshu-sdk/rulepack`.
 
 ## Dependencies
 
-`correlation/model` (finite-confidence check) and `gopkg.in/yaml.v3`. Tests also
+Delegates the `correlation-pack/v1` types, strict decoder, canonical digest,
+validator, and hard caps to `github.com/eshu-hq/eshu-sdk/rulepack`. Tests also
 import `apicontract` and the reducer admission `decision` package to pin the
 shared truth-level and state vocabularies; production code does not.
 

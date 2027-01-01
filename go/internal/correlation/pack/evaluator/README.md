@@ -46,13 +46,14 @@ flowchart TB
 - `Evaluate(pack.Pack, []Fact) (Result, error)` and `EvaluateForScope(pack.Pack, targetScopeID, []Fact) (Result, error)`, which limits same_scope inputs to one scope and leaves cross_scope inputs reading every scope.
 - Types: `Fact`, `Decision`, `Intent`, `IntentKind`, `Stats`, `Result`.
 - Reason codes: `ReasonNoMatch`, `ReasonKeyUnresolved`, `ReasonPredicateUnknown`,
-  and the rest in `types.go`.
+  and the rest re-exported in `sdk_alias.go`.
 - Errors: `ErrInvalidFact`, `ErrInputLimit`, `ErrIntentLimit`,
   `ErrIntentCollision`.
 
 ## Dependencies
 
-`correlation/pack` and `correlation/model`.
+Delegates to `github.com/eshu-hq/eshu-sdk/rulepack/evaluator` and wraps
+`correlation/pack`.
 
 ## Telemetry
 

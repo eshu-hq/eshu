@@ -61,7 +61,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-Standard library only (`fmt`, `math`, `strings`).
+Delegates to `github.com/eshu-hq/eshu-sdk/rulepack/model` (standard library only).
 
 ## Telemetry
 

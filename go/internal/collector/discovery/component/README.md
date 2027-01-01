@@ -25,9 +25,11 @@ stable `IssueCode` values for maintainer tooling.
 
 ## Dependencies
 
-The package uses the Go standard library, semver parsing, and local fact
-vocabulary helpers. It intentionally does not import registry, network, or
-GitHub clients, keeping verifier behavior offline and deterministic.
+Delegates index schema types and offline verification to
+`github.com/eshu-hq/eshu-sdk/registry` and injects Eshu core's reserved
+fact-kind inventory via `facts.IsCoreFactKind`. It intentionally does not
+import registry, network, or GitHub clients, keeping verifier behavior offline
+and deterministic.
 
 ## Telemetry
 
