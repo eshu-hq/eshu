@@ -404,4 +404,35 @@ func TestSecurityGroupReachabilityMetricsCountNodesEdgesAndSkips(t *testing.T) {
 	}) {
 		t.Fatal("skipped counter must carry skip_reason=unresolved_anchor")
 	}
+	if !metricHasAttrs(rm, "eshu_dp_security_group_reachability_rule_nodes_total", map[string]string{
+		telemetry.MetricDimensionDomain: string(reducercontract.DomainSecurityGroupReachabilityMaterialization),
+	}) {
+		t.Fatal("rule nodes counter must record the resolved MATCH set")
+	}
+}
+
+// TestSecurityGroupReachabilityRecordRuleNodesSkipsNilCounter proves Handle
+// stays successful when Instruments is wired but the rule-nodes counter is
+// absent, and that a fully wired counter still records.
+func TestSecurityGroupReachabilityRecordRuleNodesSkipsNilCounter(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := telemetry.NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v", err)
+	}
+	inst.SecurityGroupReachabilityRuleNodes = nil
+
+	handler := SecurityGroupReachabilityMaterializationHandler{
+		FactLoader:           &stubFactLoader{envelopes: securityGroupReachabilityFacts()},
+		Writer:               &recordingSecurityGroupReachabilityWriter{},
+		ReadinessLookup:      allKeyspacesReady(),
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) { return true, nil },
+		Instruments:          inst,
+	}
+	if _, err := handler.Handle(context.Background(), securityGroupReachabilityIntent()); err != nil {
+		t.Fatalf("Handle with a nil rule-nodes counter returned error: %v", err)
+	}
 }

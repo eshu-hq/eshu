@@ -140,6 +140,9 @@ func TestWritePathRowKeysMatchSource(t *testing.T) {
 			t.Fatalf("writePathRowKeys must include cloud posture and trusted advisor key %q", k)
 		}
 	}
+	if _, ok := writePathRowKeys["cidr"]; ok {
+		t.Fatal("writePathRowKeys must not include retired bespoke CIDR writer key \"cidr\"")
+	}
 }
 
 // readOnlyMapBindings are the UNWIND bindings other than row whose map fields

@@ -172,6 +172,15 @@ func TestVPCLateralReachabilitySameVPCSGToSGRDS(t *testing.T) {
 	if phase1Writer.sgEdgeCalls == 0 || phase1Writer.toEdgeCalls == 0 {
 		t.Fatalf("Phase 1 Option D writes must stay intact")
 	}
+	if len(lateralWriter.writtenRows) == 0 {
+		t.Fatal("lateral edge count must be non-zero so CanonicalWrites includes Phase 2")
+	}
+	wantWrites := len(phase1Writer.sgEdgeRows) + len(phase1Writer.toEdgeRows) + len(lateralWriter.writtenRows)
+	if result.CanonicalWrites != wantWrites {
+		t.Fatalf("CanonicalWrites = %d, want %d (sg=%d endpoint=%d lateral=%d)",
+			result.CanonicalWrites, wantWrites,
+			len(phase1Writer.sgEdgeRows), len(phase1Writer.toEdgeRows), len(lateralWriter.writtenRows))
+	}
 }
 
 func TestVPCLateralReachabilityPeeredVPCOpenSearchAuthPosture(t *testing.T) {

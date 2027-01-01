@@ -31,7 +31,6 @@ var writePathRowKeys = map[string]struct{}{
 	"binding":        {},
 	"capabilities":   {},
 	"category":       {},
-	"cidr":           {},
 	"claim":          {},
 	"classification": {},
 	"classifier":     {},
