@@ -4,9 +4,13 @@
 package testfixtures
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestDeferredPartitionScopesCarryTheTopologyEpochColumns pins the hand-rolled
@@ -91,5 +95,67 @@ func TestDeferredPartitionScopesCarryOpenRetirementFilterSchema(t *testing.T) {
 		if !strings.Contains(DeferredPartitionProofSchemaSQL, idx) {
 			t.Errorf("DeferredPartitionProofSchemaSQL lacks index %s", idx)
 		}
+	}
+}
+
+func TestSeedMemoProofScopesAndFactsSeedsStructuredTerraformReference(t *testing.T) {
+	t.Parallel()
+
+	state := &stubDriverState{}
+	db := sql.OpenDB(stubDriverConnector{state: state})
+	t.Cleanup(func() { _ = db.Close() })
+
+	fixtures := []MemoProofFixture{
+		{ScopeID: "scope-src", GenID: "gen-src", RepoID: "repo-src", RepoName: "src-svc"},
+		{ScopeID: "scope-dst", GenID: "gen-dst", RepoID: "repo-dst", RepoName: "dst-svc"},
+	}
+	SeedMemoProofScopesAndFacts(
+		t,
+		context.Background(),
+		db,
+		fixtures,
+		map[string]string{"repo-src": "dst-svc"},
+		time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC),
+	)
+
+	var contentPayload []byte
+	for _, call := range state.execs {
+		if strings.Contains(call.query, "'content'") && len(call.args) >= 5 {
+			if raw, ok := call.args[4].Value.([]byte); ok {
+				contentPayload = raw
+			}
+		}
+	}
+	if len(contentPayload) == 0 {
+		t.Fatalf("expected structured content fact insert, saw %d execs", len(state.execs))
+	}
+
+	var decoded struct {
+		RepoID         string `json:"repo_id"`
+		ArtifactType   string `json:"artifact_type"`
+		RelativePath   string `json:"relative_path"`
+		ParsedFileData struct {
+			ArtifactType            string `json:"artifact_type"`
+			Lang                    string `json:"lang"`
+			TerraformRepoReferences []struct {
+				Name    string `json:"name"`
+				RefKind string `json:"ref_kind"`
+				Value   string `json:"value"`
+			} `json:"terraform_repo_references"`
+		} `json:"parsed_file_data"`
+	}
+	if err := json.Unmarshal(contentPayload, &decoded); err != nil {
+		t.Fatalf("unmarshal content payload: %v", err)
+	}
+	if decoded.RepoID != "repo-src" || decoded.ArtifactType != "terraform" || decoded.RelativePath != "main.tf" {
+		t.Fatalf("unexpected content envelope: %+v", decoded)
+	}
+	if decoded.ParsedFileData.ArtifactType != "terraform_hcl" || decoded.ParsedFileData.Lang != "hcl" {
+		t.Fatalf("unexpected parsed_file_data metadata: %+v", decoded.ParsedFileData)
+	}
+	if len(decoded.ParsedFileData.TerraformRepoReferences) != 1 ||
+		decoded.ParsedFileData.TerraformRepoReferences[0].Value != "dst-svc" ||
+		decoded.ParsedFileData.TerraformRepoReferences[0].RefKind != "app_repo" {
+		t.Fatalf("unexpected terraform_repo_references: %+v", decoded.ParsedFileData.TerraformRepoReferences)
 	}
 }
