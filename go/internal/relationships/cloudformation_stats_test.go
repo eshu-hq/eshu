@@ -45,6 +45,12 @@ func TestDiscoverEvidenceWithStatsTalliesCloudFormationOutcomes(t *testing.T) {
 						"condition_evaluated": true,
 						"condition_value":     false,
 					},
+					map[string]any{
+						"name":                "DisabledBucket",
+						"resource_type":       "AWS::S3::Bucket",
+						"condition_evaluated": true,
+						"condition_value":     false,
+					},
 				},
 			},
 		},

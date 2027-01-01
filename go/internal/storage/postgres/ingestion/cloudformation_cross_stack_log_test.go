@@ -4,26 +4,26 @@
 package ingestion
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
+	testutillog "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 // TestLogCloudFormationCrossStackStats proves the fail-closed tally is logged
 // with every outcome count when non-zero and stays silent when empty.
-// It swaps the process-wide slog default, so it must not run in parallel.
+// It uses CaptureSlogDefault, so it must not run in parallel.
 func TestLogCloudFormationCrossStackStats(t *testing.T) {
-	var buf bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	buf := testutillog.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, nil)
+	})
 
 	logCloudFormationCrossStackStats(context.Background(), "scope-1", "gen-1", relationships.CloudFormationCrossStackStats{})
-	if buf.Len() != 0 {
+	if buf.String() != "" {
 		t.Fatalf("empty tally logged %q, want no output", buf.String())
 	}
 

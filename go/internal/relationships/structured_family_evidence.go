@@ -160,15 +160,15 @@ func discoverStructuredCloudFormationEvidence(
 	var evidence []EvidenceFact
 
 	for _, resource := range payloadAnyMapSlice(parsedFileData["cloudformation_resources"]) {
+		templateURL := normalizeCloudFormationLiteral(stringValue(resource["template_url"]))
+		if templateURL == "" {
+			continue
+		}
 		if evaluated, _ := resource["condition_evaluated"].(bool); evaluated {
 			if value, _ := resource["condition_value"].(bool); !value {
 				stats.RecordCloudFormationCrossStack(relcontract.CloudFormationCrossStackOutcomeConditionSkipped)
 				continue
 			}
-		}
-		templateURL := normalizeCloudFormationLiteral(stringValue(resource["template_url"]))
-		if templateURL == "" {
-			continue
 		}
 		resourceName := stringValue(resource["name"])
 		resourceType := stringValue(resource["resource_type"])
