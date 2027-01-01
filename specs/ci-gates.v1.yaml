@@ -101,3 +101,5 @@ non_gate_workflows:
     reason: "advisory perf benchmark + regression (BENCH_REGRESSION_ENFORCE=false); not a credential-free local-parity gate"
   - file: docs.yml
     reason: "docs site verification and deployment workflow (PR docs hygiene is enforced via ci.yml and docs.yml)"
+  - file: pr-management.yml
+    reason: "metadata-only pull_request_target triage for community PRs (returning-contributor labels and conventional-title nudges); not a credential-free local-parity gate"

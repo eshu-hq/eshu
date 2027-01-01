@@ -3,6 +3,8 @@
 Contributions are welcome. Small, well-scoped pull requests are preferred over
 broad refactors.
 
+Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
+
 ## Guidelines
 
 - Keep pull requests focused on a single problem or feature.
@@ -11,6 +13,31 @@ broad refactors.
 - Keep handwritten source files under the repo line limit.
 - Call out follow-up work separately instead of bundling unrelated cleanup.
 - Keep normal-path runtime ownership in Go (Python remains only in offline fixtures and tooling).
+
+### Issue-first and failing-repro bar
+
+- **Bugs:** include a regression test that fails before the fix and passes after
+  it. A pull request that only describes the failure is not enough.
+- **Non-trivial features:** open an issue first so scope, ownership, and the
+  verification bar are settled before a large patch lands.
+- Search existing issues and pull requests before opening a new one.
+
+## Where to contribute
+
+Core pull requests belong in this repository when they fix or extend Eshu
+itself. New collectors, correlation rule packs, IaC or language parsers, and
+Tier-3 reducers should start outside a core pull request:
+
+| You want to add | Start here instead of a core PR |
+| --- | --- |
+| A new collector | Copy [`templates/collector/`](templates/collector/) into a standalone `eshu-collector-<source>` repository. See [Community Extension Authoring](docs/public/extend/community-extension-authoring.md). |
+| A correlation rule pack | Write a `correlation-pack/v1` document. Bundled first-party packs live under `go/internal/correlation/rules/packs/`. Authoring guidance is in [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) and [Correlation Pack Authoring](docs/public/guides/correlation-pack-authoring.md). |
+| An IaC or language parser | Contribute in [`eshu-hq/eshu-parser`](https://github.com/eshu-hq/eshu-parser). |
+| A Tier-3 reducer | Use `templates/reducer/` when that scaffold ships with the Tier-3 reducer milestone. Until then, open an issue rather than a core pull request. |
+| Discover or publish a community collector | Use [`eshu-hq/eshu-registry`](https://github.com/eshu-hq/eshu-registry). |
+
+If you are unsure which boundary applies, open an issue and describe the
+source, the facts you want to emit, and who would consume them.
 
 ## Development Setup
 
@@ -84,9 +111,9 @@ pre-commit run --hook-stage manual agent-doc-refs --all-files
 `review-attest-pre-push` stays on the `pre-push` stage because it classifies
 pushes by process ancestry: human terminal pushes pass automatically without
 any API key, trailer, or receipt, while agent-harness pushes require a matching
-review receipt. CI enforces `agent-doc-refs` (`contracts.yml`,
+review receipt. CI enforces `agent-doc-refs` (`ci.yml`,
 `Agent hygiene gate`) and the `review-attest-pre-push` hermetic self-test mirror
-(`contracts.yml`, `Verify ci-gate registry test mirror`); `naming-glue-gate` is local/manual-only, and
+(`ci.yml`, `Verify ci-gate registry test mirror`); `naming-glue-gate` is local/manual-only, and
 per-push receipt enforcement is local-only. See
 [pre-commit hooks](docs/internal/testing/pre-commit-hooks.md) for the full hook
 list.
@@ -117,7 +144,10 @@ checks listed in the guide.
 1. Make the smallest change that solves the problem.
 2. Run the checks above locally.
 3. Commit with a clear message.
-4. Open a pull request against `main`.
+4. Open a pull request against `main`. Use a conventional title of the form
+   `type(scope): summary` (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`,
+   `test`, `build`, `ci`, `chore`, or `revert`). Fill in the pull request
+   template, including the linked issue and the verification commands you ran.
 
 ## Maintainer
 
