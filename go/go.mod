@@ -3,10 +3,11 @@ module github.com/eshu-hq/eshu/go
 go 1.26.12
 
 require (
-	github.com/eshu-hq/eshu-sdk/collector v0.6.1
+	github.com/eshu-hq/eshu-sdk/collector v0.6.2
 	github.com/eshu-hq/eshu-sdk/factschema v0.4.0
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
+	github.com/eshu-hq/eshu-sdk/reducer v0.1.0
 	github.com/eshu-hq/eshu-sdk/registry v0.1.0
 	github.com/eshu-hq/eshu-sdk/rulepack v0.2.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1

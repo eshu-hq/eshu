@@ -160,7 +160,7 @@
 // TRACEPARENT/TRACESTATE when the call context has no active span and respects
 // ScrubEnv consistently while explicit Env always wins. Paged v1alpha3
 // reassembly merges Result.Telemetry across every page without dropping
-// non-final pages. TelemetryReplayer replays validated eshu_dp_* counter and
+// non-final pages. The shared runtime/replay Replayer replays validated eshu_dp_* counter and
 // histogram deltas into core's cumulative MeterProvider under closed
 // instrument/series cardinality caps, class-based label-key and URL/IP/hostname
 // value filters, negative-value/bounds checks, and per-histogram bounds-match

@@ -1772,6 +1772,13 @@ internal/workflow/collector_instance_config.go:180:6: unreachable func: encodeJS
 internal/workflow/collector_instance_config.go:30:6: unreachable func: ParseDesiredCollectorInstancesJSON
 internal/workflow/collector_instance_config.go:75:6: unreachable func: CanonicalCollectorConfiguration
 internal/workflow/collector_instance_config.go:91:6: unreachable func: canonicalizeJSONValue
+internal/workflow/component/reducer_grant.go:120:19: unreachable func: Registry.RecordReducerGrant
+internal/workflow/component/reducer_grant.go:144:19: unreachable func: Registry.RevokeReducerGrant
+internal/workflow/component/reducer_grant.go:169:19: unreachable func: Registry.ReducerGrants
+internal/workflow/component/reducer_grant.go:180:6: unreachable func: AuthorizesReducerSurface
+internal/workflow/component/reducer_grant.go:189:6: unreachable func: ClassifyReducerSurface
+internal/workflow/component/reducer_grant.go:89:23: unreachable func: ReducerGrant.sameGrant
+internal/workflow/component/reducer_grant.go:98:23: unreachable func: ReducerGrant.validate
 internal/workflow/defaults.go:104:6: unreachable func: DefaultMaxOpenRunAge
 internal/workflow/defaults.go:80:6: unreachable func: DefaultClaimLeaseTTL
 internal/workflow/defaults.go:88:6: unreachable func: DefaultReapInterval

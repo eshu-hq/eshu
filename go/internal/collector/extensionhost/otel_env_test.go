@@ -137,62 +137,6 @@ func TestProcessRunnerExplicitEnvAllowsOperatorOTLPHeaders(t *testing.T) {
 	}
 }
 
-func TestBuildProcessEnvStripsStaleTraceVarsWhenUntracedAndRespectsScrubEnv(t *testing.T) {
-	t.Parallel()
-
-	inherited := []string{
-		"PATH=/usr/bin",
-		"TRACEPARENT=00-11111111111111111111111111111111-2222222222222222-01",
-		"TRACESTATE=stale=1",
-	}
-
-	// Untraced context must strip stale inherited TRACEPARENT and TRACESTATE.
-	untraced := envSliceToMap(buildProcessEnv(context.Background(), inherited, nil, nil))
-	if _, leaked := untraced["TRACEPARENT"]; leaked {
-		t.Fatalf("untraced child inherited stale TRACEPARENT: %q", untraced["TRACEPARENT"])
-	}
-	if _, leaked := untraced["TRACESTATE"]; leaked {
-		t.Fatalf("untraced child inherited stale TRACESTATE: %q", untraced["TRACESTATE"])
-	}
-	if untraced["PATH"] != "/usr/bin" {
-		t.Fatalf("PATH = %q, want /usr/bin", untraced["PATH"])
-	}
-
-	// Explicit Env still wins even when ctx has no valid span.
-	explicit := envSliceToMap(buildProcessEnv(
-		context.Background(),
-		inherited,
-		nil,
-		[]string{"TRACEPARENT=00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01"},
-	))
-	if explicit["TRACEPARENT"] != "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01" {
-		t.Fatalf("explicit TRACEPARENT = %q, want override", explicit["TRACEPARENT"])
-	}
-	if _, leaked := explicit["TRACESTATE"]; leaked {
-		t.Fatalf("untraced child inherited stale TRACESTATE alongside explicit TRACEPARENT: %q", explicit["TRACESTATE"])
-	}
-
-	// ScrubEnv suppresses injected trace vars consistently unless overridden by Env.
-	tracedCtx, _, wantTS := testTraceSpanContext(t)
-	scrubbed := envSliceToMap(buildProcessEnv(tracedCtx, inherited, []string{"TRACEPARENT"}, nil))
-	if _, leaked := scrubbed["TRACEPARENT"]; leaked {
-		t.Fatalf("ScrubEnv failed to suppress TRACEPARENT: %q", scrubbed["TRACEPARENT"])
-	}
-	if scrubbed["TRACESTATE"] != wantTS {
-		t.Fatalf("TRACESTATE = %q, want %q", scrubbed["TRACESTATE"], wantTS)
-	}
-}
-
-func envSliceToMap(entries []string) map[string]string {
-	out := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		if k, v, ok := strings.Cut(entry, "="); ok {
-			out[k] = v
-		}
-	}
-	return out
-}
-
 func TestOCIRunnerForwardsAllowlistedOTLPEnvAndTraceContextWithoutSecrets(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4317")
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")

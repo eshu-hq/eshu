@@ -9,35 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
-	"regexp"
-	"strings"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu/go/internal/runtime/sandbox"
 )
-
-const (
-	// defaultOCIRuntime is the container runtime CLI used when a component
-	// activation does not name one. docker and podman share the run/--rm/-i
-	// surface this adapter depends on.
-	defaultOCIRuntime = "docker"
-	// defaultOCINetwork isolates the extension container from all networking by
-	// default; an operator must opt a component into egress explicitly.
-	defaultOCINetwork = "none"
-	// defaultOCIUser runs the extension as a fixed non-root uid:gid.
-	defaultOCIUser = "65532:65532"
-)
-
-// ociDigestPattern requires a digest-pinned image reference. The adapter never
-// launches a floating tag, so a component can only run the exact artifact its
-// verified manifest declared.
-var ociDigestPattern = regexp.MustCompile(`@sha256:[A-Fa-f0-9]{64}$`)
-
-// ociExec runs a container-runtime command with bounded stdio. It is a seam so
-// argv construction and stream bounding can be unit-tested without a real
-// container runtime.
-type ociExec func(ctx context.Context, name string, args []string, stdin []byte, stdout, stderr io.Writer) error
 
 // OCIRunner launches a digest-pinned OCI artifact as a collector SDK process
 // over JSON stdin/stdout. It speaks the same SDK contract as ProcessRunner but
@@ -65,7 +40,7 @@ type OCIRunner struct {
 	StdoutLimitBytes int64
 	StderrLimitBytes int64
 	// exec is the command seam; nil uses the real container runtime.
-	exec ociExec
+	exec sandbox.OCIExec
 }
 
 // RunCollector launches the digest-pinned artifact and decodes one SDK result.
@@ -79,12 +54,12 @@ func (r OCIRunner) RunCollector(ctx context.Context, request Request) (sdkcollec
 		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
-	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newLimitedBuffer(effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
+	stdout := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
+	stderr := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 
 	run := r.exec
 	if run == nil {
-		run = defaultOCIExec
+		run = sandbox.DefaultOCIExec
 	}
 	if err := run(ctx, r.runtime(), args, payload, stdout, stderr); err != nil {
 		if ctx.Err() != nil {
@@ -111,12 +86,12 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 		return CallResult{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
-	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newStderrCapture(request.Claim.CollectorKind, effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
+	stdout := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
+	stderr := newStderrCapture(request.Claim.CollectorKind, sandbox.EffectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 
 	run := r.exec
 	if run == nil {
-		run = defaultOCIExec
+		run = sandbox.DefaultOCIExec
 	}
 	if err := run(ctx, r.runtime(), args, payload, stdout, stderr); err != nil {
 		if ctx.Err() != nil {
@@ -131,55 +106,29 @@ func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (Call
 }
 
 func (r OCIRunner) runtime() string {
-	if runtime := strings.TrimSpace(r.Runtime); runtime != "" {
-		return runtime
-	}
-	return defaultOCIRuntime
+	return r.config().RuntimeName()
 }
 
-// commandArgs builds the digest-pinned, isolated `run` argument vector. It
-// rejects any image reference that is not digest-pinned so a component can
-// never be launched from a mutable tag.
+func (r OCIRunner) config() sandbox.OCIConfig {
+	return sandbox.OCIConfig{
+		Runtime:   r.Runtime,
+		ImageRef:  r.ImageRef,
+		Network:   r.Network,
+		User:      r.User,
+		Env:       r.Env,
+		ExtraArgs: r.ExtraArgs,
+	}
+}
+
+// commandArgs builds the digest-pinned, isolated `run` argument vector through
+// the shared sandbox. It rejects any image reference that is not digest-pinned
+// so a component can never be launched from a mutable tag.
 func (r OCIRunner) commandArgs(ctx context.Context) ([]string, error) {
-	image := strings.TrimSpace(r.ImageRef)
-	if image == "" {
-		return nil, fmt.Errorf("%w: oci image reference is required", ErrRunnerConfig)
+	args, err := sandbox.OCIRunArgs(ctx, r.config())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRunnerConfig, err)
 	}
-	if !ociDigestPattern.MatchString(image) {
-		return nil, fmt.Errorf(
-			"%w: oci image reference must be digest-pinned (repo@sha256:<64 hex>): %q",
-			ErrRunnerConfig,
-			image,
-		)
-	}
-	network := strings.TrimSpace(r.Network)
-	if network == "" {
-		network = defaultOCINetwork
-	}
-	user := strings.TrimSpace(r.User)
-	if user == "" {
-		user = defaultOCIUser
-	}
-	args := []string{
-		"run", "--rm", "--interactive",
-		"--network", network,
-		"--read-only",
-		"--user", user,
-		"--cap-drop", "ALL",
-		"--security-opt", "no-new-privileges",
-	}
-	args = append(args, buildOCIEnvArgs(ctx, os.Getenv, r.Env)...)
-	args = append(args, r.ExtraArgs...)
-	args = append(args, image)
 	return args, nil
-}
-
-func defaultOCIExec(ctx context.Context, name string, args []string, stdin []byte, stdout, stderr io.Writer) error {
-	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- runs operator-configured OCI runtime (docker/podman) with internally-constructed arguments
-	cmd.Stdin = bytes.NewReader(stdin)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	return cmd.Run()
 }
 
 type singleCallWireResult struct {

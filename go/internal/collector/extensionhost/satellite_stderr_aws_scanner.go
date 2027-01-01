@@ -6,6 +6,7 @@ package extensionhost
 import (
 	"bytes"
 
+	"github.com/eshu-hq/eshu/go/internal/runtime/sandbox"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -27,13 +28,13 @@ const (
 // claims leave awsScanner nil and pay one nil check per write with zero
 // scanning or extra allocation.
 type stderrCapture struct {
-	buf        *limitedBuffer
+	buf        *sandbox.LimitedBuffer
 	awsScanner *awsTimingStderrScanner
 }
 
 func newStderrCapture(collectorKind string, limit int64) *stderrCapture {
 	c := &stderrCapture{
-		buf: newLimitedBuffer(limit),
+		buf: sandbox.NewLimitedBuffer(limit),
 	}
 	if collectorKind == string(scope.CollectorAWS) {
 		c.awsScanner = newAWSTimingStderrScanner()

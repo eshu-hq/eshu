@@ -1,12 +1,17 @@
 # Gate the Tier-3 reducer plugin protocol behind ADR-007 Decision Gate 3
 
 Status: Proposed. This document specifies the gated `reducer-sdk/v1alpha1`
-protocol. It does not approve a module release, a runtime host, or GA unlock.
+protocol as published in `eshu-sdk/reducer` v0.1.0 and as implemented by the
+core host in `go/internal/reducer/extensionhost`. It does not approve GA
+unlock. The host exists and is tested, but reducer components are still not
+installable: `componentType: reducer` manifests and community-index entries
+fail closed in `component.Registry.Install`, `verify`, and `enable`.
 
 **Tier-3 reducer plugins stay closed until ADR-007 Decision Gate 3 lands a
 written protocol, deterministic intent validation, replay/idempotency tests,
-and an explicit trust and sandbox model.** Manifests and community-index
-entries that declare `componentType: reducer` fail closed today.
+and an explicit trust and sandbox model.** This page is the written protocol.
+The host, the grant gates, and the protocol checks below are built and tested;
+the install path and namespaced graph persistence are not.
 
 ## Context
 
@@ -21,83 +26,206 @@ is discovery-only and never a runtime trust grant.
 
 Decision Gate 3 requires:
 
-| Gate item | Required proof |
-| --- | --- |
-| Written protocol | This specification |
-| Deterministic intent validation | Core rejects unknown fields, raw queries, and unbound identities |
-| Replay and idempotency | Replaying the same grant, generation, and intents yields the same admission result |
-| Trust and sandbox | OCI or process isolation, quotas, and a three-gate `ReducerGrant` |
+| Gate item | Required proof | Status |
+| --- | --- | --- |
+| Written protocol | This specification | Written against SDK v0.1.0 |
+| Deterministic intent validation | Core rejects unknown fields, raw queries, secret-like keys, and unbound identities | Built in the SDK reader and the host admission plan |
+| Replay and idempotency | Replaying the same claim and intents yields the same write set | Tested: shuffled order and retry after a writer failure |
+| Trust and sandbox | OCI or process isolation, quotas, and a three-gate `ReducerGrant` | Built; the install path is not open |
+
+## Versions
+
+| Module | Version | Use |
+| --- | --- | --- |
+| `eshu-sdk/reducer` | `v0.1.0` | Wire types, `Guard`, NDJSON `stream`, `conformance` harness |
+| `eshu-sdk/collector` | `v0.6.2` | Telemetry delta shape the replayer consumes |
+
+`reducer.Telemetry` is a field-for-field copy of the collector `Telemetry`.
+The host converts one into the other before replay, and a test pins the two
+shapes together.
 
 ## Protocol
 
-Wire protocol: `reducer-sdk/v1alpha1`. Transport: NDJSON over stdio, one JSON
-object per line. The host writes one request, then reads a stream of intents
-and exactly one terminal record. Unknown fields fail closed.
+Wire protocol: `reducer-sdk/v1alpha1`. Transport: NDJSON over stdio. The host
+writes one JSON request to stdin. The plugin writes a stream of frames to
+stdout and closes it with exactly one `terminal` frame. Unknown fields fail
+closed.
 
 ### Request
 
 | Field | Rule |
 | --- | --- |
 | `protocol_version` | Must be `reducer-sdk/v1alpha1` |
-| `grant_id` | Host-issued grant identifier |
-| `generation_id` | Durable generation the plugin may read |
-| `facts` | Bounded fact batch; no datastore cursor |
-| `deadline` | RFC 3339 instant; expiry cancels the plugin |
+| `grant_id` | Host-issued grant identifier; the host sends `<producerID>@<version>` |
+| `claim` | `component_id`, `instance_id`, `domain`, `scope{id,kind}`, `generation_id`, `work_item_id`, `fencing_token`, `attempt`, `deadline` |
+| `facts` | Bounded fact batch (`kind`, `schema_version`, `stable_key`, `observed_at`, `payload`); no datastore cursor |
+| `quotas` | `max_facts_per_generation`, `max_intents_per_claim`, `max_bytes_per_intent`; each positive and under a ceiling |
+| `contract` | Declared input fact kinds plus the `labels`, `edge_types`, and `finding_kinds` the plugin may touch |
 
-The request carries no SQL, Cypher, connection string, or credential.
+The request carries no SQL, Cypher, connection string, or credential. The host
+limits it to 1 MiB.
 
-### Intent records
+### Frames
 
-Each intent line has `type` and `seq`. `seq` starts at 1 and increases by 1.
+Every frame has `type` and `seq`. `seq` starts at 1 and increases by 1.
 
-| `type` | Purpose | Required fields |
-| --- | --- | --- |
-| `node_intent` | Propose a node upsert or retract | `label`, `identity`, `op` (`upsert` or `retract`) |
-| `edge_intent` | Propose an edge upsert or retract | `rel_type`, `from`, `to`, `op` |
-| `finding_intent` | Propose a finding | `kind`, `subject`, `severity` |
-| `terminal` | Close the stream | `state`, `intent_count` |
+| `type` | Payload |
+| --- | --- |
+| `node_intent` | `label`, `identity`, `properties` |
+| `edge_intent` | `rel_type`, `from`, `to` (each `label` plus `identity`), `properties` |
+| `finding_intent` | `kind`, `subject`, `severity`, `summary` |
+| `status` | `class` (`progress`, `warning`, `failure`, `complete`), bounded counters |
+| `terminal` | `state`, `claim`, `generation`, `intent_count`, `status_count`, `metadata`, `telemetry` |
 
-`NodeIntent`, `EdgeIntent`, and `FindingIntent` are candidate writes. Core
-admission validates identity keys, ownership, truth ceiling, and retraction
-before any writer runs. A plugin that emits raw SQL, Cypher, or a query
-string fails the claim terminal and commits nothing.
+Every intent also carries `op` (`upsert` or `retract`), `idempotency_key`,
+`retraction_key`, `truth_layer`, `confidence` in [0,1], `provenance`, and
+optional `evidence` and `citations`.
 
-`terminal.state` is `complete`, `retryable`, or `terminal`. `intent_count`
-must equal the number of intent frames before the terminal record.
+`terminal.state` is `complete`, `retryable`, or `terminal`. The terminal claim
+must equal the request claim. `intent_count` and `status_count` must equal the
+frames read. A `retryable` or `terminal` stream carries zero intents and a
+failure status (a retryable one also names `retry_after_seconds`).
+
+### What the host checks
+
+The host reads the whole stream through `stream.Read` with the claim, quotas,
+and contract all set. Each check fails the claim with nothing committed.
+
+| Check | Failure |
+| --- | --- |
+| Sequence, terminal, counts, trailing data | `ErrProtocol` |
+| Claim echo on the terminal | `ErrProtocol` |
+| Unique `idempotency_key`, non-empty `retraction_key`, valid `truth_layer`, confidence in [0,1] | `ErrProtocol` |
+| Secret-like keys or values, raw SQL or Cypher text | `ErrProtocol` |
+| `max_intents_per_claim`, `max_bytes_per_intent` | `ErrProtocol` (wraps `reducer.ErrQuotaExceeded`) |
+| Label, edge type, or finding kind outside the declared contract | `ErrProtocol` |
+| Stdout larger than the host limit | `ErrStdoutLimit` |
+| Non-zero exit or launch failure | `ErrLaunch` |
+| Claim deadline or `MaxExecutionDuration` | `ErrExecutionTimeout` |
 
 ## ReducerGrant
 
-A `ReducerGrant` is core-issued and fail-closed. All three gates must pass
-before the host launches a plugin:
+A `ReducerGrant` is core-issued and fail-closed:
 
-1. **Identity gate.** The grant names producer ID, version, and digest-pinned
-   artifact. A missing, expired, or revoked grant denies launch.
-2. **Surface gate.** The grant lists allowed fact kinds, graph labels, edge
-   types, and finding kinds. An intent outside that set fails closed.
-3. **Runtime gate.** Local trust policy, provenance, and operator allowlists
-   admit the artifact. Community-index membership never satisfies this gate.
+| Field | Meaning |
+| --- | --- |
+| `ProducerID`, `Version` | The installed component (`metadata.id`, `metadata.version`); versions compare normalized, so `v1.2.3` equals `1.2.3` |
+| `Surface`, `Name` | `label`, `edge_type`, or `finding_kind`, and the core name it covers |
+| `Domain` | The reducer domain the grant is valid for |
+| `Scope` | The claim scope kind the grant is valid for; empty never matches |
+| `ExpiresAt`, `Revoked` | A zero or past expiry is expired; a revoked grant never matches |
 
-Anything outside a live grant fails at install, activation, and every run.
+Grants live in the component registry home (`reducer_grants` in the registry
+state). A missing file means zero grants. A corrupt or unreadable store denies
+the whole run, including a plugin that declares only namespaced surfaces.
+
+### Surface classes
+
+| Class | Rule | Needs a grant |
+| --- | --- | --- |
+| core | Label is a registered graph label; edge type is registered; finding kind has no `.` | Yes |
+| namespaced | Label or edge type starts with the producer prefix; finding kind is `<producerID>.<rest>` | No; the manifest declaration is enough |
+| denied | Anything else | Never allowed |
+
+The producer prefix lowercases the producer ID, maps `.` and `-` to `_`, and
+appends `_`. `dev.acme.widgets` gives `dev_acme_widgets_`. An ID that does not
+start with a lowercase letter has no prefix. Core is decided first, so a
+registered name is never namespaced. Endpoint labels and finding subjects go
+through the same classification.
+
+### Three gates
+
+All three apply the same rule.
+
+| Gate | Where | What it checks |
+| --- | --- | --- |
+| Install | `extensionhost.CheckInstall` | Manifest validity, derivable prefix, every declared surface classifies, no namespaced name is declared by another installed reducer, and every core surface has a live grant for any domain and scope |
+| Activation | `NewHost`, and again before each launch | Same as install, and at launch time also the claim's domain and scope kind |
+| Emission | After the stream is read, before any write | Every surface the output actually uses, against a fresh grant read and a fresh clock |
+
+Grant deny reasons: `no_matching_grant`, `revoked`, `expired`,
+`domain_mismatch`, `scope_mismatch`, `grants_unreadable`, and `not_namespaced`.
+A claim whose domain equals a built-in reducer domain is refused.
+
+For now `component.Registry.Install` does not accept reducer components
+and adds no command that issues grants. `CheckInstall` is exported and tested
+so the install path can call it later.
+
+## Admission and writes
+
+Admission sorts intents by `idempotency_key`, re-checks uniqueness, classifies
+every surface, validates each intent against the graph writer contracts, and
+then writes. It builds the whole plan before the first write.
+
+| Rule | Detail |
+| --- | --- |
+| Ownership fence | Scope, `evidence_source` (`reducer/plugin/<producerID>`), and `rule_pack` (the producer ID) come from the host and claim, never the plugin |
+| Node upsert | Generic node writer with `PreserveForeignOwner`, so a node another writer owns is left alone |
+| Node retract | Identity-keyed, scope- and owner-fenced, `OrphanOnly` |
+| Edge upsert | Generic edge writer; both endpoints must already exist |
+| Edge retract | Removes the host-owned edges of that type from the named source to nodes with the target label. The writer anchors on one standalone source identity key, so this is coarser than the named target. A composite source identity is refused |
+| Identities | Must match a registered key group. Keys that are numeric in the graph (`line_number`, `function_line_number`, `order_index`) are refused because intent identities are strings |
+| Properties | Scalars, or lists of scalars. Provenance names, identity keys, nested maps, and nulls are refused |
+| Collisions | Two intents on one node, edge, or edge source in one claim fail the claim with `ErrIntentCollision` |
+| Write order | Edge retracts, node retracts, node upserts, edge upserts |
+
+`retraction_key` is validated and kept in span events and logs. It is not
+used to select what a retract removes (that is identity-keyed) and is never a
+metric label.
+
+### Truth ceiling
+
+The host never stamps `exact`. Confidence at or above 0.8 maps to `derived`;
+anything lower maps to `heuristic`. The caller may pass a heuristic ceiling
+when the weakest input fact carries weak `source_confidence`, which forces
+every write to `heuristic`.
+
+### Admission-only surfaces
+
+Today, namespaced nodes and edges and all findings are validated, sorted,
+and counted (`admitted_unrouted`) but routed to no writer. No graph-ready
+signal is emitted for them. Persisting them needs its own design.
+
+### Atomicity
+
+The host does not claim a graph transaction across statements. Every error
+before the first write commits nothing. After that, each write is idempotent
+under retry and concurrent execution, and a writer failure returns a
+retryable `ErrWrite`. A retry repeats the writes already made and finishes the
+rest.
 
 ## Sandbox and quotas
 
-OCI and process adapters reuse the collector extension-host isolation model:
+OCI and process adapters share launch code with the collector host
+(`go/internal/runtime/sandbox`):
 
-- digest-pinned artifact only
-- no network by default
-- read-only root filesystem, non-root user, all capabilities dropped
-- no Eshu datastore, graph, reducer, API, MCP, or workflow handles
-- bounded stdin, stdout, and wall-clock deadline
-
-Quotas fail closed:
+- OCI: digest-pinned image, `--network none`, `--read-only`, `--cap-drop ALL`,
+  `--security-opt no-new-privileges`, a fixed non-root user, and no flag that
+  weakens these
+- process: allowlisted environment (`KeepEnv`), `ScrubEnv`, and W3C
+  `TRACEPARENT` and `TRACESTATE` from the run context
+- no Postgres, Neo4j, or queue credential: credential-named environment
+  entries are refused
+- bounded stdin, stdout, and wall-clock time (`MaxExecutionDuration` and the
+  claim deadline)
 
 | Bound | Enforcement |
 | --- | --- |
-| `maxFactsPerGeneration` | Host counts input facts and refuses a batch over the cap |
-| `maxIntentsPerGeneration` | Host aborts before accepting the intent that would exceed the cap |
-| `maxGenerationsPerHour` | Coordinator grant path, same shape as collector quotas |
+| `max_facts_per_generation` | `Request.Validate` refuses a batch over the cap |
+| `max_intents_per_claim` | `Guard.Admit` refuses the intent that would exceed it |
+| `max_bytes_per_intent` | `Guard.Admit` measures the encoded intent |
 
-A quota breach commits zero intents and records a typed error.
+A quota breach commits zero intents and records a typed error. The
+`maxGenerationsPerHour` quota from the first draft is not part of the SDK
+contract and is not enforced here.
+
+## Operator signals
+
+The host emits `eshu_dp_reducer_extension_*` metrics with closed labels, the
+`reducer.extension.run` span, and structured logs. Terminal telemetry deltas
+replay through `go/internal/runtime/replay` and are counted on
+`eshu_dp_extensionhost_reducer_telemetry_drops_total` when dropped. See
+`docs/public/reference/telemetry/metrics-ingestion-collectors.md`.
 
 ## GA unlock criteria
 
@@ -111,13 +239,16 @@ Tier-3 stays gated until every row is proven:
 | Trust | Cosign provenance, revocation, and three-gate `ReducerGrant` tests |
 | Sandbox | OCI and process isolation proof with no core handles |
 | Operator signals | Bounded metrics, spans, or structured logs for grant, quota, and abort |
+| Install path | `componentType: reducer` installable only behind the gate, with a grant-issuing command |
+| Persistence | A design for namespaced node, edge, and finding writes |
 | Policy | ADR-007 Decision Gate 3 explicitly opened |
 
 Until those proofs land, `componentType: reducer` remains reserved.
 
 ## Non-goals
 
-- Shipping `eshu-sdk/reducer` in this slice
 - Letting a plugin write Neo4j or Postgres
 - Treating community-index membership as a runtime trust grant
 - Opening GA without the Decision Gate 3 proofs above
+- Opening reducer installs or issuing grants from a command yet
+- Persisting namespaced nodes, edges, or findings yet
