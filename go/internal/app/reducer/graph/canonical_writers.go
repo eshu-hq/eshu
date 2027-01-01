@@ -110,10 +110,14 @@ type CanonicalWriters struct {
 	// GenericNode, GenericEdge, and GenericNodeProperty are the schema-driven
 	// writers declarative rule packs apply admitted intents through
 	// (rulepack.Handler). Node and property writers use the backend search
-	// dialect, as the generic package contract requires.
+	// dialect, as the generic package contract requires. GenericNodeProperty is
+	// wrapped in the #5062 lock-only gate (graphowner.LockOnlyGate) so uid-keyed
+	// node_properties writes (such as EC2 block-device KMS posture on shared
+	// :CloudResource nodes) serialize against Gate-resolved base-property writes
+	// on the same uid.
 	GenericNode         *generic.GenericNodeWriter
 	GenericEdge         *generic.GenericEdgeWriter
-	GenericNodeProperty *generic.GenericNodePropertyWriter
+	GenericNodeProperty *graphowner.GenericNodePropertyLockedWriter
 	// RDSPostureNode / EC2InternetExposureNode / S3InternetExposureNode are
 	// wrapped in the #5062 lock-only gate (graphowner.LockOnlyGate) so their
 	// SET/REMOVE writes to shared CloudResource nodes serialize against the
@@ -234,7 +238,9 @@ func NewCanonicalWritersWithGates(exec sourcecypher.Executor, reader sourcecyphe
 		IAMCanAssumeEdge:                iam.NewIAMCanAssumeEdgeWriter(exec, batchSize),
 		GenericNode:                     generic.NewGenericNodeWriterWithDialect(exec, batchSize, searchKey),
 		GenericEdge:                     generic.NewGenericEdgeWriter(exec, batchSize),
-		GenericNodeProperty:             generic.NewGenericNodePropertyWriterWithDialect(exec, batchSize, searchKey),
+		GenericNodeProperty: graphowner.NewGenericNodePropertyLockedWriter(
+			lockGate, generic.NewGenericNodePropertyWriterWithDialect(exec, batchSize, searchKey),
+		),
 		RDSPostureNode: graphowner.NewRDSPostureLockedWriter(
 			lockGate, rawRDSPostureNode.WriteRDSPostureNodes, rawRDSPostureNode.RetractRDSPostureNodes,
 		),

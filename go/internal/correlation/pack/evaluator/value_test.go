@@ -124,3 +124,33 @@ func TestTriLogic(t *testing.T) {
 		t.Error("not() is wrong for the three-valued logic")
 	}
 }
+
+func TestPredListEmptyDistinguishesAbsenceFromUnreadablePath(t *testing.T) {
+	t.Parallel()
+
+	pr := pack.Predicate{Op: pack.PredListEmpty, Over: "volume.attributes.attachments"}
+	tests := []struct {
+		name string
+		env  env
+		want tri
+	}{
+		{"empty slice is true", env{"volume": map[string]any{"attributes": map[string]any{"attachments": []any{}}}}, triTrue},
+		{"non-empty slice is false", env{"volume": map[string]any{"attributes": map[string]any{"attachments": []any{"a"}}}}, triFalse},
+		{"proven absent leaf key is true", env{"volume": map[string]any{"attributes": map[string]any{}}}, triTrue},
+		{"explicit nil leaf value is true", env{"volume": map[string]any{"attributes": map[string]any{"attachments": nil}}}, triTrue},
+		{"absent root is true", env{}, triTrue},
+		{"non-object intermediate segment is unknown", env{"volume": map[string]any{"attributes": "corrupt"}}, triUnknown},
+		{"nil intermediate segment is unknown", env{"volume": map[string]any{"attributes": nil}}, triUnknown},
+		{"scalar root is unknown", env{"volume": 42}, triUnknown},
+		{"non-list leaf scalar is unknown", env{"volume": map[string]any{"attributes": map[string]any{"attachments": "not-a-list"}}}, triUnknown},
+		{"non-list leaf map is unknown", env{"volume": map[string]any{"attributes": map[string]any{"attachments": map[string]any{}}}}, triUnknown},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := evalPredicate(pr, tc.env, regexCache{}); got != tc.want {
+				t.Fatalf("evalPredicate(PredListEmpty) = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

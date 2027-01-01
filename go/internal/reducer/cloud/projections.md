@@ -256,40 +256,34 @@ Observability test evidence.
 
 ## S3 External Principal Grant Projection
 
-`DomainS3ExternalPrincipalGrantMaterialization` loads the same scope
-generation's `aws_resource` and `s3_external_principal_grant` facts, resolves
-only grants whose source S3 bucket already exists in the CloudResource node
-generation, and writes `GRANTS_ACCESS_TO` edges to bounded `ExternalPrincipal`
-nodes. Principal identity is stable on `(principal_kind, principal_value)`;
-optional account, partition, and service metadata enrich that node only when a
-row carries a non-empty value. Unsupported principals, missing identities, and
-unscanned source buckets are counted and skipped rather than fabricated.
+`DomainS3ExternalPrincipalGrantMaterialization` runs as a bundled
+`correlation-pack/v1` YAML rule pack
+(`go/internal/correlation/pack/bundled/aws/s3_external_principal_grant.yaml`)
+executed by `rulepack.Handler` (`go/internal/reducer/rulepack`) over
+`storage/cypher/generic`. It loads the same scope generation's `aws_resource`
+and `s3_external_principal_grant` facts, resolves only grants whose source S3
+bucket already exists in the `CloudResource` node generation, and writes
+`GRANTS_ACCESS_TO` edges (with native `bool` properties) to bounded
+`ExternalPrincipal` nodes keyed on `(principal_kind, principal_value)`. Node
+retraction uses `OrphanOnly: true` (`AND NOT EXISTS { (n)--() } DELETE n`) so
+retracting one scope never deletes another scope's `GRANTS_ACCESS_TO` edges to
+shared `ExternalPrincipal` nodes such as `public:*`. Unsupported principals,
+missing identities, and unscanned source buckets are skipped rather than
+fabricated.
 
-`go test ./internal/projector -run
-'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/reducer -run
-'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/storage/cypher -run
-'S3ExternalPrincipalGrant' -count=1`, `go test ./internal/graph -run
-'ExternalPrincipal' -count=1`, and `go test ./internal/storage/postgres -run
-'S3ExternalPrincipalGrant' -count=1` prove intent emission, exact extraction,
-bounded skips, raw-policy redaction, idempotent static-token writes, schema DDL,
-and the shared CloudResource readiness gate.
+`go test ./internal/reducer/rulepack -run 'TestBundledS3ExternalPrincipalGrantParity' -count=1`,
+`go test -tags live_neo4j_answer_truth ./internal/reducer/rulepack -run 'TestBundledAWSPilotsLiveNeo4j' -count=1`,
+`go test ./internal/graph -run 'ExternalPrincipal' -count=1`, and
+`go -C go/tools run ./cmd/eshu-conformance correlation-dsl` prove exact extraction, bounded
+skips, native property types, orphan-safe cross-scope retraction, and the
+shared `CloudResource` readiness gate. Benchmark:
+`go test ./internal/reducer/rulepack -run '^$' -bench 'BenchmarkRulePackAWS_S3ExternalPrincipalGrant' -benchmem`.
 
-Benchmark: `go test ./internal/storage/cypher -run '^$' -bench
-'BenchmarkS3ExternalPrincipalGrantWriter|BenchmarkS3LogsToEdgeWriter|BenchmarkCloudResourceEdgeWriter|BenchmarkCloudResourceNodeWriter'
--benchmem -benchtime=100x` writes 5,000 node+edge rows at batch size 500 in
-`3.28 ms/op` (`6.49 MB/op`, `35,072 allocs/op`) on darwin/arm64 Apple M4 Pro.
-The writer is expectedly heavier than the S3 edge-only writer (`1.39 ms/op`)
-because it MERGEs both an `ExternalPrincipal` node and a `GRANTS_ACCESS_TO`
-edge, but it remains bounded by one batched statement per 500 rows with no
-per-edge graph round trip.
-
-`reducer.s3_external_principal_grant_materialization`
-wraps fact load, readiness, extraction, retract, and graph write. The
-completion log carries resource/grant fact counts, edge count, resolved-outcome
-and skipped-reason tallies, first-generation retract decision, and stage
-durations; the Cypher writer adds `phase=s3_external_principal_grant` and
-`label=ExternalPrincipal` metadata for the existing graph query duration and
-batch-size metrics.
+Telemetry uses the shared `rulepack.Handler` span (`reducer.rule_pack`,
+`domain=s3_external_principal_grant_materialization`), stage duration
+histogram (`eshu_dp_rule_pack_stage_duration_seconds`), output counter
+(`eshu_dp_rule_pack_outputs_total`), and skip counter
+(`eshu_dp_rule_pack_skipped_total`).
 
 ## RDS Posture Projection
 

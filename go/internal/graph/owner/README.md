@@ -99,8 +99,9 @@ forwards scope-targeted complete-snapshot absent-node retractions
 
 The RDS/EC2/S3 posture and internet-exposure property writers
 (`RDSPostureNodeWriter`, `EC2InternetExposureNodeWriter`,
-`EC2BlockDeviceKMSPostureNodeWriter`, `S3InternetExposureNodeWriter` in
-`internal/storage/cypher`) `SET`/`REMOVE` reducer-owned properties on the SAME
+`S3InternetExposureNodeWriter` in `internal/storage/cypher`, plus
+`GenericNodePropertyWriter` for declarative rule-pack posture properties such as
+EC2 block-device KMS posture) `SET`/`REMOVE` reducer-owned properties on the SAME
 `CloudResource` nodes `Gate` resolves ownership for, but they are not
 order-resolved contributors themselves — every scope observes the same posture
 fact for the same underlying resource, so there is no "winner" to converge to,
@@ -123,9 +124,9 @@ write, not an unrelated lock:
 4. commits, releasing the locks.
 
 `RDSPostureLockedWriter`, `EC2InternetExposureLockedWriter`,
-`S3InternetExposureLockedWriter`, `EC2InstanceIdentityLockedWriter`, and
-`IndirectExposureLockedWriter` adapt `LockOnlyGate` to the writer consumer
-interfaces in `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
+`S3InternetExposureLockedWriter`, `EC2InstanceIdentityLockedWriter`,
+`IndirectExposureLockedWriter`, and `GenericNodePropertyLockedWriter` adapt
+`LockOnlyGate` to the writer consumer interfaces in `internal/reducer`. `CloudSecurityFindingLockedWriter.WriteCloudSecurityFindings`
 uses the same gate for cross-pod safety: `GraphWriter`'s mutex only
 serializes one process, so finding rows are grouped by the canonical finding
 `UID` — the exact `GraphWriter.coalesceWithExisting` conflict unit, which
@@ -184,7 +185,7 @@ it, mirroring `Gate.Instruments`):
 
 Both are labeled `family`, the same closed writer-name enum
 `familyRDSPosture` / `familyEC2InternetExposure` /
-`familyS3InternetExposure` / `familyEC2InstanceIdentity` / `familyIndirectExposure` already use for the
+`familyS3InternetExposure` / `familyEC2InstanceIdentity` / `familyIndirectExposure` / `familyGenericNodeProperty` already use for the
 structured log and error context (`posture_locked_writers.go`) — no scope id,
 uid, or other high-cardinality value is a label. A nil `Instruments` (a
 `LockOnlyGate` wired without telemetry) is a silent no-op for both metrics,

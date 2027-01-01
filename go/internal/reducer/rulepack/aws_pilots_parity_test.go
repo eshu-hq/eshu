@@ -748,6 +748,19 @@ func TestBundledEC2BlockDeviceKMSPostureAllStatesAndReasons(t *testing.T) {
 			vol("v-1", "vol-1", nil, []any{map[string]any{"instance_id": "i-1", "state": "attached"}}),
 		}, "unknown", "volume_encryption_unknown")
 	})
+	t.Run("malformed_volume_attributes_does_not_claim_detached", func(t *testing.T) {
+		corruptVol := envFact("v-corrupt", "aws_resource", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1",
+			"resource_type": "aws_ec2_volume", "resource_id": "vol-1",
+			"arn":        "arn:aws:ec2:us-east-1:123456789012:volume/vol-1",
+			"attributes": "corrupt-non-object",
+		})
+		runCase(t, []facts.Envelope{
+			posture("i-1", "vol-1"),
+			corruptVol,
+			kmsRel("rel-1", "vol-1", "arn:aws:kms:us-east-1:123456789012:key/key-cmk"),
+		}, "unknown", "volume_encryption_unknown")
+	})
 	t.Run("missing_kms_relationship", func(t *testing.T) {
 		runCase(t, []facts.Envelope{
 			posture("i-1", "vol-1"),

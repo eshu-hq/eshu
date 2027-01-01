@@ -29,10 +29,10 @@ const lockOnlySlowWaitThreshold = 100 * time.Millisecond
 
 // postureNodeWriteFunc is the shared shape of the #5062 posture/exposure
 // property writers' Write*Nodes methods (WriteRDSPostureNodes /
-// WriteEC2InternetExposureNodes / WriteEC2BlockDeviceKMSPostureNodes /
-// WriteS3InternetExposureNodes): a batch of rows plus the scope/generation/
-// evidence-source metadata each writer stamps onto its rows so a later
-// Retract* call can remove only its own reducer-owned properties.
+// WriteEC2InternetExposureNodes / WriteS3InternetExposureNodes): a batch of
+// rows plus the scope/generation/evidence-source metadata each writer stamps
+// onto its rows so a later Retract* call can remove only its own
+// reducer-owned properties.
 type postureNodeWriteFunc func(ctx context.Context, rows []map[string]any, scopeID, generationID, evidenceSource string) error
 
 // postureNodeRetractFunc is the shared shape of the four writers' Retract*

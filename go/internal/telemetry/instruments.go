@@ -1859,7 +1859,7 @@ type Instruments struct {
 	// written under the per-uid advisory-lock critical section (RDS/EC2/S3
 	// posture and internet-exposure property writers, and the EC2 instance
 	// identity writer). Labels: family (rds_posture / ec2_internet_exposure /
-	// ec2_block_device_kms_posture / s3_internet_exposure /
+	// generic_node_property / s3_internet_exposure /
 	// ec2_instance_identity / indirect_exposure / cloudflare_node_properties). This is the operator-facing volume signal
 	// LockOnlyGate had no metric for before #5101 — how much lock-only gating
 	// traffic each posture/exposure writer is doing, alongside the pre-existing
@@ -9813,7 +9813,7 @@ func AttrJoinMode(v string) attribute.KeyValue {
 // signal groups: the #5007 cross-scope ownership contention counter
 // (cloud_resource / ec2_instance / kubernetes_workload) and the #5101
 // lock-only gate locked-rows counter and lock-wait histogram (rds_posture /
-// ec2_internet_exposure / ec2_block_device_kms_posture / s3_internet_exposure
+// ec2_internet_exposure / generic_node_property / s3_internet_exposure
 // / ec2_instance_identity / indirect_exposure / cloudflare_node_properties). See MetricDimensionOwnershipFamily.
 func AttrOwnershipFamily(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionOwnershipFamily, v)

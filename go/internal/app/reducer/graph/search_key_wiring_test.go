@@ -5,11 +5,15 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 type infraSearchKeyRecorder struct{ calls []sourcecypher.Statement }
@@ -114,6 +118,10 @@ func TestNewCanonicalWritersWiresKubernetesWorkloadRetraction(t *testing.T) {
 	}
 }
 
+type failingBeginner struct{ err error }
+
+func (f failingBeginner) Begin(context.Context) (db.Transaction, error) { return nil, f.err }
+
 func TestNewCanonicalWritersWiresGenericRulePackWriters(t *testing.T) {
 	t.Parallel()
 
@@ -122,8 +130,29 @@ func TestNewCanonicalWritersWiresGenericRulePackWriters(t *testing.T) {
 		t.Fatalf("DialectForBackend(neo4j) error = %v", err)
 	}
 	rec := &infraSearchKeyRecorder{}
-	writers := NewCanonicalWriters(rec, nil, 0, nil, nil, searchKey)
+	sentinel := errors.New("lock gate begin invoked")
+	lockGate := graphowner.NewLockOnlyGate(failingBeginner{err: sentinel})
+	writers := NewCanonicalWritersWithGates(rec, nil, 0, nil, lockGate, searchKey)
 	if writers.GenericNode == nil || writers.GenericEdge == nil || writers.GenericNodeProperty == nil {
 		t.Fatalf("generic writers = (%v, %v, %v), want all non-nil", writers.GenericNode, writers.GenericEdge, writers.GenericNodeProperty)
+	}
+	// Prove uid-keyed node_properties writes go through LockOnlyGate before
+	// reaching the underlying Cypher executor.
+	_, err = writers.GenericNodeProperty.WriteNodePropertiesCounted(
+		context.Background(),
+		generic.NodePropertyWriteSpec{
+			Label:            "CloudResource",
+			IdentityKeys:     []string{"uid"},
+			Properties:       []string{"ec2_block_device_kms_state"},
+			ProvenancePrefix: "ec2_block_device_kms_",
+		},
+		[]map[string]any{{"uid": "cloud:aws:ec2:i-1", "ec2_block_device_kms_state": "encrypted"}},
+		generic.Provenance{ScopeID: "s1", GenerationID: "g1", EvidenceSource: "rulepack/ec2_block_device_kms_posture"},
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("WriteNodePropertiesCounted error = %v, want %v (LockOnlyGate must wrap uid-keyed GenericNodeProperty writes)", err, sentinel)
+	}
+	if len(rec.calls) != 0 {
+		t.Fatalf("cypher executor called %d times despite lock failure, want 0", len(rec.calls))
 	}
 }

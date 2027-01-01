@@ -162,9 +162,21 @@ func TestRulePackValidateEnforcesHardBounds(t *testing.T) {
 	}
 }
 
-func TestExtractEvidenceSelectorsIgnoresListEmpty(t *testing.T) {
+func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T) {
 	t.Parallel()
-	if got := extractEvidenceSelectors(corrpack.Predicate{Op: corrpack.PredListEmpty}); got != nil {
-		t.Fatalf("extractEvidenceSelectors(PredListEmpty) = %v, want nil", got)
+	ecs := "ecs"
+	got := extractEvidenceSelectors(corrpack.Predicate{
+		Op: corrpack.PredAllOf,
+		Of: []corrpack.Predicate{
+			{Op: corrpack.PredListEmpty, Over: "left.attributes.attachments"},
+			{
+				Op:    corrpack.PredEquals,
+				Left:  &corrpack.Expr{Ref: "left.attributes.evidence_type"},
+				Right: &corrpack.Expr{Literal: &ecs},
+			},
+		},
+	})
+	if len(got) != 1 || got[0].Field != EvidenceFieldEvidenceType || got[0].Value != "ecs" {
+		t.Fatalf("extractEvidenceSelectors(AllOf(ListEmpty, Equals)) = %+v, want [{evidence_type ecs}]", got)
 	}
 }

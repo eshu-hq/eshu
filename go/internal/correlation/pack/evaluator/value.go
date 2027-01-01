@@ -104,6 +104,34 @@ func refState(e env, ref string) refStatus {
 	return refPresent
 }
 
+// resolveListRef walks a dotted reference for list_empty, distinguishing proven
+// absence from an unreadable path (mirroring refState):
+//   - refAbsent: the parent object is readable and lacks the key, or the leaf
+//     value is nil (proven empty/absent list).
+//   - refUnreadable: an intermediate segment is not a map, so the path cannot
+//     be read and must fail closed as triUnknown.
+//   - refPresent: the leaf value was found and is non-nil (caller checks list).
+func resolveListRef(e env, ref string) (any, refStatus) {
+	segments := strings.Split(ref, ".")
+	cur, ok := e[segments[0]]
+	if !ok {
+		return nil, refAbsent
+	}
+	for _, s := range segments[1:] {
+		m, isMap := cur.(map[string]any)
+		if !isMap {
+			return nil, refUnreadable
+		}
+		if cur, ok = m[s]; !ok {
+			return nil, refAbsent
+		}
+	}
+	if cur == nil {
+		return nil, refAbsent
+	}
+	return cur, refPresent
+}
+
 // scalar converts a scalar attribute to its string form. Non-scalars, nil, NaN,
 // and infinities are not scalars for this purpose and report ok=false.
 func scalar(v any) (string, bool) {

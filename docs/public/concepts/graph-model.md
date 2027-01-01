@@ -98,7 +98,8 @@ reducer; their authoritative definitions live alongside the node labels in
 - **Forensic logging** — `(:CloudResource)-[:LOGS_TO]->(:CloudResource)` maps
   metadata-only log delivery from S3 buckets, ELBv2 load balancers (ALB/NLB),
   WAFv2 web ACLs, VPC Flow Logs, and CloudTrail trails to their destination S3
-  buckets or CloudWatch log groups.
+  buckets or CloudWatch log groups, carrying singular `log_source_type`,
+  `target_service_type`, and `resolution_mode` properties per matched rule.
 - **Toxic combinations** — `(:ToxicCombinationFinding)-[:INVOLVES_RESOURCE]->(:CloudResource)`
   materializes pre-computed multi-factor host risk findings combining
   exposure, IMDS/IAM privilege, SSM EOL/software, CVE, lateral reachability,
