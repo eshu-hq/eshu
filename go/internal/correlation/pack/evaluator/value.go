@@ -195,8 +195,10 @@ func asList(v any) ([]any, bool) {
 	return nil, false
 }
 
-// evalExpr evaluates an expression to a non-empty string. An empty or missing
-// result is not ok: the evaluator never invents a value.
+// evalExpr evaluates an expression to a string. An empty ref or missing result
+// is not ok: the evaluator never invents a value. A proven empty literal, and
+// coalesce/concat built from those literals, stays ok so Option D port tokens
+// can render as "".
 func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 	var (
 		value string
@@ -263,11 +265,39 @@ func evalExpr(x pack.Expr, e env, rc regexCache) (string, bool) {
 			return "", false
 		}
 	}
-	return value, value != ""
+	if value != "" {
+		return value, true
+	}
+	return "", provenEmptyExpr(x)
+}
+
+// provenEmptyExpr reports whether an empty evalExpr result is a proven empty
+// literal rather than an empty or missing ref.
+func provenEmptyExpr(x pack.Expr) bool {
+	switch {
+	case x.Literal != nil && x.Ref == "" && len(x.Coalesce) == 0 && len(x.Concat) == 0 && x.JoinList == "" && x.MapKV == "" && x.StableID == nil:
+		return *x.Literal == ""
+	case len(x.Coalesce) > 0:
+		for _, branch := range x.Coalesce {
+			if provenEmptyExpr(branch) {
+				return true
+			}
+		}
+		return false
+	case len(x.Concat) > 0:
+		for _, part := range x.Concat {
+			if !provenEmptyExpr(part) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 // evalExprAllowEmpty is evalExpr that keeps a proven empty string, which
-// Option D port tokens and other identity fields need.
+// optional_properties and StableID identity fields need.
 func evalExprAllowEmpty(x pack.Expr, e env, rc regexCache) (string, bool) {
 	if x.Literal != nil && *x.Literal == "" && x.Ref == "" && len(x.Coalesce) == 0 && len(x.Concat) == 0 && x.JoinList == "" && x.MapKV == "" && x.StableID == nil && len(x.Normalize) == 0 {
 		return "", true

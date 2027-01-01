@@ -13,6 +13,11 @@ tests:
     class: ci
     reason: "#13750 seeded Neo4j 5 live proof for all 5 bundled AWS pilot rule packs through DeclarativeRulePackHandler and storage/cypher/generic: two-scope shared ExternalPrincipal orphan-only retract, native bool/int64/string_list property readback, Phase 1+2 LOGS_TO write+retract preserving siblings, EC2 block-device KMS posture prefix-only retract preserving primary node metadata, and idempotent USES_PROFILE + HAS_ROLE replay; Neo4j-only matching canonical graph backend support"
     backends: neo4j
+  - file: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13759 seeded Neo4j 5 live proof for the 9 bundled AWS Wave 0B rule packs through DeclarativeRulePackHandler and storage/cypher/generic: CAN_ASSUME, EC2 identity, RDS posture including comma-bearing security parameters, S3 internet exposure, shared CidrBlock/PrefixList/SecurityGroupRule nodes surviving a second scope, legacy rule_pack IS NULL adoption/retraction, foreign evidence_source protection, and PreserveForeignOwner rejection of a foreign-owned CidrBlock overwrite; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/reducer/cloud_resource_retract_live_test.go
     tag: ~
     class: scheduled

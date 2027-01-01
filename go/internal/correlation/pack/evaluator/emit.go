@@ -196,7 +196,7 @@ func (r *run) render(c *candidate, o pack.Output) (Intent, bool) {
 	if in.TruthLevel != declared {
 		c.d.TruthClamped = true
 	}
-	eval := func(e *pack.Expr) (string, bool) { return evalExprAllowEmpty(*e, c.scope, r.rc) }
+	eval := func(e *pack.Expr) (string, bool) { return evalExpr(*e, c.scope, r.rc) }
 	var ok bool
 	switch o.Kind {
 	case pack.OutputNode:
@@ -223,7 +223,7 @@ func (r *run) render(c *candidate, o pack.Output) (Intent, bool) {
 		in.Properties = make(map[string]string, len(o.Properties)+len(o.OptionalProperties))
 		in.ListProperties = map[string][]string{}
 		for name, e := range o.Properties {
-			v, found := evalExprAllowEmpty(e, c.scope, r.rc)
+			v, found := evalExpr(e, c.scope, r.rc)
 			if !found {
 				return Intent{}, false
 			}

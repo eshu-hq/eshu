@@ -5,6 +5,7 @@ package rulepack_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -272,6 +273,13 @@ func TestWave0BR1SecurityGroupRuleUIDByteParity(t *testing.T) {
 		"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_security_group", "resource_id": "sg-2",
 	})
 	from, to := int32(443), int32(443)
+	jsonPorts := jsonRoundTripMap(t, map[string]any{
+		"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp",
+		"from_port": 443, "to_port": 443, "source_kind": "cidr_ipv4", "source_value": "10.1.0.0/16",
+	})
+	if _, ok := jsonPorts["from_port"].(float64); !ok {
+		t.Fatalf("JSON round-trip from_port type %T, want float64", jsonPorts["from_port"])
+	}
 	cases := []map[string]any{
 		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": from, "to_port": to, "source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8"},
 		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "egress", "ip_protocol": "tcp", "from_port": from, "to_port": to, "source_kind": "cidr_ipv6", "source_value": "::/0", "is_internet": true},
@@ -279,6 +287,12 @@ func TestWave0BR1SecurityGroupRuleUIDByteParity(t *testing.T) {
 		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": from, "to_port": to, "source_kind": "referenced_security_group", "source_value": "sg-2"},
 		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "udp", "from_port": int32(53), "to_port": int32(53), "source_kind": "cidr_ipv4", "source_value": "0.0.0.0/0", "is_internet": true},
 		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "egress", "ip_protocol": "-1", "source_kind": "cidr_ipv4", "source_value": "10.0.0.0/8"},
+		jsonPorts,
+		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": int32(1024), "to_port": int32(65535), "source_kind": "cidr_ipv4", "source_value": "10.2.0.0/16"},
+		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": int32(0), "to_port": int32(0), "source_kind": "cidr_ipv4", "source_value": "10.3.0.0/16"},
+		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": int32(-1), "to_port": int32(-1), "source_kind": "cidr_ipv4", "source_value": "10.4.0.0/16"},
+		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "ingress", "ip_protocol": "tcp", "from_port": int32(443), "source_kind": "cidr_ipv4", "source_value": "10.5.0.0/16"},
+		{"account_id": "123456789012", "region": "us-east-1", "group_id": "sg-1", "direction": "egress", "ip_protocol": "udp", "source_kind": "cidr_ipv4", "source_value": "10.6.0.0/16"},
 	}
 	envs := []facts.Envelope{sg, ref}
 	ruleEnvs := make([]facts.Envelope, 0, len(cases))
@@ -294,21 +308,111 @@ func TestWave0BR1SecurityGroupRuleUIDByteParity(t *testing.T) {
 	if len(reach.RuleNodes) != len(cases) {
 		t.Fatalf("extractor rule nodes=%d want %d", len(reach.RuleNodes), len(cases))
 	}
-	want := map[string]struct{}{}
+	want := map[string]map[string]any{}
 	for _, row := range reach.RuleNodes {
-		want[fmt.Sprint(row["uid"])] = struct{}{}
+		want[fmt.Sprint(row["uid"])] = row
 	}
 	gotRows := packNodeRows(t, reducercontract.DomainSecurityGroupRuleMaterialization, envs)
 	if len(gotRows) != len(want) {
 		t.Fatalf("pack rule nodes=%d want %d: %v", len(gotRows), len(want), gotRows)
 	}
+	props := []string{"uid", "sg_uid", "name", "direction", "ip_protocol", "from_port", "to_port", "source_kind", "is_internet"}
 	for _, row := range gotRows {
 		uid := fmt.Sprint(row["uid"])
-		if _, ok := want[uid]; !ok {
+		extractor, ok := want[uid]
+		if !ok {
 			t.Fatalf("pack uid %s missing from extractor UIDs %v", uid, want)
 		}
-		if fmt.Sprint(row["name"]) == "" {
-			t.Fatalf("pack rule node missing display name: %v", row)
+		for _, prop := range props {
+			if fmt.Sprint(row[prop]) != fmt.Sprint(extractor[prop]) {
+				t.Fatalf("pack %s=%#v extractor %s=%#v uid=%s", prop, row[prop], prop, extractor[prop], uid)
+			}
 		}
+	}
+}
+
+func jsonRoundTripMap(t *testing.T, payload map[string]any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
+	return out
+}
+
+func TestWave0BR2RDSDuplicatePostureKeepsNewestObservation(t *testing.T) {
+	t.Parallel()
+	arn := "arn:aws:rds:us-east-1:123456789012:db:orders"
+	newer := envFact("p-a", "rds_instance_posture", map[string]any{
+		"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance",
+		"resource_id": arn, "arn": arn, "publicly_accessible": false, "storage_encrypted": false,
+		"iam_database_authentication_enabled": false, "multi_az": false, "deletion_protection": false,
+		"backup_retention_period": 1, "performance_insights_enabled": false, "performance_insights_retention_days": 0,
+	})
+	newer.ObservedAt = time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	older := envFact("p-z", "rds_instance_posture", map[string]any{
+		"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance",
+		"resource_id": arn, "arn": arn, "publicly_accessible": true, "storage_encrypted": true,
+		"iam_database_authentication_enabled": true, "multi_az": true, "deletion_protection": true,
+		"backup_retention_period": 7, "performance_insights_enabled": true, "performance_insights_retention_days": 7,
+	})
+	older.ObservedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	envs := []facts.Envelope{
+		envFact("r-1", "aws_resource", map[string]any{"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_rds_db_instance", "resource_id": arn, "arn": arn}),
+		newer, older,
+	}
+	rows := packPropRows(t, reducercontract.DomainRDSPostureMaterialization, envs, "aws_resource_materialization:scope-aws-1")
+	if len(rows) != 1 {
+		t.Fatalf("rows=%d want 1: %v", len(rows), rows)
+	}
+	if rows[0]["rds_publicly_accessible"] != false || rows[0]["rds_backup_retention_period"] != int64(1) {
+		t.Fatalf("newer observation p-a should win, got %v", rows[0])
+	}
+}
+
+func TestWave0BR2S3ExternalPrincipalGrantEmptyIsPublicKeepsSibling(t *testing.T) {
+	t.Parallel()
+	cp := loadBundledPack(t, reducercontract.DomainS3ExternalPrincipalGrantMaterialization)
+	envs := []facts.Envelope{
+		envFact("r-b1", "aws_resource", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1",
+			"resource_type": "aws_s3_bucket", "resource_id": "arn:aws:s3:::orders-artifacts",
+			"arn": "arn:aws:s3:::orders-artifacts", "name": "orders-artifacts",
+		}),
+		envFact("g-bad", "s3_external_principal_grant", map[string]any{
+			"bucket_name": "orders-artifacts", "principal_kind": "public", "principal_value": "*",
+			"grant_outcome": "public", "is_public": "", "is_cross_account": false, "is_service_principal": false,
+		}),
+		envFact("g-ok", "s3_external_principal_grant", map[string]any{
+			"bucket_name": "orders-artifacts", "principal_kind": "aws_account", "principal_value": "222222222222",
+			"principal_account_id": "222222222222", "principal_partition": "aws",
+			"grant_outcome": "cross_account", "is_public": false, "is_cross_account": true, "is_service_principal": false,
+		}),
+	}
+	w := &recordingGraphWriters{}
+	h := rulepack.Handler{
+		Pack: cp, Reader: &recordingReader{envs: envs}, Nodes: w, Edges: w, AdmissionWriter: w,
+		ReadinessLookup: allReadyLookup,
+	}
+	res, err := h.Handle(context.Background(), reducercontract.Intent{
+		IntentID: "i-s3-grant-empty", ScopeID: "scope-aws-1", GenerationID: "gen-2",
+		Domain: cp.Domain, EntityKeys: []string{"aws_resource_materialization:scope-aws-1"}, AttemptCount: 1,
+	})
+	if err != nil {
+		t.Fatalf("Handle aborted the domain: %v", err)
+	}
+	if len(w.edgeRows) != 1 || len(w.edgeRows[0]) != 1 {
+		t.Fatalf("edgeRows = %v, want 1 valid sibling GRANTS_ACCESS_TO edge", w.edgeRows)
+	}
+	row := w.edgeRows[0][0]
+	if row["grant_outcome"] != "cross_account" || row["is_public"] != false || row["is_cross_account"] != true {
+		t.Fatalf("sibling grant row = %v, want cross_account is_public=false", row)
+	}
+	if res.CanonicalWrites < 1 {
+		t.Fatalf("CanonicalWrites = %d, want the valid sibling grant written", res.CanonicalWrites)
 	}
 }

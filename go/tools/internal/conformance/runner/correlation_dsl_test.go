@@ -47,8 +47,8 @@ func TestRunCorrelationDSLBundledCorpusPasses(t *testing.T) {
 	if len(report.Checks) != 6 {
 		t.Fatalf("len(Checks) = %d, want 6", len(report.Checks))
 	}
-	if !strings.Contains(report.Checks[0].Detail, "validated 31 pack(s)") {
-		t.Fatalf("schema-validation detail = %q, want 31 packs (17 bundled + 14 first-party)", report.Checks[0].Detail)
+	if !strings.Contains(report.Checks[0].Detail, "validated 32 pack(s)") {
+		t.Fatalf("schema-validation detail = %q, want 32 packs (18 bundled + 14 first-party)", report.Checks[0].Detail)
 	}
 }
 
@@ -846,20 +846,20 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 	}{
 		{
 			name:   "edge_complete",
-			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\n  AND coalesce(rel.rule_pack, $rule_pack) = $rule_pack\nDELETE rel",
 			wantOK: true,
 		},
 		{
 			name:   "edge_missing_source_id_anchor",
-			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE rel.scope_id IN $scope_ids\n  AND rel.evidence_source = $evidence_source\n  AND coalesce(rel.rule_pack, $rule_pack) = $rule_pack\nDELETE rel",
 		},
 		{
 			name:   "edge_missing_evidence_fence",
-			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  AND coalesce(rel.rule_pack, $rule_pack) = $rule_pack\nDELETE rel",
 		},
 		{
 			name:   "edge_missing_scope_fence",
-			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.evidence_source = $evidence_source\n  AND coalesce(rel.rule_pack, $rule_pack) = $rule_pack\nDELETE rel",
 		},
 		{
 			name:   "edge_missing_rule_pack_fence",
@@ -867,35 +867,35 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 		},
 		{
 			name:   "edge_or_evidence_fence",
-			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  OR rel.evidence_source = $evidence_source\n  AND rel.rule_pack = $rule_pack\nDELETE rel",
+			cypher: "MATCH (source)-[rel:USES_PROFILE]->(dst)\nWHERE source.uid IN $source_ids\n  AND rel.scope_id IN $scope_ids\n  OR rel.evidence_source = $evidence_source\n  AND coalesce(rel.rule_pack, $rule_pack) = $rule_pack\nDELETE rel",
 		},
 		{
 			name:   "node_complete",
-			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND coalesce(n.rule_pack, $rule_pack) = $rule_pack\nDETACH DELETE n",
 			wantOK: true,
 		},
 		{
 			name:   "node_missing_match_id_anchor",
-			cypher: "MATCH (n:CloudResource)\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.scope_id IN $scope_ids\n  AND n.evidence_source = $evidence_source\n  AND coalesce(n.rule_pack, $rule_pack) = $rule_pack\nDETACH DELETE n",
 		},
 		{
 			name:   "node_missing_evidence_fence",
-			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  AND coalesce(n.rule_pack, $rule_pack) = $rule_pack\nDETACH DELETE n",
 		},
 		{
 			name:   "node_or_scope_fence",
-			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  OR n.evidence_source = $evidence_source\n  AND n.rule_pack = $rule_pack\nDETACH DELETE n",
+			cypher: "UNWIND $rows AS row\nMATCH (n:CloudResource {uid: row.uid})\nWHERE n.scope_id IN $scope_ids\n  OR n.evidence_source = $evidence_source\n  AND coalesce(n.rule_pack, $rule_pack) = $rule_pack\nDETACH DELETE n",
 		},
 		{
 			name:   "property_complete",
 			prefix: "kms_",
-			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  AND n.kms_rule_pack = $rule_pack\nREMOVE n.kms_state",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  AND coalesce(n.kms_rule_pack, $rule_pack) = $rule_pack\nREMOVE n.kms_state",
 			wantOK: true,
 		},
 		{
 			name:   "property_missing_node_id_anchor",
 			prefix: "kms_",
-			cypher: "MATCH (n:CloudResource)\nWHERE n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  AND n.kms_rule_pack = $rule_pack\nREMOVE n.kms_state",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  AND coalesce(n.kms_rule_pack, $rule_pack) = $rule_pack\nREMOVE n.kms_state",
 		},
 		{
 			name:   "property_missing_rule_pack_fence",
@@ -905,7 +905,7 @@ func TestAssertRetractFencesRejectsMissingCypherFence(t *testing.T) {
 		{
 			name:   "property_or_rule_pack_fence",
 			prefix: "kms_",
-			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  OR n.kms_rule_pack = $rule_pack\nREMOVE n.kms_state",
+			cypher: "MATCH (n:CloudResource)\nWHERE n.uid IN $node_ids\n  AND n.kms_scope_id IN $scope_ids\n  AND n.kms_evidence_source = $evidence_source\n  OR coalesce(n.kms_rule_pack, $rule_pack) = $rule_pack\nREMOVE n.kms_state",
 		},
 	}
 	for _, tc := range cases {

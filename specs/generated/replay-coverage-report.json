@@ -4316,10 +4316,10 @@
       "key": "retractable_node:CidrBlock",
       "scenario_type": "delta_tombstone",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -4596,10 +4596,10 @@
       "key": "retractable_node:ExternalPrincipal",
       "scenario_type": "delta_tombstone",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_pilots_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5016,10 +5016,10 @@
       "key": "retractable_node:PrefixList",
       "scenario_type": "delta_tombstone",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5096,10 +5096,10 @@
       "key": "retractable_node:SecurityGroupRule",
       "scenario_type": "delta_tombstone",
       "status": "covered",
-      "scenario": "cassette",
-      "ref": "testdata/cassettes/replaydelta/multi-generation-tombstone.json",
+      "scenario": "go_test",
+      "ref": "go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: testdata/cassettes/replaydelta/multi-generation-tombstone.json"
+      "detail": "artifact present: go/internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go"
     },
     {
       "registry": "retractable_type",

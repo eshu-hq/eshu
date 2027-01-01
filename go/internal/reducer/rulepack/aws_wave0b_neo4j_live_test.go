@@ -234,12 +234,15 @@ REMOVE n.rule_pack
 	if err := nodeWriter.WriteNodes(ctx, generic.NodeWriteSpec{
 		Label: "CidrBlock", IdentityKeys: []string{"uid"}, Properties: []string{"cidr", "address_family", "is_internet"},
 		PreserveForeignOwner: true,
-	}, []map[string]any{{"uid": cidrUID, "cidr": "10.0.0.0/8", "address_family": "ipv4", "is_internet": false}}, generic.Provenance{
+	}, []map[string]any{
+		{"uid": cidrUID, "cidr": "10.0.0.0/8", "address_family": "ipv4", "is_internet": false},
+		{"uid": "foreign-cidr", "cidr": "198.51.100.0/24", "address_family": "ipv4", "is_internet": false},
+	}, generic.Provenance{
 		ScopeID: scopeID, GenerationID: "gen-2", EvidenceSource: "reducer/security-group-endpoints",
 		TruthLevel: generic.TruthLevelDerived, RulePack: "security_group_cidr", RulePackVersion: "1.0.0",
 	}); err != nil {
 		t.Fatalf("adopt legacy CidrBlock: %v", err)
 	}
 	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.rule_pack = 'security_group_cidr' RETURN count(n) AS c`, map[string]any{"uid": cidrUID}, 1)
-	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.evidence_source = 'reducer/foreign-writer' AND n.rule_pack IS NULL RETURN count(n) AS c`, map[string]any{"uid": "foreign-cidr"}, 1)
+	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.evidence_source = 'reducer/foreign-writer' AND n.rule_pack IS NULL AND n.cidr = '203.0.113.0/24' RETURN count(n) AS c`, map[string]any{"uid": "foreign-cidr"}, 1)
 }

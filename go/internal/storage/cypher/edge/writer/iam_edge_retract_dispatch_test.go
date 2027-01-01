@@ -41,7 +41,7 @@ func TestIAMCanAssumeEdgeWriterRetractNeverGroups(t *testing.T) {
 		"MATCH (source:CloudResource)-[rel:CAN_ASSUME]->(:CloudResource)",
 		"rel.scope_id IN $scope_ids",
 		"rel.evidence_source = $evidence_source",
-		"rel.rule_pack = $rule_pack",
+		"coalesce(rel.rule_pack, $rule_pack) = $rule_pack",
 		"DELETE rel",
 	)
 }
