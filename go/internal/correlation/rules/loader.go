@@ -154,7 +154,7 @@ func extractEvidenceSelectors(pr pack.Predicate) []EvidenceSelector {
 			return []EvidenceSelector{{Field: EvidenceFieldSourceSystem, Value: val}}
 		}
 	case pack.PredNotEquals, pack.PredIn, pack.PredExists, pack.PredIsTrue,
-		pack.PredAnyOf, pack.PredNot, pack.PredAggregate:
+		pack.PredListEmpty, pack.PredAnyOf, pack.PredNot, pack.PredAggregate:
 		return nil
 	}
 	return nil

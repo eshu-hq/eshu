@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	corrpack "github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
 
 func TestRulePackValidateAcceptsKnownRuleKinds(t *testing.T) {
@@ -157,5 +159,12 @@ func TestRulePackValidateEnforcesHardBounds(t *testing.T) {
 				t.Fatalf("Validate() error = %v, want containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestExtractEvidenceSelectorsIgnoresListEmpty(t *testing.T) {
+	t.Parallel()
+	if got := extractEvidenceSelectors(corrpack.Predicate{Op: corrpack.PredListEmpty}); got != nil {
+		t.Fatalf("extractEvidenceSelectors(PredListEmpty) = %v, want nil", got)
 	}
 }
