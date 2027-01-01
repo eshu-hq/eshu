@@ -199,7 +199,7 @@ tests:
   - file: go/internal/storage/postgres/kubernetes/store_live_test.go
     tag: ~
     class: verified_scheduled
-    reason: "#12230: postgres-scheduled kubernetes_objects group; proves migration 466 kubernetes_live_objects_current fencing-guarded upsert, partial-never-prunes and complete-prunes, superseded and watermark-bounded late-retry safety, tombstones, ON DELETE CASCADE, concurrent same-cluster writers under the cluster advisory lock, and indexed browse, label, image, and prune EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
+    reason: "#12230: postgres-scheduled kubernetes_objects group; proves migration 466 kubernetes_live_objects_current fencing-guarded upsert, partial-empty-never-prunes, kind-scoped partial prune (PruneKinds), and complete-prunes, superseded and watermark-bounded late-retry safety, tombstones, ON DELETE CASCADE, concurrent same-cluster writers under the cluster advisory lock, and indexed browse, label, image, and full/by-kinds prune EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/kubernetes/cross_scope_live_test.go
     tag: ~
