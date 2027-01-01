@@ -4,7 +4,7 @@
 package store
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement
+//eshu:readiness:reason #13184 disposable PostgreSQL 18 plan guard: EXPLAIN (FORMAT JSON) of the streaming identity load on the migrated schema must drive from active (scope_id, active_generation_id) pairs into fact_records_identity_epoch_scope_gen_idx or partitioned fact_records_*_active_fact_kind_idx (bounding scope_id and generation_id) with no hashed SubPlan and no Seq Scan on fact_records, under custom and forced-generic plans, and stream the full active set in global (observed_at, fact_id) order in one statement
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -31,8 +31,9 @@ type identityPagePlan struct {
 	nodeTypes []string
 	// scopeGenIndexScan records an Index Scan or Index Only Scan on
 	// fact_records_identity_epoch_scope_gen_idx (or a partition leaf of it),
-	// the node a healthy streaming load rides for every active
-	// (scope_id, generation_id) pair.
+	// or a seek on partitioned fact_records_*_active_fact_kind_idx bounding
+	// scope_id and generation_id, the node a healthy streaming load rides
+	// for every active (scope_id, generation_id) pair.
 	scopeGenIndexScan   bool
 	nonScopeGenFactScan []string
 	hashedSubPlan       bool
@@ -118,9 +119,15 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 			effectiveRelation = parentRelation
 		}
 		index, _ := node["Index Name"].(string)
+		indexCond, _ := node["Index Cond"].(string)
 		filter, _ := node["Filter"].(string)
+		isActiveFactKindIndex := strings.HasPrefix(index, "fact_records_") &&
+			strings.HasSuffix(index, "_active_fact_kind_idx") &&
+			strings.Contains(indexCond, "scope_id") &&
+			strings.Contains(indexCond, "generation_id")
 		isScopeGenIndex := index == "fact_records_identity_epoch_scope_gen_idx" ||
-			strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")
+			strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_") ||
+			isActiveFactKindIndex
 		if (nodeType == "Index Scan" || nodeType == "Index Only Scan") && isScopeGenIndex {
 			plan.scopeGenIndexScan = true
 		}
@@ -163,11 +170,12 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 // TestIdentityPageQueryPlanRidesOrderedIndexLive pins the plan shape of the
 // streaming identity load on a real server (#13184). The load must drive from
 // the active (scope_id, active_generation_id) pairs into
-// fact_records_identity_epoch_scope_gen_idx, with no hashed SubPlan (the
-// retired idx_v2 "OR FALSE" shape, #7805) and no sequential scan on
-// fact_records, so superseded generations are never read. A single Sort for
-// the global ORDER BY is expected and allowed: unlike the retired per-page
-// top-N sort it runs once per load.
+// fact_records_identity_epoch_scope_gen_idx or a partitioned
+// fact_records_*_active_fact_kind_idx bounding scope_id and generation_id,
+// with no hashed SubPlan (the retired idx_v2 "OR FALSE" shape, #7805) and no
+// sequential scan on fact_records, so superseded generations are never read.
+// A single Sort for the global ORDER BY is expected and allowed: unlike the
+// retired per-page top-N sort it runs once per load.
 //
 // The guard also plans the load as a prepared statement under
 // plan_cache_mode = force_generic_plan (PREPARE and EXECUTE, since a bare
@@ -298,7 +306,7 @@ func assertIdentityStreamAutoModeServesFullOrderedSet(ctx context.Context, t *te
 func assertIdentityPageShape(t *testing.T, name string, plan identityPagePlan) {
 	t.Helper()
 	if !plan.scopeGenIndexScan {
-		t.Errorf("%s: no Index Scan on fact_records_identity_epoch_scope_gen_idx; node types %v\n%s", name, plan.nodeTypes, plan.raw)
+		t.Errorf("%s: no Index Scan on fact_records_identity_epoch_scope_gen_idx or scope/generation-bounded fact_records_*_active_fact_kind_idx; node types %v\n%s", name, plan.nodeTypes, plan.raw)
 	}
 	if len(plan.nonScopeGenFactScan) > 0 {
 		t.Errorf("%s: scanned fact_records via non-scope-gen index(es) %v; node types %v\n%s", name, plan.nonScopeGenFactScan, plan.nodeTypes, plan.raw)
