@@ -104,6 +104,7 @@ The ingester's git collector, the component package manager, and the component-e
 | `ESHU_COMPONENT_PROVENANCE_CERTIFICATE_IDENTITY` | string | — | Expected Sigstore certificate identity when ESHU_COMPONENT_TRUST_MODE=strict. |
 | `ESHU_COMPONENT_PROVENANCE_OIDC_ISSUER` | string | — | Expected Sigstore OIDC issuer when ESHU_COMPONENT_TRUST_MODE=strict. |
 | `ESHU_COMPONENT_PROVENANCE_PREDICATE_TYPE` | string | `slsaprovenance1` | Supported Cosign attestation predicate type for strict component trust verification. |
+| `ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION` | int | — | Uniform operator override for per-component facts-per-generation quota: wins over every admitted-manifest declaration at extension-host emission; blank keeps the manifests. Invalid values fail startup. |
 | `ESHU_COMPONENT_REVOKE_IDS` | string | — | Comma-separated revoke list of component IDs. |
 | `ESHU_COMPONENT_REVOKE_PUBLISHERS` | string | — | Comma-separated revoke list of component publishers. |
 | `ESHU_COMPONENT_TRUST_MODE` | string | — | Component provenance verification mode. |

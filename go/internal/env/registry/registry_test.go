@@ -539,6 +539,9 @@ func TestDefaultRegistryDescribesFactQuotaOverrideAsRuntimeEnforced(t *testing.T
 	if entry.Type != VarInt {
 		t.Fatalf("%s type = %q, want %q", name, entry.Type, VarInt)
 	}
+	if entry.Subsystem != "component" {
+		t.Fatalf("%s subsystem = %q, want %q", name, entry.Subsystem, "component")
+	}
 	if strings.Contains(entry.Description, "not runtime-enforced") {
 		t.Fatalf("%s description still says the override is not runtime-enforced: %q", name, entry.Description)
 	}

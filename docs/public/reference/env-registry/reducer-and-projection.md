@@ -9,7 +9,6 @@ The reducer, projector, workflow coordinator, push hooks, merge checks, and sema
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `ESHU_COLLECTOR_INSTANCES_JSON` | string | — | JSON array of desired collector instances reconciled by the coordinator. |
-| `ESHU_COMPONENT_QUOTA_MAX_FACTS_PER_GENERATION` | int | — | Uniform operator override for per-component facts-per-generation quota: wins over every admitted-manifest declaration at extension-host emission; blank keeps the manifests. Invalid values fail startup. |
 | `ESHU_COMPONENT_QUOTA_MAX_GENERATIONS_PER_HOUR` | int | — | Uniform operator override for per-component generations-per-hour claim quota: wins over every admitted-manifest declaration of a component planning at least one claims-enabled instance; blank keeps the manifests. |
 | `ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON` | string | — | JSON egress policy applied to hosted collectors. |
 | `ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON` | string | — | JSON egress policy applied to hosted extensions. |

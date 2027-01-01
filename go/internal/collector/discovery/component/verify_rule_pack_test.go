@@ -135,6 +135,81 @@ func TestValidateRulePackMembershipIsDiscoveryOnly(t *testing.T) {
 	// enables, or grants runtime trust; those decisions stay in Policy.Verify.
 }
 
+func TestValidateRejectsRulePackCollectorOnlyFieldsAndMalformedGraphIntents(t *testing.T) {
+	cases := []struct {
+		name      string
+		mutate    func(*Entry)
+		wantField string
+		wantCode  IssueCode
+	}{
+		{
+			name: "collectorKinds",
+			mutate: func(e *Entry) {
+				e.CollectorKinds = []string{"aws"}
+			},
+			wantField: "entries[0].collectorKinds",
+			wantCode:  IssueUnsupportedComponentType,
+		},
+		{
+			name: "emittedFacts",
+			mutate: func(e *Entry) {
+				e.EmittedFacts = []FactClaim{{Kind: "custom.fact", SchemaVersions: []string{"1.0.0"}}}
+			},
+			wantField: "entries[0].emittedFacts",
+			wantCode:  IssueUnsupportedComponentType,
+		},
+		{
+			name: "delimiter in node label",
+			mutate: func(e *Entry) {
+				e.EmittedGraph.Nodes = []string{"S3Bucket;evil=1"}
+			},
+			wantField: "entries[0].emittedGraph.nodes[0]",
+			wantCode:  IssueUnsupportedComponentType,
+		},
+		{
+			name: "untrimmed edge label",
+			mutate: func(e *Entry) {
+				e.EmittedGraph.Edges = []string{" LOGS_TO "}
+			},
+			wantField: "entries[0].emittedGraph.edges[0]",
+			wantCode:  IssueUnsupportedComponentType,
+		},
+		{
+			name: "blank finding label",
+			mutate: func(e *Entry) {
+				e.EmittedGraph.Findings = []string{"   "}
+			},
+			wantField: "entries[0].emittedGraph.findings[0]",
+			wantCode:  IssueMissingMetadata,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := validRulePackEntry()
+			tc.mutate(&entry)
+			report := Validate(Index{
+				APIVersion: indexAPIVersion,
+				Kind:       indexKind,
+				Entries:    []Entry{entry},
+			})
+			if report.Valid {
+				t.Fatalf("Validate() valid = true for %s, want rejection", tc.name)
+			}
+			matched := false
+			for _, issue := range report.Issues {
+				if issue.Code == tc.wantCode && issue.Field == tc.wantField {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				t.Fatalf("Validate() issues = %+v, want code=%q field=%q", report.Issues, tc.wantCode, tc.wantField)
+			}
+		})
+	}
+}
+
 func validRulePackEntry() Entry {
 	entry := validEntry()
 	entry.ComponentID = "dev.example.rulepack.s3-logs"

@@ -47,6 +47,22 @@ func (v *indexVerifier) validateRulePack(prefix, componentID string, entry Entry
 			"rule-pack componentId must sit in the publisher namespace; index membership is discovery-only and never a runtime trust grant",
 		)
 	}
+	if len(entry.CollectorKinds) > 0 {
+		v.add(
+			IssueUnsupportedComponentType,
+			prefix+".collectorKinds",
+			componentID,
+			"collectorKinds is collector-only and must be empty for rule-pack entries",
+		)
+	}
+	if len(entry.EmittedFacts) > 0 {
+		v.add(
+			IssueUnsupportedComponentType,
+			prefix+".emittedFacts",
+			componentID,
+			"emittedFacts is collector-only and must be empty for rule-pack entries",
+		)
+	}
 	if len(entry.ConsumedFacts) == 0 {
 		v.add(IssueMissingMetadata, prefix+".consumedFacts", componentID, "at least one consumed fact kind is required")
 	}
@@ -77,7 +93,28 @@ func (v *indexVerifier) validateRulePack(prefix, componentID string, entry Entry
 	if len(entry.EmittedGraph.Nodes)+len(entry.EmittedGraph.Edges)+len(entry.EmittedGraph.Findings) == 0 {
 		v.add(IssueMissingMetadata, prefix+".emittedGraph", componentID, "emittedGraph must declare at least one node, edge, or finding")
 	}
+	v.validateEmittedGraphLabels(prefix+".emittedGraph.nodes", componentID, entry.EmittedGraph.Nodes)
+	v.validateEmittedGraphLabels(prefix+".emittedGraph.edges", componentID, entry.EmittedGraph.Edges)
+	v.validateEmittedGraphLabels(prefix+".emittedGraph.findings", componentID, entry.EmittedGraph.Findings)
 	if strings.TrimSpace(entry.Conformance.SchemaVersion) != correlationDSLSchema {
 		v.add(IssueMissingConformanceProof, prefix+".conformance.schemaVersion", componentID, "rule-pack conformance proof schema must be correlation-dsl")
+	}
+}
+
+func (v *indexVerifier) validateEmittedGraphLabels(prefix, componentID string, labels []string) {
+	for i, label := range labels {
+		field := fmt.Sprintf("%s[%d]", prefix, i)
+		trimmed := strings.TrimSpace(label)
+		if trimmed == "" {
+			v.add(IssueMissingMetadata, field, componentID, "emitted graph intent must not be blank")
+			continue
+		}
+		if label != trimmed {
+			v.add(IssueUnsupportedComponentType, field, componentID, fmt.Sprintf("emitted graph intent %q must be canonical without surrounding whitespace", label))
+			continue
+		}
+		if strings.ContainsAny(label, ";,=|") {
+			v.add(IssueUnsupportedComponentType, field, componentID, fmt.Sprintf("emitted graph intent %q must not contain annotation delimiter characters", label))
+		}
 	}
 }

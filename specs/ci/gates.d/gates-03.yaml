@@ -220,6 +220,8 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
+      - "go/go.mod"
+      - "go/go.sum"
       - "go/internal/facts/**"
       - "go/internal/collector/conformance/contract/**"
       - "specs/fact-kind-registry.v1.yaml"
