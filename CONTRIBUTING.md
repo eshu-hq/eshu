@@ -31,10 +31,10 @@ Tier-3 reducers should start outside a core pull request:
 | You want to add | Start here instead of a core PR |
 | --- | --- |
 | A new collector | Copy [`templates/collector/`](templates/collector/) into a standalone `eshu-collector-<source>` repository. See [Community Extension Authoring](docs/public/extend/community-extension-authoring.md). |
-| A correlation rule pack | Write a `correlation-pack/v1` document. Bundled first-party packs live under `go/internal/correlation/rules/packs/`. Authoring guidance is in [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) and [Correlation Pack Authoring](docs/public/guides/correlation-pack-authoring.md). |
+| A correlation rule pack | Write a `correlation-pack/v1` document. Shipped first-party packs live under `go/internal/correlation/rules/packs/` (deployable-unit correlation) and `go/internal/correlation/pack/bundled/` (manifest-registered materialization packs). Authoring guidance is in [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) and [Correlation Pack Authoring](docs/public/guides/correlation-pack-authoring.md). |
 | An IaC or language parser | Contribute in [`eshu-hq/eshu-parser`](https://github.com/eshu-hq/eshu-parser). |
-| A Tier-3 reducer | Use `templates/reducer/` when that scaffold ships with the Tier-3 reducer milestone. Until then, open an issue rather than a core pull request. |
-| Discover or publish a community collector | Use [`eshu-hq/eshu-registry`](https://github.com/eshu-hq/eshu-registry). |
+| A Tier-3 reducer | Reserved until ADR-007 Decision Gate 3 (`templates/reducer/` once shipped). Until then, open an issue rather than a core pull request. |
+| Discover or publish a community collector | See [Component Package Manager](docs/public/reference/component-package-manager.md) and [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) (`eshu-registry` is proposed and not yet published). |
 
 If you are unsure which boundary applies, open an issue and describe the
 source, the facts you want to emit, and who would consume them.
@@ -146,7 +146,8 @@ checks listed in the guide.
 3. Commit with a clear message.
 4. Open a pull request against `main`. Use a conventional title of the form
    `type(scope): summary` (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`,
-   `test`, `build`, `ci`, `chore`, or `revert`). Fill in the pull request
+   `test`, `build`, `ci`, `chore`, or `revert`; scopes accept letters, digits,
+   `.`, `_`, `/`, `-`, and comma-separated scopes). Fill in the pull request
    template, including the linked issue and the verification commands you ran.
 
 ## Maintainer

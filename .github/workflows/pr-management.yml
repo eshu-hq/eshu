@@ -28,7 +28,7 @@ jobs:
         with:
           script: |
             const marker = '<!-- eshu-pr-management -->';
-            const conventionalTitle = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+/;
+            const conventionalTitle = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/, -]+\))?!?: .+/;
             const returningLabel = 'returning-contributor';
             const skipAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
@@ -61,13 +61,19 @@ jobs:
                 if (error.status !== 404) {
                   throw error;
                 }
-                await github.rest.issues.createLabel({
-                  owner,
-                  repo,
-                  name: returningLabel,
-                  color: '0E8A16',
-                  description: 'Community contributor with a previously merged pull request',
-                });
+                try {
+                  await github.rest.issues.createLabel({
+                    owner,
+                    repo,
+                    name: returningLabel,
+                    color: '0E8A16',
+                    description: 'Community contributor with a previously merged pull request',
+                  });
+                } catch (createError) {
+                  if (createError.status !== 422) {
+                    throw createError;
+                  }
+                }
               }
 
               const currentLabels = (pr.labels || []).map((label) => label.name);
@@ -82,12 +88,16 @@ jobs:
               });
             }
 
-            const merged = await github.rest.search.issuesAndPullRequests({
-              q: `repo:${owner}/${repo} is:pr is:merged author:${login}`,
-              per_page: 1,
-            });
-            if ((merged.data.total_count || 0) >= 1) {
-              await ensureReturningContributorLabel();
+            try {
+              const merged = await github.rest.search.issuesAndPullRequests({
+                q: `repo:${owner}/${repo} is:pr is:merged author:${login}`,
+                per_page: 1,
+              });
+              if ((merged.data.total_count || 0) >= 1) {
+                await ensureReturningContributorLabel();
+              }
+            } catch (error) {
+              core.warning(`Returning-contributor labeling skipped due to API error: ${error.message}`);
             }
 
             const title = pr.title || '';
@@ -98,7 +108,13 @@ jobs:
               issue_number,
               per_page: 100,
             });
-            const existing = comments.find((comment) => (comment.body || '').includes(marker));
+            const existing = comments.find(
+              (comment) =>
+                comment.user &&
+                comment.user.type === 'Bot' &&
+                comment.user.login === 'github-actions[bot]' &&
+                (comment.body || '').includes(marker),
+            );
 
             const nudgeBody = [
               marker,

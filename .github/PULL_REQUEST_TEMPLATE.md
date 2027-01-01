@@ -24,9 +24,13 @@ Fixes #
 
 ## Verification Commands Run
 
+<!-- Name anything you did not check as `NOT_CHECKED` and explain why. -->
+
 ```bash
 # Paste the commands you ran and the result.
 ```
+
+**NOT_CHECKED:** <!-- List any untested surface or write "none". -->
 
 ## Checklist
 

@@ -59,9 +59,11 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at GitHub
-[@linuxdynasty](https://github.com/linuxdynasty). All complaints will be
-reviewed and investigated promptly and fairly.
+reported privately to the maintainers. Use [GitHub Private Vulnerability
+Reporting for `eshu-hq/eshu`](https://github.com/eshu-hq/eshu/security/advisories/new)
+for security-related reports, or contact a maintainer privately through
+GitHub for conduct reports. All complaints will be reviewed and investigated
+promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

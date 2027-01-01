@@ -15,9 +15,9 @@ contact_links:
   - name: Add an IaC or language parser
     url: https://github.com/eshu-hq/eshu-parser
     about: Parser and language support belongs in eshu-hq/eshu-parser, not a core pull request.
-  - name: Community collector registry
-    url: https://github.com/eshu-hq/eshu-registry
-    about: Discover or publish community collectors through eshu-hq/eshu-registry.
+  - name: Community extension index (component package manager)
+    url: https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/component-package-manager.md
+    about: Discover and verify community extension packages. The standalone eshu-registry repository is proposed and not yet live.
   - name: Community extension authoring
     url: https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md
-    about: Choose the collector, parser, rule-pack, or reducer boundary before writing code. Tier-3 reducers use templates/reducer/ when that scaffold ships.
+    about: Choose the collector, parser, rule-pack, or reducer boundary before writing code. Tier-3 reducers stay reserved until ADR-007 Decision Gate 3 (templates/reducer/ once shipped).
