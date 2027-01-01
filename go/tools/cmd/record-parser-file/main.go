@@ -101,11 +101,11 @@ func run(args []string, stdout, stderr *os.File) int {
 		return 1
 	}
 	encoded = append(encoded, '\n')
-	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o750); err != nil {
 		_, _ = fmt.Fprintf(stderr, "record-parser-file: mkdir: %v\n", err)
 		return 1
 	}
-	if err := os.WriteFile(*outPath, encoded, 0o644); err != nil {
+	if err := os.WriteFile(*outPath, encoded, 0o600); err != nil {
 		_, _ = fmt.Fprintf(stderr, "record-parser-file: write fixture: %v\n", err)
 		return 1
 	}
@@ -114,6 +114,7 @@ func run(args []string, stdout, stderr *os.File) int {
 }
 
 func parseWithHelper(parserBin, relPath, sourcePath string) (map[string]any, string, error) {
+	// #nosec G204 -- developer fixture recorder executes the caller-supplied local parser binary directly without a shell
 	cmd := exec.Command(parserBin, relPath, sourcePath)
 	out, err := cmd.Output()
 	if err != nil {
