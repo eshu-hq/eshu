@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`correlation/rules` embeds the fourteen first-party correlation rule packs as
+`correlation/rules` embeds the thirteen first-party correlation rule packs as
 `correlation-pack/v1` YAML documents (`packs/*.yaml`) and exposes their
 `pack.Pack` accessors plus drift pack and rule-name constants. Each pack is
 decoded strictly via `pack.Decode` for direct execution by `correlation/engine`
@@ -22,7 +22,7 @@ standard library, `correlation/pack`, and Layer 0 drift contract constants.
 ## Ownership boundary
 
 - Owns: the embedded `packs/*.yaml` corpus (`EmbeddedPacks`), `LoadPack`, and
-  the fourteen first-party `pack.Pack` accessors and drift pack/rule constants.
+  the thirteen first-party `pack.Pack` accessors and drift pack/rule constants.
 - Does not own: candidate evaluation (`engine` / `pack/evaluator`), admission
   gating and structural evidence requirements (`admission`), explain rendering,
   or candidate types (`model`).
@@ -31,7 +31,7 @@ standard library, `correlation/pack`, and Layer 0 drift contract constants.
 
 Embedded YAML loader (`embedded.go`):
 
-- `EmbeddedPacks` — `embed.FS` holding `packs/*.yaml` (14 packs).
+- `EmbeddedPacks` — `embed.FS` holding `packs/*.yaml` (13 packs).
 - `LoadPack(name string) (pack.Pack, error)` — reads and strictly decodes one
   embedded YAML pack via `pack.Decode`.
 
@@ -43,7 +43,7 @@ First-party `pack.Pack` accessors and drift constants (`container_rulepacks.go`,
   `JenkinsRulePack`, `HelmRulePack`, `ArgoCDRulePack`, `KustomizeRulePack`,
   `TerraformConfigRulePack`, `TerragruntRulePack`, `AnsibleRulePack`,
   `CloudFormationRulePack`, `TerraformConfigStateDriftRulePack`,
-  `AWSCloudRuntimeDriftRulePack`, `MultiCloudRuntimeDriftRulePack`.
+  `MultiCloudRuntimeDriftRulePack` (unified across AWS, GCP, and Azure).
 - Drift pack-name and rule-name constants referenced by telemetry and tests.
 
 See `doc.go` for the godoc contract.
@@ -59,7 +59,7 @@ None. Embedded YAML loading and constant declarations only.
 
 ## Gotchas / invariants
 
-- All 14 shipped packs are authored in `packs/*.yaml` (`api_version:
+- All 13 shipped packs are authored in `packs/*.yaml` (`api_version:
   correlation-pack/v1`) with `tie_policy: abstain_ambiguous`,
   `truth_ceiling: derived`, and registered graph edge types / labels.
 - Every embedded YAML pack must pass all six cells of

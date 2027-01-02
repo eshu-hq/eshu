@@ -6,7 +6,7 @@
 //
 // The package compares one ARN's AWS-observed resource, Terraform-state
 // resource, and Terraform-config resource views before
-// engine.Evaluate(rules.AWSCloudRuntimeDriftRulePack(), ...) runs. It emits
+// engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), ...) runs. It emits
 // candidates for existence findings -- cloud resources with no
 // Terraform-state backing, cloud resources that have state backing but no
 // current config declaration, and unresolved/conflicting ownership evidence

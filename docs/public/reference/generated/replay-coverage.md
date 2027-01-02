@@ -4,7 +4,7 @@
 
 Every non-exempt required surface maps to a committed scenario and the named proof gate that must pass. Exempt rows carry the audited reason that a proof class does not apply. The inventory check itself is credential-free and Docker-free; backend-required scenarios run in their named proof gates. This dashboard is generated from the replay coverage manifest and the source-of-truth registries; it is refreshed by the replay-coverage gate so the gap is reviewable in a PR diff.
 
-**Overall: 551/556 surfaces satisfied (99.10%)** — mode: blocking.
+**Overall: 552/561 surfaces satisfied (98.40%)** — mode: blocking.
 
 ## Coverage by axis
 
@@ -13,22 +13,22 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 24 |
 | Capability claims | 207 | 207 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
-| Read surfaces (API/MCP) | 31 | 31 | 100.00% | 0 | 0 | 2 |
+| Read surfaces (API/MCP) | 32 | 32 | 100.00% | 0 | 0 | 3 |
 | Parsers | 4 | 4 | 100.00% | 0 | 0 | 0 |
 | Product claims | 12 | 12 | 100.00% | 0 | 0 | 0 |
-| Projections (cost/ordering) | 37 | 37 | 100.00% | 0 | 0 | 1 |
+| Projections (cost/ordering) | 37 | 41 | 90.24% | 4 | 0 | 1 |
 | Reducer drain (crash) | 1 | 1 | 100.00% | 0 | 0 | 0 |
 | Retractable edge types (delta) | 91 | 94 | 96.81% | 3 | 0 | 0 |
 | Retractable node types (delta) | 121 | 123 | 98.37% | 2 | 0 | 4 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **551** | **556** | **99.10%** | **5** | **0** | **41** |
+| **Total** | **552** | **561** | **98.40%** | **9** | **0** | **42** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 289 | 289 | 100.00% | 0 | 0 | 28 |
-| cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
+| baseline | 290 | 290 | 100.00% | 0 | 0 | 29 |
+| cost | 36 | 40 | 90.00% | 4 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 213 | 218 | 97.71% | 5 | 0 | 4 |
 | fault | 8 | 8 | 100.00% | 0 | 0 | 8 |
@@ -44,7 +44,14 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 ## Gaps — surfaces still needing a replay scenario
 
-5 surface(s) uncovered or unresolved:
+9 surface(s) uncovered or unresolved:
+
+### Projections (cost/ordering) (4)
+
+- `projection:code_function_summary` (cost)
+- `projection:code_interproc_evidence` (cost)
+- `projection:code_taint_evidence` (cost)
+- `projection:multi_cloud_runtime_drift` (cost)
 
 ### Retractable edge types (delta) (3)
 
@@ -57,7 +64,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 - `retractable_node:CodeownerTeam` (delta_tombstone)
 - `retractable_node:RuntimeDeclaration` (delta_tombstone)
 
-## Covered surfaces (551)
+## Covered surfaces (552)
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
@@ -327,6 +334,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `read_surface:POST /api/v0/aws/runtime-drift/findings` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/aws/runtime-drift/findings` |
 | `read_surface:POST /api/v0/cloud/runtime-drift/findings` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/cloud/runtime-drift/findings` |
 | `read_surface:POST /api/v0/code/divergence/findings` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/code/divergence/findings` |
+| `read_surface:POST /api/v0/code/flow/taint-path` | baseline | exempt | — | Opt-in value-flow emission (ESHU_EMIT_DATAFLOW) is disabled in the default offline golden-corpus snapshot so repositories stay byte-identical when dataflow analysis is off; the four code_flow.* capabilities are covered by capability_claim entries in this manifest and remote validation proofs (prod-code-flow-cfg-summary, prod-code-flow-pdg-summary, prod-code-flow-taint-path), and code_taint_evidence / code_interproc_evidence reducer materialization is covered by unit and catalog Odu tests. |
 | `read_surface:POST /api/v0/runtime-declarations/query` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/runtime-declarations/query` |
 | `read_surface:POST /api/v0/terraform/config-state-drift/findings` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `POST /api/v0/terraform/config-state-drift/findings` |
 | `read_surface:list_repository_files` | baseline | api_mcp_golden | golden-corpus-gate-neo4j | `list_repository_files` |

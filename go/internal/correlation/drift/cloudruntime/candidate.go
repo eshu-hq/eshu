@@ -106,6 +106,15 @@ func buildOneCandidate(row AddressedRow, arn string, kind FindingKind, scopeID s
 			Confidence:   driftConfidence,
 		},
 		{
+			ID:           candidateID + "/cloud_resource_uid",
+			SourceSystem: driftSourceSystem,
+			EvidenceType: rules.MultiCloudRuntimeDriftEvidenceType,
+			ScopeID:      scopeFor(row.Cloud, scopeID),
+			Key:          rules.MultiCloudRuntimeDriftEvidenceType,
+			Value:        arn,
+			Confidence:   driftConfidence,
+		},
+		{
 			ID:           candidateID + "/finding_kind",
 			SourceSystem: driftSourceSystem,
 			EvidenceType: EvidenceTypeFindingKind,

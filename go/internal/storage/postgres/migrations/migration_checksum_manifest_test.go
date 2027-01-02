@@ -62,6 +62,7 @@ var migrationShippedChecksums = map[string]string{
 	"031_shared_projection_intents_repo_dep_epoch_idx.sql":            "a66bb66831eb39aaff0872016dcd2b058faa14d601f60739f622f657b01adf36",
 	"032_relationship_reference_structured_iac_nonempty.sql":          "921a0ac4906c28aee5de742db00650ec3774dc89207a9d48c9654c556a097a7b",
 	"033_rule_pack_registry.sql":                                      "26478ded3cae6a7868515c0f71532f9e5f877ecc67e57b39f9ded1249f35d7f6",
+	"034_fact_domain_family_canonical_cloud_incident.sql":             "4aa93129b430ac8502fd037530b46841dd91f6beb835cc23068fc8e085b2c7be",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

@@ -183,11 +183,14 @@ func TestBuildCandidatesValidatesStructuralEvidenceWithRulePack(t *testing.T) {
 	if err := candidates[0].Validate(); err != nil {
 		t.Fatalf("candidate.Validate() error = %v, want nil", err)
 	}
-	if err := rules.AWSCloudRuntimeDriftRulePack().Validate(); err != nil {
-		t.Fatalf("AWSCloudRuntimeDriftRulePack().Validate() error = %v, want nil", err)
+	if err := rules.MultiCloudRuntimeDriftRulePack().Validate(); err != nil {
+		t.Fatalf("MultiCloudRuntimeDriftRulePack().Validate() error = %v, want nil", err)
 	}
 	if !hasEvidenceType(candidates[0], EvidenceTypeCloudResourceARN) {
 		t.Fatalf("candidate evidence missing %q", EvidenceTypeCloudResourceARN)
+	}
+	if !hasEvidenceType(candidates[0], rules.MultiCloudRuntimeDriftEvidenceType) {
+		t.Fatalf("candidate evidence missing %q", rules.MultiCloudRuntimeDriftEvidenceType)
 	}
 }
 

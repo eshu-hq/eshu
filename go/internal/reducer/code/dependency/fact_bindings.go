@@ -10,7 +10,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var CodeBuildCodeImportRepoDependencyIntentsBinding = contract.Bind(contract.Binding{
 	ID: "dependency/reducer_build_code_import_repo_intents", FamilyID: "code",
 	ReducerDir: "go/internal/reducer/code/dependency", Symbol: "BuildCodeImportRepoDependencyIntents",
-	Kinds: []string{"file", "repository"},
+	Kinds: []string{"content_entity", "file", "repository"},
 })
 
 // DocumentationHandleBinding declares this package's verified reducer consumption of

@@ -62,6 +62,11 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	"FactKindIncidentRoutingObservedPagerDutyEscalationPolicy":  "incident_routing.observed_pagerduty_escalation_policy.v1.schema.json",
 	"FactKindIncidentRoutingObservedPagerDutySchedule":          "incident_routing.observed_pagerduty_schedule.v1.schema.json",
 	"FactKindIncidentRoutingObservedPagerDutyServiceDependency": "incident_routing.observed_pagerduty_service_dependency.v1.schema.json",
+	"FactKindIncidentRoutingObservedService":                    "incident_routing.observed_service.v1.schema.json",
+	"FactKindIncidentRoutingObservedIntegration":                "incident_routing.observed_integration.v1.schema.json",
+	"FactKindIncidentRoutingObservedEscalationPolicy":           "incident_routing.observed_escalation_policy.v1.schema.json",
+	"FactKindIncidentRoutingObservedSchedule":                   "incident_routing.observed_schedule.v1.schema.json",
+	"FactKindIncidentRoutingObservedServiceDependency":          "incident_routing.observed_service_dependency.v1.schema.json",
 	"FactKindIncidentRoutingCoverageWarning":                    "incident_routing.coverage_warning.v1.schema.json",
 	// GCP family: the two cloud kinds the reducer decodes, plus
 	// gcp_tag_observation, whose only production payload consumer is the

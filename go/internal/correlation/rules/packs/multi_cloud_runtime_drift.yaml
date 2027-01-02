@@ -4,7 +4,7 @@ metadata:
   name: multi_cloud_runtime_drift
   version: 1.0.0
   domain: multi_cloud_runtime_drift
-  description: Evaluates provider-neutral multi-cloud runtime drift candidates by canonical cloud_resource_uid.
+  description: Evaluates provider-neutral multi-cloud runtime drift candidates (AWS, GCP, Azure) by canonical cloud_resource_uid.
   owner: eshu-core
 tie_policy: abstain_ambiguous
 truth_ceiling: derived
@@ -37,7 +37,14 @@ rules:
         - {op: is_true, left: {ref: left.attributes.meets_confidence}}
     confidence: 1.0
     min_confidence: 0.85
-    group_by: {ref: key}
+    group_by:
+      stable_id:
+        namespace: multi_cloud_runtime_drift_group
+        parts:
+          - {ref: key}
+          - coalesce:
+              - {ref: left.attributes.finding_axis, normalize: [{op: trim}, {op: lower}]}
+              - {literal: runtime_drift}
   - name: derive-cloud-runtime-finding
     kind: derive
     from: admit-cloud-runtime-finding

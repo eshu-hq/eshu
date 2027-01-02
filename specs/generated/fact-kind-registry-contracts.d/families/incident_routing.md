@@ -3,7 +3,7 @@
 # Fact family: incident_routing
 
 - Canonical fact owner: `eshu-hq/eshu`
-- Fact definitions: `go/internal/facts/incident` (declared at go/internal/facts/incident/routing.go:82)
+- Fact definitions: `go/internal/facts/incident` (declared at go/internal/facts/incident/routing.go:107)
 - Reducer domain: `incident_routing_materialization`
 - Read surface: `GET /api/v0/incidents/{incident_id}/context`
 
@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-pagerduty` | `eshu-hq/eshu-collector-pagerduty` | `.` | `` | `core_issued_grant` | `incident_routing.coverage_warning, incident_routing.observed_pagerduty_escalation_policy, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_schedule, incident_routing.observed_pagerduty_service, incident_routing.observed_pagerduty_service_dependency` |
+| `collector-pagerduty` | `eshu-hq/eshu-collector-pagerduty` | `.` | `` | `core_issued_grant` | `incident_routing.coverage_warning, incident_routing.observed_escalation_policy, incident_routing.observed_integration, incident_routing.observed_pagerduty_escalation_policy, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_schedule, incident_routing.observed_pagerduty_service, incident_routing.observed_pagerduty_service_dependency, incident_routing.observed_schedule, incident_routing.observed_service, incident_routing.observed_service_dependency` |
 | `collector-terraform-state` | `eshu-hq/eshu-collector-terraform-state` | `.` | `` | `core_issued_grant` | `incident_routing.applied_alert_route, incident_routing.applied_pagerduty_resource, incident_routing.coverage_warning` |
 
 ## Kinds
@@ -21,8 +21,13 @@
 | `incident_routing.applied_alert_route` | `collector-terraform-state` | `none (unconsumed)` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_alert_route.v1.schema.json` |
 | `incident_routing.applied_pagerduty_resource` | `collector-terraform-state` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_pagerduty_resource.v1.schema.json` |
 | `incident_routing.coverage_warning` | `collector-pagerduty, collector-terraform-state` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.coverage_warning.v1.schema.json` |
-| `incident_routing.observed_pagerduty_escalation_policy` | `collector-pagerduty` | `readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json` |
+| `incident_routing.observed_escalation_policy` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_escalation_policy.v1.schema.json` |
+| `incident_routing.observed_integration` | `collector-pagerduty` | `readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_integration.v1.schema.json` |
+| `incident_routing.observed_pagerduty_escalation_policy` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json` |
 | `incident_routing.observed_pagerduty_integration` | `collector-pagerduty` | `readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_integration.v1.schema.json` |
-| `incident_routing.observed_pagerduty_schedule` | `collector-pagerduty` | `readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_schedule.v1.schema.json` |
+| `incident_routing.observed_pagerduty_schedule` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_schedule.v1.schema.json` |
 | `incident_routing.observed_pagerduty_service` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service.v1.schema.json` |
-| `incident_routing.observed_pagerduty_service_dependency` | `collector-pagerduty` | `readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service_dependency.v1.schema.json` |
+| `incident_routing.observed_pagerduty_service_dependency` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service_dependency.v1.schema.json` |
+| `incident_routing.observed_schedule` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_schedule.v1.schema.json` |
+| `incident_routing.observed_service` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service.v1.schema.json` |
+| `incident_routing.observed_service_dependency` | `collector-pagerduty` | `incident/build_routing_evidence_inputs_routing, readmodel/project_routing` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service_dependency.v1.schema.json` |

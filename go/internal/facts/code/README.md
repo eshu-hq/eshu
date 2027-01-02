@@ -30,6 +30,9 @@ hold the logic that produces and consumes facts of these kinds.
 - `FunctionSummaryFactKind` — one function's durable value-flow summary
 - `TaintEvidenceFactKind` — one resolved intraprocedural taint finding
 - `InterprocEvidenceFactKind` — one resolved interprocedural taint finding
+- `DataflowFactKinds()`, `DataflowSchemaVersion(kind)`, `DataflowSchemaVersionV1`,
+  `DataflowFamilyDeclaration` — schema-versioned (`1.0.0`) contract registration
+  for the `code_dataflow` family in `specs/fact-kind-registry.v1.yaml`
 - `FlowReadFactKinds()` — the canonical, ordered subset
   (`TaintEvidenceFactKind`, `InterprocEvidenceFactKind`,
   `DataflowFunctionFactKind`) the cumulative-active code-flow read and its
@@ -39,8 +42,8 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-None. Go standard library is not even imported; every file declares one or
-two untyped string constants.
+`slices` from the Go standard library and `internal/facts/contract` for
+build-time family declaration metadata.
 
 ## Depended on by
 
@@ -60,12 +63,12 @@ own their own telemetry (see their READMEs).
 
 ## Gotchas / invariants
 
-- These kinds carry NO schema version and are NOT in
-  `specs/fact-kind-registry.v1.yaml` or the facts root's
-  `schemaVersionFamilies` table. `facts.SchemaVersion`/
-  `ClassifySchemaVersion` return `("", false)`/`CompatibilityUnknownKind`
-  for every kind here. Adding a kind here does not add schema-version
-  admission — that is a separate, deliberate registration step.
+- These kinds are schema-version admitted (`1.0.0`) via
+  `DataflowFactKinds`/`DataflowSchemaVersion` wired into
+  `go/internal/facts/schema_version.go` and registered under the
+  `code_dataflow` family in `specs/fact-kind-registry.v1.yaml`. Every producer
+  and test envelope passing through `facts.ValidateSchemaVersion` must carry
+  `schema_version: "1.0.0"`.
 - `FlowReadFactKinds()`'s return set is a contract, not incidental: two SQL
   sites (`codemodel.ListActiveCodeFlowFactsSQL`'s `fact_kind IN (...)` list,
   in `go/internal/query/codemodel/code_flow_postgres.go`, and the

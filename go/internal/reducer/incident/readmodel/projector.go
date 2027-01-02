@@ -171,6 +171,11 @@ func isSupportedKind(kind string) bool {
 		factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
 		factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind,
 		factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+		factsincident.IncidentRoutingObservedServiceFactKind,
+		factsincident.IncidentRoutingObservedIntegrationFactKind,
+		factsincident.IncidentRoutingObservedEscalationPolicyFactKind,
+		factsincident.IncidentRoutingObservedScheduleFactKind,
+		factsincident.IncidentRoutingObservedServiceDependencyFactKind,
 		factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind,
 		factsincident.IncidentRecordFactKind,
 		factsincident.IncidentAlertFactKind:

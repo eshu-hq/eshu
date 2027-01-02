@@ -4,6 +4,7 @@ family_id: code
 reducer_dir: go/internal/reducer/code/dependency
 symbol: BuildCodeImportRepoDependencyIntents
 kinds:
+    - content_entity
     - file
     - repository
 declaration: go/internal/reducer/code/dependency/fact_bindings.go:10

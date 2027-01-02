@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
@@ -169,13 +170,17 @@ func ExtractPagerDutyTopologyRows(
 		}
 		var err error
 		switch env.FactKind {
-		case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind:
+		case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind,
+			factsincident.IncidentRoutingObservedServiceFactKind:
 			err = extractPagerDutyService(env, addNode, &candidateEdges, &tally)
-		case factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind:
+		case factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
+			factsincident.IncidentRoutingObservedEscalationPolicyFactKind:
 			err = extractEscalationPolicy(env, addNode, &tally)
-		case factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind:
+		case factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind,
+			factsincident.IncidentRoutingObservedScheduleFactKind:
 			err = extractOnCallSchedule(env, addNode, &candidateEdges, &tally)
-		case factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind:
+		case factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+			factsincident.IncidentRoutingObservedServiceDependencyFactKind:
 			err = extractServiceDependency(env, &candidateEdges, &tally)
 		case factsincident.IncidentRecordFactKind:
 			err = extractIncidentRecord(env, addNode, &candidateEdges, &tally)
@@ -249,9 +254,19 @@ func ExtractPagerDutyTopologyRows(
 	return nodes, edges, tally, quarantined, nil
 }
 
-// extractPagerDutyService handles one observed_pagerduty_service fact.
+// extractPagerDutyService handles one observed_pagerduty_service or
+// vendor-neutral observed_service fact.
 func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bool, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyService(env)
+	var (
+		v   incidentv1.ObservedPagerDutyService
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedServiceFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedService(env)
+		v, err = incidentv1.ObservedPagerDutyService(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyService(env)
+	}
 	if err != nil {
 		return err
 	}
@@ -290,9 +305,19 @@ func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bo
 	return nil
 }
 
-// extractEscalationPolicy handles one observed_pagerduty_escalation_policy.
+// extractEscalationPolicy handles one observed_pagerduty_escalation_policy or
+// vendor-neutral observed_escalation_policy fact.
 func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bool, tally *pagerdutyTopologyTally) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	var (
+		v   incidentv1.ObservedPagerDutyEscalationPolicy
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedEscalationPolicyFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedEscalationPolicy(env)
+		v, err = incidentv1.ObservedPagerDutyEscalationPolicy(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	}
 	if err != nil {
 		return err
 	}
@@ -313,11 +338,21 @@ func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bo
 	return nil
 }
 
-// extractOnCallSchedule handles one observed_pagerduty_schedule fact. Only
-// the schedule identity and its escalation policy references are read; the
-// current on-call roster (names, emails) is never copied into a row.
+// extractOnCallSchedule handles one observed_pagerduty_schedule or
+// vendor-neutral observed_schedule fact. Only the schedule identity and its
+// escalation policy references are read; the current on-call roster (names,
+// emails) is never copied into a row.
 func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	var (
+		v   incidentv1.ObservedPagerDutySchedule
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedScheduleFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedSchedule(env)
+		v, err = incidentv1.ObservedPagerDutySchedule(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	}
 	if err != nil {
 		return err
 	}
@@ -357,7 +392,16 @@ func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool
 
 // extractServiceDependency handles one observed service-dependency fact.
 func extractServiceDependency(env facts.Envelope, edges *[]map[string]any, tally *pagerdutyTopologyTally) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	var (
+		v   incidentv1.ObservedPagerDutyServiceDependency
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedServiceDependencyFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedServiceDependency(env)
+		v, err = incidentv1.ObservedPagerDutyServiceDependency(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	}
 	if err != nil {
 		return err
 	}

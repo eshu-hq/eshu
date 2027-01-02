@@ -135,6 +135,11 @@ definitions plus one committed deferred-variant body:
   rule packs, digests, retract descriptors in `granted_outputs`, and bounded
   pack detail in `pack_metadata`) plus `rule_pack_registry_status_domain_idx`
   on `(status, domain)`.
+- `034_fact_domain_family_canonical_cloud_incident.sql` -- metadata-only
+  `CREATE OR REPLACE FUNCTION fact_domain_family(text)` adding the P0 canonical
+  `cloud.*` kinds (`cloud_infra`) and P1 vendor-neutral
+  `incident_routing.observed_*` kinds (`operations`) to keep Go/SQL partition
+  routing parity with `go/internal/facts/domain_family.go`.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

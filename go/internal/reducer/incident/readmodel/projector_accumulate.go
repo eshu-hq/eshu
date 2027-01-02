@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
@@ -89,15 +90,20 @@ func (a *accumulation) add(env facts.Envelope) error {
 	switch env.FactKind {
 	case factsincident.IncidentRoutingCoverageWarningFactKind:
 		return a.addCoverageWarning(env)
-	case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind:
+	case factsincident.IncidentRoutingObservedPagerDutyServiceFactKind,
+		factsincident.IncidentRoutingObservedServiceFactKind:
 		return a.addObservedService(env)
-	case factsincident.IncidentRoutingObservedPagerDutyIntegrationFactKind:
+	case factsincident.IncidentRoutingObservedPagerDutyIntegrationFactKind,
+		factsincident.IncidentRoutingObservedIntegrationFactKind:
 		return a.addObservedIntegration(env)
-	case factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind:
+	case factsincident.IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
+		factsincident.IncidentRoutingObservedEscalationPolicyFactKind:
 		return a.addObservedEscalationPolicy(env)
-	case factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind:
+	case factsincident.IncidentRoutingObservedPagerDutyScheduleFactKind,
+		factsincident.IncidentRoutingObservedScheduleFactKind:
 		return a.addObservedSchedule(env)
-	case factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind:
+	case factsincident.IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+		factsincident.IncidentRoutingObservedServiceDependencyFactKind:
 		return a.addObservedServiceDependency(env)
 	case factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind:
 		return a.addAppliedResource(env)
@@ -133,7 +139,16 @@ func (a *accumulation) finishEntity(env facts.Envelope, entity pgpd.Entity, extr
 }
 
 func (a *accumulation) addObservedService(env facts.Envelope) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyService(env)
+	var (
+		v   incidentv1.ObservedPagerDutyService
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedServiceFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedService(env)
+		v, err = incidentv1.ObservedPagerDutyService(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyService(env)
+	}
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -146,7 +161,16 @@ func (a *accumulation) addObservedService(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedIntegration(env facts.Envelope) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyIntegration(env)
+	var (
+		v   incidentv1.ObservedPagerDutyIntegration
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedIntegrationFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedIntegration(env)
+		v, err = incidentv1.ObservedPagerDutyIntegration(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyIntegration(env)
+	}
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -159,7 +183,16 @@ func (a *accumulation) addObservedIntegration(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedEscalationPolicy(env facts.Envelope) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	var (
+		v   incidentv1.ObservedPagerDutyEscalationPolicy
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedEscalationPolicyFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedEscalationPolicy(env)
+		v, err = incidentv1.ObservedPagerDutyEscalationPolicy(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyEscalationPolicy(env)
+	}
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -172,7 +205,16 @@ func (a *accumulation) addObservedEscalationPolicy(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedSchedule(env facts.Envelope) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	var (
+		v   incidentv1.ObservedPagerDutySchedule
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedScheduleFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedSchedule(env)
+		v, err = incidentv1.ObservedPagerDutySchedule(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutySchedule(env)
+	}
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}
@@ -185,7 +227,16 @@ func (a *accumulation) addObservedSchedule(env facts.Envelope) error {
 }
 
 func (a *accumulation) addObservedServiceDependency(env facts.Envelope) error {
-	v, err := schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	var (
+		v   incidentv1.ObservedPagerDutyServiceDependency
+		err error
+	)
+	if env.FactKind == factsincident.IncidentRoutingObservedServiceDependencyFactKind {
+		canonical, decErr := schema.DecodeIncidentRoutingObservedServiceDependency(env)
+		v, err = incidentv1.ObservedPagerDutyServiceDependency(canonical), decErr
+	} else {
+		v, err = schema.DecodeIncidentRoutingObservedPagerDutyServiceDependency(env)
+	}
 	if err != nil {
 		return a.recordQuarantine(env, err)
 	}

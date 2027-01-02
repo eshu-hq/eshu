@@ -94,13 +94,6 @@ func firstPartyConformanceSpecs() []firstPartyConformanceSpec {
 			driftOrFindAttr: "drift_kind", driftOrFindVal: "added_in_state",
 		},
 		{
-			name: "aws_cloud_runtime_drift", factKind: "aws_cloud_resource_arn", keyAttr: "arn",
-			expectKind:      "finding",
-			keyPrimary:      "arn:aws:ec2:us-east-1:123456789012:instance/i-primary",
-			keySibling:      "arn:aws:ec2:us-east-1:123456789012:instance/i-sibling",
-			driftOrFindAttr: "finding_kind", driftOrFindVal: "orphaned_cloud_resource",
-		},
-		{
 			name: "multi_cloud_runtime_drift", factKind: "cloud_resource_uid", keyAttr: "cloud_resource_uid",
 			expectKind:      "finding",
 			keyPrimary:      "cloud:gcp:proj-1:us-central1:gce_instance:inst-primary",

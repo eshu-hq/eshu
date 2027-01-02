@@ -398,7 +398,8 @@ func expectedDomainFamilyByADRRule(kind string) (DomainFamily, bool) {
 		strings.HasPrefix(kind, "observability."),
 		strings.HasPrefix(kind, "service_catalog."):
 		return DomainFamilyOperations, true
-	case strings.HasPrefix(kind, "aws_"),
+	case strings.HasPrefix(kind, "cloud."),
+		strings.HasPrefix(kind, "aws_"),
 		strings.HasPrefix(kind, "azure_"),
 		strings.HasPrefix(kind, "gcp_"),
 		strings.HasPrefix(kind, "cloud_"),

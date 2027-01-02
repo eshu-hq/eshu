@@ -16,11 +16,16 @@ var IncidentRoutingReadModelBinding = contract.Bind(contract.Binding{
 	Kinds: []string{
 		"incident_routing.applied_pagerduty_resource",
 		"incident_routing.coverage_warning",
+		"incident_routing.observed_escalation_policy",
+		"incident_routing.observed_integration",
 		"incident_routing.observed_pagerduty_escalation_policy",
 		"incident_routing.observed_pagerduty_integration",
 		"incident_routing.observed_pagerduty_schedule",
 		"incident_routing.observed_pagerduty_service",
 		"incident_routing.observed_pagerduty_service_dependency",
+		"incident_routing.observed_schedule",
+		"incident_routing.observed_service",
+		"incident_routing.observed_service_dependency",
 	},
 })
 

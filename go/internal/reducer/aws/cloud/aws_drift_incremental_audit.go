@@ -77,7 +77,7 @@ func (h AWSCloudRuntimeDriftHandler) recordAuditCorrections(
 	diff reducercontract.ARNRecordDiff,
 ) {
 	deltaRows := FilterAddressedRowsToDiff(rows, diff)
-	deltaEval, _, _, err := evaluateAWSCloudRuntimeDriftRulePack(rules.AWSCloudRuntimeDriftRulePack(), deltaRows, intent.ScopeID)
+	deltaEval, _, _, err := evaluateAWSCloudRuntimeDriftRulePack(rules.MultiCloudRuntimeDriftRulePack(), deltaRows, intent.ScopeID)
 	if err != nil {
 		if h.Logger != nil {
 			h.Logger.LogAttrs(ctx, slog.LevelWarn, "aws drift audit reconstruction failed",

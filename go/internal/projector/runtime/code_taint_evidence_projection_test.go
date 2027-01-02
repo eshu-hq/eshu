@@ -26,6 +26,7 @@ func TestBuildProjectionQueuesBothEvidenceDomainsFromMarker(t *testing.T) {
 		FactID:        "marker-1",
 		ScopeID:       scopeValue.ScopeID,
 		GenerationID:  generation.GenerationID,
+		SchemaVersion: code.DataflowSchemaVersionV1,
 		CollectorKind: "git",
 		Payload:       map[string]any{"reason": "value-flow gate scanned the repository snapshot"},
 	}}
@@ -59,6 +60,7 @@ func TestBuildProjectionQueuesCodeTaintEvidence(t *testing.T) {
 		FactID:        "taint-fact-1",
 		ScopeID:       scopeValue.ScopeID,
 		GenerationID:  generation.GenerationID,
+		SchemaVersion: code.DataflowSchemaVersionV1,
 		CollectorKind: "git",
 		Payload:       map[string]any{"graph_kind": "code_taint_evidence", "function_uid": "func-1"},
 	}}

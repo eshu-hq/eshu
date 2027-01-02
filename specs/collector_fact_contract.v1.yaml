@@ -104,6 +104,34 @@ collectors:
           - account_id
           - region
           - warning_kind
+      cloud.dns_record:
+        required_payload_keys:
+          - provider
+          - record_type
+          - zone_id
+      cloud.relationship:
+        required_payload_keys:
+          - provider
+          - relationship_type
+          - source_resource_id
+          - target_resource_id
+      cloud.resource:
+        required_payload_keys:
+          - account_id
+          - provider
+          - resource_id
+          - resource_type
+      cloud.tag_observation:
+        required_payload_keys:
+          - provider
+          - resource_id
+          - resource_type
+          - tag_value_fingerprints
+      cloud.warning:
+        required_payload_keys:
+          - outcome
+          - provider
+          - warning_kind
       cloud_resource_vulnerability_posture:
         required_payload_keys:
           - account_id
@@ -237,6 +265,34 @@ collectors:
           - normalized_resource_id
           - resource_type
           - tag_value_fingerprints
+      cloud.dns_record:
+        required_payload_keys:
+          - provider
+          - record_type
+          - zone_id
+      cloud.relationship:
+        required_payload_keys:
+          - provider
+          - relationship_type
+          - source_resource_id
+          - target_resource_id
+      cloud.resource:
+        required_payload_keys:
+          - account_id
+          - provider
+          - resource_id
+          - resource_type
+      cloud.tag_observation:
+        required_payload_keys:
+          - provider
+          - resource_id
+          - resource_type
+          - tag_value_fingerprints
+      cloud.warning:
+        required_payload_keys:
+          - outcome
+          - provider
+          - warning_kind
 
   cicd_run:
     collector_kind: cicd_run
@@ -277,6 +333,22 @@ collectors:
   cloudflare:
     collector_kind: cloudflare
     fact_kinds:
+      cloud.dns_record:
+        required_payload_keys:
+          - provider
+          - record_type
+          - zone_id
+      cloud.resource:
+        required_payload_keys:
+          - account_id
+          - provider
+          - resource_id
+          - resource_type
+      cloud.warning:
+        required_payload_keys:
+          - outcome
+          - provider
+          - warning_kind
       cloudflare_access_app:
         required_payload_keys:
           - account_id
@@ -346,6 +418,34 @@ collectors:
   gcp:
     collector_kind: gcp
     fact_kinds:
+      cloud.dns_record:
+        required_payload_keys:
+          - provider
+          - record_type
+          - zone_id
+      cloud.relationship:
+        required_payload_keys:
+          - provider
+          - relationship_type
+          - source_resource_id
+          - target_resource_id
+      cloud.resource:
+        required_payload_keys:
+          - account_id
+          - provider
+          - resource_id
+          - resource_type
+      cloud.tag_observation:
+        required_payload_keys:
+          - provider
+          - resource_id
+          - resource_type
+          - tag_value_fingerprints
+      cloud.warning:
+        required_payload_keys:
+          - outcome
+          - provider
+          - warning_kind
       gcp_cloud_relationship:
         required_payload_keys:
           - relationship_type
@@ -379,6 +479,45 @@ collectors:
           - asset_type
           - full_resource_name
           - tag_value_fingerprints
+
+  git:
+    collector_kind: git
+    fact_kinds:
+      code_dataflow_function:
+        required_payload_keys:
+          - function_name
+          - relative_path
+          - repo_id
+      code_dataflow_scanned:
+        required_payload_keys: []
+      code_function_source:
+        required_payload_keys:
+          - function_id
+          - kind
+      code_function_summary:
+        required_payload_keys:
+          - function_id
+      code_interproc_evidence:
+        required_payload_keys:
+          - sink_function_uid
+          - source_function_uid
+      code_taint_evidence:
+        required_payload_keys:
+          - function_uid
+      content:
+        required_payload_keys: []
+      content_entity:
+        required_payload_keys: []
+      file:
+        required_payload_keys:
+          - parsed_file_data
+          - relative_path
+          - repo_id
+      repository:
+        required_payload_keys:
+          - repo_id
+      shared_followup:
+        required_payload_keys: []
 
   grafana:
     collector_kind: grafana
@@ -645,6 +784,22 @@ collectors:
           - scope_id
           - source_class
           - source_kind
+      incident_routing.observed_escalation_policy:
+        required_payload_keys:
+          - policy_id
+          - provider
+      incident_routing.observed_integration:
+        required_payload_keys:
+          - declared_match_state
+          - integration_id
+          - outcome
+          - provider
+          - provider_object_id
+          - redaction_state
+          - resource_class
+          - scope_id
+          - source_class
+          - source_kind
       incident_routing.observed_pagerduty_escalation_policy:
         required_payload_keys:
           - policy_id
@@ -678,6 +833,28 @@ collectors:
           - source_class
           - source_kind
       incident_routing.observed_pagerduty_service_dependency:
+        required_payload_keys:
+          - dependency_id
+          - dependent_service_id
+          - provider
+          - supporting_service_id
+      incident_routing.observed_schedule:
+        required_payload_keys:
+          - provider
+          - schedule_id
+      incident_routing.observed_service:
+        required_payload_keys:
+          - declared_match_state
+          - outcome
+          - provider
+          - provider_object_id
+          - redaction_state
+          - resource_class
+          - scope_id
+          - service_id
+          - source_class
+          - source_kind
+      incident_routing.observed_service_dependency:
         required_payload_keys:
           - dependency_id
           - dependent_service_id

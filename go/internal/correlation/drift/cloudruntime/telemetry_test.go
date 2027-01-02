@@ -33,7 +33,7 @@ func TestRecordEvaluationEmitsOrphanAndUnmanagedCounters(t *testing.T) {
 		},
 	}, "aws_account:123456789012:us-east-1")
 
-	evaluation, err := engine.Evaluate(rules.AWSCloudRuntimeDriftRulePack(), candidates)
+	evaluation, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), candidates)
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
@@ -91,7 +91,7 @@ func TestRecordEvaluationCountsValueComparisonInconclusiveResources(t *testing.T
 		},
 	}, "aws_account:123456789012:us-east-1")
 
-	evaluation, err := engine.Evaluate(rules.AWSCloudRuntimeDriftRulePack(), candidates)
+	evaluation, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), candidates)
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
@@ -106,7 +106,7 @@ func TestRecordEvaluationKeepsARNOutOfMetricLabels(t *testing.T) {
 
 	inst, reader := newCloudRuntimeInstruments(t)
 	arn := "arn:aws:lambda:us-east-1:123456789012:function:worker"
-	evaluation, err := engine.Evaluate(rules.AWSCloudRuntimeDriftRulePack(), BuildCandidates([]AddressedRow{{
+	evaluation, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), BuildCandidates([]AddressedRow{{
 		ARN:          arn,
 		ResourceType: "aws_lambda_function",
 		Cloud:        &ResourceRow{ARN: arn},

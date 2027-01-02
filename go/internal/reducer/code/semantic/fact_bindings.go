@@ -10,5 +10,5 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var CodeHandleBinding = contract.Bind(contract.Binding{
 	ID: "semantic/handle", FamilyID: "code",
 	ReducerDir: "go/internal/reducer/code/semantic", Symbol: "Handle",
-	Kinds: []string{"repository"},
+	Kinds: []string{"content_entity", "repository"},
 })

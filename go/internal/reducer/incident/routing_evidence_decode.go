@@ -65,6 +65,17 @@ func buildIncidentRoutingEvidenceInputs(
 	incidents := make([]IncidentRoutingIncident, 0)
 	applied := make([]IncidentRoutingAppliedEvidence, 0)
 	observed := make([]IncidentRoutingObservedEvidence, 0)
+	// During dual-emission cutover (#13821), a collector can emit both
+	// incident_routing.observed_pagerduty_service and the vendor-neutral
+	// incident_routing.observed_service mirror for the same (provider, service_id).
+	// Track each kind's seen identity so dual-emitted mirrors converge to one
+	// observed entry without hiding genuine same-kind ambiguity.
+	type observedServiceKey struct {
+		provider  string
+		serviceID string
+	}
+	seenLegacyObserved := make(map[observedServiceKey]struct{})
+	seenCanonicalObserved := make(map[observedServiceKey]struct{})
 	warnings := make([]IncidentRoutingCoverageWarning, 0)
 
 	for _, env := range raw.Facts {
@@ -122,7 +133,42 @@ func buildIncidentRoutingEvidenceInputs(
 				}
 				continue
 			}
-			observed = append(observed, incidentRoutingObservedFromDecoded(env, service))
+			item := incidentRoutingObservedFromDecoded(env, service)
+			key := observedServiceKey{
+				provider:  strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(service.Provider, "pagerduty"))),
+				serviceID: strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID))),
+			}
+			if key.serviceID != "" {
+				if _, mirrored := seenCanonicalObserved[key]; mirrored {
+					continue
+				}
+				seenLegacyObserved[key] = struct{}{}
+			}
+			observed = append(observed, item)
+		case factsincident.IncidentRoutingObservedServiceFactKind:
+			service, err := schema.DecodeIncidentRoutingObservedService(env)
+			if err != nil {
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
+				if fatal != nil {
+					return nil, nil, fatal
+				}
+				if ok {
+					quarantined = append(quarantined, q)
+				}
+				continue
+			}
+			item := incidentRoutingObservedFromDecoded(env, incidentv1.ObservedPagerDutyService(service))
+			key := observedServiceKey{
+				provider:  strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(service.Provider, "pagerduty"))),
+				serviceID: strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID))),
+			}
+			if key.serviceID != "" {
+				if _, mirrored := seenLegacyObserved[key]; mirrored {
+					continue
+				}
+				seenCanonicalObserved[key] = struct{}{}
+			}
+			observed = append(observed, item)
 		case factsincident.IncidentRoutingCoverageWarningFactKind:
 			warning, err := schema.DecodeIncidentRoutingCoverageWarning(env)
 			if err != nil {

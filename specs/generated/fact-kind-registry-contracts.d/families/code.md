@@ -11,11 +11,15 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `git-parser-core` | `eshu-hq/eshu` | `go/internal/parser` | `` | `core_owned` | `file, repository` |
+| `collector-git` | `eshu-hq/eshu-collector-git` | `.` | `` | `core_issued_grant` | `content, content_entity, file, repository, shared_followup` |
+| `git-parser-core` | `eshu-hq/eshu` | `go/internal/parser` | `` | `core_owned` | `content, content_entity, file, repository, shared_followup` |
 
 ## Kinds
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `file` | `git-parser-core` | `dependency/reducer_build_code_import_repo_intents, materialization/handle, shell/handle` | `list_repository_files` | `github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json` |
-| `repository` | `git-parser-core` | `correlation/build_package_source_decisions, dependency/reducer_build_code_import_repo_intents, materialization/handle, semantic/handle, shell/handle` | `GET /api/v0/repositories` | `github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json` |
+| `content` | `collector-git, git-parser-core` | `none (projector_only)` | `GET /api/v0/repositories` | `none (internal_exempt)` |
+| `content_entity` | `collector-git, git-parser-core` | `crossplane/satisfied_by_code, dependency/reducer_build_code_import_repo_intents, identity/containerimage_handle_code, inheritance/extract_rows_code, relationship/extract_sql_rows_code, semantic/handle` | `GET /api/v0/repositories` | `none (internal_exempt)` |
+| `file` | `collector-git, git-parser-core` | `dependency/reducer_build_code_import_repo_intents, materialization/handle, shell/handle` | `list_repository_files` | `github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json` |
+| `repository` | `collector-git, git-parser-core` | `correlation/build_package_source_decisions, dependency/reducer_build_code_import_repo_intents, materialization/handle, semantic/handle, shell/handle` | `GET /api/v0/repositories` | `github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json` |
+| `shared_followup` | `collector-git, git-parser-core` | `none (projector_only)` | `GET /api/v0/repositories` | `none (internal_exempt)` |

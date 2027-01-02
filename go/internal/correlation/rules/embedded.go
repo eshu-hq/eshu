@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 )
 
-// EmbeddedPacks holds the 14 shipped first-party correlation-pack/v1 YAML
+// EmbeddedPacks holds the 13 shipped first-party correlation-pack/v1 YAML
 // definitions embedded at build time.
 //
 //go:embed packs/*.yaml

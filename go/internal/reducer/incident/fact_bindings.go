@@ -18,5 +18,16 @@ var IncidentContextBuildIncidentRoutingEvidenceInputsBinding = contract.Bind(con
 var IncidentRoutingBuildIncidentRoutingEvidenceInputsBinding = contract.Bind(contract.Binding{
 	ID: "incident/build_routing_evidence_inputs_routing", FamilyID: "incident_routing",
 	ReducerDir: "go/internal/reducer/incident", Symbol: "buildIncidentRoutingEvidenceInputs",
-	Kinds: []string{"incident_routing.applied_pagerduty_resource", "incident_routing.coverage_warning", "incident_routing.observed_pagerduty_service"},
+	Kinds: []string{
+		"incident_routing.applied_pagerduty_resource",
+		"incident_routing.coverage_warning",
+		"incident_routing.observed_escalation_policy",
+		"incident_routing.observed_pagerduty_escalation_policy",
+		"incident_routing.observed_pagerduty_schedule",
+		"incident_routing.observed_pagerduty_service",
+		"incident_routing.observed_pagerduty_service_dependency",
+		"incident_routing.observed_schedule",
+		"incident_routing.observed_service",
+		"incident_routing.observed_service_dependency",
+	},
 })

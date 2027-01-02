@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/container/image/identity
 symbol: Handle
 kinds:
     - gcp_image_reference
-declaration: go/internal/reducer/container/image/identity/fact_bindings.go:34
+declaration: go/internal/reducer/container/image/identity/fact_bindings.go:42

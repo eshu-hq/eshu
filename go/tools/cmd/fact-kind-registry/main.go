@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
@@ -466,8 +467,10 @@ func liveFamilies() []liveFamily {
 		{"aws_ssm_host", cloud.SSMHostFactKinds, cloud.SSMHostSchemaVersion},
 		{"azure", cloud.AzureFactKinds, cloud.AzureSchemaVersion},
 		{"ci_cd_run", facts.CICDRunFactKinds, facts.CICDRunSchemaVersion},
+		{"cloud", cloud.FactKinds, cloud.SchemaVersion},
 		{"cloud_security_finding", cloud.SecurityFindingFactKinds, cloud.SecurityFindingSchemaVersion},
 		{"cloudflare", cloud.CloudflareFactKinds, cloud.CloudflareSchemaVersion},
+		{"code_dataflow", code.DataflowFactKinds, code.DataflowSchemaVersion},
 		{"codeowners", facts.CodeownersFactKinds, facts.CodeownersSchemaVersion},
 		{"documentation", docs.FactKinds, docs.SchemaVersion},
 		{"ec2_instance_posture", cloud.EC2InstancePostureFactKinds, cloud.EC2InstancePostureSchemaVersion},

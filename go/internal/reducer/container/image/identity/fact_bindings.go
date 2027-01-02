@@ -29,6 +29,14 @@ var CICDRunHandleBinding = contract.Bind(contract.Binding{
 	Kinds: []string{"ci.artifact", "ci.run", "ci.workflow_image_evidence"},
 })
 
+// CodeHandleBinding declares this package's verified reducer consumption of
+// content_entity facts (#13821). Build-time metadata only.
+var CodeHandleBinding = contract.Bind(contract.Binding{
+	ID: "identity/containerimage_handle_code", FamilyID: "code",
+	ReducerDir: "go/internal/reducer/container/image/identity", Symbol: "Handle",
+	Kinds: []string{"content_entity"},
+})
+
 // GCPHandleBinding declares this package's verified reducer consumption of
 // gcp kinds (issue #6629). Build-time metadata only.
 var GCPHandleBinding = contract.Bind(contract.Binding{

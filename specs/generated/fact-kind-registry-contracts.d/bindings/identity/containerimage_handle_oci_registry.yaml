@@ -8,4 +8,4 @@ kinds:
     - oci_registry.image_manifest
     - oci_registry.image_tag_observation
     - oci_registry.warning
-declaration: go/internal/reducer/container/image/identity/fact_bindings.go:42
+declaration: go/internal/reducer/container/image/identity/fact_bindings.go:50

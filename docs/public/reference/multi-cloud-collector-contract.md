@@ -116,22 +116,31 @@ secret values, private payloads, or data-plane records.
 
 ## Fact Family Shape
 
-Initial GCP and Azure implementation should use provider-specific source fact
-kinds, then let reducers admit shared cloud identity. Do not introduce one
-catch-all `cloud_resource` source fact unless the schema PR deliberately
-migrates AWS, GCP, and Azure together.
+Initial GCP and Azure implementation used provider-specific source fact kinds
+(`aws_*`, `azure_*`, `gcp_*`, `cloudflare_*`) while reducers admitted shared
+cloud identity. Starting with `eshu-sdk/factschema@v0.5.0`, core also
+registers the canonical provider-neutral P0 `cloud.*` family (`cloud.resource`,
+`cloud.relationship`, `cloud.dns_record`, `cloud.tag_observation`,
+`cloud.warning`) so collectors can dual-emit canonical shapes and share
+provider-neutral `correlation-pack/v1` packs across AWS, GCP, Azure, and
+Cloudflare without breaking legacy consumers. Tool-native families
+(`kubernetes_live.*`, `terraform_state.*`, `vault_*`, and Cloudflare
+WAF/tunnel/access posture kinds) remain explicitly domain-specific.
 
-Provider fact families should cover:
+| Canonical kind (`cloud.*`) | Legacy provider kinds | Reducer ownership |
+| --- | --- | --- |
+| `cloud.resource` | `aws_resource`, `azure_cloud_resource`, `gcp_cloud_resource` | Canonical `CloudResource` identity and graph nodes. |
+| `cloud.relationship` | `aws_relationship`, `azure_cloud_relationship`, `gcp_cloud_relationship` | Canonical graph edges after endpoint resolution. |
+| `cloud.dns_record` | `aws_dns_record`, `azure_dns_record`, `gcp_dns_record`, `cloudflare_dns_record` | Shared `dns_record_materialization` graph and read model. |
+| `cloud.tag_observation` | `aws_tag_observation`, `azure_tag_observation`, `gcp_tag_observation` | Redaction-safe fingerprinted tag evidence. |
+| `cloud.warning` | `aws_warning`, `azure_collection_warning`, `gcp_collection_warning`, `cloudflare_collection_warning` | Status, readiness, and operator diagnostics. |
 
-| Source evidence | GCP example | Azure example | Reducer ownership |
-| --- | --- | --- | --- |
-| Resource inventory | `gcp_cloud_resource` | `azure_cloud_resource` | Canonical `CloudResource` identity and graph nodes. |
-| Relationship evidence | `gcp_cloud_relationship` | `azure_cloud_relationship` | Canonical graph edges after endpoint resolution. |
-| Tags and labels | `gcp_tag_observation` | `azure_tag_observation` | Shared tag taxonomy and source precedence. |
-| Identity or policy metadata | `gcp_iam_policy_observation` | `azure_identity_observation` | IAM/security graph projection after provider-specific gates. |
-| DNS metadata | `gcp_dns_record` | `azure_dns_record` | DNS graph or read-model projection when supported. |
-| Image/runtime references | `gcp_image_reference` | `azure_image_reference` | Image identity and deployment correlation. |
-| Coverage warnings | `gcp_collection_warning` | `azure_collection_warning` | Status, readiness, and operator diagnostics. |
+Provider-specific extensions (`aws_image_reference`, `azure_image_reference`,
+`gcp_image_reference`, IAM, and resource posture) remain on their existing
+families until P2 schema alignment (`cloud.image_reference`, `iam.*`,
+`cloud.posture`) lands; see the internal design record
+`docs/internal/design/13821-canonical-cloud-and-incident-schema-alignment.md`
+for the dual-emission deprecation timeline and P2 roadmap.
 
 Each payload must include provider, raw identity, normalized identity, source
 timestamps, redaction policy version, and a provider-specific extension object

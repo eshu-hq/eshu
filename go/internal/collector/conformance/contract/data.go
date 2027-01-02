@@ -23,6 +23,11 @@ var AWSContract = CollectorContract{
 		{Kind: "aws_ssm_host_platform", RequiredPayloadKeys: []string{"account_id", "instance_id", "observation_time", "partition", "region", "resource_type", "source_type"}},
 		{Kind: "aws_tag_observation", RequiredPayloadKeys: []string{}},
 		{Kind: "aws_warning", RequiredPayloadKeys: []string{"account_id", "region", "warning_kind"}},
+		{Kind: "cloud.dns_record", RequiredPayloadKeys: []string{"provider", "record_type", "zone_id"}},
+		{Kind: "cloud.relationship", RequiredPayloadKeys: []string{"provider", "relationship_type", "source_resource_id", "target_resource_id"}},
+		{Kind: "cloud.resource", RequiredPayloadKeys: []string{"account_id", "provider", "resource_id", "resource_type"}},
+		{Kind: "cloud.tag_observation", RequiredPayloadKeys: []string{"provider", "resource_id", "resource_type", "tag_value_fingerprints"}},
+		{Kind: "cloud.warning", RequiredPayloadKeys: []string{"outcome", "provider", "warning_kind"}},
 		{Kind: "cloud_resource_vulnerability_posture", RequiredPayloadKeys: []string{"account_id", "critical_count", "critical_with_exploit_and_fix_count", "fix_app_dep", "fix_kernel_reboot", "fix_os_update", "high_count", "informational_count", "low_count", "medium_count", "no_fix_yet", "provider", "public_exploit_count", "region", "resource_id", "resource_type", "scan_status", "source_service", "total_findings_count"}},
 		{Kind: "cloud_security_finding", RequiredPayloadKeys: []string{"account_id", "dedup_key", "finding_id", "finding_type", "provider", "record_state", "region", "severity_label", "source_service"}},
 		{Kind: "cloud_trusted_advisor_check", RequiredPayloadKeys: []string{"account_id", "check_id", "dedup_key", "error_count", "name", "ok_count", "provider", "source", "status", "suppressed_count", "warning_count"}},
@@ -46,6 +51,11 @@ var AzureContract = CollectorContract{
 		{Kind: "azure_image_reference", RequiredPayloadKeys: []string{"owning_arm_resource_id", "owning_normalized_id", "owning_resource_type", "tag_digest_confidence"}},
 		{Kind: "azure_resource_change", RequiredPayloadKeys: []string{"change_time", "change_type", "target_arm_resource_id", "target_normalized_id", "target_resource_type"}},
 		{Kind: "azure_tag_observation", RequiredPayloadKeys: []string{"arm_resource_id", "normalized_resource_id", "resource_type", "tag_value_fingerprints"}},
+		{Kind: "cloud.dns_record", RequiredPayloadKeys: []string{"provider", "record_type", "zone_id"}},
+		{Kind: "cloud.relationship", RequiredPayloadKeys: []string{"provider", "relationship_type", "source_resource_id", "target_resource_id"}},
+		{Kind: "cloud.resource", RequiredPayloadKeys: []string{"account_id", "provider", "resource_id", "resource_type"}},
+		{Kind: "cloud.tag_observation", RequiredPayloadKeys: []string{"provider", "resource_id", "resource_type", "tag_value_fingerprints"}},
+		{Kind: "cloud.warning", RequiredPayloadKeys: []string{"outcome", "provider", "warning_kind"}},
 	},
 }
 
@@ -69,6 +79,9 @@ var Cicd_runContract = CollectorContract{
 var CloudflareContract = CollectorContract{
 	CollectorKind: "cloudflare",
 	FactKinds: []FactKindShape{
+		{Kind: "cloud.dns_record", RequiredPayloadKeys: []string{"provider", "record_type", "zone_id"}},
+		{Kind: "cloud.resource", RequiredPayloadKeys: []string{"account_id", "provider", "resource_id", "resource_type"}},
+		{Kind: "cloud.warning", RequiredPayloadKeys: []string{"outcome", "provider", "warning_kind"}},
 		{Kind: "cloudflare_access_app", RequiredPayloadKeys: []string{"account_id", "app_id", "app_type", "name"}},
 		{Kind: "cloudflare_collection_warning", RequiredPayloadKeys: []string{"account_id", "outcome", "warning_kind"}},
 		{Kind: "cloudflare_dns_record", RequiredPayloadKeys: []string{"account_id", "normalized_record_name", "proxied", "record_id", "record_name", "record_type", "zone_id"}},
@@ -93,6 +106,11 @@ var Document_importContract = CollectorContract{
 var GcpContract = CollectorContract{
 	CollectorKind: "gcp",
 	FactKinds: []FactKindShape{
+		{Kind: "cloud.dns_record", RequiredPayloadKeys: []string{"provider", "record_type", "zone_id"}},
+		{Kind: "cloud.relationship", RequiredPayloadKeys: []string{"provider", "relationship_type", "source_resource_id", "target_resource_id"}},
+		{Kind: "cloud.resource", RequiredPayloadKeys: []string{"account_id", "provider", "resource_id", "resource_type"}},
+		{Kind: "cloud.tag_observation", RequiredPayloadKeys: []string{"provider", "resource_id", "resource_type", "tag_value_fingerprints"}},
+		{Kind: "cloud.warning", RequiredPayloadKeys: []string{"outcome", "provider", "warning_kind"}},
 		{Kind: "gcp_cloud_relationship", RequiredPayloadKeys: []string{"relationship_type", "source_full_resource_name", "target_full_resource_name"}},
 		{Kind: "gcp_cloud_resource", RequiredPayloadKeys: []string{"asset_type", "full_resource_name"}},
 		{Kind: "gcp_collection_warning", RequiredPayloadKeys: []string{"outcome", "warning_kind"}},
@@ -100,6 +118,24 @@ var GcpContract = CollectorContract{
 		{Kind: "gcp_iam_policy_observation", RequiredPayloadKeys: []string{"asset_type", "full_resource_name", "members", "role"}},
 		{Kind: "gcp_image_reference", RequiredPayloadKeys: []string{"owning_full_resource_name", "tag_digest_confidence"}},
 		{Kind: "gcp_tag_observation", RequiredPayloadKeys: []string{"asset_type", "full_resource_name", "tag_value_fingerprints"}},
+	},
+}
+
+// GitContract is the fact-shape contract for the "git" collector.
+var GitContract = CollectorContract{
+	CollectorKind: "git",
+	FactKinds: []FactKindShape{
+		{Kind: "code_dataflow_function", RequiredPayloadKeys: []string{"function_name", "relative_path", "repo_id"}},
+		{Kind: "code_dataflow_scanned", RequiredPayloadKeys: []string{}},
+		{Kind: "code_function_source", RequiredPayloadKeys: []string{"function_id", "kind"}},
+		{Kind: "code_function_summary", RequiredPayloadKeys: []string{"function_id"}},
+		{Kind: "code_interproc_evidence", RequiredPayloadKeys: []string{"sink_function_uid", "source_function_uid"}},
+		{Kind: "code_taint_evidence", RequiredPayloadKeys: []string{"function_uid"}},
+		{Kind: "content", RequiredPayloadKeys: []string{}},
+		{Kind: "content_entity", RequiredPayloadKeys: []string{}},
+		{Kind: "file", RequiredPayloadKeys: []string{"parsed_file_data", "relative_path", "repo_id"}},
+		{Kind: "repository", RequiredPayloadKeys: []string{"repo_id"}},
+		{Kind: "shared_followup", RequiredPayloadKeys: []string{}},
 	},
 }
 
@@ -216,11 +252,16 @@ var PagerdutyContract = CollectorContract{
 		{Kind: "incident.lifecycle_event", RequiredPayloadKeys: []string{"provider", "provider_event_id", "provider_incident_id"}},
 		{Kind: "incident.record", RequiredPayloadKeys: []string{"provider", "provider_incident_id"}},
 		{Kind: "incident_routing.coverage_warning", RequiredPayloadKeys: []string{"declared_match_state", "outcome", "reason", "redaction_state", "scope_id", "source_class", "source_kind"}},
+		{Kind: "incident_routing.observed_escalation_policy", RequiredPayloadKeys: []string{"policy_id", "provider"}},
+		{Kind: "incident_routing.observed_integration", RequiredPayloadKeys: []string{"declared_match_state", "integration_id", "outcome", "provider", "provider_object_id", "redaction_state", "resource_class", "scope_id", "source_class", "source_kind"}},
 		{Kind: "incident_routing.observed_pagerduty_escalation_policy", RequiredPayloadKeys: []string{"policy_id", "provider"}},
 		{Kind: "incident_routing.observed_pagerduty_integration", RequiredPayloadKeys: []string{"declared_match_state", "integration_id", "outcome", "provider", "provider_object_id", "redaction_state", "resource_class", "scope_id", "source_class", "source_kind"}},
 		{Kind: "incident_routing.observed_pagerduty_schedule", RequiredPayloadKeys: []string{"provider", "schedule_id"}},
 		{Kind: "incident_routing.observed_pagerduty_service", RequiredPayloadKeys: []string{"declared_match_state", "outcome", "provider", "provider_object_id", "redaction_state", "resource_class", "scope_id", "service_id", "source_class", "source_kind"}},
 		{Kind: "incident_routing.observed_pagerduty_service_dependency", RequiredPayloadKeys: []string{"dependency_id", "dependent_service_id", "provider", "supporting_service_id"}},
+		{Kind: "incident_routing.observed_schedule", RequiredPayloadKeys: []string{"provider", "schedule_id"}},
+		{Kind: "incident_routing.observed_service", RequiredPayloadKeys: []string{"declared_match_state", "outcome", "provider", "provider_object_id", "redaction_state", "resource_class", "scope_id", "service_id", "source_class", "source_kind"}},
+		{Kind: "incident_routing.observed_service_dependency", RequiredPayloadKeys: []string{"dependency_id", "dependent_service_id", "provider", "supporting_service_id"}},
 	},
 }
 
@@ -324,6 +365,7 @@ func Contracts() []CollectorContract {
 		CloudflareContract,
 		Document_importContract,
 		GcpContract,
+		GitContract,
 		GrafanaContract,
 		JiraContract,
 		Kubernetes_liveContract,
