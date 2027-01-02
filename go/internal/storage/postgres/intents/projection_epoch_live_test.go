@@ -373,13 +373,19 @@ func TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive(t *testing.T
 	var wg sync.WaitGroup
 	var reopenedByPasses [2]int
 
-	// Two concurrent stale-epoch reopeners.
+	passNows := [2]time.Time{
+		now.Add(1 * time.Millisecond),
+		now.Add(2 * time.Millisecond),
+	}
+
+	// Two concurrent stale-epoch reopeners with distinct reopened_at stamps so
+	// the post-run query distinguishes each pass's per-unit count directly.
 	for pass := range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
-			reopened, _, err := store.ReopenStaleEpochIntents(ctx, "repo_dependency", 1, 16, now)
+			reopened, _, err := store.ReopenStaleEpochIntents(ctx, "repo_dependency", 1, 16, passNows[pass])
 			if err != nil {
 				errCh <- fmt.Errorf("concurrent reopen: %w", err)
 				return
@@ -427,25 +433,25 @@ func TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive(t *testing.T
 		if reopened > 16 {
 			t.Fatalf("pass %d reopened = %d, want <= limit 16", pass, reopened)
 		}
-	}
-	var reopenedRows, maxReopenedPerUnit int
-	if err := db.QueryRowContext(ctx, `
-		SELECT COALESCE(sum(cnt), 0), COALESCE(max(cnt), 0)
-		FROM (
-			SELECT acceptance_unit_id, count(*) AS cnt
-			FROM shared_projection_intents
-			WHERE intent_id LIKE 'epoch13670-conc-%'
-			  AND reopened_at = $1
-			GROUP BY acceptance_unit_id
-		) AS per_unit
-	`, now).Scan(&reopenedRows, &maxReopenedPerUnit); err != nil {
-		t.Fatalf("query reopened rows per unit: %v", err)
-	}
-	if want := reopenedByPasses[0] + reopenedByPasses[1]; reopenedRows != want {
-		t.Fatalf("rows stamped reopened_at = %d, want %d (sum of per-pass reopen counts)", reopenedRows, want)
-	}
-	if maxReopenedPerUnit > len(reopenedByPasses) {
-		t.Fatalf("maxReopenedPerUnit = %d, want <= %d (at most one row per unit per pass)", maxReopenedPerUnit, len(reopenedByPasses))
+		var passRows, maxPerUnitInPass int
+		if err := db.QueryRowContext(ctx, `
+			SELECT COALESCE(sum(cnt), 0), COALESCE(max(cnt), 0)
+			FROM (
+				SELECT acceptance_unit_id, count(*) AS cnt
+				FROM shared_projection_intents
+				WHERE intent_id LIKE 'epoch13670-conc-%'
+				  AND reopened_at = $1
+				GROUP BY acceptance_unit_id, reopened_at
+			) AS per_unit
+		`, passNows[pass]).Scan(&passRows, &maxPerUnitInPass); err != nil {
+			t.Fatalf("query pass %d reopened rows per unit: %v", pass, err)
+		}
+		if passRows != reopened {
+			t.Fatalf("pass %d rows stamped reopened_at = %d, want %d", pass, passRows, reopened)
+		}
+		if maxPerUnitInPass > 1 {
+			t.Fatalf("pass %d maxPerUnitInPass = %d, want <= 1 (at most one row per unit per pass)", pass, maxPerUnitInPass)
+		}
 	}
 
 	// Finish draining all rows at epoch 1 and verify full convergence to (0, 0).
