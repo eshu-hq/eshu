@@ -39,7 +39,7 @@ type rulePackReconcileQueue interface {
 		context.Context,
 		projectorcontract.ReducerIntent[reducercontract.Domain],
 		telemetry.RequeueReason,
-	) (bool, int, error)
+	) (bool, int, bool, error)
 }
 
 type rulePackEdgeRetracter interface {
@@ -61,12 +61,13 @@ type rulePackRetracter struct {
 }
 
 type rulePackReconcileSummary struct {
-	Added     int
-	Changed   int
-	Retired   int
-	Reopened  int
-	Enqueued  int
-	Retracted int
+	Added           int
+	Changed         int
+	Retired         int
+	Reopened        int
+	Enqueued        int
+	SkippedTerminal int
+	Retracted       int
 }
 
 func reconcileStartupRulePacks(
@@ -196,15 +197,16 @@ func reconcileRulePackRegistry(
 
 		needsReproject := !exists || prev.Status != pgrulepack.StatusActive || prev.PackDigest != desired.PackDigest
 		if needsReproject {
-			inputKinds := packInputFactKinds(cp)
-			reopened, enqueued, reprojErr := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, func() ([]pgrulepack.ActiveScope, error) {
-				return loadActiveScopesForKinds(inputKinds)
-			})
+			triggerKinds := reprojectTriggerFactKinds(cp)
+			reopened, enqueued, skipped, reprojErr := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, func() ([]pgrulepack.ActiveScope, error) {
+				return loadActiveScopesForKinds(triggerKinds)
+			}, logger)
 			if reprojErr != nil {
 				return summary, reprojErr
 			}
 			summary.Reopened += reopened
 			summary.Enqueued += enqueued
+			summary.SkippedTerminal += skipped
 		}
 
 		if err := store.UpsertActive(ctx, desired); err != nil {
@@ -227,6 +229,7 @@ func reconcileRulePackRegistry(
 			slog.Int("retired", summary.Retired),
 			slog.Int("reopened", summary.Reopened),
 			slog.Int("enqueued", summary.Enqueued),
+			slog.Int("skipped_terminal", summary.SkippedTerminal),
 			slog.Int("retracted", summary.Retracted),
 		)
 	}
@@ -320,13 +323,14 @@ func reprojectRulePackForActiveScopes(
 	packName string,
 	queue rulePackReconcileQueue,
 	loadActiveScopes func() ([]pgrulepack.ActiveScope, error),
-) (reopenedCount, enqueuedCount int, err error) {
+	logger *slog.Logger,
+) (reopenedCount, enqueuedCount, skippedCount int, err error) {
 	if queue == nil {
-		return 0, 0, fmt.Errorf("reconcile rule pack %q: reducer queue is required", packName)
+		return 0, 0, 0, fmt.Errorf("reconcile rule pack %q: reducer queue is required", packName)
 	}
 	scopes, err := loadActiveScopes()
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	for _, scope := range scopes {
 		intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
@@ -337,20 +341,60 @@ func reprojectRulePackForActiveScopes(
 			Reason:       "rule_pack_registry_reconcile",
 			SourceSystem: "rule_pack_registry",
 		}
-		reopened, enqueued, replayErr := queue.ScheduleRulePackReplay(
+		reopened, enqueued, skipped, replayErr := queue.ScheduleRulePackReplay(
 			ctx,
 			intent,
 			telemetry.RequeueReasonMaintenanceReopen,
 		)
 		if replayErr != nil {
-			return reopenedCount, enqueuedCount, fmt.Errorf("schedule rule pack %q domain %s for scope %s: %w", packName, cp.Domain, scope.ScopeID, replayErr)
+			return reopenedCount, enqueuedCount, skippedCount, fmt.Errorf("schedule rule pack %q domain %s for scope %s: %w", packName, cp.Domain, scope.ScopeID, replayErr)
 		}
 		if reopened {
 			reopenedCount++
 		}
 		enqueuedCount += enqueued
+		if skipped {
+			skippedCount++
+			if logger != nil {
+				logger.WarnContext(
+					ctx,
+					"rule_pack_reconcile_skipped_terminal_work_item",
+					slog.String("rule_pack", packName),
+					slog.String("domain", string(cp.Domain)),
+					slog.String("scope_id", scope.ScopeID),
+					slog.String("generation_id", scope.ActiveGenerationID),
+				)
+			}
+		}
 	}
-	return reopenedCount, enqueuedCount, nil
+	return reopenedCount, enqueuedCount, skippedCount, nil
+}
+
+// reprojectTriggerFactKinds returns the exact projector trigger fact kind(s)
+// for cp so startup reprojection never enqueues non-matching scopes whose
+// readiness phase will never publish (for example, non-EC2 AWS scopes carrying
+// generic aws_resource facts must never be enqueued for EC2 packs gated on
+// ec2_instance_node_materialization).
+func reprojectTriggerFactKinds(cp rulepack.CompiledPack) []string {
+	switch cp.Domain {
+	case reducercontract.DomainEC2InstanceIdentityMaterialization,
+		reducercontract.DomainEC2UsesProfileMaterialization,
+		reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization:
+		return []string{"ec2_instance_posture"}
+	case reducercontract.DomainIAMCanAssumeMaterialization:
+		return []string{"aws_iam_permission"}
+	case reducercontract.DomainRDSPostureMaterialization:
+		return []string{"rds_instance_posture"}
+	case reducercontract.DomainS3InternetExposureMaterialization:
+		return []string{"s3_bucket_posture"}
+	case reducercontract.DomainS3ExternalPrincipalGrantMaterialization:
+		return []string{"s3_external_principal_grant"}
+	case reducercontract.DomainSecurityGroupCidrMaterialization,
+		reducercontract.DomainSecurityGroupRuleMaterialization:
+		return []string{"aws_security_group_rule"}
+	default:
+		return packInputFactKinds(cp)
+	}
 }
 
 // reconcileEntityKey returns the canonical acceptance-unit EntityKey the

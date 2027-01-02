@@ -4,9 +4,12 @@
 package reducer
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,5 +278,102 @@ func TestReconcileRulePackRegistryPackRenameSharingDomainRetiresBeforeUpsert(t *
 	}
 	if !slices.Equal(store.eventLog, wantOrder) {
 		t.Fatalf("rename event order = %v, want %v", store.eventLog, wantOrder)
+	}
+}
+
+func TestReconcileRulePackRegistryEC2PacksSkipNonEC2AWSResourceScopes(t *testing.T) {
+	t.Parallel()
+
+	packs, err := rulepack.LoadEmbedded(bundled.FS)
+	if err != nil {
+		t.Fatalf("rulepack.LoadEmbedded(bundled.FS) error = %v", err)
+	}
+	ec2Domains := map[reducercontract.Domain]bool{
+		reducercontract.DomainEC2InstanceIdentityMaterialization:      true,
+		reducercontract.DomainEC2UsesProfileMaterialization:           true,
+		reducercontract.DomainEC2BlockDeviceKMSPostureMaterialization: true,
+	}
+	var ec2Packs []rulepack.CompiledPack
+	for _, cp := range packs {
+		if ec2Domains[cp.Domain] {
+			ec2Packs = append(ec2Packs, cp)
+		}
+	}
+	if len(ec2Packs) != 3 {
+		t.Fatalf("loaded %d EC2 packs, want 3", len(ec2Packs))
+	}
+
+	now := time.Date(2026, time.April, 15, 22, 0, 0, 0, time.UTC)
+	store := &fakeRulePackRegistryStore{
+		scopesByFactKind: map[string][]pgrulepack.ActiveScope{
+			"aws_resource":         {{ScopeID: "aws:111122223333:us-east-1:lambda", ActiveGenerationID: "gen-lambda"}},
+			"aws_relationship":     {{ScopeID: "aws:111122223333:us-east-1:s3", ActiveGenerationID: "gen-s3"}},
+			"ec2_instance_posture": {{ScopeID: "aws:111122223333:us-east-1:ec2", ActiveGenerationID: "gen-ec2"}},
+		},
+	}
+	queue := &fakeReconcileQueue{}
+	rec := &recordingRetracter{eventLog: &store.eventLog}
+
+	summary, err := reconcileRulePackRegistry(
+		context.Background(),
+		ec2Packs,
+		nil,
+		store,
+		queue,
+		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
+		now,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("reconcileRulePackRegistry(ec2) error = %v", err)
+	}
+	if summary.Added != 3 || summary.Enqueued != 3 {
+		t.Fatalf("summary = %+v, want Added=3 Enqueued=3 (ec2 scope only)", summary)
+	}
+	for _, intent := range queue.enqueued {
+		if intent.ScopeID != "aws:111122223333:us-east-1:ec2" {
+			t.Fatalf("EC2 pack %s enqueued non-EC2 scope %q", intent.Domain, intent.ScopeID)
+		}
+	}
+}
+
+func TestReconcileRulePackRegistryLogsAndCountsSkippedTerminalWorkItems(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.April, 15, 23, 0, 0, 0, time.UTC)
+	cp := testCompiledPack("pack_term", "1.0.0", "sha256:t1", rulepack.SourceExternal)
+	store := &fakeRulePackRegistryStore{
+		activeScopes: []pgrulepack.ActiveScope{
+			{ScopeID: "scope-dead", ActiveGenerationID: "gen-1"},
+		},
+	}
+	queue := &fakeReconcileQueue{
+		skippedTerminal: map[string]bool{
+			"scope-dead|gen-1|pack_term_domain": true,
+		},
+	}
+	rec := &recordingRetracter{eventLog: &store.eventLog}
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	summary, err := reconcileRulePackRegistry(
+		context.Background(),
+		[]rulepack.CompiledPack{cp},
+		nil,
+		store,
+		queue,
+		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
+		now,
+		logger,
+	)
+	if err != nil {
+		t.Fatalf("reconcileRulePackRegistry(terminal) error = %v", err)
+	}
+	if summary.SkippedTerminal != 1 || summary.Reopened != 0 || summary.Enqueued != 0 {
+		t.Fatalf("summary = %+v, want SkippedTerminal=1", summary)
+	}
+	if !strings.Contains(logBuf.String(), "rule_pack_reconcile_skipped_terminal_work_item") ||
+		!strings.Contains(logBuf.String(), "skipped_terminal=1") {
+		t.Fatalf("expected structured terminal-skip warning log, got:\n%s", logBuf.String())
 	}
 }

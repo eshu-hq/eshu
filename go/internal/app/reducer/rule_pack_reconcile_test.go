@@ -113,20 +113,21 @@ type replayCall struct {
 }
 
 type fakeReconcileQueue struct {
-	replayResults map[string]bool // key: scopeID|generationID|domain
-	replays       []replayCall
-	enqueued      []projectorcontract.ReducerIntent[reducercontract.Domain]
-	eventLog      *[]string
-	failOnScope   string
-	replayErr     error
-	enqueueErr    error
+	replayResults   map[string]bool // key: scopeID|generationID|domain
+	skippedTerminal map[string]bool // key: scopeID|generationID|domain
+	replays         []replayCall
+	enqueued        []projectorcontract.ReducerIntent[reducercontract.Domain]
+	eventLog        *[]string
+	failOnScope     string
+	replayErr       error
+	enqueueErr      error
 }
 
 func (f *fakeReconcileQueue) ScheduleRulePackReplay(
 	_ context.Context,
 	intent projectorcontract.ReducerIntent[reducercontract.Domain],
 	reason telemetry.RequeueReason,
-) (bool, int, error) {
+) (bool, int, bool, error) {
 	f.replays = append(f.replays, replayCall{
 		scopeID:      intent.ScopeID,
 		generationID: intent.GenerationID,
@@ -138,19 +139,23 @@ func (f *fakeReconcileQueue) ScheduleRulePackReplay(
 		*f.eventLog = append(*f.eventLog, "schedule:"+string(intent.Domain)+":"+intent.ScopeID)
 	}
 	if f.failOnScope != "" && intent.ScopeID == f.failOnScope {
-		return false, 0, f.replayErr
+		return false, 0, false, f.replayErr
 	}
 	if f.replayErr != nil && f.failOnScope == "" {
-		return false, 0, f.replayErr
+		return false, 0, false, f.replayErr
 	}
-	if f.replayResults[intent.ScopeID+"|"+intent.GenerationID+"|"+string(intent.Domain)] {
-		return true, 0, nil
+	key := intent.ScopeID + "|" + intent.GenerationID + "|" + string(intent.Domain)
+	if f.skippedTerminal[key] {
+		return false, 0, true, nil
+	}
+	if f.replayResults[key] {
+		return true, 0, false, nil
 	}
 	if f.enqueueErr != nil {
-		return false, 0, f.enqueueErr
+		return false, 0, false, f.enqueueErr
 	}
 	f.enqueued = append(f.enqueued, intent)
-	return false, 1, nil
+	return false, 1, false, nil
 }
 
 type recordingRetracter struct {

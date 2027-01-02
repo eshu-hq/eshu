@@ -18,8 +18,9 @@ scope/generation discovery for reducer startup reconciliation.
 ## Dependencies
 
 Depends only on `go/internal/storage/postgres/db`,
-`go/internal/storage/postgres/array`, and the Go standard library. Never
-imports parent `storage/postgres`.
+`go/internal/storage/postgres/array`,
+`go/internal/storage/postgres/internal/pgshared`, and the Go standard library.
+Never imports parent `storage/postgres`.
 
 ## Telemetry
 

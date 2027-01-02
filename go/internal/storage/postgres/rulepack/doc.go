@@ -10,6 +10,7 @@
 // longer on disk and the bounded pack metadata ([PackMetadata]) served by
 // read-only API detail endpoints.
 //
-// This package is a storage leaf: it depends on [db], [array], and standard
-// library packages only, and never embeds table DDL (owned by migration 033).
+// This package is a storage leaf: it depends on [db], [array],
+// internal/pgshared, and standard library packages only, and never embeds
+// table DDL (owned by migration 033).
 package rulepack

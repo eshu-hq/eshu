@@ -103,12 +103,12 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 		q := NewReducerQueue(fake, "owner-1", time.Minute)
 		q.Now = func() time.Time { return fixedNow }
 
-		reopened, enqueued, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
+		reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
 		if err != nil {
 			t.Fatalf("ScheduleRulePackReplay() error = %v", err)
 		}
-		if !reopened || enqueued != 0 {
-			t.Fatalf("got (reopened=%v, enqueued=%d), want (true, 0)", reopened, enqueued)
+		if !reopened || enqueued != 0 || skipped {
+			t.Fatalf("got (reopened=%v, enqueued=%d, skipped=%v), want (true, 0, false)", reopened, enqueued, skipped)
 		}
 		if len(fake.queries) != 1 ||
 			!strings.Contains(fake.queries[0], "cross_scope_replay_required = CASE") ||
@@ -125,12 +125,12 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 		q := NewReducerQueue(fake, "owner-1", time.Minute)
 		q.Now = func() time.Time { return fixedNow }
 
-		reopened, enqueued, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
+		reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
 		if err != nil {
 			t.Fatalf("ScheduleRulePackReplay() error = %v", err)
 		}
-		if reopened || enqueued != 0 || fake.execIdx != 0 {
-			t.Fatalf("got (reopened=%v, enqueued=%d, execs=%d), want (false, 0, 0)", reopened, enqueued, fake.execIdx)
+		if reopened || enqueued != 0 || skipped || fake.execIdx != 0 {
+			t.Fatalf("got (reopened=%v, enqueued=%d, skipped=%v, execs=%d), want (false, 0, false, 0)", reopened, enqueued, skipped, fake.execIdx)
 		}
 	})
 
@@ -142,12 +142,12 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 		q := NewReducerQueue(fake, "owner-1", time.Minute)
 		q.Now = func() time.Time { return fixedNow }
 
-		reopened, enqueued, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
+		reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
 		if err != nil {
 			t.Fatalf("ScheduleRulePackReplay() error = %v", err)
 		}
-		if reopened || enqueued != 1 {
-			t.Fatalf("got (reopened=%v, enqueued=%d), want (false, 1)", reopened, enqueued)
+		if reopened || enqueued != 1 || skipped {
+			t.Fatalf("got (reopened=%v, enqueued=%d, skipped=%v), want (false, 1, false)", reopened, enqueued, skipped)
 		}
 	})
 
@@ -161,20 +161,37 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 		q := NewReducerQueue(fake, "owner-1", time.Minute)
 		q.Now = func() time.Time { return fixedNow }
 
-		reopened, enqueued, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
+		reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
 		if err != nil {
 			t.Fatalf("ScheduleRulePackReplay(conflict) error = %v", err)
 		}
-		if !reopened || enqueued != 0 || len(fake.queries) != 3 {
-			t.Fatalf("got (reopened=%v, enqueued=%d, queries=%d), want (true, 0, 3)", reopened, enqueued, len(fake.queries))
+		if !reopened || enqueued != 0 || skipped || len(fake.queries) != 3 {
+			t.Fatalf("got (reopened=%v, enqueued=%d, skipped=%v, queries=%d), want (true, 0, false, 3)", reopened, enqueued, skipped, len(fake.queries))
+		}
+	})
+
+	t.Run("terminal dead_letter/failed/superseded row reports skipped=true without reviving", func(t *testing.T) {
+		fake := &rulePackReplayFakeDB{
+			queryResps:  []db.Rows{&boolRows{}, &boolRows{}, &boolRows{}},
+			execResults: []int64{0},
+		}
+		q := NewReducerQueue(fake, "owner-1", time.Minute)
+		q.Now = func() time.Time { return fixedNow }
+
+		reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen)
+		if err != nil {
+			t.Fatalf("ScheduleRulePackReplay(terminal) error = %v", err)
+		}
+		if reopened || enqueued != 0 || !skipped {
+			t.Fatalf("got (reopened=%v, enqueued=%d, skipped=%v), want (false, 0, true)", reopened, enqueued, skipped)
 		}
 	})
 
 	t.Run("validation and error propagation", func(t *testing.T) {
-		// Unconfigured DB kills validateEnqueue error path (return false, 0, err).
+		// Unconfigured DB kills validateEnqueue error path (return false, 0, false, err).
 		nilQ := ReducerQueue{}
-		if reopened, enqueued, err := nilQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); err == nil || reopened || enqueued != 0 {
-			t.Fatalf("nil queue: got (reopened=%v, enqueued=%d, err=%v), want (false, 0, err)", reopened, enqueued, err)
+		if reopened, enqueued, skipped, err := nilQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); err == nil || reopened || enqueued != 0 || skipped {
+			t.Fatalf("nil queue: got (reopened=%v, enqueued=%d, skipped=%v, err=%v), want (false, 0, false, err)", reopened, enqueued, skipped, err)
 		}
 
 		q := NewReducerQueue(&rulePackReplayFakeDB{}, "owner-1", time.Minute)
@@ -191,9 +208,9 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 			{"invalid reason", intent, telemetry.RequeueReason("bogus"), true},
 		}
 		for _, tc := range badCases {
-			reopened, enqueued, err := q.ScheduleRulePackReplay(context.Background(), tc.intent, tc.reason)
-			if err == nil || reopened || enqueued != 0 {
-				t.Errorf("%s: got (reopened=%v, enqueued=%d, err=%v), want (false, 0, err)", tc.name, reopened, enqueued, err)
+			reopened, enqueued, skipped, err := q.ScheduleRulePackReplay(context.Background(), tc.intent, tc.reason)
+			if err == nil || reopened || enqueued != 0 || skipped {
+				t.Errorf("%s: got (reopened=%v, enqueued=%d, skipped=%v, err=%v), want (false, 0, false, err)", tc.name, reopened, enqueued, skipped, err)
 			}
 			if tc.wantWrap && errors.Unwrap(err) == nil {
 				t.Errorf("%s: expected wrapped error, got %v", tc.name, err)
@@ -202,16 +219,16 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 
 		sentinel := errors.New("db failure")
 		errQ := NewReducerQueue(&rulePackReplayFakeDB{queryErrs: []error{sentinel}}, "owner-1", time.Minute)
-		if reopened, enqueued, err := errQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 {
-			t.Fatalf("query error = (%v, %d, %v), want (false, 0, %v)", reopened, enqueued, err, sentinel)
+		if reopened, enqueued, skipped, err := errQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 || skipped {
+			t.Fatalf("query error = (%v, %d, %v, %v), want (false, 0, false, %v)", reopened, enqueued, skipped, err, sentinel)
 		}
 
 		enqErrQ := NewReducerQueue(&rulePackReplayFakeDB{
 			queryResps: []db.Rows{&boolRows{}},
 			execErrs:   []error{sentinel},
 		}, "owner-1", time.Minute)
-		if reopened, enqueued, err := enqErrQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 {
-			t.Fatalf("enqueue error = (%v, %d, %v), want (false, 0, %v)", reopened, enqueued, err, sentinel)
+		if reopened, enqueued, skipped, err := enqErrQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 || skipped {
+			t.Fatalf("enqueue error = (%v, %d, %v, %v), want (false, 0, false, %v)", reopened, enqueued, skipped, err, sentinel)
 		}
 
 		conflictErrQ := NewReducerQueue(&rulePackReplayFakeDB{
@@ -219,8 +236,8 @@ func TestScheduleRulePackReplayHandlesSucceededClaimedMissingAndConflict(t *test
 			queryErrs:   []error{nil, nil, sentinel},
 			execResults: []int64{0},
 		}, "owner-1", time.Minute)
-		if reopened, enqueued, err := conflictErrQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 {
-			t.Fatalf("post-conflict error = (%v, %d, %v), want (false, 0, %v)", reopened, enqueued, err, sentinel)
+		if reopened, enqueued, skipped, err := conflictErrQ.ScheduleRulePackReplay(context.Background(), intent, telemetry.RequeueReasonMaintenanceReopen); !errors.Is(err, sentinel) || reopened || enqueued != 0 || skipped {
+			t.Fatalf("post-conflict error = (%v, %d, %v, %v), want (false, 0, false, %v)", reopened, enqueued, skipped, err, sentinel)
 		}
 
 		// Direct scheduleDomainReplay error assertions kill internal matched=false returns.
