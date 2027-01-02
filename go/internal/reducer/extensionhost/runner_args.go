@@ -5,8 +5,42 @@ package extensionhost
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
+
+// containerUser validates OCIRunner.User and returns the value for --user. An
+// unset user returns "", which selects the sandbox's fixed non-root default.
+// Anything else must be a numeric uid or uid:gid with neither part zero. Names
+// are refused because the plugin image's /etc/passwd decides which uid a name
+// maps to. A bare uid is pinned to a gid of the same number: a container runtime
+// gives a uid that is absent from the image's /etc/passwd the root group.
+func containerUser(user string) (string, error) {
+	if user == "" {
+		return "", nil
+	}
+	uidText, gidText, hasGID := strings.Cut(user, ":")
+	if !hasGID {
+		gidText = uidText
+	}
+	uid, uidOK := nonRootID(uidText)
+	gid, gidOK := nonRootID(gidText)
+	if !uidOK || !gidOK {
+		return "", fmt.Errorf("%w: container user %q must be a numeric non-root uid or uid:gid", ErrConfig, user)
+	}
+	return uid + ":" + gid, nil
+}
+
+// nonRootID returns text as a canonical decimal id. It reports false for zero,
+// for anything but ASCII digits, and for a value past the 31-bit range container
+// runtimes accept, where a wider id could wrap around to root.
+func nonRootID(text string) (string, bool) {
+	id, err := strconv.ParseUint(text, 10, 31)
+	if err != nil || id == 0 {
+		return "", false
+	}
+	return strconv.FormatUint(id, 10), true
+}
 
 // ociFlag describes one container flag an operator may add through
 // OCIRunner.ExtraArgs.

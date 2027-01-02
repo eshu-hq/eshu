@@ -130,7 +130,9 @@ type OCIRunner struct {
 	Image string
 	// Network defaults to "none"; any other value is refused.
 	Network string
-	// User is the container uid:gid; empty selects a fixed non-root user.
+	// User is a numeric non-root uid or uid:gid. Empty selects a fixed non-root
+	// user, and a bare uid also sets the gid. Root, names, blank text, and
+	// malformed values are refused (containerUser in runner_args.go).
 	User string
 	// Env lists explicit "KEY=value" entries. Credential-named keys are
 	// refused.
@@ -155,6 +157,10 @@ func (r OCIRunner) Run(ctx context.Context, request []byte, stdout, stderr io.Wr
 	if n := strings.TrimSpace(r.Network); n != "" && n != "none" {
 		return fmt.Errorf("%w: reducer plugins run with --network none, got %q", ErrConfig, n)
 	}
+	user, err := containerUser(r.User)
+	if err != nil {
+		return err
+	}
 	if err := rejectCredentialEnv(r.Env); err != nil {
 		return err
 	}
@@ -162,7 +168,7 @@ func (r OCIRunner) Run(ctx context.Context, request []byte, stdout, stderr io.Wr
 		return err
 	}
 	cfg := sandbox.OCIConfig{
-		Runtime: r.Runtime, ImageRef: r.Image, Network: "none", User: r.User, Env: r.Env, ExtraArgs: r.ExtraArgs,
+		Runtime: r.Runtime, ImageRef: r.Image, Network: "none", User: user, Env: r.Env, ExtraArgs: r.ExtraArgs,
 	}
 	args, err := sandbox.OCIRunArgs(ctx, cfg)
 	if err != nil {

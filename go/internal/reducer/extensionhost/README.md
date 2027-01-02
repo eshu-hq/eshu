@@ -64,7 +64,9 @@ Any error before the write step commits nothing.
   `evidence_source`, and `rule_pack`. A sibling edge from the same source to
   another target is never touched, and composite identities are supported.
 - Two intents on the same node or the same exact edge (source, type, target) in
-  one claim are an `ErrIntentCollision`.
+  one claim are an `ErrIntentCollision`. The comparison key length-prefixes
+  every label, key, and value, so delimiters inside an identity value cannot
+  make two different targets look equal.
 - Truth level: confidence `>= 0.8` is derived, else heuristic. Never exact.
   `Input.InputTruthCeiling` of heuristic clamps everything.
 
@@ -97,6 +99,12 @@ for real. The OCI runner is tested through its exec seam. `OCIRunner.ExtraArgs` 
 allowlist (`runner_args.go`): resource limits, `--label`, `--init`,
 and `--stop-timeout` (`--log-driver` and `--log-opt` are excluded because daemon
 log drivers run on the host network and bypass `--network none`). Every other flag is refused.
+
+`OCIRunner.User` accepts a numeric non-root `uid` or `uid:gid` and refuses
+everything else with `ErrConfig` before launch: uid or gid `0`, names, blank
+text, and flag-like or malformed values. An unset `User` runs as
+`65532:65532`. A bare `uid` runs as `uid:uid`, because a container runtime
+gives a uid that is absent from the image's `/etc/passwd` the root group.
 
 The live graph proof (`neo4j_live_test.go`, build tag
 `live_neo4j_answer_truth`) runs the real writers against Neo4j: foreign-owned
