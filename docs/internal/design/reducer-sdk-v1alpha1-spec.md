@@ -203,7 +203,9 @@ OCI and process adapters share launch code with the collector host
 (`go/internal/runtime/sandbox`):
 
 - OCI: digest-pinned image, `--network none`, `--read-only`, `--cap-drop ALL`,
-  `--security-opt no-new-privileges`, a fixed non-root user, and an `ExtraArgs`
+  `--security-opt no-new-privileges`, a validated numeric non-root user (default
+  `65532:65532`; bare `uid` pinned to `uid:uid`; uid/gid `0`, names, and
+  malformed or flag-like values refused), and an `ExtraArgs`
   allowlist (resource limits, `--label`, `--init`, and `--stop-timeout`); every
   other flag is refused, so no mount, device, port, daemon log driver
   (`--log-driver` / `--log-opt`), namespace, entrypoint, or environment flag
