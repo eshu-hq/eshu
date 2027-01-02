@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eshu.dev/schemas/correlation-pack/v1/correlation-pack.v1.schema.json",
   "title": "Eshu correlation pack v1",
   "description": "Declarative correlation rule pack. The Go decoder in go/internal/correlation/pack is the enforcing implementation; this schema documents the same shape for authors and editors and is kept in lockstep by a test.",
   "type": "object",
@@ -414,7 +415,6 @@
         },
         "literal": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 512
         },
         "coalesce": {

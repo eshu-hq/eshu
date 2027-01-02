@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/tools/internal/conformance/stack"
 )
 
 func TestCorrelationDSLCellsPartitionExactlyOnce(t *testing.T) {
@@ -50,6 +51,25 @@ func TestRunCorrelationDSLBundledCorpusPasses(t *testing.T) {
 	}
 	if !strings.Contains(report.Checks[0].Detail, "validated 34 pack(s)") {
 		t.Fatalf("schema-validation detail = %q, want 34 packs (20 bundled + 14 first-party)", report.Checks[0].Detail)
+	}
+}
+
+func TestRunCorrelationDSLTemplateRulePackPasses(t *testing.T) {
+	repoRoot, err := stack.FindRepoRoot("")
+	if err != nil {
+		t.Fatalf("locate repo root: %v", err)
+	}
+	packPath := filepath.Join(repoRoot, "templates", "rule-pack", "packs", "example.yaml")
+	fixturesPath := filepath.Join(repoRoot, "templates", "rule-pack", "testdata", "corpus.yaml")
+	report, err := RunCorrelationDSL(context.Background(), CorrelationDSLOptions{
+		PackPath:     packPath,
+		FixturesPath: fixturesPath,
+	})
+	if err != nil {
+		t.Fatalf("RunCorrelationDSL(templates/rule-pack) failed: %v (checks: %+v)", err, report.Checks)
+	}
+	if !report.Passed() || len(report.Checks) != 6 {
+		t.Fatalf("templates/rule-pack report = %+v, want 6/6 pass", report)
 	}
 }
 

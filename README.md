@@ -106,7 +106,7 @@ accurately. See [Truth labels](docs/public/reference/truth-label-protocol.md).
 | IaC and re-platforming | Find unmanaged resources, propose Terraform import plans, and compose multi-cloud re-platforming plans. <!-- capability-state: id=replatforming.plan.readiness state=general_availability --> <!-- product-claim: id=readme.replatforming.plan-readiness --> |
 | AI assistant context | Serve indexed graph evidence to Claude, Codex, Cursor, VS Code, and Antigravity over Streamable HTTP MCP (230 read-only tools in `eshu-mcp` `v0.3.2`, or a 3-tool router mode to keep agent context small). See the [MCP reference](docs/public/reference/mcp-reference.md) for profile and catalog counts. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
-| Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
+| Extensibility | Add declarative `correlation-pack/v1` rule packs ([authoring guide](docs/public/guides/correlation-pack-authoring.md), [starter template](templates/rule-pack/)), parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
 ## Quickstart
 

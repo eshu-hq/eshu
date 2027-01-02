@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eshu.dev/schemas/rule-pack-manifest/v1/rule-pack-manifest.v1.schema.json",
+  "title": "Eshu rule-pack manifest v1",
+  "description": "Manifest binding correlation-pack/v1 documents in a directory to reducer domains, worker lanes, readiness gates, graph grants, and digest pins. The Go decoder in github.com/eshu-hq/eshu-sdk/rulepack/manifest and host compiler in go/internal/reducer/rulepack are the enforcing implementations; this schema documents the same shape for authors and editors and is kept in lockstep by a test.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "api_version": {
+      "const": "rule-pack-manifest/v1"
+    },
+    "packs": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "required": [
+    "api_version",
+    "packs"
+  ],
+  "$defs": {
+    "keyspace": {
+      "enum": [
+        "api_endpoint_repo_path",
+        "cloud_resource_uid",
+        "code_entities_uid",
+        "cross_repo_evidence",
+        "deployable_unit_uid",
+        "kubernetes_workload_uid",
+        "repo_workload",
+        "security_group_endpoint_uid",
+        "security_group_rule_uid",
+        "service_uid",
+        "terraform_module_uid",
+        "terraform_resource_uid",
+        "webhook_event_uid"
+      ]
+    },
+    "phase": {
+      "enum": [
+        "canonical_nodes_committed"
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^([^\\s./][^/\\s]*|\\.[^./\\s][^/\\s]*|\\.\\.[^/\\s]+)(/([^\\s./][^/\\s]*|\\.[^./\\s][^/\\s]*|\\.\\.[^/\\s]+))*$",
+          "description": "Clean relative path to the correlation-pack/v1 file inside the manifest directory (no leading slash, whitespace, or ./.. traversal segments)."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Pinned canonical sha256 digest (Pack.Digest). Required for external packs; verified when set for embedded packs."
+        },
+        "domain": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$",
+          "description": "Reducer domain identifier. External packs must not collide with built-in domains."
+        },
+        "worker_lane": {
+          "enum": [
+            "reducer-cloud-infra",
+            "reducer-code-search",
+            "reducer-correlation",
+            "reducer-vuln-impact"
+          ]
+        },
+        "readiness_keyspace": {
+          "$ref": "#/$defs/keyspace"
+        },
+        "readiness_phase": {
+          "$ref": "#/$defs/phase"
+        },
+        "readiness_entity_key_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "provenance_prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Required when the pack emits node_properties so property writes never clobber primary node provenance."
+        },
+        "evidence_source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stamped on every graph write; defaults to reducer/rule-pack/<name>."
+        },
+        "grants": {
+          "$ref": "#/$defs/grants"
+        },
+        "edges": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/edge_binding"
+          }
+        },
+        "property_types": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "enum": [
+              "bool",
+              "int",
+              "string",
+              "string_list"
+            ]
+          }
+        },
+        "publish_keyspace": {
+          "$ref": "#/$defs/keyspace"
+        },
+        "publish_phase": {
+          "$ref": "#/$defs/phase"
+        },
+        "retract_nodes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Controls scope-fenced node deletion. Set false for shared identity nodes."
+        },
+        "delta_retraction": {
+          "$ref": "#/$defs/delta_retraction"
+        },
+        "adopt_legacy_owner": {
+          "type": "boolean",
+          "description": "Embedded first-party packs only; rejected fail-closed for external packs."
+        },
+        "adopt_unowned_stub_labels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "description": "Embedded first-party packs only; requires adopt_legacy_owner: true."
+        },
+        "require_edge_endpoints": {
+          "type": "boolean",
+          "description": "Defer with a retryable not-ready error when fewer edge rows matched their endpoints than were submitted."
+        }
+      },
+      "required": [
+        "file",
+        "domain",
+        "worker_lane",
+        "grants"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "readiness_keyspace"
+            ]
+          },
+          "then": {
+            "required": [
+              "readiness_phase"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "readiness_phase"
+            ]
+          },
+          "then": {
+            "required": [
+              "readiness_keyspace"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "readiness_entity_key_prefixes"
+            ]
+          },
+          "then": {
+            "required": [
+              "readiness_keyspace",
+              "readiness_phase"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "publish_keyspace"
+            ]
+          },
+          "then": {
+            "required": [
+              "publish_phase"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "publish_phase"
+            ]
+          },
+          "then": {
+            "required": [
+              "publish_keyspace"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "adopt_unowned_stub_labels"
+            ]
+          },
+          "then": {
+            "required": [
+              "adopt_legacy_owner"
+            ],
+            "properties": {
+              "adopt_legacy_owner": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "grants": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "node_labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "edge_types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        }
+      }
+    },
+    "edge_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_label": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "source_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "source_keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "target_label": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "target_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "target_keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "preserve_foreign_target_owner": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_label",
+        "target_label"
+      ],
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "source_key"
+              ]
+            },
+            {
+              "required": [
+                "source_keys"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "target_key"
+              ]
+            },
+            {
+              "required": [
+                "target_keys"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "delta_retraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "candidate_paths_whole_repo",
+            "repo_path_fenced"
+          ]
+        },
+        "repo_property": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "path_property": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "candidate_paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "repo_path_fenced"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "repo_property",
+              "path_property"
+            ],
+            "properties": {
+              "candidate_paths": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "candidate_paths_whole_repo"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "candidate_paths"
+            ],
+            "properties": {
+              "repo_property": false,
+              "path_property": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

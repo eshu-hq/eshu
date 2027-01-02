@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../../../specs/schemas/correlation-pack.v1.schema.json
 api_version: correlation-pack/v1
 metadata:
   name: ansible

@@ -50,6 +50,8 @@ directives and no dependency on `github.com/eshu-hq/eshu/go/internal/...`:
 | `github.com/eshu-hq/eshu-sdk/factschema` | `factschema/v0.4.0` | Versioned fact envelopes, typed decoders, package identity normalization, payload schemas | Payload schema major `1` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.6.1` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
 | `github.com/eshu-hq/eshu-sdk/reducer` | `reducer/v0.1.0` | Reducer plugin request and intent types, `Guard`, NDJSON `stream`, conformance harness | `reducer-sdk/v1alpha1` |
+| `github.com/eshu-hq/eshu-sdk/rulepack` | `rulepack/v0.2.0` | Declarative `correlation-pack/v1` types, strict decoder, evaluator, `rule-pack-manifest/v1` loader, six-cell conformance harness | `correlation-pack/v1`, `rule-pack-manifest/v1` |
+| `github.com/eshu-hq/eshu-sdk/registry` | `registry/v0.1.0` | Community extension registry entry, signed index, compatibility badge, and verifier types (`eshu-registry`) | `eshu.dev/community-extension-index/v1alpha1` |
 | `github.com/eshu-hq/eshu-sdk/wirecontract` | `wirecontract/v0.3.1` | Thin-client wire shapes and HTTP envelope helpers (`wirecontract/httpwire`, envelopes, profiles, MCP tools, client env registry) | Client wire contract `v1` (`application/eshu.envelope+json`) |
 | `github.com/eshu-hq/eshu-sdk/apicontract` | `apicontract/v0.1.1` (deprecated) | Deprecated in favor of `github.com/eshu-hq/eshu-sdk/wirecontract/httpwire` | `application/eshu.envelope+json` |
 
