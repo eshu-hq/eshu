@@ -126,7 +126,10 @@ still follow-up work (see
   `compatibleCore` range, and duplicate component ID, fact-kind, and namespace
   collision checks across the whole registry. The shipped verifier covers
   only a narrower slice of the collision checks: `duplicate_component_id` and
-  `duplicate_fact_kind` within one index file, and `ungranted_namespace`,
+  `duplicate_fact_kind` within one index file (allowing distinct `eshu-hq`
+  `first-party` entries to share emitted fact kinds while still rejecting
+  within-entry duplicates and any collision involving a non-first-party entry),
+  and `ungranted_namespace`,
   which checks only that a rule-pack component ID sits in its publisher's
   namespace. Registry-wide collision checks are part of the planned CI.
 - **Derived badges only.** Once registry CI ships, it derives compatibility

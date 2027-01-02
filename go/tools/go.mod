@@ -35,7 +35,7 @@ require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/eshu-hq/eshu-sdk/otel v0.1.0 // indirect
-	github.com/eshu-hq/eshu-sdk/registry v0.1.0 // indirect
+	github.com/eshu-hq/eshu-sdk/registry v0.1.1 // indirect
 	github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 // indirect
 	github.com/eshu-hq/eshu-sdk/workflowv1 v0.1.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect

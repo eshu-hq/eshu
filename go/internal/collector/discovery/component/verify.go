@@ -59,8 +59,9 @@ const (
 	// IssueDuplicateComponentID reports two index entries claim the same
 	// component ID.
 	IssueDuplicateComponentID = sdkregistry.IssueDuplicateComponentID
-	// IssueDuplicateFactKind reports two entries claim the same emitted fact
-	// kind.
+	// IssueDuplicateFactKind reports an entry repeats an emitted fact kind or
+	// two entries claim the same emitted fact kind (outside distinct eshu-hq
+	// first-party entries).
 	IssueDuplicateFactKind = sdkregistry.IssueDuplicateFactKind
 	// IssueMalformedDigest reports a digest field is present but malformed.
 	IssueMalformedDigest = sdkregistry.IssueMalformedDigest
@@ -74,8 +75,8 @@ const (
 	// IssueRevokedInstallable reports a revoked entry that is still marked
 	// installable.
 	IssueRevokedInstallable = sdkregistry.IssueRevokedInstallable
-	// IssueUnsupportedFactKind reports a core-owned, non-namespaced, or
-	// non-canonical fact-kind claim.
+	// IssueUnsupportedFactKind reports a non-canonical fact-kind claim, or a
+	// core-owned or non-namespaced fact-kind claim on a non-first-party entry.
 	IssueUnsupportedFactKind = sdkregistry.IssueUnsupportedFactKind
 	// IssueUnsupportedSchemaVersion reports an invalid fact schema version.
 	IssueUnsupportedSchemaVersion = sdkregistry.IssueUnsupportedSchemaVersion
@@ -167,7 +168,9 @@ type Report = sdkregistry.Report
 
 // Validate checks a static community extension index for deterministic
 // contract, namespace, provenance, badge, and conformance errors while
-// reserving core-owned fact kinds via facts.IsCoreFactKind.
+// reserving core-owned fact kinds via facts.IsCoreFactKind for non-first-party
+// entries (distinct eshu-hq first-party entries may declare core-owned kinds
+// and share emitted fact kinds).
 func Validate(index Index) Report {
 	return sdkregistry.ValidateWithOptions(index, sdkregistry.Options{
 		ReservedFactKinds: facts.IsCoreFactKind,

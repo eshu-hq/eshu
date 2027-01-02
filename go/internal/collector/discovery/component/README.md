@@ -46,9 +46,14 @@ spans, logs, or status fields.
   namespace match. `componentType: reducer` is reserved and rejected.
 - Artifact references must be digest pinned; mutable tags are metadata failures,
   not warnings.
-- Two entries cannot claim the same fact kind in the v1 index.
-- Emitted fact kinds must be namespaced and must not claim core-owned Eshu fact
-  kinds.
+- Non-first-party entries cannot share an emitted fact kind with any other
+  entry in the v1 index (`eshu-hq` `first-party` entries may share emitted fact
+  kinds across distinct entries, but a single entry cannot repeat a kind and no
+  entry may collide with a non-first-party entry).
+- Emitted fact kinds for non-first-party entries must be namespaced and must
+  not claim core-owned Eshu fact kinds (`eshu-hq` `first-party` entries may
+  declare canonical core-owned fact kinds; `first-party` itself is reserved to
+  `publisher: eshu-hq`).
 - Schema versions must be semantic versions, and source confidence must be one
   of `observed`, `reported`, `inferred`, or `derived`.
 - Index entries must point at reducer consumer metadata, signature evidence, and
