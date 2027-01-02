@@ -21,9 +21,9 @@ body:
           See [Correlation Pack Authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/correlation-pack-authoring.md).
         - IaC or language parsers: contribute in
           [eshu-hq/eshu-parser](https://github.com/eshu-hq/eshu-parser).
-        - Tier-3 reducers: reserved until ADR-007 Decision Gate 3 (`templates/reducer/`
-          once shipped). Until then, describe the request here instead of opening
-          a core pull request.
+        - Tier-3 reducers: build a standalone plugin from `templates/reducer/`. See
+          [Reducer Plugin Authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/reducer-plugin-authoring.md).
+          Reducer package installs are not shipped yet.
         - Community extension index: see
           [Component Package Manager](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/component-package-manager.md)
           (`eshu-registry` is proposed and not yet published).
@@ -55,5 +55,5 @@ body:
       options:
         - label: I searched open issues and did not find this request already tracked.
           required: true
-        - label: This is not a request for a new collector, correlation rule pack, or parser that belongs in the extension templates or repositories named above (Tier-3 reducer requests belong here until ADR-007 Decision Gate 3).
+        - label: 'This is not a request for a new collector, correlation rule pack, or parser that belongs in the extension templates or repositories named above (Tier-3 reducers start from `templates/reducer/`; `componentType: reducer` package installs are not shipped yet, so open a request here only for core grants or runtime wiring a plugin needs).'
           required: true

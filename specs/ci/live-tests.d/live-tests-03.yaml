@@ -27,6 +27,11 @@ tests:
     class: ci
     reason: "#13757 seeded Neo4j 5 live proof for the reducer extension host through Host.Run (real plugin subprocess) and the real storage/cypher/generic writers: a foreign-owned node and a foreign-owned DEPENDS_ON edge survive plugin upsert and retract untouched, retracting plugin edge c->d leaves sibling plugin edge c->e and foreign edge c->ff intact, OrphanOnly node retract removes an orphaned plugin node but keeps one with an incident edge, replay of one claim is idempotent with no duplicate edge or property drift, and six disjoint scopes run concurrently under -race; Neo4j-only matching canonical graph backend support"
     backends: neo4j
+  - file: go/internal/reducer/extensionhost/pilot/neo4j_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13758 seeded Neo4j 5 live proof for the Tier-3 IAM role-chain reducer pilot: the real standalone pilot binary runs through extensionhost.Host and the real storage/cypher/generic writers; the CAN_ASSUME graph matches the pilot's golden digests after gen-1 and after four concurrent gen-2 retries; the bundled iam_can_assume pack and the plugin hold separate writer_key-keyed relationships on one pair in both run orders and each retract deletes only its own; one pack run upgrades legacy unkeyed pack edges, with and without rule_pack, to exactly one keyed edge; Neo4j-only matching canonical graph backend support"
+    backends: neo4j
   - file: go/internal/reducer/cloud_resource_retract_live_test.go
     tag: ~
     class: scheduled

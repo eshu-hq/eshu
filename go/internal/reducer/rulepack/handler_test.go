@@ -7,11 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -86,6 +89,61 @@ func TestHandlerFirstGenerationSkipsRetractButRetryDoesNot(t *testing.T) {
 		if got := len(w.retracts) > 0; got != wantRetract {
 			t.Fatalf("attempt %d retracted=%v, want %v", attempt, got, wantRetract)
 		}
+	}
+}
+
+// TestHandlerKeyedEdgePackNeverSkipsFirstGenerationRetract pins the upgrade
+// guard: a pack whose edge output MERGEs on edge_identity_keys cannot match a
+// pre-upgrade unkeyed edge, so even first-generation attempt 1 must run the
+// same-owner retract or the legacy edge survives beside the keyed one.
+func TestHandlerKeyedEdgePackNeverSkipsFirstGenerationRetract(t *testing.T) {
+	t.Parallel()
+	for _, attempt := range []int{1, 2} {
+		w := &fakeWriters{}
+		h := newHandler(t, &fakeReader{}, w)
+		h.Pack.Pack.Outputs = slices.Clone(h.Pack.Pack.Outputs)
+		for i := range h.Pack.Pack.Outputs {
+			if h.Pack.Pack.Outputs[i].Kind == pack.OutputEdge {
+				lit := "s3_logs_to"
+				props := maps.Clone(h.Pack.Pack.Outputs[i].Properties)
+				if props == nil {
+					props = map[string]pack.Expr{}
+				}
+				props["writer_key"] = pack.Expr{Literal: &lit}
+				h.Pack.Pack.Outputs[i].Properties = props
+				h.Pack.Pack.Outputs[i].EdgeIdentityKeys = []string{"writer_key"}
+			}
+		}
+		h.PriorGenerationCheck = func(context.Context, string, string) (bool, error) { return false, nil }
+		skip, err := h.shouldSkipRetract(context.Background(), testIntent(attempt))
+		if err != nil || skip {
+			t.Fatalf("attempt %d shouldSkipRetract = %v, %v; want false, nil", attempt, skip, err)
+		}
+		if _, err := h.Handle(context.Background(), testIntent(attempt)); err != nil {
+			t.Fatal(err)
+		}
+		if len(w.retracts) == 0 {
+			t.Fatalf("attempt %d: keyed pack skipped the prior-output retract", attempt)
+		}
+	}
+}
+
+// TestHandlerPackDeclaresKeyedEdges keeps the skip optimization scoped to
+// packs with no keyed edge output.
+func TestHandlerPackDeclaresKeyedEdges(t *testing.T) {
+	t.Parallel()
+	h := newHandler(t, &fakeReader{}, &fakeWriters{})
+	if h.packDeclaresKeyedEdges() {
+		t.Fatal("unkeyed pilot pack reported keyed edges")
+	}
+	h.Pack.Pack.Outputs = slices.Clone(h.Pack.Pack.Outputs)
+	h.Pack.Pack.Outputs = append(h.Pack.Pack.Outputs, pack.Output{Kind: pack.OutputNode, EdgeIdentityKeys: []string{"x"}})
+	if h.packDeclaresKeyedEdges() {
+		t.Fatal("non-edge output with identity keys counted as a keyed edge")
+	}
+	h.Pack.Pack.Outputs = append(h.Pack.Pack.Outputs, pack.Output{Kind: pack.OutputEdge, EdgeIdentityKeys: []string{"writer_key"}})
+	if !h.packDeclaresKeyedEdges() {
+		t.Fatal("keyed edge output not detected")
 	}
 }
 

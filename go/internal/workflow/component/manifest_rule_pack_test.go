@@ -41,8 +41,8 @@ func TestManifestValidateRejectsReservedReducer(t *testing.T) {
 	if got, want := ErrorCodeOf(err), ErrorCodeReservedComponentType; got != want {
 		t.Fatalf("ErrorCodeOf(error) = %q, want %q (%v)", got, want, err)
 	}
-	if !strings.Contains(err.Error(), "ADR-007 Decision Gate 3") {
-		t.Fatalf("Validate() error = %v, want ADR-007 Decision Gate 3 note", err)
+	if !strings.Contains(err.Error(), "package install path") || strings.Contains(err.Error(), "Decision Gate 3") {
+		t.Fatalf("Validate() error = %v, want the install-path note and no stale Decision Gate 3 reason", err)
 	}
 	if !errors.Is(err, ErrReducerComponentReserved) {
 		t.Fatalf("Validate() error = %v, want ErrReducerComponentReserved", err)

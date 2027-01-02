@@ -79,6 +79,13 @@ flowchart LR
 - Write/retract ordering: retracts run `edge -> node_properties -> node`, and
   writes run `node -> node_properties -> edge`, so target nodes exist before
   edges reference them and edges are removed before node retracts.
+- First-generation retract skip: attempt 1 of a scope's first generation
+  (`PriorGenerationCheck` reports no older generation) skips the prior-output
+  retract, unless any edge output declares `edge_identity_keys`. A keyed
+  `MERGE` cannot match an unkeyed edge the same owner wrote before the keys
+  existed, so a keyed pack always retracts first; otherwise an upgrade or a
+  first-generation replay leaves the legacy edge beside the keyed one. The
+  `skip_retract` field on the completion log shows which path ran.
 - Source facts map `source_confidence` to a truth level (`inferred` is partial,
   unknown or blank is fallback), so weak evidence clamps output truth.
 - `RegisterDomains` is all or nothing and returns an `undo` for tests.

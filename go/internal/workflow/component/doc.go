@@ -23,7 +23,8 @@
 // activation stages (the extension host adds emission), classified into a
 // closed set of reasons by ClassifyEmission; observation never changes the
 // admission outcome. Manifests admit componentType collector and rule-pack;
-// reducer is reserved and fails closed until ADR-007 Decision Gate 3.
+// reducer is reserved and fails closed until the reducer package install
+// path ships; Tier-3 reducer plugins run through the reducer extension host.
 // Rule-pack manifests require a digest-pinned bundle, a correlation-dsl
 // conformance proof, consumedFacts, emittedGraph, and a publisher-namespace
 // component ID. They reject collector-only emittedFacts, collectorKinds, and

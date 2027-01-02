@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 // TestSingleTypeFamiliesDeclareExactlyOneType keeps the table honest about what
@@ -495,6 +496,9 @@ func TestSingleTypeMaterializedEdgeTypesIncludesLateralAndRulePackPilots(t *test
 // TestIAMCanAssumeFamilyUsesGenericEdgeCypher pins the Wave 0B cutover: the
 // iam_can_assume family identity and retract templates now come from
 // GenericEdgeWriter, not the retired CanonicalIAMCanAssumeEdgeUpsertCypherFormat.
+// The identity is the writer_key-keyed MERGE the pack runs, so a Tier-3
+// reducer plugin's CAN_ASSUME edge on the same pair stays a separate
+// relationship and the expected-edge loader resolves the right identity.
 func TestIAMCanAssumeFamilyUsesGenericEdgeCypher(t *testing.T) {
 	t.Parallel()
 
@@ -507,7 +511,21 @@ func TestIAMCanAssumeFamilyUsesGenericEdgeCypher(t *testing.T) {
 	}
 
 	entry := singleTypeMaterializedEdgeFamilies["iam_can_assume"]
-	wantIdentity := mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "CAN_ASSUME")
+	wantIdentity := mustGenericEdgeUpsertSpecCypher(generic.EdgeWriteSpec{
+		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
+		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
+		EdgeType: "CAN_ASSUME", RelationshipIdentityKeys: []string{"writer_key"},
+	})
+	if !strings.Contains(wantIdentity, "MERGE (source)-[rel:CAN_ASSUME {writer_key: row.writer_key}]->(target)") {
+		t.Fatalf("keyed generic upsert does not MERGE on writer_key:\n%s", wantIdentity)
+	}
+	identity, err := MaterializedEdgeIdentityProperties("iam_can_assume")
+	if err != nil {
+		t.Fatalf("MaterializedEdgeIdentityProperties(iam_can_assume): %v", err)
+	}
+	if got := identity["CAN_ASSUME"]; len(got) != 1 || got[0] != "writer_key" {
+		t.Fatalf("identity = %v, want CAN_ASSUME: [writer_key]", identity)
+	}
 	wantRetract := mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "CAN_ASSUME", "iam_can_assume")
 	if entry.IdentityCypher != wantIdentity {
 		t.Fatalf("iam_can_assume IdentityCypher =\n%s\nwant generic upsert:\n%s", entry.IdentityCypher, wantIdentity)

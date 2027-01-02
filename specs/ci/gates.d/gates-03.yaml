@@ -410,3 +410,70 @@ gates:
       job: "Product Contract Gates"
     requirements: []
     ci_only_reason: ""
+
+  - id: template-reducer-conformance
+    name: Template reducer go test
+    category: exactness
+    layer: contract
+    purpose: "Runs templates/reducer's and examples/reducers/iam-role-chain's own test suites against the pinned canonical eshu-sdk/reducer module."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "templates/reducer/**"
+      - "examples/reducers/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "scripts/ci/go-mod-download-retry.sh"
+    local:
+      command: "(cd templates/reducer && GOWORK=off go test ./... -count=1) && bash templates/reducer/scripts/test-helpers.sh && (cd examples/reducers/iam-role-chain && GOWORK=off go test ./... -count=1)"
+      test_command: ""
+    ci:
+      workflow: ci.yml
+      job: "Template reducer go test"
+    requirements:
+      - go
+    ci_only_reason: ""
+
+  - id: template-reducer-caller
+    name: Reducer template CI caller check
+    category: exactness
+    layer: contract
+    purpose: "Verifies templates/reducer/.github/workflows/ci.yml remains a pinned thin caller of go-collector-ci.yml."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "templates/reducer/**"
+      - "scripts/tests/test-template-collector-caller.sh"
+    local:
+      command: "bash scripts/tests/test-template-collector-caller.sh templates/reducer/.github/workflows/ci.yml"
+      test_command: ""
+    ci:
+      workflow: ci.yml
+      job: "Product Contract Gates"
+    requirements: []
+    ci_only_reason: ""
+
+  - id: reducer-pilot-oci
+    name: Reducer pilot OCI proof
+    category: exactness
+    layer: contract
+    purpose: "Runs the IAM role-chain pilot image by digest through the reducer extension host OCIRunner and checks the golden edge set."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "go/internal/reducer/extensionhost/**"
+      - "go/internal/runtime/sandbox/**"
+      - "examples/reducers/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "scripts/ci/go-mod-download-retry.sh"
+    local:
+      command: "cd go && go test -count=1 -tags reducer_pilot_oci -run TestPilotThroughDigestPinnedOCIRunner ./internal/reducer/extensionhost/pilot/"
+      test_command: ""
+    ci:
+      workflow: ci.yml
+      job: "Reducer pilot OCI proof"
+    requirements:
+      - go
+      - docker
+    ci_only_reason: ""

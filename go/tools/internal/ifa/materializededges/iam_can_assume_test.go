@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -31,6 +32,34 @@ func TestResolveIAMCanAssumeMaterializedEdgesUsesBundledRulePack(t *testing.T) {
 	ok, detail = resolveIAMCanAssumeMaterializedEdges(&odu, iamCanAssumeExpectedEdgesPath(repoRootDir(t)))
 	if !ok {
 		t.Fatalf("pointer fixture failed the family guard: %s", detail)
+	}
+}
+
+// TestIAMCanAssumeExpectedEdgesCarryPackWriterKey proves every CAN_ASSUME edge
+// the bundled pack emits for the cataloged Odù keys its relationship identity
+// on the pack's own writer_key. A reducer plugin that shares CAN_ASSUME keeps a
+// separate relationship on the same pair only while this holds, so an edge
+// with no writer_key, or one keyed on anything but the pack name, must fail.
+func TestIAMCanAssumeExpectedEdgesCarryPackWriterKey(t *testing.T) {
+	t.Parallel()
+
+	_, envelopes, problem := iamCanAssumeFixtureFacts(ifa.IAMCanAssumeFamilyOdu().Odu)
+	if problem != "" {
+		t.Fatalf("fixture facts: %s", problem)
+	}
+	_, intents, err := evaluateBundledRulePackEdges(reducercontract.DomainIAMCanAssumeMaterialization, envelopes)
+	if err != nil {
+		t.Fatalf("evaluate bundled pack: %v", err)
+	}
+	edges := iamCanAssumeIntentsToExpectedEdges(intents)
+	if len(edges) == 0 {
+		t.Fatal("bundled iam_can_assume pack produced no CAN_ASSUME edges")
+	}
+	for index, edge := range edges {
+		if len(edge.Identity) != 1 || edge.Identity["writer_key"] != iamCanAssumeFamily {
+			t.Fatalf("edge %d %s->%s identity = %v, want only writer_key=%q",
+				index, edge.SourceEntityID, edge.TargetEntityID, edge.Identity, iamCanAssumeFamily)
+		}
 	}
 }
 

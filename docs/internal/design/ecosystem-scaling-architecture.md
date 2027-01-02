@@ -21,7 +21,7 @@ contributors and operators never confuse proposed work with shipped code.**
 | --- | --- | --- |
 | 1. Canonical fact families first | `github.com/eshu-hq/eshu-sdk/factschema` defines shared canonical fact families and `github.com/eshu-hq/eshu-sdk/collector` defines the collector contract; provider API logic lives in standalone collectors. | New community and first-party collectors map onto existing canonical fact families by default (design target estimate: ~80% of common integrations need zero core reducer pull requests; this is a target estimate, not a measured metric). |
 | 2. Language and IaC parsing out of core | Out-of-tree `eshu-parser` parses 20 programming languages and 9+ infrastructure formats (per `REPOSITORIES.md`, tree-sitter over `collector-sdk/v1alpha4`) and provides `eshu-parser:scip` (`scip-*` CLI ingestion consumed by `eshu-collector-git`); `eshu-collector-git` also ingests prebuilt CI `.scip` artifacts (`ESHU_SCIP_ARTIFACT_PATHS` and repo-local discovery). Core forwards SCIP config, hashes SCIP binary/artifact digests into pre-parse identities, and consumes SCIP call/symbol facts in reducer call materialization (`MethodSCIP`) and reachability. Format-specific IaC extractors still live in core `go/internal/relationships/`. | Keep all programming-language parsing and SCIP indexing/ingestion permanently out of core in `eshu-parser` and `eshu-collector-git` (target direction: 30+ languages via expanded SCIP coverage), and progressively migrate format-specific IaC parsing out of `go/internal/relationships/` into `eshu-parser`. |
-| 3. Three-tier reducer extensibility | Tier 1 built-in reducers run in `go/internal/reducer/`. Tier 2 foundations exist across sibling packages in `go/internal/correlation/` (`rules`, `engine`, `model`, and `admission`), shipping 14 first-party rule packs; `tests/fixtures/correlation_dsl/` is a verification fixture suite, not a standalone user DSL runtime. Tier 3 does not exist yet. | Keep Tier 1 for core cross-domain reduction, evolve Tier 2 into user-loadable declarative correlation rule packs over `go/internal/correlation/` (`rules`, `engine`, `model`, `admission`), and evaluate an optional Tier 3 out-of-process `eshu-sdk/reducer` (proposed) plugin boundary returning admitted graph write intents without raw SQL or Cypher handles. |
+| 3. Three-tier reducer extensibility | Tier 1 built-in reducers run in `go/internal/reducer/`. Tier 2 foundations exist across sibling packages in `go/internal/correlation/` (`rules`, `engine`, `model`, and `admission`), shipping 14 first-party rule packs; `tests/fixtures/correlation_dsl/` is a verification fixture suite, not a standalone user DSL runtime. Tier 3 passed Decision Gate 3: `reducer-sdk/v1alpha1`, `eshu-sdk/reducer` `v0.1.0`, the core host in `go/internal/reducer/extensionhost`, the `templates/reducer/` template, and the IAM role-chain pilot in `examples/reducers/iam-role-chain`; runtime wiring and reducer package installs are not shipped. | Keep Tier 1 for core cross-domain reduction, evolve Tier 2 into user-loadable declarative correlation rule packs over `go/internal/correlation/` (`rules`, `engine`, `model`, `admission`), and open the optional Tier 3 out-of-process `eshu-sdk/reducer` plugin boundary to operators (runtime wiring, package installs, grant issuance, signed provenance) once its GA unlock criteria are proven. |
 | 4. Schema-driven Postgres and Neo4j writers | `go/internal/storage/cypher` provides `CanonicalNodeWriter` (`NewCanonicalNodeWriter` / `NewCanonicalNodeWriterWithDialect`) and `go/internal/storage/cypher/edge/writer` provides `EdgeWriter` (`NewEdgeWriter`), alongside per-domain Cypher writers and per-domain Postgres read-model tables. | Evolve `CanonicalNodeWriter` and `EdgeWriter` toward a schema-driven generic edge writer (proposed) and generic indexed fact tables as the default path for new fact families; bespoke Postgres tables or custom Cypher writers require benchmark-proven need. |
 | 5. Solo-maintainable repository governance | `REPOSITORIES.md` lists 40 product repositories across `eshu-hq`, including 23 collectors; ADR-004, `collector-extraction-policy.md` ("One Collector, One Repository"), and `eshu-ecosystem-repository-migration.md` currently govern new collectors. | Keep the core maintained footprint bounded at ~8–10 core service and contract repositories, keep one repository per collector, host third-party collectors in each publisher's GitHub organization by default, allow an optional `eshu-contrib` community organization (one repository per collector; not yet created), and use `eshu-hq/eshu-registry` (initialized; metadata-only discovery index) for discovering community collectors (collectors 24 through 100+). The policy amendment is accepted in ADR-004 and `collector-extraction-policy.md`. Registry CI and the signed index are not shipped yet. |
 
@@ -33,7 +33,7 @@ flowchart LR
 
   Facts --> T1["Tier 1 (exists today)\nCore reducers\ngo/internal/reducer/"]
   Facts --> T2["Tier 2 (in part -> evolving)\nDeclarative rule packs\ngo/internal/correlation/rules"]
-  Facts -.->|"proposed boundary\n(bounded facts in)"| T3["Tier 3 (proposed)\neshu-sdk/reducer plugin\nno SQL/Cypher handles"]
+  Facts -.->|"bounded facts in"| T3["Tier 3 (Gate 3 passed)\neshu-sdk/reducer plugin\nno SQL/Cypher handles"]
 
   T1 --> Admit["Core admission & ownership"]
   T2 --> Admit
@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 Core admission remains the single gatekeeper for graph mutations across all
-three tiers. Neither collectors nor future out-of-process reducer plugins write
+three tiers. Neither collectors nor out-of-process reducer plugins write
 directly to Neo4j or Postgres.
 
 ## The Five Pillars
@@ -121,13 +121,19 @@ reducer extensibility into three tiers:
   into user-loadable declarative rule packs so operators and contributors can
   express domain matching and admission rules without writing custom Go
   reducers.
-- **Tier 3 — Out-of-process reducer plugins (proposed direction; does not exist
-  today).** For complex third-party reduction that declarative rules cannot
-  express, Eshu proposes an optional `eshu-sdk/reducer` module boundary
-  (proposed module name; `eshu-sdk` currently ships 9 modules with no `reducer`
-  module). Plugins would run out of process, receive bounded fact batches, and
-  return candidate or admitted graph write intents validated by core. Plugins
-  never receive raw Postgres SQL or Neo4j Cypher handles.
+- **Tier 3 — Out-of-process reducer plugins (Decision Gate 3 passed).** For
+  reduction that declarative rules cannot express, such as a transitive
+  closure, plugins speak `reducer-sdk/v1alpha1` through the
+  `eshu-sdk/reducer` `v0.1.0` module. They run out of process under the core
+  host in `go/internal/reducer/extensionhost` (`process` or digest-pinned
+  `oci` runner), receive one claim's facts, and return graph write intents
+  that core admits under three-gate `ReducerGrant` checks and writes through
+  the generic writers. Plugins never receive raw Postgres SQL or Neo4j Cypher
+  handles. The IAM role-chain pilot (`examples/reducers/iam-role-chain`, see
+  `13758-tier3-reducer-pilot.md`) is the end-to-end proof. Not shipped yet:
+  wiring the host into a reducer runtime, `componentType: reducer` package
+  installs, a grant-issuing command, signed reducer provenance, and storing
+  namespaced surfaces.
 
 ### Pillar 4: Schema-Driven Postgres and Neo4j Writers
 
@@ -176,23 +182,25 @@ The amendment recorded there and in that policy authorizes that hosting
 model; moving any collector still needs a migration plan. For the long tail
 of community collectors (collectors 24 through 100+), `eshu-hq/eshu-registry`
 is initialized as a metadata-only discovery index so operators can discover
-community collectors, rule packs, and (once Decision Gate 3 opens) reducers
-and verify signatures, without pulling their source repositories into
+community collectors, rule packs, and (once the reducer package install path
+ships) reducers and verify signatures, without pulling their source repositories into
 `eshu-hq` maintenance. Registry CI and the signed index are not shipped yet.
 Index membership is discovery-only: operators still configure explicit local
 trust, grants, and revocation (see `docs/public/reference/plugin-trust-model.md`).
 
 ## Non-Goals
 
-- **No direct database handles outside core.** Collectors, parsers, and future
+- **No direct database handles outside core.** Collectors, parsers, and
   Tier 3 reducer plugins never write directly to Neo4j or Postgres.
 - **No immediate repository consolidation.** This decision does not merge or
   archive existing `eshu-collector-*` repositories. Each collector keeps its
   own repository. Any move between hosting organizations requires a separate
   migration plan.
-- **No premature `eshu-sdk/reducer` release.** Tier 3 remains proposed until
-  Tier 1 canonical families and Tier 2 declarative rule packs prove where
-  out-of-process reduction is genuinely needed.
+- **No Tier 3 plugin for work a pack can express.** `eshu-sdk/reducer`
+  shipped only after the Tier 2 migration showed a domain a pack cannot
+  express (the IAM role-chain closure). New plugins carry the same burden:
+  prefer Tier 1 canonical families and Tier 2 packs, and reach for an
+  out-of-process plugin only when neither fits.
 - **No change to the canonical graph backend.** Neo4j remains the single
   canonical deployment graph backend (ADR-001).
 
@@ -204,6 +212,6 @@ Each target-direction step stays gated until its concrete proof lands:
 | --- | --- |
 | IaC parser migration out of `go/internal/relationships/` | Fixture parity tests showing `eshu-parser` emits equivalent evidence facts with zero regression on deployable-unit and delivery correlation suites. |
 | Tier 2 user-loadable correlation rule packs | Versioned rule-pack schema, strict `RulePack.Validate` bounds (priority, match limits, selectors), and positive/negative/ambiguous admission tests. |
-| Tier 3 `eshu-sdk/reducer` plugin boundary | Written protocol specification, deterministic intent validation, replay/idempotency tests, and explicit trust/sandbox execution model in `eshu-extension-host`. |
+| Tier 3 `eshu-sdk/reducer` plugin boundary | **Passed.** Written protocol specification, deterministic intent validation, replay/idempotency tests, and explicit trust/sandbox execution model, proven by the core host in `go/internal/reducer/extensionhost` and the IAM role-chain pilot (`13758-tier3-reducer-pilot.md`). Package installs, runtime wiring, and signed provenance stay behind the GA unlock criteria in `reducer-sdk-v1alpha1-spec.md`. |
 | Schema-driven generic edge writer | Retract/replay contract parity with `EdgeWriter` and before/after throughput benchmarks showing no regression on the canonical edge corpus. |
 | One repository per collector, optional `eshu-contrib`, and `eshu-registry` | Explicit amendment to `collector-extraction-policy.md` ("One Collector, One Repository") and ADR-004 (landed), maintainer governance sign-off, signed-manifest verification format, key-rotation and append-only revocation policy (landed in `plugin-trust-model.md`), and compatibility matrix policy tying registry entries to `eshu-sdk` major versions. `eshu-hq/eshu-registry` is initialized; registry CI remains open. The optional `eshu-contrib` organization is not created. |

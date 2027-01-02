@@ -92,6 +92,9 @@ func iamCanAssumeIntentsToExpectedEdges(intents []evaluator.Intent) []ExpectedEd
 			RelationshipType: in.Label,
 			SourceEntityID:   in.From,
 			TargetEntityID:   in.To,
+			// The pack keys its CAN_ASSUME MERGE on writer_key, so the
+			// relationship identity is whatever writer_key the pack emits.
+			Identity: map[string]string{"writer_key": in.Properties["writer_key"]},
 			Properties: map[string]string{
 				"principal_kind":  in.Properties["principal_kind"],
 				"resolution_mode": in.Properties["resolution_mode"],

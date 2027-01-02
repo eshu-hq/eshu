@@ -6,7 +6,10 @@
 # always-on ci-complete aggregator. Seeded-violation cases prove the checks
 # reject a stale inline caller and a bare-tag pin.
 #
-# Run: bash scripts/tests/test-template-collector-caller.sh (no network, no Go build).
+# Run: bash scripts/tests/test-template-collector-caller.sh [caller.yml]
+# (no network, no Go build). The optional argument checks another template's
+# caller, such as templates/reducer/.github/workflows/ci.yml; the README check
+# then reads that template's README.
 # Needs rg and mikefarah yq v4 (both in ci-tools; yq also required by the repo floors).
 # CI wiring: the Product Contract Gates job (gate) in
 # .github/workflows/static-contract-gates.yml runs this file as both its test
@@ -16,6 +19,8 @@ set -euo pipefail
 LC_ALL=C
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 target="${1:-${root}/templates/collector/.github/workflows/ci.yml}"
+# <template>/.github/workflows/ci.yml -> <template>
+template_dir="$(cd "$(dirname "${target}")/../.." && pwd)"
 fail=0
 
 check() { # $1=name $2...=command; records PASS/FAIL, never aborts the suite
@@ -73,7 +78,7 @@ check "thin-caller ${target}" is_thin_caller "${target}"
 check "stable-jobs ${target}" has_stable_jobs "${target}"
 check "all-uses-pinned ${target}" all_uses_pinned "${target}"
 check "yaml-parses ${target}" yaml_parses "${target}"
-check "readme-names-reusable ${root}/templates/collector" readme_names_reusable "${root}/templates/collector"
+check "readme-names-reusable ${template_dir}" readme_names_reusable "${template_dir}"
 
 # Seeded violations: each must be REJECTED (the checker returns nonzero).
 work="$(mktemp -d)"

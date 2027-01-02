@@ -1,0 +1,2043 @@
+[
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u0",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u1",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u2",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u3",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u4",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u5",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u6",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u7",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u8",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:user/u9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:user/u9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:user/u9",
+   "resource_type": "aws_iam_user"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u0",
+    "arn:aws:iam::123456789012:user/u1",
+    "arn:aws:iam::123456789012:role/l0-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u1",
+    "arn:aws:iam::123456789012:user/u2",
+    "arn:aws:iam::123456789012:role/l0-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u2",
+    "arn:aws:iam::123456789012:user/u3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u3",
+    "arn:aws:iam::123456789012:user/u4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u4",
+    "arn:aws:iam::123456789012:user/u5"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u5",
+    "arn:aws:iam::123456789012:user/u6"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u6",
+    "arn:aws:iam::123456789012:user/u7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u7",
+    "arn:aws:iam::123456789012:user/u8",
+    "arn:aws:iam::123456789012:role/l0-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u8",
+    "arn:aws:iam::123456789012:user/u9",
+    "arn:aws:iam::123456789012:role/l0-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l0-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l0-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l0-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l0-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u9",
+    "arn:aws:iam::123456789012:user/u0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l0-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r0",
+    "arn:aws:iam::123456789012:role/l0-r7",
+    "arn:aws:iam::123456789012:role/l1-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r3",
+    "arn:aws:iam::123456789012:role/l0-r0",
+    "arn:aws:iam::123456789012:role/l1-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r6",
+    "arn:aws:iam::123456789012:role/l0-r3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r9",
+    "arn:aws:iam::123456789012:role/l0-r6"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r2",
+    "arn:aws:iam::123456789012:role/l0-r9"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r5",
+    "arn:aws:iam::123456789012:role/l0-r2"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r8",
+    "arn:aws:iam::123456789012:role/l0-r5"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r1",
+    "arn:aws:iam::123456789012:role/l0-r8",
+    "arn:aws:iam::123456789012:role/l1-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r4",
+    "arn:aws:iam::123456789012:role/l0-r1",
+    "arn:aws:iam::123456789012:role/l1-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l1-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l1-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l1-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l1-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l0-r7",
+    "arn:aws:iam::123456789012:role/l0-r4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r0",
+    "arn:aws:iam::123456789012:role/l1-r7",
+    "arn:aws:iam::123456789012:role/l0-r5",
+    "arn:aws:iam::123456789012:role/l2-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r3",
+    "arn:aws:iam::123456789012:role/l1-r0",
+    "arn:aws:iam::123456789012:role/l2-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r6",
+    "arn:aws:iam::123456789012:role/l1-r3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r9",
+    "arn:aws:iam::123456789012:role/l1-r6",
+    "arn:aws:iam::123456789012:role/l0-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r2",
+    "arn:aws:iam::123456789012:role/l1-r9"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r5",
+    "arn:aws:iam::123456789012:role/l1-r2"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r8",
+    "arn:aws:iam::123456789012:role/l1-r5",
+    "arn:aws:iam::123456789012:role/l0-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r1",
+    "arn:aws:iam::123456789012:role/l1-r8",
+    "arn:aws:iam::123456789012:role/l2-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r4",
+    "arn:aws:iam::123456789012:role/l1-r1",
+    "arn:aws:iam::123456789012:role/l2-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l2-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l2-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l2-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l2-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l1-r7",
+    "arn:aws:iam::123456789012:role/l1-r4",
+    "arn:aws:iam::123456789012:role/l0-r4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l2-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r0",
+    "arn:aws:iam::123456789012:role/l2-r7",
+    "arn:aws:iam::123456789012:role/l1-r5",
+    "arn:aws:iam::123456789012:role/l3-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r3",
+    "arn:aws:iam::123456789012:role/l2-r0",
+    "arn:aws:iam::123456789012:role/l3-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r6",
+    "arn:aws:iam::123456789012:role/l2-r3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r9",
+    "arn:aws:iam::123456789012:role/l2-r6",
+    "arn:aws:iam::123456789012:role/l1-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r2",
+    "arn:aws:iam::123456789012:role/l2-r9"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r5",
+    "arn:aws:iam::123456789012:role/l2-r2"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r8",
+    "arn:aws:iam::123456789012:role/l2-r5",
+    "arn:aws:iam::123456789012:role/l1-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r1",
+    "arn:aws:iam::123456789012:role/l2-r8",
+    "arn:aws:iam::123456789012:role/l3-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r4",
+    "arn:aws:iam::123456789012:role/l2-r1",
+    "arn:aws:iam::123456789012:role/l3-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l3-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l3-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l3-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l3-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l2-r7",
+    "arn:aws:iam::123456789012:role/l2-r4",
+    "arn:aws:iam::123456789012:role/l1-r4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r0",
+    "arn:aws:iam::123456789012:role/l3-r7",
+    "arn:aws:iam::123456789012:role/l2-r5",
+    "arn:aws:iam::123456789012:role/l4-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r3",
+    "arn:aws:iam::123456789012:role/l3-r0",
+    "arn:aws:iam::123456789012:role/l4-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r6",
+    "arn:aws:iam::123456789012:role/l3-r3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r9",
+    "arn:aws:iam::123456789012:role/l3-r6",
+    "arn:aws:iam::123456789012:role/l2-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r2",
+    "arn:aws:iam::123456789012:role/l3-r9"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r5",
+    "arn:aws:iam::123456789012:role/l3-r2"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r8",
+    "arn:aws:iam::123456789012:role/l3-r5",
+    "arn:aws:iam::123456789012:role/l2-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r1",
+    "arn:aws:iam::123456789012:role/l3-r8",
+    "arn:aws:iam::123456789012:role/l4-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r4",
+    "arn:aws:iam::123456789012:role/l3-r1",
+    "arn:aws:iam::123456789012:role/l4-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l4-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l4-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l4-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l4-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l3-r7",
+    "arn:aws:iam::123456789012:role/l3-r4",
+    "arn:aws:iam::123456789012:role/l2-r4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l4-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r0",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r0",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r0",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r0",
+    "arn:aws:iam::123456789012:role/l4-r7",
+    "arn:aws:iam::123456789012:role/l3-r5",
+    "arn:aws:iam::123456789012:role/l5-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r0",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r1",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r1",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r1",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r3",
+    "arn:aws:iam::123456789012:role/l4-r0",
+    "arn:aws:iam::123456789012:role/l5-r0"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r2",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r2",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r2",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r6",
+    "arn:aws:iam::123456789012:role/l4-r3"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r2",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r3",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r3",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r3",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r9",
+    "arn:aws:iam::123456789012:role/l4-r6",
+    "arn:aws:iam::123456789012:role/l3-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r4",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r4",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r4",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "tombstone": true,
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r2",
+    "arn:aws:iam::123456789012:role/l4-r9"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r5",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r5",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r5",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r5",
+    "arn:aws:iam::123456789012:role/l4-r2"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r5",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r6",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r6",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r6",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r8",
+    "arn:aws:iam::123456789012:role/l4-r5",
+    "arn:aws:iam::123456789012:role/l3-r1"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r6",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r7",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r7",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r7",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r1",
+    "arn:aws:iam::123456789012:role/l4-r8",
+    "arn:aws:iam::123456789012:role/l5-r8"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r7",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r8",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r8",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r8",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r4",
+    "arn:aws:iam::123456789012:role/l4-r1",
+    "arn:aws:iam::123456789012:role/l5-r7"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r8",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_resource",
+  "schema_version": "1.0.0",
+  "stable_key": "res:arn:aws:iam::123456789012:role/l5-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "arn": "arn:aws:iam::123456789012:role/l5-r9",
+   "region": "aws-global",
+   "resource_id": "arn:aws:iam::123456789012:role/l5-r9",
+   "resource_type": "aws_iam_role"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:l5-r9",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/l4-r7",
+    "arn:aws:iam::123456789012:role/l4-r4",
+    "arn:aws:iam::123456789012:role/l3-r4"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l5-r9",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:noise-deny",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u0"
+   ],
+   "effect": "Deny",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r3",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:noise-inline",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:user/u1"
+   ],
+   "effect": "Allow",
+   "policy_source": "inline",
+   "principal_arn": "arn:aws:iam::123456789012:role/l3-r4",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:noise-service",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "lambda.amazonaws.com"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r1",
+   "region": "aws-global"
+  }
+ },
+ {
+  "kind": "aws_iam_permission",
+  "schema_version": "1.0.0",
+  "stable_key": "perm:noise-wildcard",
+  "observed_at": "2026-12-01T00:00:00Z",
+  "payload": {
+   "account_id": "123456789012",
+   "assume_principals": [
+    "arn:aws:iam::123456789012:role/*"
+   ],
+   "effect": "Allow",
+   "policy_source": "trust",
+   "principal_arn": "arn:aws:iam::123456789012:role/l1-r2",
+   "region": "aws-global"
+  }
+ }
+]

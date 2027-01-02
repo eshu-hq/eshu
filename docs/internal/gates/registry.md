@@ -97,7 +97,7 @@ written by hand. See
 - `race-graph-writes` (blocking): Runs the graph-write code paths (ingester, projector, reducer, storage) under Go's race detector.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (43 gates)
+### Contract: Do declared or generated artifacts match the code? (46 gates)
 
 - `edge-source-tool-coverage` (blocking): Fails when a relationship-edge evidence kind has no covering collector or source tool.
 - `evidence-continuity` (blocking): Fails when the evidence-continuity spec references a Go package or test the code no longer has.
@@ -109,6 +109,9 @@ written by hand. See
 - `pagerduty-example-conformance` (blocking): Runs the external PagerDuty example's own test suite against the canonical eshu-sdk/collector module.
 - `template-collector-conformance` (blocking): Runs templates/collector's own test suite against the pinned canonical eshu-sdk modules.
 - `template-collector-caller` (blocking): Verifies templates/collector/.github/workflows/ci.yml remains a pinned thin caller of go-collector-ci.yml.
+- `template-reducer-conformance` (blocking): Runs templates/reducer's and examples/reducers/iam-role-chain's own test suites against the pinned canonical eshu-sdk/reducer module.
+- `template-reducer-caller` (blocking): Verifies templates/reducer/.github/workflows/ci.yml remains a pinned thin caller of go-collector-ci.yml.
+- `reducer-pilot-oci` (blocking): Runs the IAM role-chain pilot image by digest through the reducer extension host OCIRunner and checks the golden edge set.
 - `mcp-schema-drift` (blocking): Fails when MCP tool or capability schemas drift from the capability catalog and surface-inventory specs.
 - `mcp-tool-count` (blocking): Fails when the number of read-only MCP tools differs from the count the contract test pins.
 - `capability-inventory` (blocking): Runs the capability-inventory tool in verify mode to check the capability catalog matches the code.
@@ -227,6 +230,9 @@ written by hand. See
 | `pagerduty-example-conformance` | PagerDuty example go test | exactness | pre-pr | true | `cd examples/collector-extensions/pagerduty && go test ./... -count=1` | ci.yml / PagerDuty example go test | 4 path(s): examples/collector-extensions/pagerduty/**, go/go.mod, go/go.sum, … |
 | `template-collector-conformance` | Template collector go test | exactness | pre-pr | true | `cd templates/collector && go test ./... -count=1` | ci.yml / Template collector go test | 4 path(s): templates/collector/**, go/go.mod, go/go.sum, … |
 | `template-collector-caller` | Collector template CI caller check | exactness | pre-pr | true | `bash scripts/tests/test-template-collector-caller.sh` | ci.yml / Product Contract Gates | 2 path(s): templates/collector/**, scripts/tests/test-template-collector-caller.sh |
+| `template-reducer-conformance` | Template reducer go test | exactness | pre-pr | true | `(cd templates/reducer && GOWORK=off go test ./... -count=1) && bash templates/reducer/scripts/test-helpers.sh && (cd examples/reducers/iam-role-chain && GOWORK=off go test ./... -count=1)` | ci.yml / Template reducer go test | 5 path(s): templates/reducer/**, examples/reducers/**, go/go.mod, … |
+| `template-reducer-caller` | Reducer template CI caller check | exactness | pre-pr | true | `bash scripts/tests/test-template-collector-caller.sh templates/reducer/.github/workflows/ci.yml` | ci.yml / Product Contract Gates | 2 path(s): templates/reducer/**, scripts/tests/test-template-collector-caller.sh |
+| `reducer-pilot-oci` | Reducer pilot OCI proof | exactness | pre-pr | true | `cd go && go test -count=1 -tags reducer_pilot_oci -run TestPilotThroughDigestPinnedOCIRunner ./internal/reducer/extensionhost/pilot/` | ci.yml / Reducer pilot OCI proof | 6 path(s): go/internal/reducer/extensionhost/**, go/internal/runtime/sandbox/**, examples/reducers/**, … |
 | `mcp-schema-drift` | MCP Schema Drift | exactness | pre-pr | true | `bash scripts/dev/precommit-go.sh surface` | ci.yml / Verify capability inventory | 15 path(s): go/internal/runtime/apicontract/toolcatalog/**, specs/capability-catalog.v1.yaml, specs/capability-matrix.v1.yaml, … |
 | `mcp-tool-count` | MCP ReadOnlyTools count | exactness | pre-pr | true | `cd go && go test ./internal/runtime/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1` | ci.yml / Verify ReadOnlyTools count | 5 path(s): go/**, scripts/dev/go-test-run-guard.sh, scripts/lib/common/go-test-run-guard.sh, … |
 | `mcp-test-suite` | Full MCP test suite | exactness | pre-pr | true | `cd go && go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s` | ci.yml / Full MCP test suite | 3 path(s): go/**, scripts/ci/go-mod-download-retry.sh, .github/workflows/ci.yml |

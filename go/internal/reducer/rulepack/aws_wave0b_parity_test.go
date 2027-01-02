@@ -5,6 +5,7 @@ package rulepack_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/phase"
@@ -46,6 +47,15 @@ func TestBundledIAMCanAssumeParity(t *testing.T) {
 	row := w.edgeRows[0][0]
 	if row["principal_kind"] != "role" || row["resolution_mode"] != "arn" {
 		t.Fatalf("row = %v", row)
+	}
+	// CAN_ASSUME is shared with the Tier-3 role-chain plugin, whose host keys
+	// its edges on writer_key. The pack must key on its own writer_key so
+	// neither writer's MERGE lands on, or suppresses, the other's edge.
+	if got := w.edgeSpecs[0].RelationshipIdentityKeys; !slices.Equal(got, []string{"writer_key"}) {
+		t.Fatalf("relationship identity keys = %v, want [writer_key]", got)
+	}
+	if row["writer_key"] != "iam_can_assume" {
+		t.Fatalf("writer_key = %v, want iam_can_assume", row["writer_key"])
 	}
 }
 

@@ -205,21 +205,25 @@ var singleTypeMaterializedEdgeFamilies = map[string]materializedEdgeFamily{
 		RetractCypher:  relationship.RetractWorkloadCloudRelationshipEdgesCypher,
 		IdentityCypher: relationship.WorkloadCloudRelationshipUpsertCypherFormat,
 	},
-	// iam_can_assume follows the same single-vocabulary shape as the two
-	// entries above it: IdentityCypher holds the %s FORMAT const unformatted,
-	// and the token substituted into it comes from
-	// iamCanAssumeRelationshipVocabulary, a closed single-member set screened
-	// per row by validateIAMCanAssumeRelationshipType, so CAN_ASSUME is the
-	// only type this writer can emit. The template MERGEs on its two endpoint
-	// nodes alone (both are MATCHed, never merged), so the identity scan
-	// yields nothing whether or not the %s has been substituted.
-	// iamCanAssumeEdgeLabel ("IAM_CAN_ASSUME") is statement metadata carried
-	// beside the query, not a graph relationship type -- the same #6181-shaped
-	// trap both entries above document at one level below the port name.
+	// iam_can_assume is written by the bundled iam_can_assume rule pack through
+	// GenericEdgeWriter. The pack keys the relationship MERGE on writer_key
+	// (edge_identity_keys in the pack YAML) so a Tier-3 reducer plugin's
+	// CAN_ASSUME edge on the same endpoint pair, keyed by the extension host on
+	// the plugin's producer id, stays a separate relationship. The identity is
+	// therefore (source, CAN_ASSUME, target, writer_key), and IdentityCypher is
+	// the keyed statement the pack runs.
 	"iam_can_assume": {
-		EdgeTypes:      map[string]string{"CAN_ASSUME": "assuming-principal to role trust attachment (rule pack iam_can_assume via GenericEdgeWriter)"},
-		RetractCypher:  mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "CAN_ASSUME", "iam_can_assume"),
-		IdentityCypher: mustGenericEdgeUpsertCypher("CloudResource", "CloudResource", "CAN_ASSUME"),
+		EdgeTypes:     map[string]string{"CAN_ASSUME": "assuming-principal to role trust attachment (rule pack iam_can_assume via GenericEdgeWriter)"},
+		RetractCypher: mustGenericEdgeRetractCypher("CloudResource", "CloudResource", "CAN_ASSUME", "iam_can_assume"),
+		IdentityCypher: mustGenericEdgeUpsertSpecCypher(generic.EdgeWriteSpec{
+			SourceLabel:              "CloudResource",
+			TargetLabel:              "CloudResource",
+			SourceIdentityKeys:       []string{"uid"},
+			TargetIdentityKeys:       []string{"uid"},
+			EdgeType:                 "CAN_ASSUME",
+			RelationshipIdentityKeys: []string{"writer_key"},
+		}),
+		IdentityProperties: []string{"writer_key"},
 	},
 	// iam_can_perform follows the same single-vocabulary shape as the three
 	// entries above it, minus the %s: CanonicalIAMCanPerformEdgeUpsertCypher

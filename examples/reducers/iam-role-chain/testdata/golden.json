@@ -1,0 +1,14 @@
+{
+ "gen1_upserts": {
+  "count": 1331,
+  "sha256": "727554bcc62cb3f8e1e8c8142c04af703096966205d780515e2dfc35356781cc"
+ },
+ "gen2_upserts": {
+  "count": 1036,
+  "sha256": "94841eacc01558bc2ff6b6edfd1de0f3088691f0eb0d46f6327bad84cf1fd4db"
+ },
+ "gen2_retracts": {
+  "count": 455,
+  "sha256": "10936b5f743cc633d21f8b4a5be81efc5a199d90d4954de3795229942d422e23"
+ }
+}

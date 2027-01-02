@@ -113,8 +113,9 @@ still follow-up work (see
 - **Extension types.** The registry namespace covers `collector`, `rule-pack`,
   and `reducer` entries. Core admits `collector` and `rule-pack` today.
   `reducer` stays reserved: `eshu-admin component index verify` reports
-  `reserved_component_type` until ADR-007 Decision Gate 3 opens, so the
-  registry cannot publish a reducer entry before then.
+  `reserved_component_type` until the reducer package install path ships, so
+  the registry cannot publish a reducer entry before then. ADR-007 Decision
+  Gate 3 has passed for the reducer protocol and host, not for installs.
 - **Zero core pull requests.** Once it ships, a submission is one pull
   request against `eshu-registry`. It needs no change in `eshu`, and no `eshu`
   maintainer merges it. The registry's maintainers review the submission.

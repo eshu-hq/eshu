@@ -33,8 +33,9 @@ const (
 	// discovery-only and never a runtime trust grant.
 	ComponentTypeRulePack = "rule-pack"
 	// ComponentTypeReducer identifies the reserved Tier-3 reducer plugin
-	// type. Manifests that declare it fail closed until ADR-007 Decision
-	// Gate 3 opens.
+	// type. Reducer plugins run through the reducer extension host under
+	// operator-recorded grants; manifests that declare this type still fail
+	// closed here until the package install path for reducers ships.
 	ComponentTypeReducer = "reducer"
 	// CorrelationDSLConformanceSchema is the required conformance proof
 	// schema for rule-pack components.
@@ -270,7 +271,7 @@ func (m Manifest) validateIdentity() error {
 	case ComponentTypeRulePack:
 		return m.validateRulePackIdentity()
 	case ComponentTypeReducer:
-		return fmt.Errorf("%w: spec.componentType %q is reserved; Tier-3 reducer plugins stay gated behind ADR-007 Decision Gate 3", ErrReducerComponentReserved, ComponentTypeReducer)
+		return fmt.Errorf("%w: spec.componentType %q is reserved; Tier-3 reducer plugins run through the reducer extension host, and the package install path for reducers is not shipped", ErrReducerComponentReserved, ComponentTypeReducer)
 	case "":
 		return fmt.Errorf("spec.componentType is required")
 	default:

@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
@@ -210,8 +211,12 @@ func (h Handler) publishPhase(ctx context.Context, intent reducercontract.Intent
 
 // shouldSkipRetract skips the prior-output retract only on the first attempt of
 // a scope's first generation, so a retried attempt still cleans a partial write.
+// A pack with a keyed edge output never skips: its MERGE on edge_identity_keys
+// cannot match an unkeyed edge the same owner wrote before the keys existed
+// (an upgrade, or a first-generation replay over pre-upgrade graph state), so
+// skipping would leave that legacy edge beside the new keyed one.
 func (h Handler) shouldSkipRetract(ctx context.Context, intent reducercontract.Intent) (bool, error) {
-	if h.PriorGenerationCheck == nil || intent.AttemptCount > 1 {
+	if h.PriorGenerationCheck == nil || intent.AttemptCount > 1 || h.packDeclaresKeyedEdges() {
 		return false, nil
 	}
 	hasPrior, err := h.PriorGenerationCheck(ctx, intent.ScopeID, intent.GenerationID)
@@ -276,4 +281,16 @@ func (h Handler) recordSkip(ctx context.Context, reason string, n int64) {
 	}
 	h.Instruments.RulePackSkipped.Add(ctx, n, metric.WithAttributes(
 		telemetry.AttrDomain(string(h.Pack.Domain)), telemetry.AttrSkipReason(reason)))
+}
+
+// packDeclaresKeyedEdges reports whether any edge output MERGEs on declared
+// edge_identity_keys. A keyed MERGE cannot match an edge written before the
+// keys existed, so such a pack must always run its same-owner retract.
+func (h Handler) packDeclaresKeyedEdges() bool {
+	for _, o := range h.Pack.Pack.Outputs {
+		if o.Kind == pack.OutputEdge && len(o.EdgeIdentityKeys) > 0 {
+			return true
+		}
+	}
+	return false
 }

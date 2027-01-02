@@ -20,4 +20,4 @@ contact_links:
     about: Discover and verify community extension packages. The standalone eshu-registry repository is proposed and not yet live.
   - name: Community extension authoring
     url: https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md
-    about: Choose the collector, parser, rule-pack, or reducer boundary before writing code. Tier-3 reducers stay reserved until ADR-007 Decision Gate 3 (templates/reducer/ once shipped).
+    about: Choose the collector, parser, rule-pack, or reducer boundary before writing code. Tier-3 reducers start from templates/reducer/ and the Reducer Plugin Authoring guide; reducer package installs are not shipped yet.
