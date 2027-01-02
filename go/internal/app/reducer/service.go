@@ -39,6 +39,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
@@ -179,22 +181,10 @@ func buildReducerServiceWithLSNReader(
 	clk := clock.System()
 	stores := newReducerProjectionStores(database, identityCache, lsnReader, clk, instruments, logger)
 
-	var maintRunners maintenanceRunnerSet
-	if boot.maintenanceEnabled {
-		maintRunners, err = buildMaintenanceRunners(
-			ctx, boot.maintCfgs, getenv, database, neo4jExec, neo4jReader, graphReader,
-			intentStore, stores.relationshipStore, graphWriters, tracer, instruments, logger, gate,
-		)
-		if err != nil {
-			return engine.Service{}, err
-		}
-	}
-	projectedSourceEdgeStore, err := appgraph.SeedProjectedSourceLedgers(ctx, database, graphReader)
-	if err != nil {
-		return engine.Service{}, err
-	}
-	semanticEntityExecutor := graphChain.Gate.BoundSemanticEntityExecutor(rawNeo4jExec, appgraph.TransactionTimeout(getenv))
-	semanticEntityWriter, err := appgraph.SemanticEntityWriterForBackend(semanticEntityExecutor, appgraph.Neo4jBatchSize(getenv), pgingestion.NewGenerationFreshnessCheck(database))
+	maintRunners, projectedSourceEdgeStore, semanticEntityExecutor, semanticEntityWriter, err := buildReducerStartupDependencies(
+		ctx, boot, getenv, database, rawNeo4jExec, neo4jExec, neo4jReader, graphReader,
+		intentStore, stores.relationshipStore, graphWriters, graphChain, tracer, instruments, logger, gate,
+	)
 	if err != nil {
 		return engine.Service{}, err
 	}
@@ -204,6 +194,9 @@ func buildReducerServiceWithLSNReader(
 	}
 	workQueue, err := configureReducerQueue(database, retryCfg, boot.claimDomains, getenv, clk, instruments, logger)
 	if err != nil {
+		return engine.Service{}, err
+	}
+	if err := reconcileStartupRulePacks(ctx, database, boot.rulePacks, boot.claimDomains, workQueue, graphWriters, clk, logger); err != nil {
 		return engine.Service{}, err
 	}
 
@@ -289,6 +282,49 @@ func buildReducerServiceWithLSNReader(
 			gate:                             gate,
 		},
 	)
+}
+
+func buildReducerStartupDependencies(
+	ctx context.Context,
+	boot reducerServiceBootstrapConfig,
+	getenv func(string) string,
+	database db.ExecQueryer,
+	rawNeo4jExec sourcecypher.Executor,
+	neo4jExec sourcecypher.Executor,
+	neo4jReader node.CypherReader,
+	graphReader readport.GraphQuery,
+	intentStore *intentsstore.SharedIntentStore,
+	relationshipStore *pgrel.RelationshipStore,
+	graphWriters appgraph.CanonicalWriters,
+	graphChain ifa.GraphWriteChain,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+	gate *maintgate.Gate,
+) (maintenanceRunnerSet, valueflow.ProjectedSourceEdgeStore, sourcecypher.Executor, *entity.SemanticEntityWriter, error) {
+	var (
+		maintRunners maintenanceRunnerSet
+		err          error
+	)
+	if boot.maintenanceEnabled {
+		maintRunners, err = buildMaintenanceRunners(
+			ctx, boot.maintCfgs, getenv, database, neo4jExec, neo4jReader, graphReader,
+			intentStore, relationshipStore, graphWriters, tracer, instruments, logger, gate,
+		)
+		if err != nil {
+			return maintenanceRunnerSet{}, valueflow.ProjectedSourceEdgeStore{}, nil, nil, err
+		}
+	}
+	projectedSourceEdgeStore, err := appgraph.SeedProjectedSourceLedgers(ctx, database, graphReader)
+	if err != nil {
+		return maintenanceRunnerSet{}, valueflow.ProjectedSourceEdgeStore{}, nil, nil, err
+	}
+	semanticEntityExecutor := graphChain.Gate.BoundSemanticEntityExecutor(rawNeo4jExec, appgraph.TransactionTimeout(getenv))
+	semanticEntityWriter, err := appgraph.SemanticEntityWriterForBackend(semanticEntityExecutor, appgraph.Neo4jBatchSize(getenv), pgingestion.NewGenerationFreshnessCheck(database))
+	if err != nil {
+		return maintenanceRunnerSet{}, valueflow.ProjectedSourceEdgeStore{}, nil, nil, err
+	}
+	return maintRunners, projectedSourceEdgeStore, semanticEntityExecutor, semanticEntityWriter, nil
 }
 
 func loadRuntimeClaimSettings(

@@ -10,9 +10,10 @@ Composition root and lifecycle orchestration for the `eshu-reducer` runtime.
   cohesive subpackages (`service.go`, `service_handlers.go`,
   `observed_service_wiring.go`, `main_helpers.go`).
 - Loads core reducer queue, worker, projection, handler-timeout, delegated
-  admin, and repo-dependency retract configuration (`config.go`,
-  `config_projection.go`, `handler_timeout_config.go`,
-  `repo_dependency_retract_config.go`, `delegated_admin_wiring.go`).
+  admin, rule-pack registry reconciliation, and repo-dependency retract
+  configuration (`config.go`, `config_projection.go`,
+  `handler_timeout_config.go`, `repo_dependency_retract_config.go`,
+  `delegated_admin_wiring.go`, `rule_packs.go`, `rule_pack_reconcile.go`).
 
 ## Subpackages
 

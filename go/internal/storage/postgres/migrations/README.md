@@ -130,6 +130,11 @@ definitions plus one committed deferred-variant body:
   `parsed_file_data.crossplane_packages` or `cloudformation_resources`
   (cross-stack export, import, and output buckets stay `FALSE`). No new
   `fact_records` payload JSONB index is added.
+- `033_rule_pack_registry.sql` -- pure idempotent DDL creating the
+  `rule_pack_registry` table (persisting active/retired declarative correlation
+  rule packs, digests, retract descriptors in `granted_outputs`, and bounded
+  pack detail in `pack_metadata`) plus `rule_pack_registry_status_domain_idx`
+  on `(status, domain)`.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

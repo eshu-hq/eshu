@@ -324,6 +324,17 @@ type fakeReducerExecCall struct {
 }
 
 func (f *fakeReducerDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	// Startup rule-pack registry reconcile reads rule_pack_registry and
+	// active scopes; report empty so unrelated service wiring tests proceed
+	// without fixtures.
+	if strings.Contains(query, "FROM rule_pack_registry") {
+		return &fakeEmptyRows{}, nil
+	}
+	if (strings.Contains(query, "SELECT scope_id, active_generation_id") ||
+		strings.Contains(query, "SELECT s.scope_id, s.active_generation_id")) &&
+		strings.Contains(query, "FROM ingestion_scopes") {
+		return &fakeEmptyRows{}, nil
+	}
 	// countFailedGenerationRepositoryScopesSQL (SeedSearchVectorScopeState):
 	// report zero failed scopes so startup wiring tests, which only exercise
 	// runner construction, aren't coupled to seed-count fixtures. Checked
