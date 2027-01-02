@@ -3,77 +3,42 @@
 
 package rules
 
-// ContainerRulePacks returns the first-party rule packs for the initial
-// container correlation slice.
-func ContainerRulePacks() []RulePack {
-	return []RulePack{
-		DockerfileRulePack(),
-		DockerComposeRulePack(),
-		GitHubActionsRulePack(),
-		JenkinsRulePack(),
-		HelmRulePack(),
-		ArgoCDRulePack(),
-		KustomizeRulePack(),
-		TerraformConfigRulePack(),
-		CloudFormationRulePack(),
-	}
-}
+import "github.com/eshu-hq/eshu/go/internal/correlation/pack"
 
-// FirstPartyRulePacks returns the shipped rule packs for every currently
-// supported evidence family in the correlation layer.
-func FirstPartyRulePacks() []RulePack {
-	return []RulePack{
-		DockerfileRulePack(),
-		DockerComposeRulePack(),
-		GitHubActionsRulePack(),
-		JenkinsRulePack(),
-		HelmRulePack(),
-		ArgoCDRulePack(),
-		KustomizeRulePack(),
-		TerraformConfigRulePack(),
-		TerragruntRulePack(),
-		AnsibleRulePack(),
-		CloudFormationRulePack(),
-		TerraformConfigStateDriftRulePack(),
-		AWSCloudRuntimeDriftRulePack(),
-		MultiCloudRuntimeDriftRulePack(),
-	}
-}
+// DockerfileRulePack returns the first-party correlation pack for Dockerfiles.
+func DockerfileRulePack() pack.Pack { return mustLoadPack("dockerfile") }
 
-// DockerfileRulePack returns the first-party correlation rules for Dockerfiles.
-func DockerfileRulePack() RulePack { return mustLoadRulePack("dockerfile") }
-
-// DockerComposeRulePack returns the first-party correlation rules for Docker
+// DockerComposeRulePack returns the first-party correlation pack for Docker
 // Compose services.
-func DockerComposeRulePack() RulePack { return mustLoadRulePack("docker_compose") }
+func DockerComposeRulePack() pack.Pack { return mustLoadPack("docker_compose") }
 
-// GitHubActionsRulePack returns the first-party correlation rules for GitHub Actions.
-func GitHubActionsRulePack() RulePack { return mustLoadRulePack("github_actions") }
+// GitHubActionsRulePack returns the first-party correlation pack for GitHub Actions.
+func GitHubActionsRulePack() pack.Pack { return mustLoadPack("github_actions") }
 
-// JenkinsRulePack returns the first-party correlation rules for Jenkins delivery.
-func JenkinsRulePack() RulePack { return mustLoadRulePack("jenkins") }
+// JenkinsRulePack returns the first-party correlation pack for Jenkins delivery.
+func JenkinsRulePack() pack.Pack { return mustLoadPack("jenkins") }
 
-// HelmRulePack returns the first-party correlation rules for Helm config.
-func HelmRulePack() RulePack { return mustLoadRulePack("helm") }
+// HelmRulePack returns the first-party correlation pack for Helm config.
+func HelmRulePack() pack.Pack { return mustLoadPack("helm") }
 
-// ArgoCDRulePack returns the first-party correlation rules for ArgoCD config.
-func ArgoCDRulePack() RulePack { return mustLoadRulePack("argocd") }
+// ArgoCDRulePack returns the first-party correlation pack for ArgoCD config.
+func ArgoCDRulePack() pack.Pack { return mustLoadPack("argocd") }
 
-// KustomizeRulePack returns the first-party correlation rules for Kustomize
+// KustomizeRulePack returns the first-party correlation pack for Kustomize
 // deployment config.
-func KustomizeRulePack() RulePack { return mustLoadRulePack("kustomize") }
+func KustomizeRulePack() pack.Pack { return mustLoadPack("kustomize") }
 
-// TerraformConfigRulePack returns the first-party correlation rules for Terraform config.
-func TerraformConfigRulePack() RulePack { return mustLoadRulePack("terraform_config") }
+// TerraformConfigRulePack returns the first-party correlation pack for Terraform config.
+func TerraformConfigRulePack() pack.Pack { return mustLoadPack("terraform_config") }
 
-// TerragruntRulePack returns the first-party correlation rules for Terragrunt
+// TerragruntRulePack returns the first-party correlation pack for Terragrunt
 // config discovery.
-func TerragruntRulePack() RulePack { return mustLoadRulePack("terragrunt") }
+func TerragruntRulePack() pack.Pack { return mustLoadPack("terragrunt") }
 
-// AnsibleRulePack returns the first-party correlation rules for Ansible role
+// AnsibleRulePack returns the first-party correlation pack for Ansible role
 // discovery.
-func AnsibleRulePack() RulePack { return mustLoadRulePack("ansible") }
+func AnsibleRulePack() pack.Pack { return mustLoadPack("ansible") }
 
-// CloudFormationRulePack returns the first-party correlation rules for
+// CloudFormationRulePack returns the first-party correlation pack for
 // CloudFormation template evidence.
-func CloudFormationRulePack() RulePack { return mustLoadRulePack("cloudformation") }
+func CloudFormationRulePack() pack.Pack { return mustLoadPack("cloudformation") }

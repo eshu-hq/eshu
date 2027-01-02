@@ -10,13 +10,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 func evaluateAWSCloudRuntimeDriftRulePack(
-	pack rules.RulePack,
+	p pack.Pack,
 	rows []cloudruntime.AddressedRow,
 	scopeID string,
 ) (engine.Evaluation, int, launchTemplateAMIRegressionEvalSummary, error) {
@@ -26,7 +26,7 @@ func evaluateAWSCloudRuntimeDriftRulePack(
 	allCandidates = append(allCandidates, candidates...)
 	allCandidates = append(allCandidates, ltCandidates...)
 
-	eval, err := engine.Evaluate(pack, allCandidates)
+	eval, err := engine.Evaluate(p, allCandidates)
 	if err != nil {
 		return engine.Evaluation{}, 0, launchTemplateAMIRegressionEvalSummary{}, err
 	}

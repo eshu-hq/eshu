@@ -133,16 +133,6 @@ type DefaultHandlers struct {
 	BackwardEvidenceInapplicable  repo.BackwardEvidenceInapplicableLookup
 	BackwardEvidenceMaxWait       time.Duration
 
-	// CodeCallEdgeWriter is retained for compatibility with older reducer tests
-	// and wiring. Code-call materialization no longer uses it directly.
-	CodeCallEdgeWriter model.EdgeWriter
-
-	// SQLRelationshipEdgeWriter is retained for compatibility with older reducer
-	// tests and wiring. SQL relationship materialization no longer uses it directly:
-	// it rides the shared-projection intent path via SQLRelationshipIntentWriter
-	// (#2868).
-	SQLRelationshipEdgeWriter model.EdgeWriter
-
 	// DocumentationEdgeWriter writes canonical DOCUMENTS edges from reducer-owned
 	// exact documentation entity mentions.
 	DocumentationEdgeWriter model.EdgeWriter
@@ -150,11 +140,6 @@ type DefaultHandlers struct {
 	// SubmodulePinEdgeWriter writes canonical PINS_SUBMODULE edges from
 	// directly-emitted submodule.pin facts (issue #5420 Phase 3).
 	SubmodulePinEdgeWriter model.EdgeWriter
-
-	// RationaleEdgeWriter is retained for compatibility with older reducer tests
-	// and wiring. Rationale materialization no longer uses it directly: it rides the
-	// shared-projection intent path via codedep.RationaleEdgeIntentWriter (#2869).
-	RationaleEdgeWriter model.EdgeWriter
 
 	// Cross-repo relationship resolution adapters. All optional; nil disables
 	// cross-repo resolution during deployment_mapping reduction.
@@ -204,10 +189,6 @@ type DefaultHandlers struct {
 	// environment leg. Nil disables that leg.
 	ECSBindingInstanceEnvironments workload.ECSBindingInstanceLookup
 
-	// RepoDependencyEdgeWriter writes cross-repo dependency edges resolved
-	// from durable repo-dependency intents. Optional; nil disables the
-	// repo-dependency projection runner.
-	RepoDependencyEdgeWriter     model.EdgeWriter
 	WorkloadDependencyEdgeWriter model.EdgeWriter
 
 	// GenerationCheck reports whether an intent's generation is still current.

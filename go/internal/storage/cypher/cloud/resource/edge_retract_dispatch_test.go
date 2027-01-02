@@ -91,10 +91,10 @@ func TestCloudResourceEdgeWriterDispatchRetractGuards(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("retract failed")
 	w := NewCloudResourceEdgeWriter(failingRetractExecutor{err: boom}, 0)
-	if err := w.dispatchRetract(ctx, nil); err != nil {
-		t.Fatalf("dispatchRetract(nil) error = %v, want nil", err)
+	if err := w.RetractCloudResourceEdgesByUIDs(ctx, nil, []string{"scope-1"}, "reducer/aws-relationships"); err != nil {
+		t.Fatalf("RetractCloudResourceEdgesByUIDs(nil) error = %v, want nil", err)
 	}
-	if err := w.dispatchRetract(ctx, []sourcecypher.Statement{{Cypher: "RETURN 1"}}); !errors.Is(err, boom) {
-		t.Fatalf("dispatchRetract() error = %v, want %v", err, boom)
+	if err := w.RetractCloudResourceEdgesByUIDs(ctx, []string{"src-1"}, []string{"scope-1"}, "reducer/aws-relationships"); !errors.Is(err, boom) {
+		t.Fatalf("RetractCloudResourceEdgesByUIDs() error = %v, want %v", err, boom)
 	}
 }

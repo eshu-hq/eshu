@@ -6,7 +6,6 @@ package domain
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"sync"
 )
 
@@ -120,20 +119,4 @@ func RulePackLane(domain Domain) (string, bool) {
 	lane, ok := rulePackDomains[domain]
 	rulePackMu.RUnlock()
 	return lane, ok
-}
-
-// RulePackDomainsByLane returns the rule-pack-registered domains grouped by
-// lane, each list sorted, so the reducer root can merge them into its
-// canonical lane catalog.
-func RulePackDomainsByLane() map[string][]Domain {
-	rulePackMu.RLock()
-	out := make(map[string][]Domain)
-	for domain, lane := range rulePackDomains {
-		out[lane] = append(out[lane], domain)
-	}
-	rulePackMu.RUnlock()
-	for _, domains := range out {
-		sort.Slice(domains, func(i, j int) bool { return domains[i] < domains[j] })
-	}
-	return out
 }

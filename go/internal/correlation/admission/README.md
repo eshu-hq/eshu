@@ -19,7 +19,7 @@ engine can attach the correct rejection reasons.
 ```mermaid
 flowchart LR
   A["model.Candidate\n+ []EvidenceAtom"] --> B["admission.Evaluate\n(candidate, threshold, requirements)"]
-  C["rules.RulePack\nMinAdmissionConfidence\nRequiredEvidence"] --> B
+  C["pack.Pack\nadmit threshold +\n[]EvidenceRequirement"] --> B
   B --> D["Outcome\n{MeetsConfidence, MeetsStructure}"]
   B --> E["model.Candidate\n(State updated)"]
   D --> F["engine.Evaluate\nappends rejection reasons"]
@@ -37,8 +37,10 @@ flowchart LR
 
 ## Exported surface
 
+- `EvidenceField`, `EvidenceSelector`, `EvidenceRequirement` — exact-match
+  structural evidence requirement types (`requirements.go`).
 - `Outcome{MeetsConfidence bool, MeetsStructure bool}` — which gates passed.
-- `Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []rules.EvidenceRequirement) (model.Candidate, Outcome, error)` —
+- `Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []EvidenceRequirement) (model.Candidate, Outcome, error)` —
   applies the gate. Returns a copy of the candidate with state updated;
   does not mutate the input. Returns an error if `threshold` is not a finite
   number in `[0, 1]` (NaN and infinities are rejected), `candidate.Validate()` fails, or any requirement fails
@@ -49,8 +51,6 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `correlation/model` — candidate, evidence atom, candidate state.
-- `correlation/rules` — evidence field, evidence requirement, evidence
-  selector.
 
 ## Telemetry
 
@@ -79,8 +79,7 @@ None. Callers attach telemetry around `Evaluate`.
 
 - `go/internal/correlation/engine/README.md` — consumes `Outcome`; appends
   rejection reasons; orchestrates the full evaluation loop
-- `go/internal/correlation/rules/README.md` — defines evidence requirements
-  and selectors
+- `go/internal/correlation/rules/README.md` — embedded first-party rule packs
 - `go/internal/correlation/model/README.md` — candidate and evidence atom
   types
 - ADR: `docs/public/reference/relationship-mapping.md`

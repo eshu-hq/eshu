@@ -49,8 +49,9 @@ func TestRegisterRulePackDomainMakesDomainKnown(t *testing.T) {
 	for _, k := range KnownDomains() {
 		found = found || k == d
 	}
-	if !found || len(RulePackDomainsByLane()[WorkerLaneCorrelation]) != 1 {
-		t.Fatalf("domain missing from catalog: found=%v", found)
+	lane, ok := RulePackLane(d)
+	if !found || !ok || lane != WorkerLaneCorrelation {
+		t.Fatalf("domain missing from catalog: found=%v lane=(%q,%v)", found, lane, ok)
 	}
 	undo()
 	if err := d.Validate(); err == nil {

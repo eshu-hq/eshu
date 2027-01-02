@@ -166,3 +166,15 @@ func decodeTFDriftRegressionLogs(t *testing.T, text string) []map[string]any {
 	}
 	return entries
 }
+
+func TestTerraformConfigStateDriftUsesDirectPackDefinition(t *testing.T) {
+	t.Parallel()
+
+	p := rules.TerraformConfigStateDriftRulePack()
+	if p.Metadata.Name != rules.TerraformConfigStateDriftPackName {
+		t.Fatalf("pack name = %q, want %q", p.Metadata.Name, rules.TerraformConfigStateDriftPackName)
+	}
+	if len(p.Rules) == 0 {
+		t.Fatal("TerraformConfigStateDriftRulePack() has zero rules")
+	}
+}

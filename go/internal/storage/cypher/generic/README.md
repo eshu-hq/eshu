@@ -33,6 +33,7 @@ generic/
   edge_writer.go         — GenericEdgeWriter (two-MATCH MERGE with optional relationship identity keys and foreign-owner/target-owner fences)
   edge_writer_counted.go — WriteEdgesCounted reporting matched endpoint row counts
   edge_writer_retract.go — scope-fenced, anchored source-ID, repo-anchored, and target repo+path-fenced GenericEdgeWriter retracts
+  cloud_edge_writer.go   — CloudEdgeWriter (parameterized GenericEdgeWriter wrapper for dynamic AWS_/GCP_/AZURE_ CloudResource edges)
   property_writer.go     — GenericNodePropertyWriter (never-create property SET, prefixed provenance, scope-fenced REMOVE)
   legacy.go              — rule_pack retract fence builder: strict by default, opt-in legacy (rule_pack IS NULL) adoption
 ```
@@ -43,6 +44,7 @@ generic/
 - `ValidateLabel`, `ValidateEdgeType`, `ValidateIdentityKeys`, `ValidatePropertyName`, `ValidateRowToken`.
 - `GenericNodeWriter` (`NewGenericNodeWriter`, `NewGenericNodeWriterWithDialect`, `WriteNodes`, `WriteNodesCounted` (reports rows written; with `PreserveForeignOwner` a foreign-owned node is not counted; `AdoptLegacyUnpackedOwner` permits opted-in embedded packs to adopt same-source legacy unpacked Tier-1 nodes, and `AdoptUnownedStubOwner` additionally permits adopting bare-NULL legacy stubs without overriding foreign writers; fails closed with `ErrCountedWriteUnsupported` without a counted-write executor), `RetractNodes`, `RetractNodesByScope`, `RetractNodesByRepoIDs`, `RetractNodesByRepoPaths`).
 - `GenericEdgeWriter` (`NewGenericEdgeWriter`, `WriteEdges` (supports parallel edges via `RelationshipIdentityKeys`), `WriteEdgesCounted` (reports matched-endpoint edge writes so callers can fail closed when endpoints are not yet materialized), `RetractEdges`, `RetractEdgesBySourceIDs`, `RetractEdgesByPairs` (exact source/target pair, scope- and owner-fenced, composite identities), `RetractEdgesByRepoIDs`, `RetractEdgesByTargetRepoPaths`).
+- `CloudEdgeWriter` (`NewCloudEdgeWriter`, `Write`, `Retract`, `RetractByUIDs`, `ValidatePrefixedCloudRelationshipType`, shared upsert/retract Cypher templates) — parameterized wrapper over `GenericEdgeWriter` used by the AWS, GCP, and Azure CloudResource relationship writers.
 - `GenericNodePropertyWriter` (`NewGenericNodePropertyWriter`, `NewGenericNodePropertyWriterWithDialect`, `NewGenericNodePropertyWriterWithExistenceReader`, `WriteNodeProperties`, `RetractNodeProperties`, `RetractNodePropertiesByIDs`).
 
 See `doc.go` for the godoc contract.

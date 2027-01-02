@@ -38,7 +38,7 @@ for fixture corpora and unit tests.
 
 ```mermaid
 flowchart LR
-    R[rules.RulePack] --> E[engine.Evaluate]
+    R[pack.Pack] --> E[engine.Evaluate]
     H[drift/<pack>.BuildCandidates] --> E
     H -.classify locally.-> C[drift/<pack>.Classify]
     E --> X[explain trace + counters]

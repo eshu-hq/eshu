@@ -104,7 +104,12 @@ type WorkerLane struct {
 // TestHelmReducerFourPlusOneValuesParityWithCanonicalLanes checks one to one.
 func CanonicalWorkerLanes() []WorkerLane {
 	staticLanes := contractdomain.StaticWorkerLanes()
-	packDomains := contractdomain.RulePackDomainsByLane()
+	packDomains := make(map[string][]reducercontract.Domain)
+	for _, d := range contractdomain.KnownDomains() {
+		if lane, ok := contractdomain.RulePackLane(d); ok {
+			packDomains[lane] = append(packDomains[lane], d)
+		}
+	}
 	lanes := make([]WorkerLane, len(staticLanes))
 	for i, lane := range staticLanes {
 		extra := packDomains[lane.Name]

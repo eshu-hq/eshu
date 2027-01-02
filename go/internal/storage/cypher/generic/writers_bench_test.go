@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package generic
+package generic_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -137,8 +138,8 @@ func BenchmarkNodeUpsert_CloudResourceNodeWriter(b *testing.B) {
 
 func BenchmarkNodeUpsert_GenericNodeWriter(b *testing.B) {
 	rows := benchNodeRows(benchCorpusRows)
-	writer := NewGenericNodeWriterWithDialect(noopGroupExecutor{}, 500, search.On)
-	spec := NodeWriteSpec{
+	writer := generic.NewGenericNodeWriterWithDialect(noopGroupExecutor{}, 500, search.On)
+	spec := generic.NodeWriteSpec{
 		Label:        "CloudResource",
 		IdentityKeys: []string{"uid"},
 		Properties: []string{
@@ -151,9 +152,9 @@ func BenchmarkNodeUpsert_GenericNodeWriter(b *testing.B) {
 		PreserveExistingScopeID: true,
 		Phase:                   "cloud_resource",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		EvidenceSource: "reducer/aws-resources",
-		TruthLevel:     TruthLevelExact,
+		TruthLevel:     generic.TruthLevelExact,
 	}
 	ctx := context.Background()
 	b.ReportAllocs()
@@ -180,8 +181,8 @@ func BenchmarkNodeRetract_CloudResourceNodeWriter(b *testing.B) {
 
 func BenchmarkNodeRetract_GenericNodeWriter(b *testing.B) {
 	identities := benchUIDIdentityMaps(benchCorpusRows)
-	writer := NewGenericNodeWriterWithDialect(noopGroupExecutor{}, 500, search.On)
-	spec := NodeRetractSpec{
+	writer := generic.NewGenericNodeWriterWithDialect(noopGroupExecutor{}, 500, search.On)
+	spec := generic.NodeRetractSpec{
 		Label:          "CloudResource",
 		IdentityKeys:   []string{"uid"},
 		EvidenceSource: "reducer/aws-resources",
@@ -212,8 +213,8 @@ func BenchmarkEdgeUpsert_CloudResourceEdgeWriter(b *testing.B) {
 
 func BenchmarkEdgeUpsert_GenericEdgeWriter(b *testing.B) {
 	rows := benchEdgeRows(benchCorpusRows)
-	writer := NewGenericEdgeWriter(noopGroupExecutor{}, 500)
-	spec := EdgeWriteSpec{
+	writer := generic.NewGenericEdgeWriter(noopGroupExecutor{}, 500)
+	spec := generic.EdgeWriteSpec{
 		SourceLabel:        "CloudResource",
 		TargetLabel:        "CloudResource",
 		SourceIdentityKeys: []string{"uid"},
@@ -222,11 +223,11 @@ func BenchmarkEdgeUpsert_GenericEdgeWriter(b *testing.B) {
 		Properties:         []string{"relationship_type", "target_type", "resolution_mode"},
 		Phase:              "cloud_resource_edge",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/aws-relationships",
-		TruthLevel:     TruthLevelExact,
+		TruthLevel:     generic.TruthLevelExact,
 	}
 	ctx := context.Background()
 	b.ReportAllocs()
@@ -253,8 +254,8 @@ func BenchmarkEdgeUpsert_SharedEdgeWriter(b *testing.B) {
 
 func BenchmarkEdgeUpsert_GenericEdgeWriter_WorkloadDependency(b *testing.B) {
 	rows := benchWorkloadGenericEdgeRows(benchCorpusRows)
-	writer := NewGenericEdgeWriter(noopGroupExecutor{}, 500)
-	spec := EdgeWriteSpec{
+	writer := generic.NewGenericEdgeWriter(noopGroupExecutor{}, 500)
+	spec := generic.EdgeWriteSpec{
 		SourceLabel:        "Workload",
 		TargetLabel:        "Workload",
 		SourceIdentityKeys: []string{"id"},
@@ -264,11 +265,11 @@ func BenchmarkEdgeUpsert_GenericEdgeWriter_WorkloadDependency(b *testing.B) {
 		EdgeType:           string(edgetype.DependsOn),
 		Phase:              "workload_dependency",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/workload",
-		TruthLevel:     TruthLevelDerived,
+		TruthLevel:     generic.TruthLevelDerived,
 	}
 	ctx := context.Background()
 	b.ReportAllocs()
@@ -296,8 +297,8 @@ func BenchmarkEdgeRetractByIDs_CloudResourceEdgeWriter(b *testing.B) {
 
 func BenchmarkEdgeRetractByIDs_GenericEdgeWriter(b *testing.B) {
 	uids := benchUIDStrings(benchCorpusRows)
-	writer := NewGenericEdgeWriter(noopGroupExecutor{}, 500)
-	spec := EdgeRetractSpec{
+	writer := generic.NewGenericEdgeWriter(noopGroupExecutor{}, 500)
+	spec := generic.EdgeRetractSpec{
 		SourceLabel:       "CloudResource",
 		EdgeTypes:         []string{string(edgetype.AWSLambdaFunctionUsesImage)},
 		SourceIdentityKey: "uid",
@@ -355,8 +356,8 @@ func BenchmarkNodePropertyUpsert_EC2InternetExposure(b *testing.B) {
 	}
 }
 
-func benchNodePropertySpec() NodePropertyWriteSpec {
-	return NodePropertyWriteSpec{
+func benchNodePropertySpec() generic.NodePropertyWriteSpec {
+	return generic.NodePropertyWriteSpec{
 		Label:        "CloudResource",
 		IdentityKeys: []string{"uid"},
 		Properties: []string{
@@ -386,18 +387,18 @@ func benchNodePropertySpec() NodePropertyWriteSpec {
 	}
 }
 
-func benchNodePropertyProv() Provenance {
-	return Provenance{
+func benchNodePropertyProv() generic.Provenance {
+	return generic.Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/ec2-kms",
-		TruthLevel:     TruthLevelDerived,
+		TruthLevel:     generic.TruthLevelDerived,
 	}
 }
 
 func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
 	rows := benchPostureRows(benchCorpusRows)
-	writer := NewGenericNodePropertyWriterWithDialect(noopGroupExecutor{}, 500, search.On)
+	writer := generic.NewGenericNodePropertyWriterWithDialect(noopGroupExecutor{}, 500, search.On)
 	spec := benchNodePropertySpec()
 	prov := benchNodePropertyProv()
 	ctx := context.Background()
@@ -415,7 +416,7 @@ func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter(b *testing.B) {
 // pre-filter + GroupExecutor MERGE) for an apples-to-apples Gate 4 comparison.
 func BenchmarkNodePropertyUpsert_GenericNodePropertyWriter_WithExistenceReader(b *testing.B) {
 	rows := benchPostureRows(benchCorpusRows)
-	writer := NewGenericNodePropertyWriterWithExistenceReader(noopGroupExecutor{}, noopAllExistPostureReader{}, 500, search.On)
+	writer := generic.NewGenericNodePropertyWriterWithExistenceReader(noopGroupExecutor{}, noopAllExistPostureReader{}, 500, search.On)
 	spec := benchNodePropertySpec()
 	prov := benchNodePropertyProv()
 	ctx := context.Background()

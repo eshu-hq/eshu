@@ -2,8 +2,9 @@
 
 Shared CloudResource graph writers: the node writer
 (`node_writer.go`, including the `ifadeterminismteeth`
-build-tag split), the shared edge writer
-(`edge_writer.go`), and the CloudResource retract dispatch
+build-tag split), the AWS relationship edge writer
+(`edge_writer.go`, delegating to `storage/cypher/generic.CloudEdgeWriter`),
+and the CloudResource retract dispatch
 the provider leaves anchor on. Cloud-wide cross-cutting dispatch, registry,
 search-key, and retry-classification tests that span several cloud leaves
 also live here, because the root package cannot import this leaf.

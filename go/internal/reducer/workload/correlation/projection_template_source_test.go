@@ -56,7 +56,7 @@ func TestDeployableUnitRulePackUsesArgoCDForTemplateSourceProvenance(t *testing.
 	t.Parallel()
 
 	candidate := workload.WorkloadCandidate{Provenance: []string{"dockerfile_runtime", "argocd_applicationset_template_source"}}
-	if got := deployableUnitRulePack(candidate).Name; got != "argocd" {
+	if got := deployableUnitRulePack(candidate).Metadata.Name; got != "argocd" {
 		t.Fatalf("deployableUnitRulePack = %q, want argocd", got)
 	}
 }

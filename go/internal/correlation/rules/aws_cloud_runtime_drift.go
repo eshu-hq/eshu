@@ -3,6 +3,8 @@
 
 package rules
 
+import "github.com/eshu-hq/eshu/go/internal/correlation/pack"
+
 // AWSCloudRuntimeDriftPackName is the stable rule-pack identifier for the
 // first AWS cloud-runtime drift slice.
 const AWSCloudRuntimeDriftPackName = "aws_cloud_runtime_drift"
@@ -19,6 +21,6 @@ const (
 // AWSCloudRuntimeDriftRulePack loads the embedded correlation-pack/v1 YAML
 // pack for joining AWS runtime observations with Terraform state and config by
 // ARN.
-func AWSCloudRuntimeDriftRulePack() RulePack {
-	return mustLoadRulePack(AWSCloudRuntimeDriftPackName)
+func AWSCloudRuntimeDriftRulePack() pack.Pack {
+	return mustLoadPack(AWSCloudRuntimeDriftPackName)
 }

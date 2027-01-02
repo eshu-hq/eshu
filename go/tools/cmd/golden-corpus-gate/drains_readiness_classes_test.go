@@ -249,3 +249,26 @@ func TestKubernetesTopologyNodesNotReadyIsToleratedPreMaintenance(t *testing.T) 
 		t.Fatalf("%q must be tolerated pre-maintenance", class)
 	}
 }
+
+func TestRetiredAWSPilotReadinessClassesRemoved(t *testing.T) {
+	t.Parallel()
+
+	for _, retired := range []string{
+		"ec2_block_device_kms_posture_nodes_not_ready",
+		"ec2_instance_identity_nodes_not_ready",
+		"ec2_uses_profile_nodes_not_ready",
+		"iam_instance_profile_role_nodes_not_ready",
+		"s3_internet_exposure_nodes_not_ready",
+		"rds_posture_nodes_not_ready",
+		"s3_external_principal_grant_nodes_not_ready",
+		"s3_logs_to_nodes_not_ready",
+		"iam_can_assume_nodes_not_ready",
+	} {
+		if _, ok := preMaintenanceToleratedFailureClasses[retired]; ok {
+			t.Errorf("retired readiness class %q still in preMaintenanceToleratedFailureClasses", retired)
+		}
+		if reducerqueue.IsNonCountingReducerRetryFailureClass(retired) {
+			t.Errorf("retired readiness class %q still registered as non-counting", retired)
+		}
+	}
+}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/admission"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	"github.com/eshu-hq/eshu/go/tools/internal/accuracygate"
 	"github.com/eshu-hq/eshu/go/tools/internal/admissionaudit"
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
@@ -86,7 +85,7 @@ type correlationCaseInput struct {
 	candidate model.Candidate
 	// requirements is the exact-match evidence structure the candidate must
 	// satisfy, applied by the production admission structure gate.
-	requirements []rules.EvidenceRequirement
+	requirements []admission.EvidenceRequirement
 	// generationID is the candidate's source generation, compared against
 	// currentGeneration to derive stale freshness the same way the shipped
 	// freshness check supersedes an older generation.
@@ -118,12 +117,12 @@ func correlationInputs() map[string]correlationCaseInput {
 		Value:        "team/api",
 		Confidence:   0.95,
 	}}
-	deploymentRequirement := []rules.EvidenceRequirement{{
+	deploymentRequirement := []admission.EvidenceRequirement{{
 		Name:     "deployment-repository",
 		MinCount: 1,
-		MatchAll: []rules.EvidenceSelector{
-			{Field: rules.EvidenceFieldEvidenceType, Value: "deployment"},
-			{Field: rules.EvidenceFieldKey, Value: "deployment_repository"},
+		MatchAll: []admission.EvidenceSelector{
+			{Field: admission.EvidenceFieldEvidenceType, Value: "deployment"},
+			{Field: admission.EvidenceFieldKey, Value: "deployment_repository"},
 		},
 	}}
 	manifestEvidence := []model.EvidenceAtom{{
@@ -135,12 +134,12 @@ func correlationInputs() map[string]correlationCaseInput {
 		Value:        "team-api",
 		Confidence:   0.9,
 	}}
-	manifestRequirement := []rules.EvidenceRequirement{{
+	manifestRequirement := []admission.EvidenceRequirement{{
 		Name:     "manifest-dependency",
 		MinCount: 1,
-		MatchAll: []rules.EvidenceSelector{
-			{Field: rules.EvidenceFieldEvidenceType, Value: "manifest_dependency"},
-			{Field: rules.EvidenceFieldKey, Value: "package"},
+		MatchAll: []admission.EvidenceSelector{
+			{Field: admission.EvidenceFieldEvidenceType, Value: "manifest_dependency"},
+			{Field: admission.EvidenceFieldKey, Value: "package"},
 		},
 	}}
 	cloudEvidence := []model.EvidenceAtom{{
@@ -152,12 +151,12 @@ func correlationInputs() map[string]correlationCaseInput {
 		Value:        "api-instance",
 		Confidence:   0.92,
 	}}
-	cloudRequirement := []rules.EvidenceRequirement{{
+	cloudRequirement := []admission.EvidenceRequirement{{
 		Name:     "cloud-identity",
 		MinCount: 1,
-		MatchAll: []rules.EvidenceSelector{
-			{Field: rules.EvidenceFieldEvidenceType, Value: "cloud_inventory"},
-			{Field: rules.EvidenceFieldKey, Value: "resource_identity"},
+		MatchAll: []admission.EvidenceSelector{
+			{Field: admission.EvidenceFieldEvidenceType, Value: "cloud_inventory"},
+			{Field: admission.EvidenceFieldKey, Value: "resource_identity"},
 		},
 	}}
 

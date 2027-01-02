@@ -38,12 +38,6 @@ func (r *recordingGroupExecutor) ExecuteGroup(_ context.Context, stmts []sourcec
 	return r.groupErr
 }
 
-type noopGroupExecutor struct{}
-
-func (noopGroupExecutor) Execute(context.Context, sourcecypher.Statement) error { return nil }
-
-func (noopGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error { return nil }
-
 type echoingExistenceReader struct {
 	existing map[any]bool
 	err      error
