@@ -17,11 +17,11 @@ type ociFlag struct {
 }
 
 // allowedOCIFlags is the complete set of flags OCIRunner.ExtraArgs accepts.
-// Every flag here bounds the resources a plugin may use or labels and logs the
+// Every flag here bounds the resources a plugin may use or labels the
 // container; none of them exposes a host path, device, namespace, network,
-// port, identity, environment, or entrypoint. Anything not listed is refused,
-// so a flag a future container runtime adds stays refused until someone
-// reviews it and adds it here.
+// port, daemon log driver, identity, environment, or entrypoint. Anything not
+// listed is refused, so a flag a future container runtime adds stays refused
+// until someone reviews it and adds it here.
 var allowedOCIFlags = map[string]ociFlag{
 	"--memory":       {takesValue: true},
 	"-m":             {takesValue: true},
@@ -33,8 +33,6 @@ var allowedOCIFlags = map[string]ociFlag{
 	"--pids-limit":   {takesValue: true},
 	"--label":        {takesValue: true},
 	"-l":             {takesValue: true},
-	"--log-driver":   {takesValue: true},
-	"--log-opt":      {takesValue: true},
 	"--stop-timeout": {takesValue: true},
 	"--init":         {},
 }

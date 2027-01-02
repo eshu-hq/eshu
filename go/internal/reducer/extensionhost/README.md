@@ -87,8 +87,9 @@ Full metric documentation lives in `docs/public/reference/telemetry/`.
 Tests launch the test binary as a real plugin subprocess (`helper_test.go`),
 so stdout framing, environment scrubbing, and trace propagation are exercised
 for real. The OCI runner is tested through its exec seam. `OCIRunner.ExtraArgs` is an
-allowlist (`runner_args.go`): resource limits, `--label`, log settings, `--init`,
-and `--stop-timeout`. Every other flag is refused.
+allowlist (`runner_args.go`): resource limits, `--label`, `--init`,
+and `--stop-timeout` (`--log-driver` and `--log-opt` are excluded because daemon
+log drivers run on the host network and bypass `--network none`). Every other flag is refused.
 
 The live graph proof (`extensionhost_neo4j_live_test.go`, build tag
 `live_neo4j_answer_truth`) runs the real writers against Neo4j: foreign-owned

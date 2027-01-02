@@ -203,9 +203,10 @@ OCI and process adapters share launch code with the collector host
 
 - OCI: digest-pinned image, `--network none`, `--read-only`, `--cap-drop ALL`,
   `--security-opt no-new-privileges`, a fixed non-root user, and an `ExtraArgs`
-  allowlist (resource limits, `--label`, log settings, `--init`,
-  `--stop-timeout`); every other flag is refused, so no mount, device, port,
-  namespace, entrypoint, or environment flag can be added
+  allowlist (resource limits, `--label`, `--init`, and `--stop-timeout`); every
+  other flag is refused, so no mount, device, port, daemon log driver
+  (`--log-driver` / `--log-opt`), namespace, entrypoint, or environment flag
+  can be added
 - the digest must be real: an all-zero `sha256` digest is refused
 - process: allowlisted environment (`KeepEnv`), `ScrubEnv`, and W3C
   `TRACEPARENT` and `TRACESTATE` from the run context

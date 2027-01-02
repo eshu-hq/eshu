@@ -137,7 +137,9 @@ type OCIRunner struct {
 	Env []string
 	// ExtraArgs are extra container flags checked against a strict allowlist
 	// (runner_args.go): resource limits (--memory, --cpus, --pids-limit, and
-	// their siblings), --label, log settings, --init, and --stop-timeout.
+	// their siblings), --label, --init, and --stop-timeout. Daemon log drivers
+	// (--log-driver, --log-opt) are excluded because they run on the host
+	// network and can bypass --network none.
 	// Everything else is refused, including every mount, device, port,
 	// namespace, network, user, capability, security, entrypoint, and
 	// environment flag. Environment reaches the container only through Env,
