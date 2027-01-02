@@ -28,4 +28,9 @@
 // values.go were forked from the legacy trace* helpers during the
 // component extraction; the sibling read-only CLI packages moved to
 // eshu-hq/eshu-cli, leaving this package as the sole surviving in-tree copy.
+//
+// RunInitCollector's generated go.mod (collector SDK pin and go directive) and
+// manifest spec.compatibleCore track templates/collector, the reference
+// template the public extension docs tell new authors to pin; a scaffold test
+// fails when the two drift.
 package component

@@ -29,7 +29,7 @@ metadata:
   publisher: {{.Publisher}}
   version: 0.1.0
 spec:
-  compatibleCore: ">=0.0.5 <0.2.0"
+  compatibleCore: ">=0.1.1 <0.2.0"
   componentType: collector
   runtime:
     sdkProtocol: collector-sdk/v1alpha1
@@ -141,9 +141,9 @@ source:
 
 const componentInitGoModTemplate = `module {{.ModulePath}}
 
-go 1.26.0
+go 1.26.12
 
-require github.com/eshu-hq/eshu-sdk/collector v0.1.0-rc.5
+require github.com/eshu-hq/eshu-sdk/collector v0.6.1
 
 // For local SDK development from an Eshu checkout, run:
 // go mod edit -replace github.com/eshu-hq/eshu-sdk/collector=/path/to/eshu-sdk/collector

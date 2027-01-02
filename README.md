@@ -132,8 +132,14 @@ worktree, `eshu-local dead-code` lists dead-code candidates with a truth label,
 and `eshu-local mcp` serves the graph to coding agents over stdio MCP.
 
 `eshu-local` runs in-process over embedded SQLite on macOS and Linux
-(`x86_64`/`arm64`). Results are `derived` by default; on Go code with Go
-installed, `eshu-local dead-code --go-typecheck` can certify them `exact`.
+(`x86_64`/`arm64`). `eshu-local dead-code` results are `derived` by default.
+On Go code with Go installed, `eshu-local dead-code --go-typecheck` certifies a
+scope `exact` only when every
+[local exactness condition](docs/public/reference/dead-code-language-maturity.md#local-exact-certification-local_lightweight)
+holds: every file in scope has fresh compiler coverage, every non-test file is
+Go, no exactness blocker is observed (such as reflection, `unsafe`, cgo, or
+`go:linkname`), and the output is untruncated. Any failed condition keeps the
+scope `derived` and names its blockers.
 Nothing else has to start: no containers, no Postgres, no Neo4j, and no extra
 clones. `eshu-local hooks snippet --client claude` prints ready-to-paste MCP
 client config for Claude; swap `--client` for `codex` or `antigravity` when

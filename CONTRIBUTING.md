@@ -34,7 +34,7 @@ Tier-3 reducers should start outside a core pull request:
 | A correlation rule pack | Write a `correlation-pack/v1` document. Shipped first-party packs live under `go/internal/correlation/rules/packs/` (deployable-unit correlation) and `go/internal/correlation/pack/bundled/` (manifest-registered materialization packs). Authoring guidance is in [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) and [Correlation Pack Authoring](docs/public/guides/correlation-pack-authoring.md). |
 | An IaC or language parser | Contribute in [`eshu-hq/eshu-parser`](https://github.com/eshu-hq/eshu-parser). |
 | A Tier-3 reducer | Copy [`templates/reducer/`](templates/reducer/) into a standalone repository. See [Reducer Plugin Authoring](docs/public/guides/reducer-plugin-authoring.md). Reducer package installs are not shipped yet, so a plugin that needs core grants or runtime wiring starts with an issue. |
-| Discover or publish a community collector | See [Component Package Manager](docs/public/reference/component-package-manager.md) and [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) (`eshu-registry` is proposed and not yet published). |
+| Discover or publish a community collector | See [Component Package Manager](docs/public/reference/component-package-manager.md) and [Community Extension Authoring](docs/public/extend/community-extension-authoring.md) (`eshu-registry` holds the discovery-only community extension index; a listing never grants runtime trust). |
 
 If you are unsure which boundary applies, open an issue and describe the
 source, the facts you want to emit, and who would consume them.

@@ -99,7 +99,7 @@ legacy paths.
 
 1. Pin `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.6.1`) and `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.4.0`).
 2. Declare `payloadSchemaRef` for every emitted fact reusing a core payload shape and run `conformance.Run` with `Request.PayloadSchemas` ([Community Extension Authoring](community-extension-authoring.md#validate-payload-shape-against-pinned-fact-schemas)).
-3. Set `spec.compatibleCore: ">=0.0.5 <0.2.0"` in `manifest.yaml` and re-run conformance in CI before bumping pins.
+3. Set `spec.compatibleCore: ">=0.1.1 <0.2.0"` in `manifest.yaml` (the floor `templates/collector` and `eshu component init collector` declare for this SDK pair) and re-run conformance in CI before bumping pins. The `>=0.0.5 <0.2.0` range in the launch table above records what already-published collectors declare; new collectors start at the `>=0.1.1` floor.
 
 ## Hosted Extension Operator Policy
 

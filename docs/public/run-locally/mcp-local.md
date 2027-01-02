@@ -55,10 +55,13 @@ eshu local hooks snippet --client antigravity --worktree /path/to/repo
 ```
 
 Local SQLite mode emits honest truth labels: `truth.profile="local_lightweight"`,
-`truth.backend` omitted (`data.store="sqlite"`), `exact` only for fresh
+`truth.backend` omitted (`data.store="sqlite"`), `exact` for fresh
 parity-proven Go AST declarations, and `derived` for callers/callees/call
-chains, `get_repo_map`, `detect_changes` blast radius, non-Go lexical facts, and
-`find_dead_code` (with explicit static-analysis blind spots). For full
+chains, `get_repo_map`, `detect_changes` blast radius, and non-Go lexical facts.
+`find_dead_code` returns `exact` for a Go scope only when all six
+[local exact certification](../reference/dead-code-language-maturity.md#local-exact-certification-local_lightweight)
+clauses hold (`analysis.exactness_certified = true`); otherwise it returns
+`derived` and lists each exactness blocker in `analysis.observed_blockers`. For full
 multi-repo, cloud, Kubernetes, or security-posture graphs, use Docker Compose
 with Neo4j below.
 
