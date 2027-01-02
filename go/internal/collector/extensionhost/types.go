@@ -11,6 +11,7 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	"github.com/eshu-hq/eshu/go/internal/runtime/replay"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
@@ -240,7 +241,7 @@ type Config struct {
 	// TelemetryReplayer, when set, replays validated sdkcollector.Result.Telemetry
 	// deltas into core's cumulative MeterProvider. Nil defaults to a replayer
 	// backed by otel.GetMeterProvider().Meter(CollectorTelemetryMeterName).
-	TelemetryReplayer *TelemetryReplayer
+	TelemetryReplayer *replay.Replayer
 	// QuotaOverride is the operator facts-per-generation bound. A set
 	// MaxFactsPerGeneration wins over the manifest declaration
 	// (component.Quota.Resolve). The zero value keeps the manifest bound.
@@ -302,7 +303,7 @@ type Source struct {
 	tracer trace.Tracer
 	// telemetryReplayer replays validated Result.Telemetry deltas into core's
 	// cumulative MeterProvider.
-	telemetryReplayer *TelemetryReplayer
+	telemetryReplayer *replay.Replayer
 	// quotaOverride is the operator facts-per-generation bound applied
 	// through component.Quota.Resolve at emission.
 	quotaOverride component.Quota

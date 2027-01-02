@@ -4,15 +4,12 @@
 package extensionhost
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
-	"strings"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu/go/internal/runtime/sandbox"
 )
 
 const (
@@ -51,17 +48,10 @@ func (r ProcessRunner) RunCollector(ctx context.Context, request Request) (sdkco
 		return sdkcollector.Result{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
-	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
-	cmd.Stdin = bytes.NewReader(payload)
-	cmd.Env = buildProcessEnv(ctx, os.Environ(), r.ScrubEnv, r.Env)
-	cmd.Dir = r.Dir
+	stdout := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
+	stderr := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 
-	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newLimitedBuffer(effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := sandbox.RunProcess(ctx, r.spec(), payload, stdout, stderr); err != nil {
 		if ctx.Err() != nil {
 			return sdkcollector.Result{}, ctx.Err()
 		}
@@ -87,17 +77,10 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 		return CallResult{}, fmt.Errorf("%w: %w", ErrEncodeRequest, err)
 	}
 
-	cmd := exec.CommandContext(ctx, r.Command, r.Args...) // #nosec G204 -- runs operator-configured extension command with operator-supplied args from ProcessRunner config
-	cmd.Stdin = bytes.NewReader(payload)
-	cmd.Env = buildProcessEnv(ctx, os.Environ(), r.ScrubEnv, r.Env)
-	cmd.Dir = r.Dir
+	stdout := sandbox.NewLimitedBuffer(sandbox.EffectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
+	stderr := newStderrCapture(request.Claim.CollectorKind, sandbox.EffectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
 
-	stdout := newLimitedBuffer(effectiveLimit(r.StdoutLimitBytes, defaultStdoutLimitBytes))
-	stderr := newStderrCapture(request.Claim.CollectorKind, effectiveLimit(r.StderrLimitBytes, defaultStderrLimitBytes))
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := sandbox.RunProcess(ctx, r.spec(), payload, stdout, stderr); err != nil {
 		if ctx.Err() != nil {
 			return CallResult{}, ctx.Err()
 		}
@@ -110,89 +93,13 @@ func (r ProcessRunner) RunPagedCollector(ctx context.Context, request Request) (
 	return decodeCallWithStderr(stdout.Bytes(), stderr)
 }
 
-// scrubbedEnviron returns environ without the named entries. Names match
-// exactly (a scrubbed prefix never removes longer names); blank entries are
-// ignored. The returned slice is fresh except when there is nothing to drop,
-// in which case environ is returned as-is (read-only use).
-func scrubbedEnviron(environ, scrub []string) []string {
-	drop := make(map[string]struct{}, len(scrub))
-	for _, name := range scrub {
-		if name = strings.TrimSpace(name); name != "" {
-			drop[name] = struct{}{}
-		}
+// spec maps the runner configuration onto the shared process launch.
+func (r ProcessRunner) spec() sandbox.ProcessSpec {
+	return sandbox.ProcessSpec{
+		Command:  r.Command,
+		Args:     r.Args,
+		Dir:      r.Dir,
+		ScrubEnv: r.ScrubEnv,
+		Env:      r.Env,
 	}
-	if len(drop) == 0 {
-		return environ
-	}
-	kept := make([]string, 0, len(environ))
-	for _, entry := range environ {
-		if name, _, _ := strings.Cut(entry, "="); name != "" {
-			if _, remove := drop[name]; remove {
-				continue
-			}
-		}
-		kept = append(kept, entry)
-	}
-	return kept
-}
-
-func effectiveLimit(value int64, defaultValue int64) int64 {
-	if value <= 0 {
-		return defaultValue
-	}
-	return value
-}
-
-type limitedBuffer struct {
-	limit     int64
-	buffer    bytes.Buffer
-	truncated bool
-	// total counts every byte offered to Write, including bytes discarded
-	// past the limit, so an oversize failure can name the observed size.
-	total int64
-}
-
-func newLimitedBuffer(limit int64) *limitedBuffer {
-	return &limitedBuffer{limit: limit}
-}
-
-func (b *limitedBuffer) Write(payload []byte) (int, error) {
-	b.total += int64(len(payload))
-	if b.limit <= 0 {
-		b.truncated = true
-		return len(payload), nil
-	}
-	remaining := int(b.limit) - b.buffer.Len()
-	if remaining <= 0 {
-		b.truncated = true
-		return len(payload), nil
-	}
-	if len(payload) > remaining {
-		b.truncated = true
-		_, _ = b.buffer.Write(payload[:remaining])
-		return len(payload), nil
-	}
-	_, _ = b.buffer.Write(payload)
-	return len(payload), nil
-}
-
-// Total reports every byte written, kept or discarded.
-func (b *limitedBuffer) Total() int64 {
-	return b.total
-}
-
-func (b *limitedBuffer) Bytes() []byte {
-	return b.buffer.Bytes()
-}
-
-func (b *limitedBuffer) Len() int {
-	return b.buffer.Len()
-}
-
-func (b *limitedBuffer) Limit() int64 {
-	return b.limit
-}
-
-func (b *limitedBuffer) Truncated() bool {
-	return b.truncated
 }

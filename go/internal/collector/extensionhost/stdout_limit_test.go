@@ -16,37 +16,6 @@ import (
 	"testing"
 )
 
-// TestLimitedBufferCountsTotalBytesWritten proves the buffer reports every
-// byte the child wrote across chunked writes, including bytes discarded past
-// the limit, so an oversize failure can name the observed size
-// (eshu-hq/eshu#9635).
-func TestLimitedBufferCountsTotalBytesWritten(t *testing.T) {
-	t.Parallel()
-
-	buffer := newLimitedBuffer(4)
-	if n, _ := buffer.Write([]byte("0123456789")); n != 10 {
-		t.Fatalf("Write() = %d, want 10", n)
-	}
-	if !buffer.Truncated() {
-		t.Fatal("Truncated() = false, want true")
-	}
-	if got := buffer.Len(); got != 4 {
-		t.Fatalf("Len() = %d, want 4", got)
-	}
-	if got := buffer.Total(); got != 10 {
-		t.Fatalf("Total() = %d, want 10", got)
-	}
-	// A second chunked write must accumulate, not replace, the total: a
-	// `total =` mutant passes the single-write assertion above but reports
-	// 10 instead of 20 here.
-	if n, _ := buffer.Write([]byte("abcdefghij")); n != 10 {
-		t.Fatalf("second Write() = %d, want 10", n)
-	}
-	if got := buffer.Total(); got != 20 {
-		t.Fatalf("Total() after two writes = %d, want 20", got)
-	}
-}
-
 // oversizeHelper emits helperBytes bytes on stdout when the helper env flag
 // matches; the parent drives it through the test binary like the other
 // process-runner helpers.

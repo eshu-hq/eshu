@@ -54,6 +54,10 @@ type registryState struct {
 	// Grants holds core-issued producer authorizations. Absent in
 	// registries written before producer delegation; nil grants deny.
 	Grants []ProducerGrant `json:"grants,omitempty"`
+	// ReducerGrants holds core-issued reducer authorizations. Absent in
+	// registries written before reducer delegation; no grants deny every
+	// core-owned reducer surface.
+	ReducerGrants []ReducerGrant `json:"reducer_grants,omitempty"`
 }
 
 // NewRegistry creates a local component registry rooted at home.

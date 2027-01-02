@@ -30,7 +30,7 @@ var defaultBucketSecondsAllowlist = map[string]string{}
 // closed because an empty bounds slice passed via WithExplicitBucketBoundaries
 // falls back to OTEL's millisecond-scaled default buckets at runtime.
 var dynamicHistogramCallsiteAllowlist = map[string]string{
-	"internal/collector/extensionhost/telemetry_replay.go#admitHistogram": "replays validated satellite HistogramDelta instruments; replayHistogram enforces len(h.Bounds) > 0 for *_seconds metrics at runtime before calling admitHistogram",
+	"internal/runtime/replay/replayer.go#admitHistogram": "replays validated satellite HistogramDelta instruments; replayHistogram enforces len(h.Bounds) > 0 for *_seconds metrics at runtime before calling admitHistogram",
 }
 
 // histogramRegistration is one meter.Float64Histogram or meter.Int64Histogram call found in source.

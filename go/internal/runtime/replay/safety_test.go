@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package extensionhost
+package replay
 
 import (
 	"context"
@@ -17,6 +17,20 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
+
+// CollectorTelemetryMeterName is the meter scope these tests read back.
+const CollectorTelemetryMeterName = "eshu/extensionhost/collector-telemetry"
+
+func testOptions(meter metric.Meter, instruments, series, total int) Options {
+	drops, _ := meter.Int64Counter("eshu_dp_extensionhost_collector_telemetry_drops_total")
+	return Options{
+		MeterName:          CollectorTelemetryMeterName,
+		Drops:              drops,
+		MaxInstruments:     instruments,
+		MaxSeriesPerMetric: series,
+		MaxTotalSeries:     total,
+	}
+}
 
 func collectDropReasons(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
 	t.Helper()
@@ -47,7 +61,7 @@ func TestTelemetryReplayerRejectsNegativeHistogramSumAndBounds(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	replayer := NewTelemetryReplayer(mp.Meter(CollectorTelemetryMeterName))
+	replayer := New(mp.Meter(CollectorTelemetryMeterName), testOptions(mp.Meter(CollectorTelemetryMeterName), 0, 0, 0))
 
 	// Negative Sum passes sdkcollector.Telemetry.Validate() but must be dropped
 	// by replayHistogram with reason=negative_value.
@@ -94,7 +108,7 @@ func TestTelemetryReplayerRejectsForbiddenLabelKeyClassesAndValueShapes(t *testi
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	replayer := NewTelemetryReplayer(mp.Meter(CollectorTelemetryMeterName))
+	replayer := New(mp.Meter(CollectorTelemetryMeterName), testOptions(mp.Meter(CollectorTelemetryMeterName), 0, 0, 0))
 
 	forbiddenKeys := []string{
 		"path",
@@ -184,7 +198,7 @@ func TestTelemetryReplayerRejectsMismatchedHistogramBounds(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	replayer := NewTelemetryReplayerWithCaps(mp.Meter(CollectorTelemetryMeterName), 4, 2, 4)
+	replayer := New(mp.Meter(CollectorTelemetryMeterName), testOptions(mp.Meter(CollectorTelemetryMeterName), 4, 2, 4))
 
 	// Register initial bounds [0.1, 0.5, 1.0].
 	replayer.Replay(context.Background(), &sdkcollector.Telemetry{
@@ -256,7 +270,7 @@ func TestTelemetryReplayerRecordsTruncationAndPreservesSeriesBudgetOnInstrumentR
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
 	// maxInstruments=1, maxSeriesPerMetric=4, maxTotalSeries=2.
-	replayer := NewTelemetryReplayerWithCaps(mp.Meter(CollectorTelemetryMeterName), 1, 4, 2)
+	replayer := New(mp.Meter(CollectorTelemetryMeterName), testOptions(mp.Meter(CollectorTelemetryMeterName), 1, 4, 2))
 
 	// Admit 1st instrument, 1st series, with >4096 observations to exercise count_truncated.
 	replayer.Replay(context.Background(), &sdkcollector.Telemetry{
@@ -342,7 +356,7 @@ func TestTelemetryReplayerMeterErrorDoesNotWasteSeriesBudget(t *testing.T) {
 		Meter:    mp.Meter(CollectorTelemetryMeterName),
 		failName: "eshu_dp_broken_counter_total",
 	}
-	replayer := NewTelemetryReplayerWithCaps(meter, 4, 2, 1)
+	replayer := New(meter, testOptions(meter, 4, 2, 1))
 
 	// Failed instrument creation must not consume the single total series slot.
 	replayer.Replay(context.Background(), &sdkcollector.Telemetry{
@@ -385,11 +399,9 @@ func TestTelemetryReplayerConcurrentReplayEnforcesCapsUnderRace(t *testing.T) {
 		goroutines         = 32
 		iterations         = 50
 	)
-	replayer := NewTelemetryReplayerWithCaps(
+	replayer := New(
 		mp.Meter(CollectorTelemetryMeterName),
-		maxInstruments,
-		maxSeriesPerMetric,
-		maxTotalSeries,
+		testOptions(mp.Meter(CollectorTelemetryMeterName), maxInstruments, maxSeriesPerMetric, maxTotalSeries),
 	)
 
 	var wg sync.WaitGroup

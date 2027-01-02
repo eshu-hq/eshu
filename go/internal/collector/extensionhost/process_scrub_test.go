@@ -134,25 +134,6 @@ func TestProcessRunnerPagedPathScrubsHostCredentialEnv(t *testing.T) {
 	}
 }
 
-// TestScrubbedEnvironMatchesExactNames proves scrubbing is exact: a scrubbed
-// prefix must not remove longer names, and blank entries are ignored.
-func TestScrubbedEnvironMatchesExactNames(t *testing.T) {
-	t.Parallel()
-
-	environ := []string{"FOO=1", "FOO2=2", "BAR=3"}
-	got := scrubbedEnviron(environ, []string{"FOO", "", "  "})
-	want := map[string]bool{"FOO2": true, "BAR": true}
-	if len(got) != len(want) {
-		t.Fatalf("scrubbedEnviron() = %q, want only FOO2 and BAR", got)
-	}
-	for _, entry := range got {
-		name, _, _ := strings.Cut(entry, "=")
-		if !want[name] {
-			t.Fatalf("scrubbedEnviron() keeps %q, want only FOO2 and BAR", entry)
-		}
-	}
-}
-
 // processRunnerScrubHelper dumps the child environment to the file named by
 // ESHU_TEST_SCRUB_DUMP, then answers the minimal valid SDK result so the
 // parent's RunCollector call succeeds.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package extensionhost
+package replay
 
 import (
 	"context"
@@ -17,26 +17,22 @@ import (
 )
 
 const (
-	// CollectorTelemetryMeterName is the OTEL meter scope used when replaying
-	// validated satellite Result.Telemetry deltas into core's MeterProvider.
-	CollectorTelemetryMeterName = "eshu/extensionhost/collector-telemetry"
-
 	replayedMetricPrefix = "eshu_dp_"
 
 	// DefaultMaxReplayedInstruments caps distinct metric instrument names
-	// registered by one TelemetryReplayer over the lifetime of a process.
+	// registered by one Replayer over the lifetime of a process.
 	DefaultMaxReplayedInstruments = 256
 	// DefaultMaxReplayedSeriesPerMetric caps distinct label combinations per
 	// replayed metric name to guarantee bounded Prometheus/OTLP cardinality.
 	DefaultMaxReplayedSeriesPerMetric = 128
 	// DefaultMaxReplayedTotalSeries caps total distinct replayed series across
-	// all metrics for one TelemetryReplayer.
+	// all metrics for one Replayer.
 	DefaultMaxReplayedTotalSeries = 2048
 
 	maxHistogramReplayObservations uint64 = 4096
 
-	// Closed drop/truncation reasons for
-	// eshu_dp_extensionhost_collector_telemetry_drops_total{reason}.
+	// Closed drop/truncation reasons recorded on the configured drops counter
+	// as the reason label.
 	telemetryDropReasonInvalidSnapshot = "invalid_snapshot"
 	telemetryDropReasonSeriesCap       = "series_cap"
 	telemetryDropReasonInstrumentCap   = "instrument_cap"
@@ -51,18 +47,19 @@ type registeredHistogram struct {
 	bounds []float64
 }
 
-// TelemetryReplayer replays validated sdkcollector.Result.Telemetry counter
-// and histogram deltas from short-lived stdio satellites into core's
-// cumulative OTEL MeterProvider with strict prefix, label, bounds, and closed
-// cardinality limits. Dropped or truncated observations increment the bounded
-// eshu_dp_extensionhost_collector_telemetry_drops_total{reason} counter.
+// Replayer replays validated extension Telemetry counter and histogram deltas
+// from short-lived stdio extensions into core's cumulative OTEL MeterProvider
+// with strict prefix, label, bounds, and closed cardinality limits. Dropped or
+// truncated observations increment the bounded Options.DropsMetric{reason}
+// counter. The reducer SDK's Telemetry is a field-for-field copy of the
+// collector shape; hosts convert it before calling Replay.
 //
 // Histogram replay approximation: single-bucket deltas replay the exact mean
 // (preserving bucket counts, total count, and sum); multi-bucket deltas replay
 // deterministic per-bucket representative values and cap each delta at 4096
 // replayed observations (recording count_truncated when capped). It is safe
 // for concurrent use and never fails a claim.
-type TelemetryReplayer struct {
+type Replayer struct {
 	meter              metric.Meter
 	drops              metric.Int64Counter
 	maxInstruments     int
@@ -76,16 +73,20 @@ type TelemetryReplayer struct {
 	totalSeries int
 }
 
-// NewTelemetryReplayer creates a TelemetryReplayer with default closed
-// cardinality caps. When meter is nil, it uses the global OTEL MeterProvider
-// under CollectorTelemetryMeterName.
-func NewTelemetryReplayer(meter metric.Meter) *TelemetryReplayer {
-	return NewTelemetryReplayerWithCaps(
-		meter,
-		DefaultMaxReplayedInstruments,
-		DefaultMaxReplayedSeriesPerMetric,
-		DefaultMaxReplayedTotalSeries,
-	)
+// Options configures a Replayer. Zero caps select the defaults.
+type Options struct {
+	// MeterName is the OTEL meter scope used when no meter is supplied.
+	MeterName string
+	// Drops counts dropped or truncated observations by closed reason, for
+	// example eshu_dp_extensionhost_collector_telemetry_drops_total. Each host
+	// registers its own counter under a literal metric name so the telemetry
+	// registry can see it; nil drops are counted nowhere.
+	Drops metric.Int64Counter
+	// MaxInstruments, MaxSeriesPerMetric, and MaxTotalSeries override the
+	// default closed cardinality caps when positive.
+	MaxInstruments     int
+	MaxSeriesPerMetric int
+	MaxTotalSeries     int
 }
 
 func defaultCap(v, fallback int) int {
@@ -95,35 +96,30 @@ func defaultCap(v, fallback int) int {
 	return v
 }
 
-// NewTelemetryReplayerWithCaps creates a TelemetryReplayer with explicit
-// instrument and series caps. Non-positive caps fall back to defaults.
-func NewTelemetryReplayerWithCaps(meter metric.Meter, maxInstruments, maxSeriesPerMetric, maxTotalSeries int) *TelemetryReplayer {
+// New creates a Replayer with closed cardinality caps. When meter is nil it
+// uses the global OTEL MeterProvider under opts.MeterName.
+func New(meter metric.Meter, opts Options) *Replayer {
 	if meter == nil {
-		meter = otel.GetMeterProvider().Meter(CollectorTelemetryMeterName)
+		meter = otel.GetMeterProvider().Meter(opts.MeterName)
 	}
-	drops, _ := meter.Int64Counter(
-		"eshu_dp_extensionhost_collector_telemetry_drops_total",
-		metric.WithDescription("Dropped or truncated satellite Result.Telemetry counter/histogram deltas during extension-host cumulative replay, by closed reason (invalid_snapshot, series_cap, instrument_cap, forbidden_label, bounds_mismatch, negative_value, count_truncated)"),
-	)
-	return &TelemetryReplayer{
+	return &Replayer{
 		meter:              meter,
-		drops:              drops,
-		maxInstruments:     defaultCap(maxInstruments, DefaultMaxReplayedInstruments),
-		maxSeriesPerMetric: defaultCap(maxSeriesPerMetric, DefaultMaxReplayedSeriesPerMetric),
-		maxTotalSeries:     defaultCap(maxTotalSeries, DefaultMaxReplayedTotalSeries),
+		drops:              opts.Drops,
+		maxInstruments:     defaultCap(opts.MaxInstruments, DefaultMaxReplayedInstruments),
+		maxSeriesPerMetric: defaultCap(opts.MaxSeriesPerMetric, DefaultMaxReplayedSeriesPerMetric),
+		maxTotalSeries:     defaultCap(opts.MaxTotalSeries, DefaultMaxReplayedTotalSeries),
 		counters:           make(map[string]metric.Float64Counter),
 		histograms:         make(map[string]registeredHistogram),
 		seenSeries:         make(map[string]map[string]struct{}),
 	}
 }
 
-// Replay ingests a validated collector Telemetry snapshot into the cumulative
+// Replay ingests a validated Telemetry snapshot into the cumulative
 // MeterProvider. Invalid snapshots, non-eshu_dp_* metric names, forbidden or
 // sensitive labels, negative values/bounds, mismatched histogram bounds, and
-// series beyond configured cardinality caps are dropped and counted on
-// eshu_dp_extensionhost_collector_telemetry_drops_total{reason} so replay
-// errors never fail a collector claim.
-func (r *TelemetryReplayer) Replay(ctx context.Context, tel *sdkcollector.Telemetry) {
+// series beyond configured cardinality caps are dropped and counted on the
+// drops counter by reason, so replay errors never fail a claim.
+func (r *Replayer) Replay(ctx context.Context, tel *sdkcollector.Telemetry) {
 	if r == nil || tel == nil || r.meter == nil {
 		return
 	}
@@ -143,14 +139,14 @@ func (r *TelemetryReplayer) Replay(ctx context.Context, tel *sdkcollector.Teleme
 	}
 }
 
-func (r *TelemetryReplayer) recordDrop(ctx context.Context, reason string) {
+func (r *Replayer) recordDrop(ctx context.Context, reason string) {
 	if r == nil || r.drops == nil || reason == "" {
 		return
 	}
 	r.drops.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
 }
 
-func (r *TelemetryReplayer) replayCounter(ctx context.Context, c sdkcollector.CounterDelta) {
+func (r *Replayer) replayCounter(ctx context.Context, c sdkcollector.CounterDelta) {
 	if !isReplayableMetricName(c.Name) {
 		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
 		return
@@ -178,7 +174,7 @@ func (r *TelemetryReplayer) replayCounter(ctx context.Context, c sdkcollector.Co
 	counter.Add(ctx, c.Value, metric.WithAttributes(labelsToAttributes(c.Labels)...))
 }
 
-func (r *TelemetryReplayer) replayHistogram(ctx context.Context, h sdkcollector.HistogramDelta) {
+func (r *Replayer) replayHistogram(ctx context.Context, h sdkcollector.HistogramDelta) {
 	if !isReplayableMetricName(h.Name) {
 		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
 		return
@@ -226,8 +222,8 @@ func (r *TelemetryReplayer) replayHistogram(ctx context.Context, h sdkcollector.
 	}
 }
 
-func (r *TelemetryReplayer) admitCounter(name, unit string, labels map[string]string) (metric.Float64Counter, string) {
-	seriesKey := canonicalTelemetryLabelsKey(labels)
+func (r *Replayer) admitCounter(name, unit string, labels map[string]string) (metric.Float64Counter, string) {
+	seriesKey := LabelsKey(labels)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -260,8 +256,8 @@ func (r *TelemetryReplayer) admitCounter(name, unit string, labels map[string]st
 	return inst, ""
 }
 
-func (r *TelemetryReplayer) admitHistogram(name, unit string, bounds []float64, labels map[string]string) (metric.Float64Histogram, string) {
-	seriesKey := canonicalTelemetryLabelsKey(labels)
+func (r *Replayer) admitHistogram(name, unit string, bounds []float64, labels map[string]string) (metric.Float64Histogram, string) {
+	seriesKey := LabelsKey(labels)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -304,7 +300,7 @@ func (r *TelemetryReplayer) admitHistogram(name, unit string, bounds []float64, 
 	return inst, ""
 }
 
-func (r *TelemetryReplayer) canAdmitSeriesLocked(metricName, labelKey string) bool {
+func (r *Replayer) canAdmitSeriesLocked(metricName, labelKey string) bool {
 	if perMetric := r.seenSeries[metricName]; perMetric != nil {
 		if _, seen := perMetric[labelKey]; seen {
 			return true
@@ -316,7 +312,7 @@ func (r *TelemetryReplayer) canAdmitSeriesLocked(metricName, labelKey string) bo
 	return r.totalSeries < r.maxTotalSeries
 }
 
-func (r *TelemetryReplayer) commitSeriesLocked(metricName, labelKey string) {
+func (r *Replayer) commitSeriesLocked(metricName, labelKey string) {
 	perMetric := r.seenSeries[metricName]
 	if perMetric != nil {
 		if _, seen := perMetric[labelKey]; seen {
@@ -330,7 +326,7 @@ func (r *TelemetryReplayer) commitSeriesLocked(metricName, labelKey string) {
 	r.totalSeries++
 }
 
-func (r *TelemetryReplayer) admitSeriesLocked(metricName, labelKey string) bool {
+func (r *Replayer) admitSeriesLocked(metricName, labelKey string) bool {
 	if !r.canAdmitSeriesLocked(metricName, labelKey) {
 		return false
 	}
