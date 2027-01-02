@@ -295,6 +295,8 @@ for path, tag, cls, reason, runner, backends in rows:
         backends = "both"
     if backends and backends not in ("nornicdb", "neo4j", "both"):
         sys.exit(f"invalid backends {backends!r} for {path}")
+    if "neo4j-only" in reason.lower() and backends != "neo4j":
+        sys.exit(f"reason says Neo4j-only but backends is {backends!r}: {path}")
     # A YAML `#` after whitespace opens a comment, so an unquoted reason
     # containing ` #` (or starting with `#`) is silently truncated (or
     # nulled) under a real YAML parser while this line regex sees the full

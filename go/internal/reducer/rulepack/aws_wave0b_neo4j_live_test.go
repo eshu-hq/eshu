@@ -7,7 +7,9 @@ package rulepack_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -305,4 +307,57 @@ REMOVE n.rule_pack
 	}
 	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.rule_pack = 'security_group_cidr' RETURN count(n) AS c`, map[string]any{"uid": cidrUID}, 1)
 	assertCount(`MATCH (n:CidrBlock {uid: $uid}) WHERE n.evidence_source = 'reducer/foreign-writer' AND n.rule_pack IS NULL AND n.cidr = '203.0.113.0/24' RETURN count(n) AS c`, map[string]any{"uid": "foreign-cidr"}, 1)
+}
+
+// TestGenericNodeWriterLiveNeo4jEmptyRulePackOwnsItsRewrite runs the ownership
+// guard with a NULL rule_pack on both sides, where a guard that is not NULL-safe
+// evaluates to NULL and silently drops the update and the count.
+func TestGenericNodeWriterLiveNeo4jEmptyRulePackOwnsItsRewrite(t *testing.T) {
+	exec := openLiveRulePackBoltExecutor(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	uid := fmt.Sprintf("unpacked-cidr-%d", time.Now().UnixNano())
+	packedUID := uid + "-packed"
+	t.Cleanup(func() {
+		_ = exec.Execute(context.Background(), sourcecypher.Statement{
+			Cypher: `MATCH (n:CidrBlock) WHERE n.uid IN $uids DETACH DELETE n`, Parameters: map[string]any{"uids": []string{uid, packedUID}},
+		})
+	})
+	write := func(uid, cidr, rulePack string) int64 {
+		t.Helper()
+		n, err := generic.NewGenericNodeWriter(exec, 500).WriteNodesCounted(ctx, generic.NodeWriteSpec{
+			Label: "CidrBlock", IdentityKeys: []string{"uid"}, Properties: []string{"cidr"}, PreserveForeignOwner: true,
+		}, []map[string]any{{"uid": uid, "cidr": cidr}}, generic.Provenance{
+			ScopeID: "scope-unpacked", GenerationID: "gen-1", EvidenceSource: "reducer/unpacked-writer",
+			TruthLevel: generic.TruthLevelDerived, RulePack: rulePack,
+		})
+		if err != nil {
+			t.Fatalf("WriteNodesCounted(%s, %s): %v", uid, cidr, err)
+		}
+		return n
+	}
+	assertCIDR := func(uid, want string) {
+		t.Helper()
+		rows, err := exec.Query(ctx, `MATCH (n:CidrBlock {uid: $uid}) RETURN n.cidr AS cidr`, map[string]any{"uid": uid})
+		if err != nil || len(rows) != 1 || rows[0]["cidr"] != want {
+			t.Fatalf("CidrBlock %s = %v (err=%v), want cidr %s", uid, rows, err, want)
+		}
+	}
+
+	for _, cidr := range []string{"192.0.2.0/24", "198.51.100.0/24"} {
+		if n := write(uid, cidr, ""); n != 1 {
+			t.Fatalf("unpacked write of %s counted %d rows, want 1", cidr, n)
+		}
+		assertCIDR(uid, cidr)
+	}
+
+	// The fallback must not widen ownership: a packed node stays foreign to an
+	// unpacked writer with the same evidence_source.
+	if n := write(packedUID, "192.0.2.0/24", "some_pack"); n != 1 {
+		t.Fatalf("packed create counted %d rows, want 1", n)
+	}
+	if n := write(packedUID, "198.51.100.0/24", ""); n != 0 {
+		t.Fatalf("unpacked write over a packed node counted %d rows, want 0", n)
+	}
+	assertCIDR(packedUID, "192.0.2.0/24")
 }

@@ -601,3 +601,74 @@ func TestBundledRuntimeDeclarationLiveNeo4jConcurrentRepositories(t *testing.T) 
 		}
 	}
 }
+
+// TestBundledRuntimeDeclarationLiveNeo4jAdoptsLegacyOnMatch skips the retract
+// (first generation, first attempt), so the seeded legacy node and edge are still
+// present when the pack writes and only the ON MATCH adoption predicate can
+// upgrade them. The legacy_marker properties are not pack outputs: they survive
+// an in-place upgrade and are lost by a delete and re-create.
+func TestBundledRuntimeDeclarationLiveNeo4jAdoptsLegacyOnMatch(t *testing.T) {
+	exec := openLiveRulePackBoltExecutor(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	repoID := fmt.Sprintf("repository:rp-adopt-%d", time.Now().UnixNano())
+	scopeID := "scope:" + repoID
+	liveCodeMetadataCleanup(t, exec, []string{repoID}, nil)
+	if err := exec.Execute(ctx, sourcecypher.Statement{
+		Operation: sourcecypher.OperationCanonicalUpsert,
+		Cypher: `MERGE (r:Repository {id: $repo}) SET r.evidence_source = 'projector/git'
+MERGE (d:RuntimeDeclaration {repo_id: $repo, relative_path: '.nvmrc', line_number: 1, runtime: 'node', order_index: 0})
+SET d.raw_spec = '18', d.spec_kind = 'exact', d.version_major = 18, d.generation_id = 'gen-legacy',
+    d.evidence_source = 'reducer/runtime_declaration', d.legacy_marker = 'node'
+MERGE (r)-[rel:DECLARES_RUNTIME]->(d)
+SET rel.raw_spec = '18', rel.spec_kind = 'exact', rel.generation_id = 'gen-legacy',
+    rel.evidence_source = 'reducer/runtime_declaration', rel.legacy_marker = 'edge'`,
+		Parameters: map[string]any{"repo": repoID},
+	}); err != nil {
+		t.Fatalf("seed legacy RuntimeDeclaration: %v", err)
+	}
+
+	rdPack := loadBundledPack(t, reducercontract.DomainRuntimeDeclarationProjection)
+	checked := 0
+	handler := rulepack.Handler{
+		Pack: rdPack, AdmissionWriter: &recordingGraphWriters{},
+		Nodes: generic.NewGenericNodeWriterWithDialect(exec, 500, search.Off),
+		Edges: generic.NewGenericEdgeWriter(exec, 500),
+		Reader: &recordingReader{envs: []facts.Envelope{
+			repoFact(scopeID, "gen-1", "r", repoID, false, nil, nil),
+			runtimeDeclFact(scopeID, "gen-1", "rd", repoID, ".nvmrc", 1, 0, "node", "20", "exact", map[string]any{"version_major": 20}),
+		}},
+		PriorGenerationCheck: func(context.Context, string, string) (bool, error) {
+			checked++
+			return false, nil
+		},
+	}
+	result, err := handler.Handle(ctx, reducercontract.Intent{
+		IntentID: "live-adopt", ScopeID: scopeID, GenerationID: "gen-1", Domain: rdPack.Domain, AttemptCount: 1,
+	})
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if checked != 1 {
+		t.Fatalf("PriorGenerationCheck calls = %d, want 1 (the retract must be skipped)", checked)
+	}
+	if result.CanonicalWrites != 2 {
+		t.Fatalf("CanonicalWrites = %d, want 2: the post-SET count must include the adopted node and edge", result.CanonicalWrites)
+	}
+
+	rows, err := exec.Query(ctx, `MATCH (:Repository {id: $repo})-[rel:DECLARES_RUNTIME]->(d:RuntimeDeclaration {repo_id: $repo})
+RETURN d.legacy_marker AS marker, d.rule_pack AS pack, d.scope_id AS scope, d.generation_id AS gen, d.raw_spec AS raw, d.version_major AS major,
+       rel.legacy_marker AS rmarker, rel.rule_pack AS rpack, rel.generation_id AS rgen, rel.raw_spec AS rraw`, map[string]any{"repo": repoID})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("adopted rows = %v (err=%v), want exactly one node and edge", rows, err)
+	}
+	for key, want := range map[string]any{
+		"marker": "node", "pack": "runtime_declaration_projection", "scope": scopeID, "gen": "gen-1", "raw": "20", "major": int64(20),
+		"rmarker": "edge", "rpack": "runtime_declaration_projection", "rgen": "gen-1", "rraw": "20",
+	} {
+		if rows[0][key] != want {
+			t.Errorf("%s = %#v, want %#v", key, rows[0][key], want)
+		}
+	}
+}

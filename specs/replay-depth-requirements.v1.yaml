@@ -333,6 +333,39 @@ exemptions:
       retract path for TerraformStateResource (e.g. by threading a
       backend-scoped exclusion list through the delta materialization).
 
+  # eshu-hq/eshu#13842: shared security-group nodes are never retracted by their
+  # packs, so an earlier delta_tombstone coverage claim for them was false.
+  - surface: retractable_node:CidrBlock
+    scenario_type: delta_tombstone
+    reason: >-
+      The security_group_cidr rule pack sets retract_nodes: false
+      (go/internal/correlation/pack/bundled/manifest.yaml) because other scopes
+      can reference the same CidrBlock node, so the rule-pack handler never issues
+      a node retract for this label and no tombstone can reach one.
+      aws_wave0b_neo4j_live_test.go proves only that the node survives a second
+      scope's run. Remove this exemption when a cross-scope orphan retract
+      exists for CidrBlock.
+  - surface: retractable_node:PrefixList
+    scenario_type: delta_tombstone
+    reason: >-
+      The security_group_cidr rule pack sets retract_nodes: false
+      (go/internal/correlation/pack/bundled/manifest.yaml) because other scopes
+      can reference the same PrefixList node, so the rule-pack handler never issues
+      a node retract for this label and no tombstone can reach one.
+      aws_wave0b_neo4j_live_test.go proves only that the node survives a second
+      scope's run. Remove this exemption when a cross-scope orphan retract
+      exists for PrefixList.
+  - surface: retractable_node:SecurityGroupRule
+    scenario_type: delta_tombstone
+    reason: >-
+      The security_group_rule rule pack sets retract_nodes: false
+      (go/internal/correlation/pack/bundled/manifest.yaml) because other scopes
+      can reference the same SecurityGroupRule node, so the rule-pack handler never issues
+      a node retract for this label and no tombstone can reach one.
+      aws_wave0b_neo4j_live_test.go proves only that the node survives a second
+      scope's run. Remove this exemption when a cross-scope orphan retract
+      exists for SecurityGroupRule.
+
   # eshu-hq/eshu#9172: the Tempo collection boundary moved to the
   # eshu-hq/eshu-collector-tempo satellite (v0.1.3). The in-tree producer
   # (go/cmd/collector-tempo,

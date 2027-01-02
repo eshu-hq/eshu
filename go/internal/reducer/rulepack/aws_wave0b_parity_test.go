@@ -175,3 +175,85 @@ func TestBundledSecurityGroupCIDRParityAndPhasePublish(t *testing.T) {
 		t.Fatalf("writes=%d rows=%v", res.CanonicalWrites, w.nodeRows)
 	}
 }
+
+// TestBundledEC2InstanceIdentityOmitsBlankOptionalFields keeps the retired
+// extractor's rule: a blank identity field is absent, never an empty string, so
+// an IS NOT NULL reader does not match it. Each field in turn is the only
+// populated one and admits the row while its siblings are blank.
+func TestBundledEC2InstanceIdentityOmitsBlankOptionalFields(t *testing.T) {
+	t.Parallel()
+	fields := []string{"ami_id", "display_name", "launch_template_id", "autoscaling_group_name"}
+	for name, blank := range map[string]string{"empty": "", "spaces": "   ", "newline": "\n\t"} {
+		for _, populated := range fields {
+			t.Run(name+"/"+populated, func(t *testing.T) {
+				t.Parallel()
+				attrs := map[string]any{}
+				for _, field := range fields {
+					attrs[field] = blank
+				}
+				attrs[populated] = " value one "
+				rows := packPropRows(t, reducercontract.DomainEC2InstanceIdentityMaterialization, []facts.Envelope{
+					envFact("i-1", "aws_resource", map[string]any{
+						"account_id": "123456789012", "region": "us-east-1", "resource_type": "aws_ec2_instance",
+						"resource_id": "i-1", "attributes": attrs,
+					}),
+				}, "ec2_instance_node_materialization:scope-aws-1")
+				if len(rows) != 1 {
+					t.Fatalf("rows = %v, want 1", rows)
+				}
+				for _, field := range fields {
+					got, present := rows[0][field]
+					if field == populated {
+						if got != "value one" {
+							t.Errorf("%s = %#v, want the trimmed value", field, got)
+						}
+						continue
+					}
+					if present && got != nil {
+						t.Errorf("%s = %#v, want it omitted", field, got)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestBundledSecurityGroupCIDRCollapsesMixedConfidenceDuplicates proves two
+// rules that canonicalize to one CIDR, or name one prefix list, produce one
+// node even when their source confidence differs. Without a duplicate_policy the
+// differing truth levels are an intent collision that aborts the whole scope.
+func TestBundledSecurityGroupCIDRCollapsesMixedConfidenceDuplicates(t *testing.T) {
+	t.Parallel()
+	rule := func(id, confidence, kind, value string) facts.Envelope {
+		env := envFact(id, "aws_security_group_rule", map[string]any{
+			"account_id": "123456789012", "region": "us-east-1", "source_kind": kind, "source_value": value,
+		})
+		env.SourceConfidence = confidence
+		return env
+	}
+	for name, confidence := range map[string][2]string{
+		"strong_first": {facts.SourceConfidenceObserved, facts.SourceConfidenceInferred},
+		"weak_first":   {facts.SourceConfidenceInferred, facts.SourceConfidenceObserved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rows := packNodeRows(t, reducercontract.DomainSecurityGroupCidrMaterialization, []facts.Envelope{
+				rule("sg-1", confidence[0], "cidr_ipv4", "10.1.2.3/8"),
+				rule("sg-2", confidence[1], "cidr_ipv4", "10.0.0.0/8"),
+				rule("sg-3", confidence[0], "prefix_list", "pl-1234"),
+				rule("sg-4", confidence[1], "prefix_list", "pl-1234"),
+			})
+			if len(rows) != 2 {
+				t.Fatalf("rows = %v, want one CidrBlock and one PrefixList", rows)
+			}
+			got := map[any]int{}
+			for _, row := range rows {
+				got[row["cidr"]]++
+				got[row["prefix_list_id"]]++
+			}
+			if got["10.0.0.0/8"] != 1 || got["pl-1234"] != 1 {
+				t.Fatalf("rows = %v, want 10.0.0.0/8 and pl-1234 once each", rows)
+			}
+		})
+	}
+}

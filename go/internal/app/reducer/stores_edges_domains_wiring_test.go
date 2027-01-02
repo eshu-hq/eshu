@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -58,26 +59,59 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
+// snapshotReducerDB adds the repeatable-read snapshot seam the rule-pack fact
+// reader needs, so a rule-pack handler runs past its fact load. Every query
+// still routes to fakeReducerDB, which reports no facts.
+type snapshotReducerDB struct{ fakeReducerTransactionalDB }
+
+func (f *snapshotReducerDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return snapshotReducerTx{f}, nil
+}
+
+type snapshotReducerTx struct{ *snapshotReducerDB }
+
+func (snapshotReducerTx) Commit() error   { return nil }
+func (snapshotReducerTx) Rollback() error { return nil }
+
+// TestBuildReducerServiceWiresCodeownersOwnershipRulePack runs the bundled
+// codeowners_ownership pack through the assembled service. AttemptCount 2 forces
+// the retract, which goes through both graph writers, so a nil node or edge
+// writer fails here instead of on the first production intent.
 func TestBuildReducerServiceWiresCodeownersOwnershipRulePack(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	database := &snapshotReducerDB{}
+	graph := &recordingLateralAndLogsCypherExecutor{}
+	service, err := buildReducerService(context.Background(), database, graph, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
 
-	_, err = service.Executor.Execute(context.Background(), reducercontract.Intent{
+	result, err := service.Executor.Execute(context.Background(), reducercontract.Intent{
 		IntentID:     "codeowners-wiring",
 		Domain:       reducer.DomainCodeownersOwnership,
 		ScopeID:      "scope-123",
 		GenerationID: "generation-456",
+		AttemptCount: 2,
 	})
-	// fakeReducerTransactionalDB does not implement BeginTx for repeatable-read
-	// snapshots, so reaching the rule-pack reader proves the bundled
-	// codeowners_ownership rule pack is registered and wired with its writers.
-	if err != nil && !strings.Contains(err.Error(), "load rule-pack inputs for domain codeowners_ownership") {
-		t.Fatalf("codeowners ownership execution error = %v, want nil or rule-pack snapshot reader call", err)
+	if err != nil {
+		t.Fatalf("codeowners ownership execution error = %v, want nil", err)
+	}
+	if result.Status != reducercontract.ResultStatusSucceeded {
+		t.Fatalf("codeowners ownership status = %q, want %q", result.Status, reducercontract.ResultStatusSucceeded)
+	}
+
+	graph.mu.Lock()
+	defer graph.mu.Unlock()
+	for writer, pattern := range map[string]string{
+		"node": "(n:CodeownerTeam)",
+		"edge": ":DECLARES_CODEOWNER]",
+	} {
+		if !slices.ContainsFunc(graph.stmts, func(stmt sourcecypher.Statement) bool {
+			return stmt.Parameters["evidence_source"] == "reducer/codeowners" && strings.Contains(stmt.Cypher, pattern)
+		}) {
+			t.Errorf("no codeowners retract reached the graph through the %s writer (want a statement with %q)", writer, pattern)
+		}
 	}
 }
 

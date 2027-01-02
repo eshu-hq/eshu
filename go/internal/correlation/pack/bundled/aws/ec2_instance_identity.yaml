@@ -67,11 +67,13 @@ outputs:
     kind: node_properties
     label: CloudResource
     id: {ref: key}
+    # The evaluator keeps an empty optional property. The regex has no match on a
+    # blank value, so a blank field stays absent instead of being stamped as "".
     optional_properties:
-      ami_id: {ref: left.attributes.attributes.ami_id, normalize: [{op: trim}]}
-      display_name: {ref: left.attributes.attributes.display_name, normalize: [{op: trim}]}
-      launch_template_id: {ref: left.attributes.attributes.launch_template_id, normalize: [{op: trim}]}
-      autoscaling_group_name: {ref: left.attributes.attributes.autoscaling_group_name, normalize: [{op: trim}]}
+      ami_id: {ref: left.attributes.attributes.ami_id, normalize: [{op: trim}, {op: regex_extract, pattern: '(?s)^.+$'}]}
+      display_name: {ref: left.attributes.attributes.display_name, normalize: [{op: trim}, {op: regex_extract, pattern: '(?s)^.+$'}]}
+      launch_template_id: {ref: left.attributes.attributes.launch_template_id, normalize: [{op: trim}, {op: regex_extract, pattern: '(?s)^.+$'}]}
+      autoscaling_group_name: {ref: left.attributes.attributes.autoscaling_group_name, normalize: [{op: trim}, {op: regex_extract, pattern: '(?s)^.+$'}]}
     truth_level: derived
 retraction:
   key:

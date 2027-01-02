@@ -8,6 +8,7 @@ metadata:
   owner: eshu-core
 tie_policy: abstain_ambiguous
 truth_ceiling: derived
+duplicate_policy: first_writer_wins
 limits:
   max_rules: 24
   max_matches: 2
