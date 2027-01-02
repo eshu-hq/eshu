@@ -83,6 +83,11 @@ output itself.
 - `newCollectorSpec` resolves the scaffold output directory against the
   process working directory (`filepath.Abs`), the one piece of process state
   this package touches.
+- The scaffold's `go.mod` (collector SDK pin and `go` directive) and
+  `spec.compatibleCore` track `templates/collector/`, the reference template
+  the public extension docs tell authors to pin.
+  `TestCollectorScaffoldPinsMatchReferenceTemplate` writes a scaffold and fails
+  when they drift, so bump the template and the scaffold together.
 - `loadComponentIndex` deliberately replaces the file-read error with a fixed
   message so an operator's local path never leaks into archivable output.
 - `RunIndexVerify` reports discovery metadata only. A verified rule-pack

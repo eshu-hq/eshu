@@ -55,7 +55,7 @@ Prerequisites:
 
 The default stack (`compose/docker-compose.yaml` in `eshu-deploy`) runs
 **Neo4j**, Postgres, and published pre-built images
-(`ghcr.io/eshu-hq/eshu:0.1.0`, `ghcr.io/eshu-hq/eshu-api:0.7.0`,
+(`ghcr.io/eshu-hq/eshu:0.1.1`, `ghcr.io/eshu-hq/eshu-api:0.7.0`,
 `ghcr.io/eshu-hq/eshu-mcp:0.3.2`), so no source build is required.
 
 !!! warning "Local development only"

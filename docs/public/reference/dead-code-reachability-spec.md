@@ -166,7 +166,7 @@ exist.
 
 ## Local Exact Certification (`local_lightweight`)
 
-In `local_lightweight`, SQLite localgraph (`localgraph.find_dead_code`, `eshu local dead-code`) runs `gotypecheck` (`compiler_go` + hybrid RTA/CHA) and certifies `truth.level = "exact"` only when all six `exactdeadcode.CertifyScope` clauses pass; otherwise it stays `derived` with explicit blockers. See [Dead Code Language Maturity](dead-code-language-maturity.md#local-exact-certification) for the predicate, 15-blocker taxonomy, seven modeled Go frameworks, and two-pass `test_only_consumers` rules.
+In `local_lightweight`, SQLite localgraph (`localgraph.find_dead_code`, `eshu local dead-code`) runs `gotypecheck` (`compiler_go` + hybrid RTA/CHA) and certifies `truth.level = "exact"` only when all six `exactdeadcode.CertifyScope` clauses pass; otherwise it stays `derived` with explicit blockers. See [Dead Code Language Maturity](dead-code-language-maturity.md#local-exact-certification-local_lightweight) for the predicate, 15-blocker taxonomy, seven modeled Go frameworks, and two-pass `test_only_consumers` rules.
 
 ## Exactness Rule
 

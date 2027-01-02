@@ -7,8 +7,10 @@ fixtures, and local package-manager proof without private credentials.
 
 ## What It Proves
 
-- A community package can import `github.com/eshu-hq/eshu/sdk/go/collector`
-  without importing Eshu core internals.
+- A community package can import the published
+  `github.com/eshu-hq/eshu-sdk/collector` module (the example's `go.mod` pins
+  `collector v0.6.1` and `factschema v0.4.0`) without importing Eshu core
+  internals.
 - A component manifest can declare `collector-sdk/v1alpha1`, an `oci` adapter,
   digest-pinned artifact guidance, namespaced fact kinds, reported source
   confidence, source-evidence-only reducer posture, and a metrics prefix.

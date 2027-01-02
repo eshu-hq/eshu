@@ -206,7 +206,7 @@ downgrading the answer.
 
 ## See how the repositories fit together
 
-Eshu ships from 40 product repositories (41 active public repositories
+Eshu ships from 41 product repositories (42 active public repositories
 including `.github`). This core repository holds the pure-Go fact store,
 projector, reducer, and docs. The Console source
 lives in `eshu-console` and the public website in `eshu-website`. Tree-sitter parsing and Git repository snapshotting
@@ -222,7 +222,7 @@ diagram and one-line summary of every repository, and
 [Collector and reducer readiness](reference/collector-reducer-readiness.md) for
 which collector families are ready to enable.
 
-As the ecosystem grows beyond the current 40 product repositories, Eshu scales
+As the ecosystem grows beyond the current 41 product repositories, Eshu scales
 collectors, parsing, reducer extensibility, schema-driven writers, and
 repository governance along the five boundaries recorded in
 [ADR-007](decisions/index.md#adr-007-ecosystem-scaling-architecture).

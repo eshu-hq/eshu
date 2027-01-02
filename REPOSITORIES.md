@@ -1,9 +1,9 @@
 # Repository Map
 
-Eshu is split across 40 product repositories in the
+Eshu is split across 41 product repositories in the
 [`eshu-hq`](https://github.com/eshu-hq) organization. Including the
 organization profile repository (`.github`), that is
-41 active public repositories in total (supporting upstream forks and test
+42 active public repositories in total (supporting upstream forks and test
 fixtures such as `embedded-postgres`, `saml`, `tree-sitter-elixir`, and
 `eshu-go-reachability-fixture` are excluded from the product count, and the
 legacy `eshu-ingester` skeleton is archived). Here's the full product list
@@ -48,6 +48,7 @@ flowchart LR
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the standalone command-line client (`v0.2.3+`, installed by `scripts/install.sh`) with full user CLI parity: API queries, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify`, `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic local-runtime `repo` over `local-host/v1`), plus `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands. Core-retained operator work runs through the core `eshu-admin` binary.
 - [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (221 read-only tools in the verified core catalog; `v0.3.0` ships the 228-tool registry — 224 under the opt-in production query profile — over Streamable HTTP `POST /mcp`, with `batch_call_tools` in the 3-tool router).
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules: 9 in total (`github.com/eshu-hq/eshu-sdk/apicontract`, `collector`, `factschema`, `otel`, `parsercontract`, `runtimecontract`, `terraformschema`, `wirecontract`, and `workflowv1`) that collectors and the other repos build on.
+- [eshu-registry](https://github.com/eshu-hq/eshu-registry) — the community extension registry: one reviewed record per published extension version, compiled by CI into a signed community extension index (published as a pre-release today). Listing is discovery-only and never grants runtime trust.
 - [eshu-console](https://github.com/eshu-hq/eshu-console) — the Eshu Console web app: the browser interface operators use to explore the graph, findings, and capability matrix through the read API.
 - [eshu-website](https://github.com/eshu-hq/eshu-website) — the public `geteshu.com` marketing website.
 - [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the out-of-tree end-to-end test suites that exercise authentication, MCP identity, and the Console against a full stack (core pipeline integration checks run in-tree via `go/tools/cmd/eshu-e2e`).
