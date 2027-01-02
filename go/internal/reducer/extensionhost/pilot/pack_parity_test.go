@@ -73,6 +73,16 @@ func (discardAdmissions) WriteAdmissionDecisions(context.Context, []decision.Adm
 // edges, always retracting its scope before writing.
 func runPack(t *testing.T, edges rulepack.EdgeWriter, gen string, fs []reducer.Fact) {
 	t.Helper()
+	runPackWithPrior(t, edges, gen, fs, nil)
+}
+
+// runPackWithPrior runs the bundled pack like runPack but wires prior as the
+// handler's PriorGenerationCheck, the seam production fills from the reducer
+// handlers (registry/defaults_additive_domains_rulepack.go). A check that
+// reports no prior generation on attempt 1 is the first-generation path that
+// may skip the prior-output retract.
+func runPackWithPrior(t *testing.T, edges rulepack.EdgeWriter, gen string, fs []reducer.Fact, prior reducercontract.PriorGenerationCheck) {
+	t.Helper()
 	packs, err := rulepack.LoadEmbedded(bundled.FS)
 	if err != nil {
 		t.Fatalf("LoadEmbedded: %v", err)
@@ -88,7 +98,8 @@ func runPack(t *testing.T, edges rulepack.EdgeWriter, gen string, fs []reducer.F
 	}
 	h := rulepack.Handler{
 		Pack: cp, Reader: snapshotReader{envs: envelopes(gen, fs)}, Edges: edges, AdmissionWriter: discardAdmissions{},
-		ReadinessLookup: func(phase.PhaseKey, phase.Phase) (bool, bool) { return true, true },
+		ReadinessLookup:      func(phase.PhaseKey, phase.Phase) (bool, bool) { return true, true },
+		PriorGenerationCheck: prior,
 	}
 	_, err = h.Handle(context.Background(), reducercontract.Intent{
 		IntentID: "pack-" + gen, ScopeID: pilotScopeID, GenerationID: gen, Domain: cp.Domain,

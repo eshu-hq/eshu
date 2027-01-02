@@ -181,25 +181,29 @@ one-hop retracts; gen-2: 1036 plus 455).
 
 Same claim (gen-2, 134 facts, 1491 intents), discard writers, 30 runs per
 sample, 6 samples, medians. Apple M5 Max, 18 cores, darwin, Go 1.26.12,
-load average 2.4 to 4.0, core at `29144e4a07` with the benchmark file as committed in `8086c0f438`.
+load average 3.8 to 4.8. Measured by `BenchmarkHostProcessRunner` and
+`BenchmarkHostInProcessReplay` in
+`go/internal/reducer/extensionhost/pilot/bench_test.go`, with a prebuilt
+pilot binary and `-benchtime=30x -count=6 -benchmem`, and by the pilot
+module's `BenchmarkReduce` with `-count=6 -benchmem`.
 
 | Measurement | Wall time per claim | Host allocation per claim |
 | --- | --- | --- |
-| `host.Run` with `ProcessRunner` (real binary) | 438.7 ms | 57.9 MB, 1.05 M allocs |
-| `host.Run` fed the captured stdout in process | 279.9 ms | 53.0 MB, 1.05 M allocs |
-| Difference: the process boundary and plugin-side work | 158.9 ms (+57%) | +4.9 MB |
-| Pilot `Reduce` alone, in process (pilot `BenchmarkReduce`) | 1.75 ms | 4.3 MB, 29.6 k allocs |
-| Child peak RSS (`getrusage` `RUSAGE_CHILDREN`, bytes on darwin) | 16.5 MiB | |
+| `host.Run` with `ProcessRunner` (real binary) | 459.6 ms | 57.9 MB, 1.05 M allocs |
+| `host.Run` fed the captured stdout in process | 306.3 ms | 52.9 MB, 1.05 M allocs |
+| Difference: the process boundary and plugin-side work | 153.3 ms (+50%) | +5.0 MB |
+| Pilot `Reduce` alone, in process (pilot `BenchmarkReduce`) | 1.96 ms | 4.3 MB, 29.6 k allocs |
+| Child peak RSS (`getrusage` `RUSAGE_CHILDREN`, bytes on darwin) | 16.7 MiB | |
 
 Commands: `pilot/README.md` and the pilot module's README.
 
-Where the time goes, from a CPU profile of the in-process replay: 77% of
-host time is in `stream.Read`, and 72% is in `reducer.EdgeIntent.Validate`
+Where the time goes, from a CPU profile of the in-process replay: 82% of
+host time is in `stream.Read`, and 78% is in `reducer.EdgeIntent.Validate`
 calling the SDK's content-safety scan (`scanValue`, a raw-query and
 sensitive-value regex over every string value). The scan runs twice per
 intent on the host, once in `stream.Frame.Validate` and once in
 `Guard.Admit`. The SDK emitter in the plugin runs the same two checks
-(`emitter.go`), so most of the 158.9 ms boundary difference is inferred to
+(`emitter.go`), so most of the 153.3 ms boundary difference is inferred to
 be the plugin repeating that scan rather than process start-up. That split
 is inferred from the profile and the SDK source; process start-up alone was
 not measured.

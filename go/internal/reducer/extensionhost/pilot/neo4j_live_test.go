@@ -16,6 +16,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/extensionhost"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
@@ -263,23 +264,67 @@ func TestLiveNeo4jPackAndPluginCoexistOnOnePair(t *testing.T) {
 // TestLiveNeo4jPackUpgradesLegacyUnkeyedEdge covers an upgrade: a graph
 // written before the pack keyed CAN_ASSUME holds unkeyed pack edges, with and
 // without rule_pack. One pack run must leave exactly one keyed edge per pair,
-// not the legacy edge plus a new one.
+// not the legacy edge plus a new one, and must not touch another writer's
+// CAN_ASSUME edges.
+//
+// It runs both retract paths production can take. "prior generation" retracts
+// as any later generation does. "first generation attempt 1" wires a
+// PriorGenerationCheck that reports no older generation, which is the path
+// where Handler.shouldSkipRetract used to skip the retract; the keyed MERGE
+// then missed the unkeyed legacy edge and left two CAN_ASSUME edges per pair.
 func TestLiveNeo4jPackUpgradesLegacyUnkeyedEdge(t *testing.T) {
 	facts := []reducer.Fact{
 		coexistRole("a"), coexistRole("b"), coexistRole("c"),
 		coexistTrust("b", "a"), coexistTrust("c", "a"),
 	}
 	a, b, c := coexistUID("a"), coexistUID("b"), coexistUID("c")
-	g := newLiveGraph(t, []string{a, b, c})
-	g.bolt.run(t, `MATCH (a:CloudResource {uid: $a}), (b:CloudResource {uid: $b}), (c:CloudResource {uid: $c})
+	for _, tc := range []struct {
+		name  string
+		prior reducercontract.PriorGenerationCheck
+	}{
+		{"prior generation", func(context.Context, string, string) (bool, error) { return true, nil }},
+		{"first generation attempt 1", func(context.Context, string, string) (bool, error) { return false, nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newLiveGraph(t, []string{a, b, c})
+			g.bolt.run(t, `MATCH (a:CloudResource {uid: $a}), (b:CloudResource {uid: $b}), (c:CloudResource {uid: $c})
 CREATE (a)-[:CAN_ASSUME {scope_id: $scope, evidence_source: $src, rule_pack: 'iam_can_assume', principal_kind: 'role'}]->(b)
-CREATE (a)-[:CAN_ASSUME {scope_id: $scope, evidence_source: $src, principal_kind: 'role'}]->(c)`,
-		map[string]any{"a": a, "b": b, "c": c, "scope": pilotScopeID, "src": packEvidenceSource})
+CREATE (a)-[:CAN_ASSUME {scope_id: $scope, evidence_source: $src, principal_kind: 'role'}]->(c)
+CREATE (a)-[:CAN_ASSUME {scope_id: $scope, evidence_source: $foreign, principal_kind: 'role'}]->(b)
+CREATE (a)-[:CAN_ASSUME {scope_id: $scope, evidence_source: $foreign, writer_key: 'foreign', principal_kind: 'role'}]->(c)`,
+				map[string]any{"a": a, "b": b, "c": c, "scope": pilotScopeID, "src": packEvidenceSource, "foreign": foreignEvidenceSource})
 
-	runPack(t, g.w, "gen-2", facts)
-	for name, dst := range map[string]string{"legacy with rule_pack": b, "legacy without rule_pack": c} {
-		if got := g.byWriter(t, a, dst); got[packWriterKey] != 1 || len(got) != 1 {
-			t.Fatalf("%s: after one pack run = %v, want exactly one keyed pack edge", name, got)
+			runPackWithPrior(t, g.w, "gen-1", facts, tc.prior)
+			for name, dst := range map[string]string{"legacy with rule_pack": b, "legacy without rule_pack": c} {
+				got := g.byOwner(t, a, dst, packEvidenceSource)
+				if got[packWriterKey] != 1 || len(got) != 1 {
+					t.Fatalf("%s: after one pack run pack-owned a>%s = %v, want exactly one keyed %q edge and no unkeyed edge",
+						name, dst, got, packWriterKey)
+				}
+			}
+			if got := g.byOwner(t, a, b, foreignEvidenceSource); got[""] != 1 || len(got) != 1 {
+				t.Fatalf("foreign unkeyed a>b = %v, want it untouched", got)
+			}
+			if got := g.byOwner(t, a, c, foreignEvidenceSource); got["foreign"] != 1 || len(got) != 1 {
+				t.Fatalf("foreign keyed a>c = %v, want it untouched", got)
+			}
+		})
+	}
+}
+
+// foreignEvidenceSource owns CAN_ASSUME edges the pack must never retract.
+const foreignEvidenceSource = "reducer/foreign-can-assume"
+
+// byOwner counts CAN_ASSUME src>dst edges owned by evidenceSource, keyed by
+// writer_key ("" for an unkeyed edge).
+func (g *liveGraph) byOwner(t *testing.T, src, dst, evidenceSource string) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	for _, e := range g.edges(t) {
+		if e.Source == src && e.Target == dst && e.Props["evidence_source"] == evidenceSource {
+			key, _ := e.Props["writer_key"].(string)
+			out[key]++
 		}
 	}
+	return out
 }

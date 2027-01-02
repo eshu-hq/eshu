@@ -405,7 +405,7 @@ families:
     wait_stage: "handler"
     wait_key: "iam_can_assume_materialization"
     shared_cell: 1
-    anchor: "MERGE (principal)-[rel:CAN_ASSUME]->(role)"
+    anchor: "MERGE (source)-[rel:CAN_ASSUME {writer_key: row.writer_key}]->(target)"
     cell_kind: "custom"
     drive_fn: "ifa_iam_can_assume_drive"
     assert_fn: "ifa_iam_can_assume_assert"

@@ -929,8 +929,11 @@ jobs:
         working-directory: templates/collector
         run: go test ./... -count=1
 
-  scorecard-template-reducer-test:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-template-reducer-test')) && (needs.contracts-changes.outputs.template_reducer == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-reducer-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_reducer == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+  # The contracts-changes path filter runs from the PR's own ci.yml, so it
+  # selects this job even on the PR that adds it, before the origin/main
+  # pr-plan planner knows the job id.
+  template-reducer-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && (needs.contracts-changes.outputs.template_reducer == 'true' || (contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'template-reducer-test') && contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-reducer-conformance')))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_reducer == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
     name: Template reducer go test
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 10
@@ -968,7 +971,7 @@ jobs:
         run: go test ./... -count=1
 
   reducer-pilot-oci-test:
-    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'reducer-pilot-oci-test')) && (needs.contracts-changes.outputs.reducer_pilot_oci == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'reducer-pilot-oci'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.reducer_pilot_oci == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && needs.pr-plan.result == 'success' && (needs.contracts-changes.outputs.reducer_pilot_oci == 'true' || (contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'reducer-pilot-oci-test') && contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'reducer-pilot-oci')))) || (github.event_name == 'push' && needs.contracts-changes.outputs.reducer_pilot_oci == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
     name: Reducer pilot OCI proof
     needs: [pr-plan, contracts-changes]
     timeout-minutes: 15

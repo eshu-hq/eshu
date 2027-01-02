@@ -55,5 +55,5 @@ body:
       options:
         - label: I searched open issues and did not find this request already tracked.
           required: true
-        - label: This is not a request for a new collector, correlation rule pack, or parser that belongs in the extension templates or repositories named above (Tier-3 reducer requests belong here until ADR-007 Decision Gate 3).
+        - label: 'This is not a request for a new collector, correlation rule pack, or parser that belongs in the extension templates or repositories named above (Tier-3 reducers start from `templates/reducer/`; `componentType: reducer` package installs are not shipped yet, so open a request here only for core grants or runtime wiring a plugin needs).'
           required: true

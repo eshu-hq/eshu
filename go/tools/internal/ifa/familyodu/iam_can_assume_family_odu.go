@@ -17,13 +17,12 @@ import (
 // The iam_can_assume family Odù (#6228, under the #6181
 // direct-materialization umbrella).
 //
-// A DIRECT-materialization family: the reducer writes it straight to
-// cypher.IAMCanAssumeEdgeWriter through the WriteIAMCanAssumeEdges port. The
-// relationship type is CAN_ASSUME, read off
-// canonicalIAMCanAssumeEdgeUpsertCypherFormat's MERGE after the closed
-// iamCanAssumeRelationshipVocabulary token is substituted. It is NOT
-// iamCanAssumeEdgeLabel ("IAM_CAN_ASSUME"), which is statement metadata
-// carried beside the query rather than a graph relationship type — the same
+// A DIRECT-materialization family: the bundled iam_can_assume rule pack
+// writes it through the generic rule-pack edge writer. The relationship type
+// is CAN_ASSUME, read off that pack's keyed writer, `MERGE
+// (source)-[rel:CAN_ASSUME {writer_key: row.writer_key}]->(target)`. It is
+// NOT a statement-metadata label such as "IAM_CAN_ASSUME", which is carried
+// beside a query rather than being a graph relationship type — the same
 // #6181-shaped trap one level below the port name that
 // iam_instance_profile_role_family_odu.go documents for HAS_ROLE.
 //
