@@ -4,10 +4,14 @@
 package contract
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/code"
+	"github.com/eshu-hq/eshu/go/internal/facts/incident"
 )
 
 func TestAssertFactKinds(t *testing.T) {
@@ -80,5 +84,91 @@ func TestGeneratedContractsIncludeAWS(t *testing.T) {
 	}
 	if !foundAWS {
 		t.Fatal("Contracts() missing generated aws collector contract")
+	}
+}
+
+func TestGeneratedContractsIncludeCanonicalCloudIncidentAndDataflow(t *testing.T) {
+	t.Parallel()
+
+	byCollector := make(map[string]map[string][]string)
+	for _, c := range Contracts() {
+		kinds := make(map[string][]string, len(c.FactKinds))
+		for _, fk := range c.FactKinds {
+			if strings.HasPrefix(fk.Kind, "dev.eshu.collector.aws-cloud.") {
+				t.Errorf("collector %q unexpectedly contains non-canonical kind %q", c.CollectorKind, fk.Kind)
+			}
+			kinds[fk.Kind] = fk.RequiredPayloadKeys
+		}
+		byCollector[c.CollectorKind] = kinds
+	}
+
+	fullCloudKinds := cloud.FactKinds()
+	for _, collector := range []string{"aws", "azure", "gcp"} {
+		kinds, ok := byCollector[collector]
+		if !ok {
+			t.Fatalf("Contracts() missing %q collector contract", collector)
+		}
+		for _, kind := range fullCloudKinds {
+			reqKeys, exists := kinds[kind]
+			if !exists {
+				t.Errorf("collector %q missing canonical kind %q", collector, kind)
+				continue
+			}
+			if !slices.Contains(reqKeys, "provider") {
+				t.Errorf("collector %q kind %q required keys = %v, want to include \"provider\"", collector, kind, reqKeys)
+			}
+		}
+	}
+
+	cfKinds, ok := byCollector["cloudflare"]
+	if !ok {
+		t.Fatal("Contracts() missing \"cloudflare\" collector contract")
+	}
+	for _, kind := range []string{cloud.DNSRecordFactKind, cloud.ResourceFactKind, cloud.WarningFactKind} {
+		reqKeys, exists := cfKinds[kind]
+		if !exists {
+			t.Errorf("collector \"cloudflare\" missing canonical kind %q", kind)
+			continue
+		}
+		if !slices.Contains(reqKeys, "provider") {
+			t.Errorf("collector \"cloudflare\" kind %q required keys = %v, want to include \"provider\"", kind, reqKeys)
+		}
+	}
+
+	pdKinds, ok := byCollector["pagerduty"]
+	if !ok {
+		t.Fatal("Contracts() missing \"pagerduty\" collector contract")
+	}
+	wantIncidentObserved := []string{
+		incident.IncidentRoutingObservedServiceFactKind,
+		incident.IncidentRoutingObservedIntegrationFactKind,
+		incident.IncidentRoutingObservedEscalationPolicyFactKind,
+		incident.IncidentRoutingObservedScheduleFactKind,
+		incident.IncidentRoutingObservedServiceDependencyFactKind,
+	}
+	for _, kind := range wantIncidentObserved {
+		reqKeys, exists := pdKinds[kind]
+		if !exists {
+			t.Errorf("collector \"pagerduty\" missing canonical kind %q", kind)
+			continue
+		}
+		if !slices.Contains(reqKeys, "provider") {
+			t.Errorf("collector \"pagerduty\" kind %q required keys = %v, want to include \"provider\"", kind, reqKeys)
+		}
+	}
+
+	gitKinds, ok := byCollector["git"]
+	if !ok {
+		t.Fatal("Contracts() missing \"git\" collector contract")
+	}
+	for _, kind := range code.DataflowFactKinds() {
+		if _, exists := gitKinds[kind]; !exists {
+			t.Errorf("collector \"git\" missing code_dataflow kind %q", kind)
+		}
+	}
+	for _, kind := range []string{"content", "content_entity", "shared_followup"} {
+		if _, exists := gitKinds[kind]; !exists {
+			t.Errorf("collector \"git\" missing git kind %q", kind)
+		}
 	}
 }
