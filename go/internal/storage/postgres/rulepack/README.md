@@ -11,14 +11,15 @@ scope/generation discovery for reducer startup reconciliation.
 - `store.go` (`Store`, `NewStore`, `Record`, `ActiveScope`, `GrantedOutputs`,
   `PackMetadata`) reads and updates `rule_pack_registry` rows (`List`, `Get`,
   `UpsertActive`, `MarkRetired`) and reads active scopes from
-  `ingestion_scopes` (`ListActiveScopes`).
+  `ingestion_scopes` (`ListActiveScopes`, `ListActiveScopesForFactKinds`).
 - Table and index DDL live exclusively in
   `go/internal/storage/postgres/migrations/033_rule_pack_registry.sql`.
 
 ## Dependencies
 
-Depends only on `go/internal/storage/postgres/db` and the Go standard library.
-Never imports parent `storage/postgres`.
+Depends only on `go/internal/storage/postgres/db`,
+`go/internal/storage/postgres/array`, and the Go standard library. Never
+imports parent `storage/postgres`.
 
 ## Telemetry
 

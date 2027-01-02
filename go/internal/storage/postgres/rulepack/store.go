@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -291,6 +292,18 @@ WHERE active_generation_id IS NOT NULL
 ORDER BY scope_id ASC
 `
 
+const listActiveScopesForFactKindsSQL = `
+SELECT DISTINCT s.scope_id, s.active_generation_id
+FROM ingestion_scopes s
+JOIN fact_records f
+  ON f.scope_id = s.scope_id
+ AND f.generation_id = s.active_generation_id
+WHERE s.active_generation_id IS NOT NULL
+  AND f.is_tombstone = FALSE
+  AND f.fact_kind = ANY($1::text[])
+ORDER BY s.scope_id ASC
+`
+
 // List returns all rows from rule_pack_registry ordered by name ascending.
 func (s *Store) List(ctx context.Context) ([]Record, error) {
 	if s == nil || s.database == nil {
@@ -355,13 +368,13 @@ func (s *Store) UpsertActive(ctx context.Context, rec Record) error {
 		return err
 	}
 
-	grantedJSON, err := json.Marshal(rec.GrantedOutputs.Normalized())
+	grantedJSON, err := marshalRegistryJSON(rec.GrantedOutputs.Normalized(), "granted_outputs", rec.Name)
 	if err != nil {
-		return fmt.Errorf("marshal granted_outputs for rule pack %q: %w", rec.Name, err)
+		return err
 	}
-	metaJSON, err := json.Marshal(rec.PackMetadata.Normalized())
+	metaJSON, err := marshalRegistryJSON(rec.PackMetadata.Normalized(), "pack_metadata", rec.Name)
 	if err != nil {
-		return fmt.Errorf("marshal pack_metadata for rule pack %q: %w", rec.Name, err)
+		return err
 	}
 
 	updatedAt := rec.UpdatedAt.UTC()
@@ -384,8 +397,8 @@ func (s *Store) UpsertActive(ctx context.Context, rec Record) error {
 		strings.TrimSpace(rec.EvidenceSource),
 		strings.TrimSpace(rec.WorkerLane),
 		strings.TrimSpace(rec.ProvenancePrefix),
-		string(grantedJSON),
-		string(metaJSON),
+		grantedJSON,
+		metaJSON,
 		registeredAt,
 		updatedAt,
 	); err != nil {
@@ -425,7 +438,29 @@ func (s *Store) ListActiveScopes(ctx context.Context) ([]ActiveScope, error) {
 		return nil, fmt.Errorf("list active scopes for rule pack reconcile: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
+	return scanActiveScopes(rows)
+}
 
+// ListActiveScopesForFactKinds returns every ingestion scope with a non-null
+// active_generation_id that has at least one non-tombstone fact matching any of
+// factKinds in its active generation, ordered by scope_id ascending.
+func (s *Store) ListActiveScopesForFactKinds(ctx context.Context, factKinds []string) ([]ActiveScope, error) {
+	if s == nil || s.database == nil {
+		return nil, errors.New("rule_pack_registry store database is required")
+	}
+	kinds := normalizeFactKinds(factKinds)
+	if len(kinds) == 0 {
+		return nil, nil
+	}
+	rows, err := s.database.QueryContext(ctx, listActiveScopesForFactKindsSQL, array.StringArray(kinds))
+	if err != nil {
+		return nil, fmt.Errorf("list active scopes for rule pack fact kinds: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return scanActiveScopes(rows)
+}
+
+func scanActiveScopes(rows db.Rows) ([]ActiveScope, error) {
 	scopes := make([]ActiveScope, 0)
 	for rows.Next() {
 		var scopeID, genID string
@@ -448,13 +483,48 @@ func (s *Store) ListActiveScopes(ctx context.Context) ([]ActiveScope, error) {
 	return scopes, nil
 }
 
+func normalizeFactKinds(factKinds []string) []string {
+	seen := make(map[string]struct{}, len(factKinds))
+	out := make([]string, 0, len(factKinds))
+	for _, kind := range factKinds {
+		kind = strings.TrimSpace(kind)
+		if kind == "" {
+			continue
+		}
+		if _, dup := seen[kind]; dup {
+			continue
+		}
+		seen[kind] = struct{}{}
+		out = append(out, kind)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func marshalRegistryJSON(value any, field, packName string) (string, error) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return "", fmt.Errorf("marshal %s for rule pack %q: %w", field, packName, err)
+	}
+	return string(raw), nil
+}
+
+func isValidSource(source string) bool {
+	switch source {
+	case SourceEmbedded, SourceExternal:
+		return true
+	default:
+		return false
+	}
+}
+
 func validateActiveRecord(rec Record) error {
 	switch {
 	case strings.TrimSpace(rec.Name) == "":
 		return errors.New("rule_pack_registry record requires non-empty name")
 	case strings.TrimSpace(rec.Domain) == "":
 		return fmt.Errorf("rule_pack_registry record %q requires non-empty domain", rec.Name)
-	case rec.Source != SourceEmbedded && rec.Source != SourceExternal:
+	case !isValidSource(rec.Source):
 		return fmt.Errorf("rule_pack_registry record %q has invalid source %q", rec.Name, rec.Source)
 	case strings.TrimSpace(rec.Version) == "":
 		return fmt.Errorf("rule_pack_registry record %q requires non-empty version", rec.Name)

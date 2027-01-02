@@ -31,6 +31,7 @@ type rulePackRegistryStore interface {
 	UpsertActive(context.Context, pgrulepack.Record) error
 	MarkRetired(context.Context, string, time.Time) error
 	ListActiveScopes(context.Context) ([]pgrulepack.ActiveScope, error)
+	ListActiveScopesForFactKinds(context.Context, []string) ([]pgrulepack.ActiveScope, error)
 }
 
 type rulePackReconcileQueue interface {
@@ -69,6 +70,7 @@ func reconcileStartupRulePacks(
 	ctx context.Context,
 	database db.ExecQueryer,
 	packs []rulepack.CompiledPack,
+	claimDomains []reducercontract.Domain,
 	workQueue reducerqueue.ReducerQueue,
 	graphWriters appgraph.CanonicalWriters,
 	clk clock.Clock,
@@ -80,6 +82,7 @@ func reconcileStartupRulePacks(
 	_, err := reconcileRulePackRegistry(
 		ctx,
 		packs,
+		claimDomains,
 		pgrulepack.NewStore(database),
 		workQueue,
 		rulePackRetracter{
@@ -98,18 +101,23 @@ func reconcileStartupRulePacks(
 
 // reconcileRulePackRegistry diffs compiled rule packs against Postgres
 // rule_pack_registry at reducer startup:
+//   - when claimDomains is non-empty, only packs whose domain is claimed by
+//     this reducer instance are reconciled, reprojected, or retired;
 //   - unchanged active packs are a no-op;
 //   - added, re-activated, or digest-changed packs upsert active and reopen
-//     succeeded work items (or enqueue missing work items) across active scopes;
+//     succeeded work items (or enqueue missing work items) only across active
+//     scopes that have matching input facts;
 //   - metadata-only changes upsert active without reopening scopes;
-//   - removed active packs retract Neo4j outputs in strict
-//     edge -> node_properties -> node (OrphanOnly) order before MarkRetired.
+//   - removed active packs retract Neo4j outputs across all active scopes in
+//     strict edge -> node_properties -> node (OrphanOnly) order before
+//     MarkRetired.
 //
 // Any retraction failure fails closed and leaves the pack active in Postgres so
 // the next startup retries retraction cleanly.
 func reconcileRulePackRegistry(
 	ctx context.Context,
 	packs []rulepack.CompiledPack,
+	claimDomains []reducercontract.Domain,
 	store rulePackRegistryStore,
 	queue rulePackReconcileQueue,
 	retracter rulePackRetracter,
@@ -125,6 +133,8 @@ func reconcileRulePackRegistry(
 		now = now.UTC()
 	}
 
+	domainClaimed := claimedDomainFilter(claimDomains)
+
 	existingList, err := store.List(ctx)
 	if err != nil {
 		return rulePackReconcileSummary{}, fmt.Errorf("list rule pack registry: %w", err)
@@ -134,27 +144,24 @@ func reconcileRulePackRegistry(
 		existingByName[rec.Name] = rec
 	}
 
-	var (
-		activeScopesLoaded bool
-		activeScopes       []pgrulepack.ActiveScope
-	)
-	loadActiveScopes := func() ([]pgrulepack.ActiveScope, error) {
-		if activeScopesLoaded {
-			return activeScopes, nil
+	scopesByKindsKey := make(map[string][]pgrulepack.ActiveScope)
+	loadActiveScopesForKinds := func(factKinds []string) ([]pgrulepack.ActiveScope, error) {
+		if len(factKinds) == 0 {
+			return nil, nil
 		}
-		scopes, loadErr := store.ListActiveScopes(ctx)
+		cacheKey := strings.Join(factKinds, "\x00")
+		if cached, ok := scopesByKindsKey[cacheKey]; ok {
+			return cached, nil
+		}
+		scopes, loadErr := store.ListActiveScopesForFactKinds(ctx, factKinds)
 		if loadErr != nil {
-			return nil, fmt.Errorf("list active scopes for rule pack reconcile: %w", loadErr)
+			return nil, fmt.Errorf("list active scopes for rule pack fact kinds: %w", loadErr)
 		}
-		activeScopes = scopes
-		activeScopesLoaded = true
-		return activeScopes, nil
+		scopesByKindsKey[cacheKey] = scopes
+		return scopes, nil
 	}
 
-	orderedPacks := slices.Clone(packs)
-	slices.SortFunc(orderedPacks, func(a, b rulepack.CompiledPack) int {
-		return cmp.Compare(a.Pack.Metadata.Name, b.Pack.Metadata.Name)
-	})
+	orderedPacks := filterAndSortRulePacks(packs, domainClaimed)
 
 	var summary rulePackReconcileSummary
 	compiledNames := make(map[string]struct{}, len(orderedPacks))
@@ -181,7 +188,10 @@ func reconcileRulePackRegistry(
 		if !needsReproject {
 			continue
 		}
-		reopened, enqueued, err := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, loadActiveScopes)
+		inputKinds := packInputFactKinds(cp)
+		reopened, enqueued, err := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, func() ([]pgrulepack.ActiveScope, error) {
+			return loadActiveScopesForKinds(inputKinds)
+		})
 		if err != nil {
 			return summary, err
 		}
@@ -189,29 +199,11 @@ func reconcileRulePackRegistry(
 		summary.Enqueued += enqueued
 	}
 
-	for _, prev := range existingList {
-		if prev.Status != pgrulepack.StatusActive {
-			continue
-		}
-		if _, present := compiledNames[prev.Name]; present {
-			continue
-		}
-		scopes, err := loadActiveScopes()
-		if err != nil {
-			return summary, err
-		}
-		if len(scopes) > 0 {
-			scopeIDs := uniqueScopeIDs(scopes)
-			retracted, err := retractRemovedRulePack(ctx, prev, scopeIDs, retracter)
-			if err != nil {
-				return summary, err
-			}
-			summary.Retracted += retracted
-		}
-		if err := store.MarkRetired(ctx, prev.Name, now); err != nil {
-			return summary, fmt.Errorf("mark removed rule pack %q retired: %w", prev.Name, err)
-		}
-		summary.Retired++
+	retired, retracted, err := retireRemovedRulePacks(ctx, existingList, compiledNames, domainClaimed, store, retracter, now)
+	summary.Retired += retired
+	summary.Retracted += retracted
+	if err != nil {
+		return summary, err
 	}
 
 	if logger != nil {
@@ -228,6 +220,87 @@ func reconcileRulePackRegistry(
 		)
 	}
 	return summary, nil
+}
+
+func claimedDomainFilter(claimDomains []reducercontract.Domain) func(string) bool {
+	claimedSet := make(map[string]struct{}, len(claimDomains))
+	for _, d := range claimDomains {
+		if domain := strings.TrimSpace(string(d)); domain != "" {
+			claimedSet[domain] = struct{}{}
+		}
+	}
+	return func(domain string) bool {
+		if len(claimedSet) == 0 {
+			return true
+		}
+		_, ok := claimedSet[strings.TrimSpace(domain)]
+		return ok
+	}
+}
+
+func filterAndSortRulePacks(packs []rulepack.CompiledPack, domainClaimed func(string) bool) []rulepack.CompiledPack {
+	ordered := make([]rulepack.CompiledPack, 0, len(packs))
+	for _, cp := range packs {
+		if domainClaimed(string(cp.Domain)) {
+			ordered = append(ordered, cp)
+		}
+	}
+	slices.SortFunc(ordered, func(a, b rulepack.CompiledPack) int {
+		return cmp.Compare(a.Pack.Metadata.Name, b.Pack.Metadata.Name)
+	})
+	return ordered
+}
+
+func retireRemovedRulePacks(
+	ctx context.Context,
+	existingList []pgrulepack.Record,
+	compiledNames map[string]struct{},
+	domainClaimed func(string) bool,
+	store rulePackRegistryStore,
+	retracter rulePackRetracter,
+	now time.Time,
+) (retiredCount, retractedCount int, err error) {
+	var (
+		activeScopesLoaded bool
+		activeScopes       []pgrulepack.ActiveScope
+	)
+	loadActiveScopes := func() ([]pgrulepack.ActiveScope, error) {
+		if activeScopesLoaded {
+			return activeScopes, nil
+		}
+		scopes, loadErr := store.ListActiveScopes(ctx)
+		if loadErr != nil {
+			return nil, fmt.Errorf("list active scopes for rule pack reconcile: %w", loadErr)
+		}
+		activeScopes = scopes
+		activeScopesLoaded = true
+		return activeScopes, nil
+	}
+
+	for _, prev := range existingList {
+		if prev.Status != pgrulepack.StatusActive || !domainClaimed(prev.Domain) {
+			continue
+		}
+		if _, present := compiledNames[prev.Name]; present {
+			continue
+		}
+		scopes, loadErr := loadActiveScopes()
+		if loadErr != nil {
+			return retiredCount, retractedCount, loadErr
+		}
+		if len(scopes) > 0 {
+			retracted, retractErr := retractRemovedRulePack(ctx, prev, uniqueScopeIDs(scopes), retracter)
+			if retractErr != nil {
+				return retiredCount, retractedCount, retractErr
+			}
+			retractedCount += retracted
+		}
+		if markErr := store.MarkRetired(ctx, prev.Name, now); markErr != nil {
+			return retiredCount, retractedCount, fmt.Errorf("mark removed rule pack %q retired: %w", prev.Name, markErr)
+		}
+		retiredCount++
+	}
+	return retiredCount, retractedCount, nil
 }
 
 func reprojectRulePackForActiveScopes(
@@ -513,6 +586,24 @@ func uniqueScopeIDs(scopes []pgrulepack.ActiveScope) []string {
 		}
 		seen[id] = struct{}{}
 		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func packInputFactKinds(cp rulepack.CompiledPack) []string {
+	seen := make(map[string]struct{}, len(cp.Pack.Inputs))
+	out := make([]string, 0, len(cp.Pack.Inputs))
+	for _, in := range cp.Pack.Inputs {
+		kind := strings.TrimSpace(in.FactKind)
+		if kind == "" {
+			continue
+		}
+		if _, dup := seen[kind]; dup {
+			continue
+		}
+		seen[kind] = struct{}{}
+		out = append(out, kind)
 	}
 	slices.Sort(out)
 	return out

@@ -196,7 +196,7 @@ func buildReducerServiceWithLSNReader(
 	if err != nil {
 		return engine.Service{}, err
 	}
-	if err := reconcileStartupRulePacks(ctx, database, boot.rulePacks, workQueue, graphWriters, clk, logger); err != nil {
+	if err := reconcileStartupRulePacks(ctx, database, boot.rulePacks, boot.claimDomains, workQueue, graphWriters, clk, logger); err != nil {
 		return engine.Service{}, err
 	}
 

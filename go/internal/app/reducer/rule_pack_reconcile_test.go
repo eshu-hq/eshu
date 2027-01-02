@@ -26,17 +26,20 @@ import (
 )
 
 type fakeRulePackRegistryStore struct {
-	records         []pgrulepack.Record
-	activeScopes    []pgrulepack.ActiveScope
-	upserted        []pgrulepack.Record
-	retiredNames    []string
-	retiredAt       map[string]time.Time
-	listScopesCalls int
-	eventLog        []string
-	listErr         error
-	upsertErr       error
-	markRetiredErr  error
-	listScopesErr   error
+	records                 []pgrulepack.Record
+	activeScopes            []pgrulepack.ActiveScope
+	scopesByFactKind        map[string][]pgrulepack.ActiveScope
+	upserted                []pgrulepack.Record
+	retiredNames            []string
+	retiredAt               map[string]time.Time
+	listScopesCalls         int
+	listScopesForKindsCalls [][]string
+	eventLog                []string
+	listErr                 error
+	upsertErr               error
+	markRetiredErr          error
+	listScopesErr           error
+	listScopesForKindsErr   error
 }
 
 func (f *fakeRulePackRegistryStore) List(context.Context) ([]pgrulepack.Record, error) {
@@ -74,6 +77,31 @@ func (f *fakeRulePackRegistryStore) ListActiveScopes(context.Context) ([]pgrulep
 		return nil, f.listScopesErr
 	}
 	return slices.Clone(f.activeScopes), nil
+}
+
+func (f *fakeRulePackRegistryStore) ListActiveScopesForFactKinds(_ context.Context, factKinds []string) ([]pgrulepack.ActiveScope, error) {
+	f.listScopesForKindsCalls = append(f.listScopesForKindsCalls, slices.Clone(factKinds))
+	if f.listScopesForKindsErr != nil {
+		return nil, f.listScopesForKindsErr
+	}
+	if f.scopesByFactKind == nil {
+		return slices.Clone(f.activeScopes), nil
+	}
+	seen := make(map[string]struct{})
+	out := make([]pgrulepack.ActiveScope, 0)
+	for _, kind := range factKinds {
+		for _, sc := range f.scopesByFactKind[kind] {
+			if _, ok := seen[sc.ScopeID]; ok {
+				continue
+			}
+			seen[sc.ScopeID] = struct{}{}
+			out = append(out, sc)
+		}
+	}
+	slices.SortFunc(out, func(a, b pgrulepack.ActiveScope) int {
+		return strings.Compare(a.ScopeID, b.ScopeID)
+	})
+	return out, nil
 }
 
 type replayCall struct {
@@ -231,6 +259,7 @@ func TestReconcileRulePackRegistryUnchangedIsNoOp(t *testing.T) {
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		[]rulepack.CompiledPack{cp},
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -243,9 +272,9 @@ func TestReconcileRulePackRegistryUnchangedIsNoOp(t *testing.T) {
 	if summary != (rulePackReconcileSummary{}) {
 		t.Fatalf("summary = %+v, want all zeros", summary)
 	}
-	if len(store.upserted) != 0 || len(store.retiredNames) != 0 || store.listScopesCalls != 0 {
-		t.Fatalf("unexpected store mutations: upserted=%d retired=%d listScopes=%d",
-			len(store.upserted), len(store.retiredNames), store.listScopesCalls)
+	if len(store.upserted) != 0 || len(store.retiredNames) != 0 || store.listScopesCalls != 0 || len(store.listScopesForKindsCalls) != 0 {
+		t.Fatalf("unexpected store mutations: upserted=%d retired=%d listScopes=%d listScopesForKinds=%d",
+			len(store.upserted), len(store.retiredNames), store.listScopesCalls, len(store.listScopesForKindsCalls))
 	}
 	if len(queue.replays) != 0 || len(queue.enqueued) != 0 {
 		t.Fatalf("unexpected queue calls: replays=%d enqueued=%d", len(queue.replays), len(queue.enqueued))
@@ -284,6 +313,7 @@ func TestReconcileRulePackRegistryDigestChangeUpsertsAndReopensActiveScopes(t *t
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		[]rulepack.CompiledPack{newPack},
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -330,6 +360,7 @@ func TestReconcileRulePackRegistryNewlyAddedPackUpsertsAndEnqueuesActiveScopes(t
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		[]rulepack.CompiledPack{addedPack},
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -383,6 +414,7 @@ func TestReconcileRulePackRegistryRemovedPackRetractsInStrictOrderBeforeMarkReti
 
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
+		nil,
 		nil,
 		store,
 		queue,
@@ -442,6 +474,7 @@ func TestReconcileRulePackRegistryRemovedPackSkipsNodeRetractWhenRetractNodesFal
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		nil,
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -491,6 +524,7 @@ func TestReconcileRulePackRegistryRetractionFailureFailsClosedWithoutMarkRetired
 	_, err := reconcileRulePackRegistry(
 		context.Background(),
 		nil,
+		nil,
 		store,
 		&fakeReconcileQueue{},
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -528,6 +562,7 @@ func TestReconcileRulePackRegistryMetadataOnlyChangeSkipsScopeReproject(t *testi
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		[]rulepack.CompiledPack{newPack},
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -537,8 +572,9 @@ func TestReconcileRulePackRegistryMetadataOnlyChangeSkipsScopeReproject(t *testi
 	if err != nil {
 		t.Fatalf("reconcileRulePackRegistry() error = %v", err)
 	}
-	if summary.Changed != 1 || summary.Reopened != 0 || summary.Enqueued != 0 || store.listScopesCalls != 0 {
-		t.Fatalf("summary=%+v listScopes=%d, want Changed=1 with zero scope reproject", summary, store.listScopesCalls)
+	if summary.Changed != 1 || summary.Reopened != 0 || summary.Enqueued != 0 || store.listScopesCalls != 0 || len(store.listScopesForKindsCalls) != 0 {
+		t.Fatalf("summary=%+v listScopes=%d listScopesForKinds=%d, want Changed=1 with zero scope reproject",
+			summary, store.listScopesCalls, len(store.listScopesForKindsCalls))
 	}
 	if len(store.upserted) != 1 || store.upserted[0].PackMetadata.Description != "Updated description only" {
 		t.Fatalf("upserted = %+v", store.upserted)
@@ -574,6 +610,7 @@ func TestReconcileRulePackRegistryReactivatedPackReprojectsAndAlreadyRetiredIgno
 	summary, err := reconcileRulePackRegistry(
 		context.Background(),
 		[]rulepack.CompiledPack{cp},
+		nil,
 		store,
 		queue,
 		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
@@ -652,5 +689,184 @@ func TestBuildReducerServiceReconcilesRulePackRegistryAndFailsClosed(t *testing.
 	)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("buildReducerService() error = %v, want wrapped %v", err, sentinel)
+	}
+}
+
+func TestReconcileRulePackRegistryClaimDomainsFilterSkipsUnclaimedPacks(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.April, 15, 18, 0, 0, 0, time.UTC)
+	claimedAdded := testCompiledPack("pack_claimed", "1.0.0", "sha256:c1", rulepack.SourceExternal)
+	unclaimedAdded := testCompiledPack("pack_unclaimed", "1.0.0", "sha256:u1", rulepack.SourceExternal)
+	claimedRemoved := compiledPackToRegistryRecord(
+		testCompiledPack("pack_claimed_removed", "1.0.0", "sha256:cr", rulepack.SourceExternal),
+		now.Add(-time.Hour),
+	)
+	unclaimedRemoved := compiledPackToRegistryRecord(
+		testCompiledPack("pack_unclaimed_removed", "1.0.0", "sha256:ur", rulepack.SourceExternal),
+		now.Add(-time.Hour),
+	)
+
+	store := &fakeRulePackRegistryStore{
+		records: []pgrulepack.Record{claimedRemoved, unclaimedRemoved},
+		activeScopes: []pgrulepack.ActiveScope{
+			{ScopeID: "scope-aws", ActiveGenerationID: "gen-aws"},
+		},
+	}
+	queue := &fakeReconcileQueue{}
+	rec := &recordingRetracter{eventLog: &store.eventLog}
+
+	claimDomains := []reducercontract.Domain{
+		claimedAdded.Domain,
+		reducercontract.Domain(claimedRemoved.Domain),
+	}
+
+	summary, err := reconcileRulePackRegistry(
+		context.Background(),
+		[]rulepack.CompiledPack{claimedAdded, unclaimedAdded},
+		claimDomains,
+		store,
+		queue,
+		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
+		now,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("reconcileRulePackRegistry() error = %v", err)
+	}
+	if summary.Added != 1 || summary.Enqueued != 1 || summary.Retired != 1 {
+		t.Fatalf("summary = %+v, want Added=1 Enqueued=1 Retired=1", summary)
+	}
+	if len(store.upserted) != 1 || store.upserted[0].Name != "pack_claimed" {
+		t.Fatalf("upserted = %+v, want only pack_claimed", store.upserted)
+	}
+	if len(queue.enqueued) != 1 || queue.enqueued[0].Domain != claimedAdded.Domain {
+		t.Fatalf("enqueued = %+v, want only claimed domain", queue.enqueued)
+	}
+	if !slices.Equal(store.retiredNames, []string{"pack_claimed_removed"}) {
+		t.Fatalf("retiredNames = %v, want [pack_claimed_removed]", store.retiredNames)
+	}
+}
+
+func TestReconcileRulePackRegistryScopesReprojectToMatchingFactKinds(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.April, 15, 19, 0, 0, 0, time.UTC)
+	cp := testCompiledPack("pack_s3", "1.0.0", "sha256:s3", rulepack.SourceEmbedded)
+	cp.Pack.Inputs = []pack.Input{
+		{Name: "posture", FactKind: "s3_bucket_posture", Scope: pack.ScopeMode("scope")},
+		{Name: "res", FactKind: "aws_resource", Scope: pack.ScopeMode("scope")},
+		{Name: "dup_res", FactKind: "aws_resource", Scope: pack.ScopeMode("scope")},
+	}
+
+	store := &fakeRulePackRegistryStore{
+		activeScopes: []pgrulepack.ActiveScope{
+			{ScopeID: "scope-git", ActiveGenerationID: "gen-git"},
+			{ScopeID: "scope-aws", ActiveGenerationID: "gen-aws"},
+			{ScopeID: "scope-s3", ActiveGenerationID: "gen-s3"},
+		},
+		scopesByFactKind: map[string][]pgrulepack.ActiveScope{
+			"aws_resource":      {{ScopeID: "scope-aws", ActiveGenerationID: "gen-aws"}},
+			"s3_bucket_posture": {{ScopeID: "scope-s3", ActiveGenerationID: "gen-s3"}},
+		},
+	}
+	queue := &fakeReconcileQueue{}
+	rec := &recordingRetracter{eventLog: &store.eventLog}
+
+	summary, err := reconcileRulePackRegistry(
+		context.Background(),
+		[]rulepack.CompiledPack{cp},
+		nil,
+		store,
+		queue,
+		rulePackRetracter{Edges: rec, Properties: rec, Nodes: rec},
+		now,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("reconcileRulePackRegistry() error = %v", err)
+	}
+	if summary.Added != 1 || summary.Enqueued != 2 || summary.Reopened != 0 {
+		t.Fatalf("summary = %+v, want Added=1 Enqueued=2", summary)
+	}
+	if store.listScopesCalls != 0 {
+		t.Fatalf("ListActiveScopes calls = %d, want 0 for reproject", store.listScopesCalls)
+	}
+	if len(store.listScopesForKindsCalls) != 1 || !slices.Equal(store.listScopesForKindsCalls[0], []string{"aws_resource", "s3_bucket_posture"}) {
+		t.Fatalf("ListActiveScopesForFactKinds calls = %v, want [[aws_resource s3_bucket_posture]]", store.listScopesForKindsCalls)
+	}
+	gotScopes := make([]string, 0, len(queue.enqueued))
+	for _, intent := range queue.enqueued {
+		gotScopes = append(gotScopes, intent.ScopeID)
+	}
+	if !slices.Equal(gotScopes, []string{"scope-aws", "scope-s3"}) {
+		t.Fatalf("enqueued scopes = %v, want [scope-aws scope-s3] (excluding scope-git)", gotScopes)
+	}
+}
+
+func TestBuildReducerServiceSkipsUnclaimedRulePacksDuringStartupReconcile(t *testing.T) {
+	t.Parallel()
+
+	unclaimedDB := &fakeReducerTransactionalDB{}
+	if _, err := buildReducerService(
+		context.Background(),
+		unclaimedDB,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentsstore.NewSharedIntentStore(unclaimedDB),
+		stubCypherReader{},
+		stubCypherReader{},
+		obligationConsumerDisabledGetenv(func(key string) string {
+			if key == reducerClaimDomainsEnv {
+				return string(reducercontract.Domain("sql_relationship_materialization"))
+			}
+			return ""
+		}),
+		nil,
+		nil,
+		nil,
+		nil,
+	); err != nil {
+		t.Fatalf("buildReducerService(unclaimed domain) error = %v", err)
+	}
+	for _, call := range unclaimedDB.execs {
+		if strings.Contains(call.query, "INSERT INTO rule_pack_registry") {
+			t.Fatalf("unexpected rule_pack_registry upsert for unclaimed domain: args=%v", call.args)
+		}
+	}
+
+	claimedDB := &fakeReducerTransactionalDB{}
+	if _, err := buildReducerService(
+		context.Background(),
+		claimedDB,
+		stubGraphExecutor{},
+		stubCypherExecutor{},
+		intentsstore.NewSharedIntentStore(claimedDB),
+		stubCypherReader{},
+		stubCypherReader{},
+		obligationConsumerDisabledGetenv(func(key string) string {
+			if key == reducerClaimDomainsEnv {
+				return string(reducercontract.Domain("s3_logs_to_materialization"))
+			}
+			return ""
+		}),
+		nil,
+		nil,
+		nil,
+		nil,
+	); err != nil {
+		t.Fatalf("buildReducerService(claimed pack domain) error = %v", err)
+	}
+	upserts := 0
+	for _, call := range claimedDB.execs {
+		if strings.Contains(call.query, "INSERT INTO rule_pack_registry") {
+			upserts++
+			if len(call.args) < 2 || call.args[1] != "s3_logs_to_materialization" {
+				t.Fatalf("unexpected upserted pack domain: args=%v", call.args)
+			}
+		}
+	}
+	if upserts != 1 {
+		t.Fatalf("upserts for single claimed pack domain = %d, want 1", upserts)
 	}
 }
