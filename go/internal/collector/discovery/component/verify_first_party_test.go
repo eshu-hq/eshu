@@ -68,7 +68,8 @@ func TestValidateFirstPartyCoreAndSharedFactKinds(t *testing.T) {
 		t.Fatalf("Validate(community core kind) = %+v, want unsupported_fact_kind on both emittedFacts[0..1]", report)
 	}
 
-	// Negative 3: community entry colliding with a first-party emitted fact kind fails.
+	// Negative 3: community entry colliding with a first-party emitted fact kind
+	// fails in both [first-party, community] and [community, first-party] order.
 	fpShared := aws
 	fpShared.EmittedFacts = []FactClaim{
 		{Kind: "community.shared.record", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
@@ -84,6 +85,14 @@ func TestValidateFirstPartyCoreAndSharedFactKinds(t *testing.T) {
 	})
 	if report.Valid || !hasIssueAt(report.Issues, IssueDuplicateFactKind, "entries[1].emittedFacts[0].kind") {
 		t.Fatalf("Validate(first-party + community duplicate) = %+v, want duplicate_fact_kind on entries[1].emittedFacts[0].kind", report)
+	}
+	report = Validate(Index{
+		APIVersion: indexAPIVersion,
+		Kind:       indexKind,
+		Entries:    []Entry{commShared, fpShared},
+	})
+	if report.Valid || !hasIssueAt(report.Issues, IssueDuplicateFactKind, "entries[1].emittedFacts[0].kind") {
+		t.Fatalf("Validate(community + first-party duplicate) = %+v, want duplicate_fact_kind on entries[1].emittedFacts[0].kind", report)
 	}
 }
 
