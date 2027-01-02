@@ -195,6 +195,21 @@ func RelationshipReferenceFluxGitNonEmpty(payload map[string]any) bool {
 	}
 }
 
+func nonEmptySliceValue(raw any) bool {
+	if raw == nil {
+		return false
+	}
+	switch items := raw.(type) {
+	case []any:
+		return len(items) > 0
+	case []map[string]any:
+		return len(items) > 0
+	default:
+		rv := reflect.ValueOf(raw)
+		return rv.Kind() == reflect.Slice && rv.Len() > 0
+	}
+}
+
 // RelationshipReferenceSaltGitfsNonEmpty mirrors the SQL jsonb_typeof array
 // plus non-empty length guard for parsed_file_data.salt_gitfs_remotes.
 // Structured Salt extraction covers YAML-admitted Salt configs (*.yaml /
@@ -207,19 +222,7 @@ func RelationshipReferenceSaltGitfsNonEmpty(payload map[string]any) bool {
 	if !ok {
 		return false
 	}
-	raw, ok := parsed["salt_gitfs_remotes"]
-	if !ok || raw == nil {
-		return false
-	}
-	switch repos := raw.(type) {
-	case []any:
-		return len(repos) > 0
-	case []map[string]any:
-		return len(repos) > 0
-	default:
-		rv := reflect.ValueOf(raw)
-		return rv.Kind() == reflect.Slice && rv.Len() > 0
-	}
+	return nonEmptySliceValue(parsed["salt_gitfs_remotes"])
 }
 
 // RelationshipReferenceCrossplanePackagesNonEmpty reports whether
@@ -229,19 +232,7 @@ func RelationshipReferenceCrossplanePackagesNonEmpty(payload map[string]any) boo
 	if !ok {
 		return false
 	}
-	raw, ok := parsed["crossplane_packages"]
-	if !ok || raw == nil {
-		return false
-	}
-	switch repos := raw.(type) {
-	case []any:
-		return len(repos) > 0
-	case []map[string]any:
-		return len(repos) > 0
-	default:
-		rv := reflect.ValueOf(raw)
-		return rv.Kind() == reflect.Slice && rv.Len() > 0
-	}
+	return nonEmptySliceValue(parsed["crossplane_packages"])
 }
 
 // RelationshipReferenceCloudFormationNonEmpty reports whether any structured
@@ -257,24 +248,8 @@ func RelationshipReferenceCloudFormationNonEmpty(payload map[string]any) bool {
 		"cloudformation_cross_stack_exports",
 		"cloudformation_outputs",
 	} {
-		raw, ok := parsed[bucket]
-		if !ok || raw == nil {
-			continue
-		}
-		switch items := raw.(type) {
-		case []any:
-			if len(items) > 0 {
-				return true
-			}
-		case []map[string]any:
-			if len(items) > 0 {
-				return true
-			}
-		default:
-			rv := reflect.ValueOf(raw)
-			if rv.Kind() == reflect.Slice && rv.Len() > 0 {
-				return true
-			}
+		if nonEmptySliceValue(parsed[bucket]) {
+			return true
 		}
 	}
 	return false

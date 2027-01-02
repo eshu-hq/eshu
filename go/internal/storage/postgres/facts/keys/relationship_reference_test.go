@@ -30,6 +30,12 @@ func TestRelationshipReferenceCandidateKeyDerivationAndRefresh(t *testing.T) {
 	if err := RefreshRelationshipReferenceCandidateKeys(ctx, nil, nil); err != nil {
 		t.Fatalf("nil error = %v", err)
 	}
+	if err := RefreshRelationshipReferenceCandidateKeys(ctx, &fakeKeyExecQueryer{}, nil); err != nil {
+		t.Fatalf("empty envelopes error = %v", err)
+	}
+	if err := RefreshRelationshipReferenceCandidateKeys(ctx, nil, []facts.Envelope{{FactID: "fact-nil-db"}}); err != nil {
+		t.Fatalf("nil db with non-empty envelopes error = %v", err)
+	}
 	if rows, err := RelationshipReferenceCandidateKeyRowsStrict(nil); err != nil || rows != nil {
 		t.Fatalf("nil strict rows = %v, %v", rows, err)
 	}
@@ -424,6 +430,9 @@ func TestDeriveRootLevelArgoCDFileFactSetsApplicationMarker(t *testing.T) {
 	if row.UMKindApplication {
 		t.Fatal("UMKindApplication = true, want false when file fact payload has no 'kind: application' text")
 	}
+	if row.UMArtifactArgoCD || row.UMFluxGitRepositories {
+		t.Fatalf("unexpected ArgoCD artifact / Flux markers set on application-only file fact: %+v", row)
+	}
 	if !strings.Contains(row.ReferenceKey, "deployable-source") {
 		t.Fatalf("ReferenceKey = %q, want catalog token for deployable-source", row.ReferenceKey)
 	}
@@ -473,14 +482,15 @@ func TestInsertRelationshipReferenceCandidateKeyBatchUsesSequentialPlaceholders(
 		t.Fatalf("exec calls = %d, want 1", len(dbExec.calls))
 	}
 	query := dbExec.calls[0].query
-	if !strings.Contains(query, "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)") {
-		t.Fatalf("first row placeholders missing from query: %s", query)
-	}
-	if !strings.Contains(query, "($22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)") {
-		t.Fatalf("second row placeholders missing from query: %s", query)
+	wantValues := "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21), ($22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)\nON CONFLICT"
+	if !strings.Contains(query, wantValues) {
+		t.Fatalf("batch VALUES clause mismatch:\ngot:  %s\nwant substring: %s", query, wantValues)
 	}
 	if got, want := len(dbExec.calls[0].args), 42; got != want {
 		t.Fatalf("insert args = %d, want %d", got, want)
+	}
+	if got, want := cap(dbExec.calls[0].args), 42; got != want {
+		t.Fatalf("insert args cap = %d, want exact preallocation %d", got, want)
 	}
 	if got, want := dbExec.calls[0].args[0], "fact-a"; got != want {
 		t.Fatalf("first fact_id = %v, want %q", got, want)

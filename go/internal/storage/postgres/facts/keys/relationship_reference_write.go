@@ -79,14 +79,15 @@ func insertRelationshipReferenceCandidateKeyBatch(
 		return nil
 	}
 	args := make([]any, 0, len(rows)*columnsPerRelationshipReferenceCandidateKeyRow)
-	var values strings.Builder
+	var query strings.Builder
+	query.WriteString(insertRelationshipReferenceCandidateKeyPrefix)
 	for i, row := range rows {
 		if i > 0 {
-			values.WriteString(", ")
+			query.WriteString(", ")
 		}
 		offset := i * columnsPerRelationshipReferenceCandidateKeyRow
 		fmt.Fprintf(
-			&values,
+			&query,
 			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
 			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
 			offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18, offset+19,
@@ -101,7 +102,8 @@ func insertRelationshipReferenceCandidateKeyBatch(
 			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, array.StringArray(row.ReferenceTokens),
 		)
 	}
-	if _, err := database.ExecContext(ctx, insertRelationshipReferenceCandidateKeyPrefix+values.String()+insertRelationshipReferenceCandidateKeySuffix, args...); err != nil {
+	query.WriteString(insertRelationshipReferenceCandidateKeySuffix)
+	if _, err := database.ExecContext(ctx, query.String(), args...); err != nil {
 		return fmt.Errorf("insert relationship reference candidate key batch (%d rows): %w", len(rows), err)
 	}
 	return nil
