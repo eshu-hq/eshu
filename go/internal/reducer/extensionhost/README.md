@@ -23,7 +23,7 @@ Any error before the write step commits nothing.
 
 | Class | Rule | Authorization |
 | --- | --- | --- |
-| core | Registered label, registered edge type, or finding kind with no `.` | Live `component.ReducerGrant` for producer, version, surface, name, claim domain, and scope kind |
+| core | Registered label, registered edge type, or finding kind with no `.` | Live `internal/contract/reducer` `ReducerGrant` for producer, version, surface, name, claim domain, and scope kind |
 | namespaced | Label or edge type starts with the producer prefix (`dev.acme.widgets` becomes `dev_acme_widgets_`); finding kind is `<producerID>.<rest>` | Manifest declaration only |
 | denied | Anything else | Never allowed |
 
@@ -102,8 +102,8 @@ its own pair, and replay is idempotent.
   commits zero intents. Never add a fallback that writes anyway.
 - Fences come from the host. Scope, `evidence_source`, `rule_pack`, and truth
   level are never read from a plugin intent.
-- Core surface authorization goes through `component.ClassifyReducerSurface`.
-  Do not re-implement grant matching here.
+- Core surface authorization goes through `ClassifyReducerSurface` in
+  `internal/contract/reducer`. Do not re-implement grant matching here.
 - The host never stamps exact truth and never routes namespaced nodes, edges,
   or findings to a writer yet. Persisting them needs its own design.
 - Metric labels are closed sets. Producer ids, label names, scope ids, and

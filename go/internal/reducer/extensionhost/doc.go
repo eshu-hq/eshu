@@ -18,9 +18,9 @@
 // (activation), and the post-stream check (emission) apply one rule. A
 // surface is core (a registered label, a registered edge type, or a finding
 // kind with no "."), namespaced (under the producer prefix; see
-// ProducerPrefix), or denied. Core surfaces need a live component.ReducerGrant
-// for the producer, version, surface, name, claim domain, and claim scope
-// kind. Namespaced surfaces need only the manifest declaration. An unreadable,
+// ProducerPrefix), or denied. Core surfaces need a live ReducerGrant from
+// internal/contract/reducer for the producer, version, surface, name, claim
+// domain, and claim scope kind. Namespaced surfaces need only the manifest declaration. An unreadable,
 // corrupt, or absent grant source denies the whole run, namespaced surfaces
 // included. The emission gate re-reads grants with a fresh clock after the
 // stream is read and before any writer runs.
