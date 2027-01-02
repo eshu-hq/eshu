@@ -24,10 +24,10 @@ out of the upload path while this default setup model is active.
 
 Go CodeQL is not currently claimed as an Eshu repository-owned required PR
 check. The required Go correctness gates remain the normal build, lint, race
-test, package-doc, hot-path evidence, Helm, docs, and whitespace checks in
+test, package-doc, hot-path evidence, docs, and whitespace checks in
 `.github/workflows/ci.yml` (the `go-core`, `go-race`, `verify-contracts`, and
 `docs-helm-hygiene` jobs and the composite actions they call under
-`.github/actions/`). If GitHub default setup scans Go, treat that as a
+`.github/actions/`; Helm chart linting itself runs in `eshu-deploy`). If GitHub default setup scans Go, treat that as a
 GitHub-managed security signal, not a checked-in workflow contract controlled
 by this repository.
 
