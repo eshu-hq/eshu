@@ -121,13 +121,20 @@ func buildGraph(facts []reducer.Fact) trustGraph {
 }
 
 // buildEverGraph builds the union trust graph used to discover pairs that may
-// need retraction. Live and tombstoned resources maintain separate ARN
-// ambiguity tables so a deleted-and-recreated role sharing an ARN does not
-// mark itself ambiguous and suppress retracts for either the old or new UID.
+// need retraction. Live resources use an ambiguity-abstaining index (matching
+// buildGraph), while tombstoned resources collect every tombstoned UID per key
+// (deduplicated and sorted) so a role deleted and recreated one or more times
+// under the same ARN never suppresses retracts for any live or prior UID.
 func buildEverGraph(facts []reducer.Fact) trustGraph {
 	g := trustGraph{nodes: map[string]principal{}, next: map[string][]string{}}
 	liveIdx := newPrincipalIndex()
-	deadIdx := newPrincipalIndex()
+	deadByKey := map[string][]string{}
+	addDead := func(key, uid string) {
+		if key == "" || slices.Contains(deadByKey[key], uid) {
+			return
+		}
+		deadByKey[key] = append(deadByKey[key], uid)
+	}
 	for _, f := range facts {
 		if f.Kind != FactKindResource {
 			continue
@@ -137,20 +144,28 @@ func buildEverGraph(facts []reducer.Fact) trustGraph {
 			continue
 		}
 		g.nodes[p.UID] = p
-		targetIdx := liveIdx
+		arn := trimmed(f.Payload, "arn")
+		resourceID := trimmed(f.Payload, "resource_id")
 		if f.Tombstone {
-			targetIdx = deadIdx
+			addDead(arn, p.UID)
+			addDead(resourceID, p.UID)
+			continue
 		}
-		targetIdx.claim(trimmed(f.Payload, "arn"), p.UID)
-		targetIdx.claim(trimmed(f.Payload, "resource_id"), p.UID)
+		liveIdx.claim(arn, p.UID)
+		liveIdx.claim(resourceID, p.UID)
+	}
+	for key := range deadByKey {
+		slices.Sort(deadByKey[key])
 	}
 	resolveAll := func(key string) []string {
 		var out []string
 		if uid, ok := liveIdx.lookup(key); ok {
 			out = append(out, uid)
 		}
-		if uid, ok := deadIdx.lookup(key); ok && !slices.Contains(out, uid) {
-			out = append(out, uid)
+		for _, uid := range deadByKey[key] {
+			if !slices.Contains(out, uid) {
+				out = append(out, uid)
+			}
 		}
 		return out
 	}

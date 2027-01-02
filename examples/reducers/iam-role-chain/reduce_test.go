@@ -268,11 +268,20 @@ func TestReduceRejectsCanceledContext(t *testing.T) {
 
 func TestReduceRetractsWhenTombstonedRoleSharesLiveARN(t *testing.T) {
 	t.Parallel()
-	// Role b was deleted (old resource_id) and recreated under the same ARN
-	// (new resource_id). Meanwhile b now trusts alice directly (shrinking
-	// alice->b to one hop) and c's trust of b is tombstoned (breaking chains
-	// to c). The live and tombstoned ambiguity tables must stay separate so
-	// ever does not mark b's ARN ambiguous and suppress retracts.
+	// Role b was deleted and recreated twice under the same ARN (two distinct
+	// tombstoned resource_ids plus one live resource_id). Meanwhile b now
+	// trusts alice directly (shrinking alice->b to one hop) and c's trust of b
+	// is tombstoned (breaking chains to c). Every prior tombstoned UID and the
+	// live UID must still resolve in ever so no retract is suppressed.
+	oldestB := role("b")
+	oldestB.StableKey = "res:role-b-oldest"
+	oldestB.Payload = map[string]any{
+		"account_id": testAccount, "region": "aws-global", "resource_type": "aws_iam_role",
+		"resource_id": "AROABOLDEST", "arn": roleARN("b"),
+	}
+	oldestB = tombstone(oldestB)
+	oldestBUID := cloudResourceUID(testAccount, "aws-global", "aws_iam_role", "AROABOLDEST")
+
 	oldB := role("b")
 	oldB.StableKey = "res:role-b-old"
 	oldB.Payload = map[string]any{
@@ -291,7 +300,7 @@ func TestReduceRetractsWhenTombstonedRoleSharesLiveARN(t *testing.T) {
 	newBUID := cloudResourceUID(testAccount, "aws-global", "aws_iam_role", "AROABNEW")
 
 	facts := []reducer.Fact{
-		user("alice"), role("a"), oldB, newB, role("c"),
+		user("alice"), role("a"), oldestB, oldB, newB, role("c"),
 		trust("a", "a", userARN("alice")),
 		trust("b", "b", roleARN("a")),
 		trust("b-alice", "b", userARN("alice")),
@@ -305,10 +314,12 @@ func TestReduceRetractsWhenTombstonedRoleSharesLiveARN(t *testing.T) {
 	for _, wantKey := range []string{
 		userUID("alice") + ">" + newBUID,
 		userUID("alice") + ">" + oldBUID,
+		userUID("alice") + ">" + oldestBUID,
 		userUID("alice") + ">" + roleUID("c"),
 		roleUID("a") + ">" + roleUID("c"),
 		newBUID + ">" + roleUID("c"),
 		oldBUID + ">" + roleUID("c"),
+		oldestBUID + ">" + roleUID("c"),
 	} {
 		if !r[wantKey] {
 			t.Fatalf("missing retract for %s; got retracts=%v", wantKey, r)

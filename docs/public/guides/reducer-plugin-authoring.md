@@ -150,8 +150,9 @@ It runs `go mod tidy -diff`, build, vet, and `go test -race`. The tests cover:
 
 The IAM role-chain example goes further, as a model for core-surface plugins:
 a golden corpus with digests of the expected edge set, retraction parity
-between generations, eight concurrent retries that converge to one edge set,
-and the same proof on Neo4j 5 and through a digest-pinned image.
+between generations, concurrent retries that converge to one edge set (eight
+in memory and four on Neo4j 5), and the same golden proof through a
+digest-pinned image.
 
 ## Release
 

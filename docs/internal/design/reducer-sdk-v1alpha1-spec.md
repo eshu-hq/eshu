@@ -31,7 +31,7 @@ Decision Gate 3 requires:
 | --- | --- | --- |
 | Written protocol | This specification | Written against SDK v0.1.0 |
 | Deterministic intent validation | Core rejects unknown fields, raw queries, secret-like keys, and unbound identities | Built in the SDK reader and the host admission plan |
-| Replay and idempotency | Replaying the same claim and intents yields the same write set | Tested: shuffled order, retry after a writer failure, and eight concurrent pilot retries converging on Neo4j |
+| Replay and idempotency | Replaying the same claim and intents yields the same write set | Tested: shuffled order, retry after a writer failure, and eight concurrent pilot retries in memory and four on Neo4j converging |
 | Trust and sandbox | OCI or process isolation, quotas, and a three-gate `ReducerGrant` | Built; the pilot runs through a digest-pinned `OCIRunner`; the install path is not open |
 
 ## Versions
