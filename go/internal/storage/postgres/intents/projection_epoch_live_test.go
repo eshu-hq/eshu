@@ -16,10 +16,12 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	sharedmodel "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/liveness"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 func seedEpochTestScope(
@@ -318,9 +320,10 @@ func TestRepoDependencyStaleEpochRollingUpgradeCooldownLive(t *testing.T) {
 }
 
 // TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive proves zero
-// deadlocks, bounded per-unit reopen, and monotonic epoch convergence under
-// concurrent ReopenStaleEpochIntents, MarkIntentsCompletedWithEpoch, and
-// UpsertIntents execution on live PostgreSQL 18.
+// deadlocks, a per-pass bound of one reopened row per acceptance unit, and
+// monotonic epoch convergence under concurrent ReopenStaleEpochIntents,
+// MarkIntentsCompletedWithEpoch, and UpsertIntents execution on live
+// PostgreSQL 18.
 func TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
 	ctx := t.Context()
@@ -368,16 +371,26 @@ func TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive(t *testing.T
 	start := make(chan struct{})
 	errCh := make(chan error, 4)
 	var wg sync.WaitGroup
+	var reopenedByPasses [2]int
 
-	// Two concurrent stale-epoch reopeners.
-	for range 2 {
+	passNows := [2]time.Time{
+		now.Add(1 * time.Millisecond),
+		now.Add(2 * time.Millisecond),
+	}
+
+	// Two concurrent stale-epoch reopeners with distinct reopened_at stamps so
+	// the post-run query distinguishes each pass's per-unit count directly.
+	for pass := range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
-			if _, _, err := store.ReopenStaleEpochIntents(ctx, "repo_dependency", 1, 16, now); err != nil {
+			reopened, _, err := store.ReopenStaleEpochIntents(ctx, "repo_dependency", 1, 16, passNows[pass])
+			if err != nil {
 				errCh <- fmt.Errorf("concurrent reopen: %w", err)
+				return
 			}
+			reopenedByPasses[pass] = reopened
 		}()
 	}
 	// Concurrent producer UpsertIntents on overlapping intent IDs.
@@ -406,22 +419,39 @@ func TestRepoDependencyStaleEpochConcurrentReopenDrainAndUpsertLive(t *testing.T
 		t.Fatal(err)
 	}
 
-	// Verify no acceptance unit ended up with > 1 pending row reopened.
-	var maxPendingPerUnit int
-	if err := db.QueryRowContext(ctx, `
-		SELECT COALESCE(max(cnt), 0)
-		FROM (
-			SELECT acceptance_unit_id, count(*) AS cnt
-			FROM shared_projection_intents
-			WHERE intent_id LIKE 'epoch13670-conc-%'
-			  AND completed_at IS NULL
-			GROUP BY acceptance_unit_id
-		) AS per_unit
-	`).Scan(&maxPendingPerUnit); err != nil {
-		t.Fatalf("query max pending per unit: %v", err)
-	}
-	if maxPendingPerUnit > 1 {
-		t.Fatalf("maxPendingPerUnit = %d, want <= 1", maxPendingPerUnit)
+	// One reopen pass selects at most one row per acceptance unit and at most
+	// limit units; that bound is per transaction, not across transactions. Two
+	// overlapping passes can each pick a different row of the same unit (the
+	// concurrent UpsertIntents bumps created_at, which reorders the candidate
+	// ORDER BY, and neither pass sees the other's uncommitted reopen), so a
+	// unit may briefly hold two pending rows. That is harmless: producers add
+	// pending rows to a unit at any time, the runner drains every pending row
+	// of a unit in one acceptance-unit cycle, and production calls
+	// ReopenStaleEpochIntents only from the partition-0 lease holder. So this
+	// proof asserts the per-pass bound, not a cross-pass max-pending invariant.
+	for pass, reopened := range reopenedByPasses {
+		if reopened > 16 {
+			t.Fatalf("pass %d reopened = %d, want <= limit 16", pass, reopened)
+		}
+		var passRows, maxPerUnitInPass int
+		if err := db.QueryRowContext(ctx, `
+			SELECT COALESCE(sum(cnt), 0), COALESCE(max(cnt), 0)
+			FROM (
+				SELECT acceptance_unit_id, count(*) AS cnt
+				FROM shared_projection_intents
+				WHERE intent_id LIKE 'epoch13670-conc-%'
+				  AND reopened_at = $1
+				GROUP BY acceptance_unit_id, reopened_at
+			) AS per_unit
+		`, passNows[pass]).Scan(&passRows, &maxPerUnitInPass); err != nil {
+			t.Fatalf("query pass %d reopened rows per unit: %v", pass, err)
+		}
+		if passRows != reopened {
+			t.Fatalf("pass %d rows stamped reopened_at = %d, want %d", pass, passRows, reopened)
+		}
+		if maxPerUnitInPass > 1 {
+			t.Fatalf("pass %d maxPerUnitInPass = %d, want <= 1 (at most one row per unit per pass)", pass, maxPerUnitInPass)
+		}
 	}
 
 	// Finish draining all rows at epoch 1 and verify full convergence to (0, 0).
@@ -481,8 +511,10 @@ func readyLiveWorkloadPrefetch(
 
 // TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence is the
 // live producer-consumer proof wiring the real RepoDependencyProjectionRunner,
-// real SharedIntentStore, real RepoDependencyAcceptanceUnitGate, and real
-// AcceptedGenerationLookup against PostgreSQL 18. It proves a completed
+// real SharedIntentStore, real RepoDependencyAcceptanceUnitGate, and the
+// production AcceptedGenerationLookup/Prefetch wrapped in
+// accepted.GateOnActive over a seeded active relationship_generations row
+// against PostgreSQL 18. It proves a completed
 // epoch-0 ArgoCD DEPLOYS_FROM acceptance unit is reopened on idle, drained
 // through the gate into EdgeWriter, stamped to RepoDependencyProjectionEpoch,
 // and converged to idle zero-work on the next tick.
@@ -506,17 +538,32 @@ func TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence(t *testi
 		_, _ = db.Exec(`DELETE FROM shared_projection_partition_leases WHERE lease_owner = 'epoch13670-live-runner'`)
 		_, _ = db.Exec(`DELETE FROM shared_projection_intents WHERE intent_id = $1`, intentID)
 		_, _ = db.Exec(`DELETE FROM shared_projection_acceptance WHERE scope_id = $1`, scopeID)
+		_, _ = db.Exec(`DELETE FROM relationship_generations WHERE generation_id = $1`, genID)
 		_, _ = db.Exec(`DELETE FROM scope_generations WHERE generation_id = $1`, genID)
 		_, _ = db.Exec(`DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
 	seedEpochTestScope(t, ctx, db, scopeID, genID, "active", unitID, runID, older)
-	payload := `{"action":"upsert","evidence_source":"resolver/cross-repo","repo_id":"repository:epoch13670-argocd","target_repo_id":"repository:epoch13670-target","relation_type":"DEPLOYS_FROM","evidence_type":"argocd_applicationset_template_source","rationale":"ArgoCD ApplicationSet template source is the repository its generator reads config from"}`
+	// runID is a cross-repo source run, so production authority also needs the
+	// relationship generation active (accepted.GateOnActive).
+	seedEpochTestRelationshipGeneration(t, ctx, db, genID, scopeID, "active", older)
+	payload := `{"action":"upsert","evidence_source":"resolver/cross-repo","repo_id":"repository:epoch13670-argocd","target_repo_id":"repository:epoch13670-target","relationship_type":"DEPLOYS_FROM","evidence_type":"argocd_applicationset_template_source","rationale":"ArgoCD ApplicationSet template source is the repository its generator reads config from"}`
 	insertEpochTestIntent(t, ctx, db, intentID, reducercontract.DomainRepoDependency, scopeID, unitID, runID, genID, payload, older, &older, 0)
 
 	writer := &recordingLiveRepoEdgeWriter{}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	// Wire authority exactly as newRepoDependencyProjectionRunner does in
+	// production: acceptance lookups gated on relationship generation activation.
+	relationshipActive := pgrel.NewRelationshipGenerationActiveLookup(pgrel.NewRelationshipStore(sqlDB))
+	gatedPrefetch := accepted.GatePrefetchOnActive(
+		func(ctx context.Context, intents []sharedmodel.Row) (accepted.Lookup, error) {
+			return liveness.NewAcceptedGenerationPrefetch(sqlDB)(ctx, intents)
+		},
+		relationshipActive,
+		nil,
+	)
 
 	idleWaits := 0
 	runner := &dependency.RepoDependencyProjectionRunner{
@@ -526,9 +573,12 @@ func TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence(t *testi
 		EdgeWriter:                      writer,
 		WorkloadMaterializationReplayer: noopLiveWorkloadMaterializationReplayer{},
 		WorkloadReadinessPrefetch:       readyLiveWorkloadPrefetch,
-		AcceptedGen:                     liveness.NewAcceptedGenerationLookup(sqlDB),
-		ProjectionEpoch:                 dependency.RepoDependencyProjectionEpoch,
-		StaleEpochReopener:              store,
+		AcceptedGen:                     accepted.GateOnActive(liveness.NewAcceptedGenerationLookup(sqlDB), relationshipActive, nil),
+		AcceptedGenPrefetch: func(ctx context.Context, intents []sharedmodel.Row) (sharedmodel.AcceptedGenerationLookup, error) {
+			return gatedPrefetch(ctx, intents)
+		},
+		ProjectionEpoch:    dependency.RepoDependencyProjectionEpoch,
+		StaleEpochReopener: store,
 		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:     "epoch13670-live-runner",
 			PollInterval:   time.Millisecond,
@@ -561,6 +611,12 @@ func TestRepoDependencyRunnerLivePostgresReopenDrainAndEpochConvergence(t *testi
 	writer.mu.Unlock()
 	if writtenCount != 1 {
 		t.Fatalf("EdgeWriter written rows = %d, want 1 (ArgoCD DEPLOYS_FROM row re-projected)", writtenCount)
+	}
+	writer.mu.Lock()
+	gotRelationship := writer.written[0].Payload["relationship_type"]
+	writer.mu.Unlock()
+	if gotRelationship != "DEPLOYS_FROM" {
+		t.Fatalf("re-projected payload relationship_type = %v, want DEPLOYS_FROM (EdgeWriter key)", gotRelationship)
 	}
 
 	var completedAt sql.NullTime

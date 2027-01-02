@@ -144,13 +144,13 @@ func TestRepoDependencyProjectionRunnerIdleReopensStaleEpochAndDrainsWithoutLoop
 		GenerationID:     "gen-a-1",
 		CreatedAt:        now.Add(-time.Hour),
 		Payload: map[string]any{
-			"action":          "upsert",
-			"evidence_source": "resolver/cross-repo",
-			"repo_id":         "repository:repo-a",
-			"target_repo_id":  "repository:repo-b",
-			"relation_type":   "DEPLOYS_FROM",
-			"evidence_type":   "argocd_applicationset_template_source",
-			"rationale":       "ArgoCD ApplicationSet template source",
+			"action":            "upsert",
+			"evidence_source":   "resolver/cross-repo",
+			"repo_id":           "repository:repo-a",
+			"target_repo_id":    "repository:repo-b",
+			"relationship_type": "DEPLOYS_FROM",
+			"evidence_type":     "argocd_applicationset_template_source",
+			"rationale":         "ArgoCD ApplicationSet template source",
 		},
 	}
 	store.pendingByAcceptanceUnit["repository:repo-a"] = []model.Row{row}
@@ -246,11 +246,11 @@ func TestRepoDependencyProjectionRunnerSkipsStaleEpochReopenWhenPendingOrNonLead
 			GenerationID:     "gen-live-1",
 			CreatedAt:        now,
 			Payload: map[string]any{
-				"action":          "upsert",
-				"evidence_source": "resolver/cross-repo",
-				"repo_id":         "repository:repo-live",
-				"target_repo_id":  "repository:repo-target",
-				"relation_type":   "DEPENDS_ON",
+				"action":            "upsert",
+				"evidence_source":   "resolver/cross-repo",
+				"repo_id":           "repository:repo-live",
+				"target_repo_id":    "repository:repo-target",
+				"relationship_type": "DEPENDS_ON",
 			},
 		}
 		store.pendingByDomain = []model.Row{row}

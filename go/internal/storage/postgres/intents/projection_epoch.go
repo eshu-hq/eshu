@@ -34,31 +34,69 @@ SET completed_at = $1,
 WHERE intent_id = ANY($2)
 `
 
+// staleEpochLiveAcceptanceFromSQL selects the acceptance row that still names
+// the intent's generation while that scope generation is not terminal (active,
+// or pending activation). Its absence is the only shape that lets stale-epoch
+// backfill stamp a row as permanently inactive: a superseded or failed
+// generation, or an acceptance run that moved on to a newer generation.
+const staleEpochLiveAcceptanceFromSQL = `
+    FROM shared_projection_acceptance AS a
+    JOIN scope_generations AS g
+      ON g.generation_id = a.generation_id
+     AND g.status IN ('active', 'pending')
+    WHERE a.scope_id = intent.scope_id
+      AND a.acceptance_unit_id = intent.acceptance_unit_id
+      AND a.source_run_id = intent.source_run_id
+      AND a.generation_id = intent.generation_id`
+
+// staleEpochRelationshipGateOpenSQL mirrors accepted.GateOnActive: a
+// cross-repo source run ("repo_dependency" or "repo_dependency:<scope>")
+// carries a relationship generation ID and only holds graph authority once
+// relationship_generations.status = 'active'. Code-import and
+// package-consumption runs bypass the gate. starts_with avoids LIKE, where
+// the '_' in the prefix would be a single-character wildcard.
+const staleEpochRelationshipGateOpenSQL = `(
+        NOT (intent.source_run_id = 'repo_dependency'
+             OR starts_with(intent.source_run_id, 'repo_dependency:'))
+        OR EXISTS (
+            SELECT 1
+            FROM relationship_generations AS rg
+            WHERE rg.generation_id = a.generation_id
+              AND rg.status = 'active'
+        )
+    )`
+
 // ListStaleEpochRepoDepCandidatesSQL scans completed repo_dependency intents
 // whose projection_epoch lags behind $1, skipping acceptance runs that already
 // carry a pending row or were reopened within the rolling-upgrade cooldown
 // cutoff ($2). The literal projection_domain = 'repo_dependency' matches
 // partial index shared_projection_intents_repo_dep_epoch_idx under both custom
 // and generic PostgreSQL plans.
+//
+// Each row is classified against the runner's production acceptance gate:
+// is_active_accepted rows (active scope generation and an open relationship
+// gate) are reopen candidates; rows with no live acceptance are stamp
+// candidates. Rows whose acceptance is live but not yet authoritative (scope
+// generation pending, or a cross-repo relationship generation not active) are
+// excluded: reopening them would make the runner defer on absent acceptance
+// every poll, and stamping them would skip their re-projection forever once
+// they activate.
 const ListStaleEpochRepoDepCandidatesSQL = `
 SELECT intent.intent_id,
        intent.acceptance_unit_id,
-       EXISTS (
-           SELECT 1
-           FROM shared_projection_acceptance AS a
-           JOIN scope_generations AS g
-             ON g.generation_id = a.generation_id
-            AND g.status = 'active'
-           WHERE a.scope_id = intent.scope_id
-             AND a.acceptance_unit_id = intent.acceptance_unit_id
-             AND a.source_run_id = intent.source_run_id
-             AND a.generation_id = intent.generation_id
-       ) AS is_active_accepted
+       COALESCE(live.generation_status = 'active' AND live.relationship_gate_open, FALSE) AS is_active_accepted
 FROM shared_projection_intents AS intent
+LEFT JOIN LATERAL (
+    SELECT g.status AS generation_status,
+           ` + staleEpochRelationshipGateOpenSQL + ` AS relationship_gate_open` +
+	staleEpochLiveAcceptanceFromSQL + `
+) AS live ON TRUE
 WHERE intent.projection_domain = 'repo_dependency'
   AND intent.completed_at IS NOT NULL
   AND intent.projection_epoch < $1
   AND (intent.reopened_at IS NULL OR intent.reopened_at <= $2)
+  AND (live.generation_status IS NULL
+       OR (live.generation_status = 'active' AND live.relationship_gate_open))
   AND NOT EXISTS (
       SELECT 1
       FROM shared_projection_intents AS pending
@@ -86,25 +124,40 @@ FOR UPDATE SKIP LOCKED
 // reopenStaleEpochIntentsSQL clears completed_at and stamps reopened_at (#9320)
 // so RepoDependencyProjectionRunner drains the acceptance unit again on its
 // next cycle and re-writes its Neo4j edges under the new projection epoch.
+// The authority predicate is re-evaluated under the row lock (a fresh READ
+// COMMITTED snapshot) so a generation superseded after the candidate scan is
+// not reopened into an absent-acceptance deferral loop.
 const reopenStaleEpochIntentsSQL = `
-UPDATE shared_projection_intents
+UPDATE shared_projection_intents AS intent
 SET completed_at = NULL,
     reopened_at = $2
-WHERE intent_id = ANY($1)
-  AND completed_at IS NOT NULL
-  AND projection_epoch < $3
-  AND (reopened_at IS NULL OR reopened_at <= $4)
+WHERE intent.intent_id = ANY($1)
+  AND intent.completed_at IS NOT NULL
+  AND intent.projection_epoch < $3
+  AND (intent.reopened_at IS NULL OR intent.reopened_at <= $4)
+  AND EXISTS (
+    SELECT 1` + staleEpochLiveAcceptanceFromSQL + `
+      AND g.status = 'active'
+      AND ` + staleEpochRelationshipGateOpenSQL + `
+  )
 `
 
 // stampInactiveStaleEpochIntentsSQL advances projection_epoch on completed
-// rows whose generation is no longer active/accepted so superseded rows do not
-// linger below targetEpoch and repeatedly enter the stale-epoch scan.
+// rows whose generation is no longer live/accepted so superseded rows do not
+// linger below targetEpoch and repeatedly enter the stale-epoch scan. The
+// NOT EXISTS live-acceptance predicate is repeated under the row lock so a row
+// that became accepted (or activated) between the candidate scan and this
+// UPDATE stays below targetEpoch and is reopened by a later pass instead of
+// being silently skipped.
 const stampInactiveStaleEpochIntentsSQL = `
-UPDATE shared_projection_intents
-SET projection_epoch = GREATEST(projection_epoch, $2)
-WHERE intent_id = ANY($1)
-  AND completed_at IS NOT NULL
-  AND projection_epoch < $2
+UPDATE shared_projection_intents AS intent
+SET projection_epoch = GREATEST(intent.projection_epoch, $2)
+WHERE intent.intent_id = ANY($1)
+  AND intent.completed_at IS NOT NULL
+  AND intent.projection_epoch < $2
+  AND NOT EXISTS (
+    SELECT 1` + staleEpochLiveAcceptanceFromSQL + `
+  )
 `
 
 // MarkIntentsCompletedWithEpoch marks intents as completed and monotonically
@@ -137,8 +190,14 @@ func (s *SharedIntentStore) MarkIntentsCompletedWithEpoch(
 // ReopenStaleEpochIntents reopens at most limit distinct active accepted
 // repo_dependency acceptance units whose completed intents lag behind
 // targetEpoch (honoring StaleEpochReopenCooldown so mixed-fleet rolling
-// upgrades never flap), and monotonically advances inactive/superseded rows
-// scanned in the same window so steady-state probes return zero rows.
+// upgrades never flap), and monotonically advances rows with no live
+// acceptance (superseded, failed, or moved-on generations) scanned in the
+// same window so steady-state probes return zero rows. "Active accepted"
+// matches the runner's accepted.GateOnActive authority; rows still awaiting
+// scope or relationship generation activation are left untouched until they
+// activate. The one-row-per-unit bound holds per call (per transaction), not
+// across overlapping calls; the runner invokes it only from the partition-0
+// lease holder and drains every pending row of a unit together.
 func (s *SharedIntentStore) ReopenStaleEpochIntents(
 	ctx context.Context,
 	domain string,

@@ -93,6 +93,13 @@ See `doc.go` for the full godoc contract.
 - `SharedIntentStore.UpsertIntents` preserves existing `completed_at` values via
   `COALESCE`; only explicit retract reopening, rebuild reset, or stale-epoch
   backfill (`ReopenStaleEpochIntents`) clears `completed_at`.
+- `ReopenStaleEpochIntents` classifies rows with the runner's
+  `accepted.GateOnActive` authority: cross-repo source runs
+  (`repo_dependency[:<scope>]`) reopen only when `relationship_generations`
+  is active. Rows awaiting scope or relationship activation are neither
+  reopened nor stamped. Only rows with no live acceptance are stamped, and
+  that predicate is re-checked under the row lock. The one-row-per-unit
+  reopen bound is per call, not across overlapping calls.
 
 ## Related docs
 
