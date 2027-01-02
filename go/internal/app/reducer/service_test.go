@@ -331,7 +331,7 @@ func (f *fakeReducerDB) QueryContext(_ context.Context, query string, args ...an
 		return &fakeEmptyRows{}, nil
 	}
 	if (strings.Contains(query, "SELECT scope_id, active_generation_id") ||
-		strings.Contains(query, "SELECT DISTINCT s.scope_id, s.active_generation_id")) &&
+		strings.Contains(query, "SELECT s.scope_id, s.active_generation_id")) &&
 		strings.Contains(query, "FROM ingestion_scopes") {
 		return &fakeEmptyRows{}, nil
 	}

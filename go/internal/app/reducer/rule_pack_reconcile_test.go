@@ -108,6 +108,7 @@ type replayCall struct {
 	scopeID      string
 	generationID string
 	domain       reducercontract.Domain
+	entityKey    string
 	reason       telemetry.RequeueReason
 }
 
@@ -115,37 +116,41 @@ type fakeReconcileQueue struct {
 	replayResults map[string]bool // key: scopeID|generationID|domain
 	replays       []replayCall
 	enqueued      []projectorcontract.ReducerIntent[reducercontract.Domain]
+	eventLog      *[]string
+	failOnScope   string
 	replayErr     error
 	enqueueErr    error
 }
 
-func (f *fakeReconcileQueue) ReplayDomain(
+func (f *fakeReconcileQueue) ScheduleRulePackReplay(
 	_ context.Context,
-	scopeID, generationID string,
-	domain reducercontract.Domain,
+	intent projectorcontract.ReducerIntent[reducercontract.Domain],
 	reason telemetry.RequeueReason,
-) (bool, error) {
+) (bool, int, error) {
 	f.replays = append(f.replays, replayCall{
-		scopeID:      scopeID,
-		generationID: generationID,
-		domain:       domain,
+		scopeID:      intent.ScopeID,
+		generationID: intent.GenerationID,
+		domain:       intent.Domain,
+		entityKey:    intent.EntityKey,
 		reason:       reason,
 	})
-	if f.replayErr != nil {
-		return false, f.replayErr
+	if f.eventLog != nil {
+		*f.eventLog = append(*f.eventLog, "schedule:"+string(intent.Domain)+":"+intent.ScopeID)
 	}
-	return f.replayResults[scopeID+"|"+generationID+"|"+string(domain)], nil
-}
-
-func (f *fakeReconcileQueue) Enqueue(
-	_ context.Context,
-	intents []projectorcontract.ReducerIntent[reducercontract.Domain],
-) (projectorcontract.IntentResult, error) {
+	if f.failOnScope != "" && intent.ScopeID == f.failOnScope {
+		return false, 0, f.replayErr
+	}
+	if f.replayErr != nil && f.failOnScope == "" {
+		return false, 0, f.replayErr
+	}
+	if f.replayResults[intent.ScopeID+"|"+intent.GenerationID+"|"+string(intent.Domain)] {
+		return true, 0, nil
+	}
 	if f.enqueueErr != nil {
-		return projectorcontract.IntentResult{}, f.enqueueErr
+		return false, 0, f.enqueueErr
 	}
-	f.enqueued = append(f.enqueued, intents...)
-	return projectorcontract.IntentResult{Count: len(intents)}, nil
+	f.enqueued = append(f.enqueued, intent)
+	return false, 1, nil
 }
 
 type recordingRetracter struct {

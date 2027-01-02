@@ -358,9 +358,11 @@ func TestStoreListActiveScopesForFactKinds(t *testing.T) {
 		t.Fatal("ListActiveScopesForFactKinds() did not query database")
 	}
 	for _, wantClause := range []string{
-		"SELECT DISTINCT s.scope_id, s.active_generation_id",
-		"FROM ingestion_scopes s",
-		"JOIN fact_records f",
+		"SELECT s.scope_id, s.active_generation_id",
+		"FROM ingestion_scopes AS s",
+		"AND EXISTS (",
+		"FROM public.fact_records AS f",
+		"f.domain_family IN ('cloud_infra')",
 		"f.is_tombstone = FALSE",
 		"f.fact_kind = ANY($1::text[])",
 		"ORDER BY s.scope_id ASC",

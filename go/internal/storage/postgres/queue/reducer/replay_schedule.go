@@ -35,7 +35,12 @@ import (
 // reason and are not counted; rows already flagged keep theirs too. The CTE
 // takes the same FOR NO KEY UPDATE row lock the single-table UPDATE took,
 // so lock class and ordering are unchanged (#11615).
-var ScheduleCrossScopeMaterializationReplayQuery = `
+// ScheduleDomainReplayQueryForReason builds the replay-debt schedule statement
+// for reason. Succeeded work reopens immediately to pending; claimed or running
+// work keeps its lease and sets cross_scope_replay_required = TRUE so the ACK
+// trigger returns it to pending once the in-flight worker finishes.
+func ScheduleDomainReplayQueryForReason(reason telemetry.RequeueReason) string {
+	return `
 WITH target AS (
     SELECT work_item_id,
            status AS prior_status,
@@ -77,7 +82,7 @@ SET status = CASE
     END,
     reopened_at = CASE WHEN work.status = 'succeeded' THEN $1 ELSE work.reopened_at END,
     last_requeue_reason = ` + queuestore.RequeueReasonScheduleValue(
-	telemetry.RequeueReasonCrossScopeReplay.SQLLiteral(), "work", "('succeeded')") + `,
+		reason.SQLLiteral(), "work", "('succeeded')") + `,
     cross_scope_replay_required = CASE
         WHEN work.status IN ('claimed', 'running') THEN TRUE
         ELSE FALSE
@@ -91,6 +96,11 @@ RETURNING (target.prior_status = 'succeeded'
     OR (target.prior_status IN ('claimed', 'running')
         AND NOT target.prior_flag)) AS requeued
 `
+}
+
+// ScheduleCrossScopeMaterializationReplayQuery is the cross-scope replay-debt
+// statement for RequeueReasonCrossScopeReplay.
+var ScheduleCrossScopeMaterializationReplayQuery = ScheduleDomainReplayQueryForReason(telemetry.RequeueReasonCrossScopeReplay)
 
 // workloadMaterializationReplayScheduledQuery resolves the concurrent-insert
 // case after enqueue's ON CONFLICT DO NOTHING reports zero affected rows. The
@@ -480,4 +490,86 @@ func (q ReducerQueue) scheduleCrossScopeMaterializationReplay(ctx context.Contex
 		_ = wake.NotifyReducerDomains(ctx, q.database)
 	}
 	return transitioned.matched, nil
+}
+
+// ScheduleRulePackReplay schedules replay for one scope-generation rule-pack
+// intent without stealing active leases: succeeded rows reopen immediately to
+// pending, claimed or running rows receive durable cross_scope_replay_required
+// replay debt so the ACK trigger returns them to pending after completion,
+// already-pending or retrying rows remain queued, and missing rows are
+// enqueued. On an enqueue conflict with a concurrent insert, it re-runs the
+// schedule statement so the winning row still records replay debt.
+func (q ReducerQueue) ScheduleRulePackReplay(
+	ctx context.Context,
+	intent projectorcontract.ReducerIntent[reducercontract.Domain],
+	reason telemetry.RequeueReason,
+) (bool, int, error) {
+	if err := q.validateEnqueue(); err != nil {
+		return false, 0, err
+	}
+	if strings.TrimSpace(intent.ScopeID) == "" {
+		return false, 0, errors.New("rule pack replay scope id is required")
+	}
+	if strings.TrimSpace(intent.GenerationID) == "" {
+		return false, 0, errors.New("rule pack replay generation id is required")
+	}
+	if err := intent.Domain.Validate(); err != nil {
+		return false, 0, fmt.Errorf("rule pack replay domain: %w", err)
+	}
+	if strings.TrimSpace(intent.EntityKey) == "" {
+		return false, 0, errors.New("rule pack replay entity key is required")
+	}
+	if err := reason.Validate(); err != nil {
+		return false, 0, fmt.Errorf("rule pack replay reason: %w", err)
+	}
+
+	workItemID := ReducerWorkItemID(intent)
+	query := ScheduleDomainReplayQueryForReason(reason)
+
+	matched, requeues, err := q.scheduleDomainReplay(ctx, query, workItemID, intent.Domain, reason)
+	if err != nil {
+		return false, 0, fmt.Errorf("schedule rule pack replay: %w", err)
+	}
+	if matched {
+		return requeues > 0, 0, nil
+	}
+
+	inserted, err := q.EnqueueReducerBatch(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{intent}, q.now())
+	if err != nil {
+		return false, 0, fmt.Errorf("enqueue rule pack replay: %w", err)
+	}
+	if inserted > 0 {
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(intent.Domain))
+		return false, int(inserted), nil
+	}
+
+	// Lost race to a concurrent insert between UPDATE and INSERT ON CONFLICT DO NOTHING;
+	// re-run the schedule statement so the winning row records replay debt.
+	_, requeues, err = q.scheduleDomainReplay(ctx, query, workItemID, intent.Domain, reason)
+	if err != nil {
+		return false, 0, fmt.Errorf("schedule rule pack replay after conflict: %w", err)
+	}
+	return requeues > 0, 0, nil
+}
+
+func (q ReducerQueue) scheduleDomainReplay(
+	ctx context.Context,
+	query string,
+	workItemID string,
+	domain reducercontract.Domain,
+	reason telemetry.RequeueReason,
+) (bool, int, error) {
+	rows, err := q.database.QueryContext(ctx, query, q.now(), workItemID)
+	if err != nil {
+		return false, 0, err
+	}
+	transitioned, err := countScheduledReplay(rows, "schedule rule pack replay")
+	if err != nil {
+		return false, 0, err
+	}
+	if transitioned.requeues > 0 {
+		telemetry.RecordReducerRequeue(ctx, q.Instruments, reason, transitioned.requeues)
+		_ = wake.NotifyReducerDomains(ctx, q.database, string(domain))
+	}
+	return transitioned.matched, int(transitioned.requeues), nil
 }

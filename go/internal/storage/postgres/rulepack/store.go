@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // Lifecycle status and source values persisted in rule_pack_registry.
@@ -293,14 +294,18 @@ ORDER BY scope_id ASC
 `
 
 const listActiveScopesForFactKindsSQL = `
-SELECT DISTINCT s.scope_id, s.active_generation_id
-FROM ingestion_scopes s
-JOIN fact_records f
-  ON f.scope_id = s.scope_id
- AND f.generation_id = s.active_generation_id
+SELECT s.scope_id, s.active_generation_id
+FROM ingestion_scopes AS s
 WHERE s.active_generation_id IS NOT NULL
-  AND f.is_tombstone = FALSE
-  AND f.fact_kind = ANY($1::text[])
+  AND EXISTS (
+      SELECT 1
+      FROM public.fact_records AS f
+      WHERE f.domain_family IN (` + pgshared.AllDomainFamiliesPredicateLiteral + `)
+        AND f.scope_id = s.scope_id
+        AND f.generation_id = s.active_generation_id
+        AND f.is_tombstone = FALSE
+        AND f.fact_kind = ANY($1::text[])
+  )
 ORDER BY s.scope_id ASC
 `
 
@@ -452,7 +457,11 @@ func (s *Store) ListActiveScopesForFactKinds(ctx context.Context, factKinds []st
 	if len(kinds) == 0 {
 		return nil, nil
 	}
-	rows, err := s.database.QueryContext(ctx, listActiveScopesForFactKindsSQL, array.StringArray(kinds))
+	query := pgshared.NarrowDomainFamilyPredicate(
+		listActiveScopesForFactKindsSQL,
+		pgshared.DomainFamiliesForFactKinds(kinds),
+	)
+	rows, err := s.database.QueryContext(ctx, query, array.StringArray(kinds))
 	if err != nil {
 		return nil, fmt.Errorf("list active scopes for rule pack fact kinds: %w", err)
 	}

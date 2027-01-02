@@ -35,8 +35,11 @@ type rulePackRegistryStore interface {
 }
 
 type rulePackReconcileQueue interface {
-	ReplayDomain(context.Context, string, string, reducercontract.Domain, telemetry.RequeueReason) (bool, error)
-	Enqueue(context.Context, []projectorcontract.ReducerIntent[reducercontract.Domain]) (projectorcontract.IntentResult, error)
+	ScheduleRulePackReplay(
+		context.Context,
+		projectorcontract.ReducerIntent[reducercontract.Domain],
+		telemetry.RequeueReason,
+	) (bool, int, error)
 }
 
 type rulePackEdgeRetracter interface {
@@ -103,17 +106,21 @@ func reconcileStartupRulePacks(
 // rule_pack_registry at reducer startup:
 //   - when claimDomains is non-empty, only packs whose domain is claimed by
 //     this reducer instance are reconciled, reprojected, or retired;
-//   - unchanged active packs are a no-op;
-//   - added, re-activated, or digest-changed packs upsert active and reopen
-//     succeeded work items (or enqueue missing work items) only across active
-//     scopes that have matching input facts;
-//   - metadata-only changes upsert active without reopening scopes;
 //   - removed active packs retract Neo4j outputs across all active scopes in
 //     strict edge -> node_properties -> node (OrphanOnly) order before
-//     MarkRetired.
+//     MarkRetired (which also frees the partial active-domain unique index
+//     before a renamed replacement pack upserts on the same domain);
+//   - unchanged active packs are a no-op;
+//   - added, re-activated, or digest-changed packs schedule replay (reopening
+//     succeeded work, flagging replay debt on claimed/running work, or
+//     enqueuing missing work with the pack's canonical acceptance-unit
+//     EntityKey) across active scopes with matching input facts BEFORE
+//     committing UpsertActive, so a mid-loop error or crash retries cleanly on
+//     the next startup;
+//   - metadata-only changes upsert active without reopening scopes.
 //
-// Any retraction failure fails closed and leaves the pack active in Postgres so
-// the next startup retries retraction cleanly.
+// Any retraction or replay-scheduling failure fails closed before mutating
+// rule_pack_registry so the next startup retries cleanly.
 func reconcileRulePackRegistry(
 	ctx context.Context,
 	packs []rulepack.CompiledPack,
@@ -165,14 +172,39 @@ func reconcileRulePackRegistry(
 
 	var summary rulePackReconcileSummary
 	compiledNames := make(map[string]struct{}, len(orderedPacks))
+	for _, cp := range orderedPacks {
+		compiledNames[cp.Pack.Metadata.Name] = struct{}{}
+	}
+
+	// Retire removed packs first so retracting and marking an old pack retired
+	// frees the partial unique active-domain index before a renamed replacement
+	// pack upserts on the same domain.
+	retired, retracted, err := retireRemovedRulePacks(ctx, existingList, compiledNames, domainClaimed, store, retracter, now)
+	summary.Retired += retired
+	summary.Retracted += retracted
+	if err != nil {
+		return summary, err
+	}
 
 	for _, cp := range orderedPacks {
 		desired := compiledPackToRegistryRecord(cp, now)
-		compiledNames[desired.Name] = struct{}{}
 
 		prev, exists := existingByName[desired.Name]
 		if exists && registryRecordMatches(prev, desired) {
 			continue
+		}
+
+		needsReproject := !exists || prev.Status != pgrulepack.StatusActive || prev.PackDigest != desired.PackDigest
+		if needsReproject {
+			inputKinds := packInputFactKinds(cp)
+			reopened, enqueued, reprojErr := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, func() ([]pgrulepack.ActiveScope, error) {
+				return loadActiveScopesForKinds(inputKinds)
+			})
+			if reprojErr != nil {
+				return summary, reprojErr
+			}
+			summary.Reopened += reopened
+			summary.Enqueued += enqueued
 		}
 
 		if err := store.UpsertActive(ctx, desired); err != nil {
@@ -183,27 +215,6 @@ func reconcileRulePackRegistry(
 		} else {
 			summary.Changed++
 		}
-
-		needsReproject := !exists || prev.Status != pgrulepack.StatusActive || prev.PackDigest != desired.PackDigest
-		if !needsReproject {
-			continue
-		}
-		inputKinds := packInputFactKinds(cp)
-		reopened, enqueued, err := reprojectRulePackForActiveScopes(ctx, cp, desired.Name, queue, func() ([]pgrulepack.ActiveScope, error) {
-			return loadActiveScopesForKinds(inputKinds)
-		})
-		if err != nil {
-			return summary, err
-		}
-		summary.Reopened += reopened
-		summary.Enqueued += enqueued
-	}
-
-	retired, retracted, err := retireRemovedRulePacks(ctx, existingList, compiledNames, domainClaimed, store, retracter, now)
-	summary.Retired += retired
-	summary.Retracted += retracted
-	if err != nil {
-		return summary, err
 	}
 
 	if logger != nil {
@@ -318,36 +329,51 @@ func reprojectRulePackForActiveScopes(
 		return 0, 0, err
 	}
 	for _, scope := range scopes {
-		reopened, replayErr := queue.ReplayDomain(
+		intent := projectorcontract.ReducerIntent[reducercontract.Domain]{
+			ScopeID:      scope.ScopeID,
+			GenerationID: scope.ActiveGenerationID,
+			Domain:       cp.Domain,
+			EntityKey:    reconcileEntityKey(cp, scope.ScopeID),
+			Reason:       "rule_pack_registry_reconcile",
+			SourceSystem: "rule_pack_registry",
+		}
+		reopened, enqueued, replayErr := queue.ScheduleRulePackReplay(
 			ctx,
-			scope.ScopeID,
-			scope.ActiveGenerationID,
-			cp.Domain,
+			intent,
 			telemetry.RequeueReasonMaintenanceReopen,
 		)
 		if replayErr != nil {
-			return reopenedCount, enqueuedCount, fmt.Errorf("replay rule pack %q domain %s for scope %s: %w", packName, cp.Domain, scope.ScopeID, replayErr)
+			return reopenedCount, enqueuedCount, fmt.Errorf("schedule rule pack %q domain %s for scope %s: %w", packName, cp.Domain, scope.ScopeID, replayErr)
 		}
 		if reopened {
 			reopenedCount++
-			continue
 		}
-		res, enqueueErr := queue.Enqueue(ctx, []projectorcontract.ReducerIntent[reducercontract.Domain]{
-			{
-				ScopeID:      scope.ScopeID,
-				GenerationID: scope.ActiveGenerationID,
-				Domain:       cp.Domain,
-				EntityKey:    fmt.Sprintf("%s:%s", cp.Domain, scope.ScopeID),
-				Reason:       "rule_pack_registry_reconcile",
-				SourceSystem: "rule_pack_registry",
-			},
-		})
-		if enqueueErr != nil {
-			return reopenedCount, enqueuedCount, fmt.Errorf("enqueue rule pack %q domain %s for scope %s: %w", packName, cp.Domain, scope.ScopeID, enqueueErr)
-		}
-		enqueuedCount += res.Count
+		enqueuedCount += enqueued
 	}
 	return reopenedCount, enqueuedCount, nil
+}
+
+// reconcileEntityKey returns the canonical acceptance-unit EntityKey the
+// projector emits for cp.Domain in scopeID. Readiness-gated bundled packs
+// without readiness_entity_key_prefixes resolve their canonical_nodes_committed
+// phase directly from intent.EntityKeys[0], and ReducerWorkItemID hashes
+// EntityKey, so reconcile must match the projector's acceptance unit exactly.
+func reconcileEntityKey(cp rulepack.CompiledPack, scopeID string) string {
+	switch cp.Domain {
+	case reducercontract.DomainEC2InstanceIdentityMaterialization:
+		return "ec2_instance_node_materialization:" + scopeID
+	case reducercontract.DomainIAMInstanceProfileRoleMaterialization,
+		reducercontract.DomainS3ExternalPrincipalGrantMaterialization,
+		reducercontract.DomainS3LogsToMaterialization,
+		reducercontract.DomainIAMCanAssumeMaterialization,
+		reducercontract.DomainRDSPostureMaterialization,
+		reducercontract.DomainS3InternetExposureMaterialization,
+		reducercontract.DomainSecurityGroupCidrMaterialization,
+		reducercontract.DomainSecurityGroupRuleMaterialization:
+		return "aws_resource_materialization:" + scopeID
+	default:
+		return fmt.Sprintf("%s:%s", cp.Domain, scopeID)
+	}
 }
 
 func retractRemovedRulePack(

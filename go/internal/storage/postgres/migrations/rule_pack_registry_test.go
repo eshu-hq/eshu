@@ -18,7 +18,7 @@ func TestRulePackRegistryMigrationContract(t *testing.T) {
 	for _, want := range []string{
 		"CREATE TABLE IF NOT EXISTS rule_pack_registry",
 		"name TEXT PRIMARY KEY",
-		"domain TEXT NOT NULL UNIQUE",
+		"domain TEXT NOT NULL,",
 		"source TEXT NOT NULL CHECK (source IN ('embedded', 'external'))",
 		"version TEXT NOT NULL",
 		"pack_digest TEXT NOT NULL",
@@ -31,6 +31,7 @@ func TestRulePackRegistryMigrationContract(t *testing.T) {
 		"registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
 		"updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
 		"retired_at TIMESTAMPTZ",
+		"CREATE UNIQUE INDEX IF NOT EXISTS rule_pack_registry_active_domain_uidx ON rule_pack_registry (domain) WHERE status = 'active'",
 		"CREATE INDEX IF NOT EXISTS rule_pack_registry_status_domain_idx ON rule_pack_registry (status, domain)",
 	} {
 		if !containsSQLForTest(sql, want) {
