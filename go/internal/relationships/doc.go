@@ -52,9 +52,9 @@
 // DiscoveryStats.TerraformSchema.LoadFailures tally) rather than falling back.
 // Resources come from parsed_file_data terraform_resources on a file fact.
 // Schema extraction never uses a sensitive or write-only attribute as
-// identity, and records schema_resolution_mode. Malformed legacy Packer JSON
-// templates emit structured slog.Warn diagnostics and are tallied in
-// DiscoveryStats (Packer HCL parsing lives in the parser).
+// identity, and records schema_resolution_mode. Core discovery no longer
+// reparses Packer templates: malformed templates arrive without
+// packer_metadata, emit no evidence, and leave PackerParseErrorStats at zero.
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

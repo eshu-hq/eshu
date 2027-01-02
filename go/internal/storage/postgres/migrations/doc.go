@@ -24,8 +24,9 @@
 // 019_fact_records_active_fact_kind_idx_v2_parent.sql, concurrent v2 leaf
 // builds 020-027, 028_fact_records_active_fact_kind_idx_v2_attach.sql,
 // 029_relationship_reference_salt_gitfs_nonempty.sql,
-// 030_shared_projection_intents_projection_epoch.sql, and
-// 031_shared_projection_intents_repo_dep_epoch_idx.sql).
+// 030_shared_projection_intents_projection_epoch.sql,
+// 031_shared_projection_intents_repo_dep_epoch_idx.sql, and
+// 032_relationship_reference_structured_iac_nonempty.sql).
 // Regenerate with scripts/generate-postgres-v1-baseline.sh; never hand-edit
 // a shipped baseline. It also exports single-source
 // index-expression helpers (CloudResourceOwnerSearchTextSQL,

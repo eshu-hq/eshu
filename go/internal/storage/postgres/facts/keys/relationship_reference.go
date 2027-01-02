@@ -4,7 +4,6 @@
 package factkeys
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -14,15 +13,13 @@ import (
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	scopestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope"
 )
 
 const relationshipReferenceCandidateKeyBatchSize = 500
 
-const columnsPerRelationshipReferenceCandidateKeyRow = 19
+const columnsPerRelationshipReferenceCandidateKeyRow = 21
 
 // ColumnsPerRelationshipReferenceCandidateKeyRow is the batch INSERT column count.
 const ColumnsPerRelationshipReferenceCandidateKeyRow = columnsPerRelationshipReferenceCandidateKeyRow
@@ -30,36 +27,39 @@ const ColumnsPerRelationshipReferenceCandidateKeyRow = columnsPerRelationshipRef
 // RelationshipReferenceCandidateKeysVersion is the sidecar row contract (#10875, #12019, #12533).
 // v2 carries the full um_* scanner; v3 adds deduplicated exact reference_tokens TEXT[]
 // extracted from decoded payload values so keyed Query B avoids trigram false positives.
-// salt_gitfs_nonempty is an additive column with DEFAULT FALSE. During the
+// salt_gitfs_nonempty, crossplane_packages_nonempty, and
+// cloudformation_nonempty are additive columns with DEFAULT FALSE. During the
 // bounded merge window when eshu-collector-git rolls out eshu-parser v0.5.0
 // ahead of core admission, pre-existing sidecar rows stay FALSE even if the
-// fact payload already carries parsed_file_data.salt_gitfs_remotes. This
-// writer sets the flag on the next source repository generation commit, so
-// the version stays 3. A bump would invalidate the v3 token GIN
+// fact payload already carries the matching structured bucket. This writer
+// sets the flags on the next source repository generation commit, so the
+// version stays 3. A bump would invalidate the v3 token GIN
 // (WHERE keys_version >= 3) and the keys_version < 3 cutover.
 const RelationshipReferenceCandidateKeysVersion = 3
 
 // RelationshipReferenceCandidateKeyRow is one row written to relationship_reference_candidate_keys.
 type RelationshipReferenceCandidateKeyRow struct {
-	FactID                  string
-	ScopeID                 string
-	GenerationID            string
-	SourceRepoID            string
-	ReferenceKey            string
-	ReferenceTokens         []string
-	KeysVersion             int
-	FactKind                string
-	ArtifactTypeNorm        string
-	PathNorm                string
-	ContentArgoCDKind       bool
-	ContentSaltGitfs        bool
-	FluxGitNonEmpty         bool
-	SaltGitfsNonEmpty       bool
-	UMKindApplication       bool
-	UMArtifactArgoCD        bool
-	UMArgoCDApplications    bool
-	UMArgoCDApplicationsets bool
-	UMFluxGitRepositories   bool
+	FactID                     string
+	ScopeID                    string
+	GenerationID               string
+	SourceRepoID               string
+	ReferenceKey               string
+	ReferenceTokens            []string
+	KeysVersion                int
+	FactKind                   string
+	ArtifactTypeNorm           string
+	PathNorm                   string
+	ContentArgoCDKind          bool
+	ContentSaltGitfs           bool
+	FluxGitNonEmpty            bool
+	SaltGitfsNonEmpty          bool
+	CrossplanePackagesNonEmpty bool
+	CloudFormationNonEmpty     bool
+	UMKindApplication          bool
+	UMArtifactArgoCD           bool
+	UMArgoCDApplications       bool
+	UMArgoCDApplicationsets    bool
+	UMFluxGitRepositories      bool
 }
 
 // DeriveRelationshipReferenceCandidateKeyRow derives one version-3 sidecar
@@ -88,25 +88,27 @@ func DeriveRelationshipReferenceCandidateKeyRow(envelope facts.Envelope) (Relati
 	payload := envelope.Payload
 	content := RelationshipReferenceContentText(payload)
 	row := RelationshipReferenceCandidateKeyRow{
-		FactID:                  envelope.FactID,
-		ScopeID:                 envelope.ScopeID,
-		GenerationID:            envelope.GenerationID,
-		SourceRepoID:            RelationshipReferenceSourceRepoID(envelope),
-		ReferenceKey:            relationships.CatalogReferenceTokenStream(string(payloadJSON)),
-		ReferenceTokens:         refTokens,
-		KeysVersion:             RelationshipReferenceCandidateKeysVersion,
-		FactKind:                envelope.FactKind,
-		ArtifactTypeNorm:        strings.ToLower(RelationshipReferencePayloadText(payload, "artifact_type")),
-		PathNorm:                strings.ToLower(RelationshipReferencePathText(payload)),
-		ContentArgoCDKind:       strings.Contains(strings.ToLower(content), "kind: application"),
-		ContentSaltGitfs:        RelationshipReferenceSaltGitfsMatch(content),
-		FluxGitNonEmpty:         RelationshipReferenceFluxGitNonEmpty(payload),
-		SaltGitfsNonEmpty:       RelationshipReferenceSaltGitfsNonEmpty(payload),
-		UMKindApplication:       false,
-		UMArtifactArgoCD:        false,
-		UMArgoCDApplications:    false,
-		UMArgoCDApplicationsets: false,
-		UMFluxGitRepositories:   false,
+		FactID:                     envelope.FactID,
+		ScopeID:                    envelope.ScopeID,
+		GenerationID:               envelope.GenerationID,
+		SourceRepoID:               RelationshipReferenceSourceRepoID(envelope),
+		ReferenceKey:               relationships.CatalogReferenceTokenStream(string(payloadJSON)),
+		ReferenceTokens:            refTokens,
+		KeysVersion:                RelationshipReferenceCandidateKeysVersion,
+		FactKind:                   envelope.FactKind,
+		ArtifactTypeNorm:           strings.ToLower(RelationshipReferencePayloadText(payload, "artifact_type")),
+		PathNorm:                   strings.ToLower(RelationshipReferencePathText(payload)),
+		ContentArgoCDKind:          strings.Contains(strings.ToLower(content), "kind: application"),
+		ContentSaltGitfs:           RelationshipReferenceSaltGitfsMatch(content),
+		FluxGitNonEmpty:            RelationshipReferenceFluxGitNonEmpty(payload),
+		SaltGitfsNonEmpty:          RelationshipReferenceSaltGitfsNonEmpty(payload),
+		CrossplanePackagesNonEmpty: RelationshipReferenceCrossplanePackagesNonEmpty(payload),
+		CloudFormationNonEmpty:     RelationshipReferenceCloudFormationNonEmpty(payload),
+		UMKindApplication:          false,
+		UMArtifactArgoCD:           false,
+		UMArgoCDApplications:       false,
+		UMArgoCDApplicationsets:    false,
+		UMFluxGitRepositories:      false,
 	}
 	scanRelationshipReferenceMarkers(payload, &row)
 	return row, true, nil
@@ -193,6 +195,21 @@ func RelationshipReferenceFluxGitNonEmpty(payload map[string]any) bool {
 	}
 }
 
+func nonEmptySliceValue(raw any) bool {
+	if raw == nil {
+		return false
+	}
+	switch items := raw.(type) {
+	case []any:
+		return len(items) > 0
+	case []map[string]any:
+		return len(items) > 0
+	default:
+		rv := reflect.ValueOf(raw)
+		return rv.Kind() == reflect.Slice && rv.Len() > 0
+	}
+}
+
 // RelationshipReferenceSaltGitfsNonEmpty mirrors the SQL jsonb_typeof array
 // plus non-empty length guard for parsed_file_data.salt_gitfs_remotes.
 // Structured Salt extraction covers YAML-admitted Salt configs (*.yaml /
@@ -205,22 +222,31 @@ func RelationshipReferenceSaltGitfsNonEmpty(payload map[string]any) bool {
 	if !ok {
 		return false
 	}
-	raw, ok := parsed["salt_gitfs_remotes"]
+	return nonEmptySliceValue(parsed["salt_gitfs_remotes"])
+}
+
+// RelationshipReferenceCrossplanePackagesNonEmpty reports whether
+// parsed_file_data.crossplane_packages is a non-empty array.
+func RelationshipReferenceCrossplanePackagesNonEmpty(payload map[string]any) bool {
+	parsed, ok := payload["parsed_file_data"].(map[string]any)
 	if !ok {
 		return false
 	}
-	if raw == nil {
+	return nonEmptySliceValue(parsed["crossplane_packages"])
+}
+
+// RelationshipReferenceCloudFormationNonEmpty reports whether
+// parsed_file_data.cloudformation_resources is a non-empty array. Deferred
+// alias-keyed backfill matches repo-bearing references (such as
+// cloudformation_resources[].template_url); cross-stack export, import, and
+// output buckets without catalog aliases remain out of scope so they are not
+// detoasted in source_facts only to be dropped by matched_fact_ids.
+func RelationshipReferenceCloudFormationNonEmpty(payload map[string]any) bool {
+	parsed, ok := payload["parsed_file_data"].(map[string]any)
+	if !ok {
 		return false
 	}
-	switch repos := raw.(type) {
-	case []any:
-		return len(repos) > 0
-	case []map[string]any:
-		return len(repos) > 0
-	default:
-		rv := reflect.ValueOf(raw)
-		return rv.Kind() == reflect.Slice && rv.Len() > 0
-	}
+	return nonEmptySliceValue(parsed["cloudformation_resources"])
 }
 
 func isNonEmptyObjectSlice(value any) bool {
@@ -362,150 +388,3 @@ func RelationshipReferenceSourceRepoID(envelope facts.Envelope) string {
 	}
 	return strings.ToLower(strings.TrimSpace(scopestore.RepoIDFromScopeID(envelope.ScopeID)))
 }
-
-// RefreshRelationshipReferenceCandidateKeys replaces the batch's sidecar rows.
-func RefreshRelationshipReferenceCandidateKeys(
-	ctx context.Context,
-	database db.ExecQueryer,
-	envelopes []facts.Envelope,
-) error {
-	if database == nil || len(envelopes) == 0 {
-		return nil
-	}
-
-	factIDs := AcceptedFactIDs(envelopes)
-	if len(factIDs) == 0 {
-		return nil
-	}
-	if _, err := database.ExecContext(ctx, deleteRelationshipReferenceCandidateKeysSQL, array.StringArray(factIDs)); err != nil {
-		return fmt.Errorf("delete relationship reference candidate keys: %w", err)
-	}
-
-	rows, err := RelationshipReferenceCandidateKeyRowsStrict(envelopes)
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	for start := 0; start < len(rows); start += relationshipReferenceCandidateKeyBatchSize {
-		end := start + relationshipReferenceCandidateKeyBatchSize
-		if end > len(rows) {
-			end = len(rows)
-		}
-		if err := insertRelationshipReferenceCandidateKeyBatch(ctx, database, rows[start:end]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// RelationshipReferenceCandidateKeyRowsStrict derives every eligible row and
-// propagates the first marshal failure.
-func RelationshipReferenceCandidateKeyRowsStrict(envelopes []facts.Envelope) ([]RelationshipReferenceCandidateKeyRow, error) {
-	if len(envelopes) == 0 {
-		return nil, nil
-	}
-	rows := make([]RelationshipReferenceCandidateKeyRow, 0, len(envelopes))
-	for _, envelope := range envelopes {
-		row, ok, err := DeriveRelationshipReferenceCandidateKeyRow(envelope)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		rows = append(rows, row)
-	}
-	return rows, nil
-}
-
-func insertRelationshipReferenceCandidateKeyBatch(
-	ctx context.Context,
-	database db.ExecQueryer,
-	rows []RelationshipReferenceCandidateKeyRow,
-) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	args := make([]any, 0, len(rows)*columnsPerRelationshipReferenceCandidateKeyRow)
-	var values strings.Builder
-	for i, row := range rows {
-		if i > 0 {
-			values.WriteString(", ")
-		}
-		offset := i * columnsPerRelationshipReferenceCandidateKeyRow
-		fmt.Fprintf(
-			&values,
-			"($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
-			offset+1, offset+2, offset+3, offset+4, offset+5, offset+6, offset+7, offset+8, offset+9,
-			offset+10, offset+11, offset+12, offset+13, offset+14, offset+15, offset+16, offset+17, offset+18, offset+19,
-		)
-		args = append(args,
-			row.FactID, row.ScopeID, row.GenerationID, row.SourceRepoID, row.ReferenceKey,
-			row.KeysVersion, row.FactKind, row.ArtifactTypeNorm, row.PathNorm,
-			row.ContentArgoCDKind, row.ContentSaltGitfs, row.FluxGitNonEmpty,
-			row.SaltGitfsNonEmpty,
-			row.UMKindApplication, row.UMArtifactArgoCD, row.UMArgoCDApplications,
-			row.UMArgoCDApplicationsets, row.UMFluxGitRepositories, array.StringArray(row.ReferenceTokens),
-		)
-	}
-	if _, err := database.ExecContext(ctx, insertRelationshipReferenceCandidateKeyPrefix+values.String()+insertRelationshipReferenceCandidateKeySuffix, args...); err != nil {
-		return fmt.Errorf("insert relationship reference candidate key batch (%d rows): %w", len(rows), err)
-	}
-	return nil
-}
-
-// AcceptedFactIDs returns deduplicated non-blank fact IDs from envelopes.
-func AcceptedFactIDs(envelopes []facts.Envelope) []string {
-	ids := make([]string, 0, len(envelopes))
-	seen := make(map[string]struct{}, len(envelopes))
-	for _, envelope := range envelopes {
-		if strings.TrimSpace(envelope.FactID) == "" {
-			continue
-		}
-		if _, ok := seen[envelope.FactID]; ok {
-			continue
-		}
-		seen[envelope.FactID] = struct{}{}
-		ids = append(ids, envelope.FactID)
-	}
-	return ids
-}
-
-const deleteRelationshipReferenceCandidateKeysSQL = `
-DELETE FROM relationship_reference_candidate_keys
-WHERE fact_id = ANY($1::text[])
-`
-
-const insertRelationshipReferenceCandidateKeyPrefix = `
-INSERT INTO relationship_reference_candidate_keys (
-    fact_id, scope_id, generation_id, source_repo_id, reference_key,
-    keys_version, fact_kind, artifact_type_norm, path_norm,
-    content_argocd_kind, content_salt_gitfs, flux_git_nonempty,
-    salt_gitfs_nonempty,
-    um_kind_application, um_artifact_argocd, um_argocd_applications,
-    um_argocd_applicationsets, um_flux_git_repositories, reference_tokens
-) VALUES `
-
-const insertRelationshipReferenceCandidateKeySuffix = `
-ON CONFLICT (fact_id) DO UPDATE SET
-    scope_id = EXCLUDED.scope_id,
-    generation_id = EXCLUDED.generation_id,
-    source_repo_id = EXCLUDED.source_repo_id,
-    reference_key = EXCLUDED.reference_key,
-    keys_version = EXCLUDED.keys_version,
-    fact_kind = EXCLUDED.fact_kind,
-    artifact_type_norm = EXCLUDED.artifact_type_norm,
-    path_norm = EXCLUDED.path_norm,
-    content_argocd_kind = EXCLUDED.content_argocd_kind,
-    content_salt_gitfs = EXCLUDED.content_salt_gitfs,
-    flux_git_nonempty = EXCLUDED.flux_git_nonempty,
-    salt_gitfs_nonempty = EXCLUDED.salt_gitfs_nonempty,
-    um_kind_application = EXCLUDED.um_kind_application,
-    um_artifact_argocd = EXCLUDED.um_artifact_argocd,
-    um_argocd_applications = EXCLUDED.um_argocd_applications,
-    um_argocd_applicationsets = EXCLUDED.um_argocd_applicationsets,
-    um_flux_git_repositories = EXCLUDED.um_flux_git_repositories,
-    reference_tokens = EXCLUDED.reference_tokens
-`

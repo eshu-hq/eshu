@@ -102,6 +102,8 @@ CREATE TABLE relationship_reference_candidate_keys (
     content_salt_gitfs BOOLEAN NOT NULL DEFAULT FALSE,
     flux_git_nonempty BOOLEAN NOT NULL DEFAULT FALSE,
     salt_gitfs_nonempty BOOLEAN NOT NULL DEFAULT FALSE,
+    crossplane_packages_nonempty BOOLEAN NOT NULL DEFAULT FALSE,
+    cloudformation_nonempty BOOLEAN NOT NULL DEFAULT FALSE,
     um_kind_application BOOLEAN NOT NULL DEFAULT FALSE,
     um_artifact_argocd BOOLEAN NOT NULL DEFAULT FALSE,
     um_argocd_applications BOOLEAN NOT NULL DEFAULT FALSE,

@@ -55,7 +55,7 @@ flowchart TB
 
 `DiscoverEvidence` receives `facts.Envelope` and `CatalogEntry` slices.
 `buildEvidenceIndexes` builds `contentIndex` (templated Argo CD ApplicationSets
-from `config_params`), `structuredFileCoverage`, and batch-scoped
+from `config_params`) and batch-scoped
 `cloudFormationExportIndex` (cross-repo `Fn::ImportValue` via multi-repo
 backfill; single-repo streaming logs `no_exporter`). All format extractors are
 structured-only. See `doc.go` and
@@ -233,8 +233,9 @@ overridable place instead of scattered literals.
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a
   pure function of the unique-index identity, no ordinal input
-- `TerraformSchemaStats` — per-pass schema resolution, load-failure, and raw
-  parse-error tallies on `DiscoveryStats.TerraformSchema` (`terraform_schema.go`)
+- `TerraformSchemaStats` — per-pass schema resolution and load-failure tallies
+  on `DiscoveryStats.TerraformSchema`. Core discovery no longer reparses
+  Terraform HCL, so `ParseErrors` stays zero (`terraform_schema.go`)
 - `PackerParseErrorStats` — retained stats shape for Packer parse errors.
   Core discovery no longer reparses Packer templates, so both HCL and JSON
   tallies stay zero; malformed templates arrive without `packer_metadata`
@@ -305,9 +306,10 @@ and resolved relationships; it never writes to the graph or queue directly.
 ## Telemetry
 
 No custom metrics or spans. A schema registry that fails to load logs one
-`slog.Error`; malformed raw Terraform files and Packer templates emit `slog.Warn`.
-Both tally in `DiscoveryStats` (`TerraformSchema`, `PackerParseErrors`); ingestion
-does not export those two tallies as metrics yet.
+`slog.Error` and tallies `DiscoveryStats.TerraformSchema.LoadFailures`.
+Malformed Terraform and Packer inputs arrive without structured buckets, emit
+no evidence, and no longer produce `slog.Warn` or parse-error tallies here.
+Ingestion does not export the schema tallies as metrics yet.
 
 ### Typed gcp_cloud_relationship decode (issue, W2d)
 

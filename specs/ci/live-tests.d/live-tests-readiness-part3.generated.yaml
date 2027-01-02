@@ -84,6 +84,11 @@ tests:
     class: postgres_ci
     reason: "#13762 disposable PostgreSQL 18 proof that a YAML file fact whose v2 family predicate is not true still loads through the sidecar UNION ALL arm, matches a catalog repository, and returns from ListDeferredScopedRelationshipFactRecordsQuery; a repo-id-only catalog forces the match through relationship_family_payload_facts so dropping OR fact.admitted_by_sidecar fails the load; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/backfill/deferred_structured_iac_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13844 disposable PostgreSQL 18 proof that arbitrary-path Crossplane and CloudFormation file facts whose v2 family predicate is not true still load through the sidecar UNION ALL arm and emit structured evidence; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/backfill/memo_stall_live_test.go
     tag: ~
     class: postgres_ci

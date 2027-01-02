@@ -238,6 +238,192 @@ func TestDiscoverEvidenceRootLevelArgoCDFileFactEmitsApplicationSource(t *testin
 	}
 }
 
+// TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredCrossplaneAndCloudFormationJSONB
+// pins the v2 partial-index lockstep: structured Crossplane and CloudFormation
+// file facts belong on the sidecar UNION ALL arm, never inside the candidate
+// predicate that must stay byte-identical to
+// fact_records_relationship_family_scope_generation_idx_v2_*.
+func TestDeferredRelationshipFamilyCandidatePredicateOmitsStructuredCrossplaneAndCloudFormationJSONB(t *testing.T) {
+	t.Parallel()
+
+	for _, bucket := range []string{
+		"crossplane_packages",
+		"cloudformation_resources",
+		"cloudformation_cross_stack_imports",
+		"cloudformation_cross_stack_exports",
+		"cloudformation_outputs",
+	} {
+		if strings.Contains(DeferredRelationshipFamilyCandidatePredicateSQL, bucket) {
+			t.Fatalf("candidate predicate must stay byte-identical to the shipped v2 partial-index predicate; structured %s belongs on the sidecar UNION ALL arm", bucket)
+		}
+	}
+}
+
+// TestDeferredScopedQueryAdmitsStructuredCrossplaneAndCloudFormationViaSidecarUnion
+// proves the deferred load still sees arbitrary-path YAML file facts whose
+// parser captured a non-empty crossplane_packages or CloudFormation bucket.
+// Those file facts carry no artifact_type and no content/content_body, and
+// providers.yaml / infra/stack.yaml match none of the family path arms.
+func TestDeferredScopedQueryAdmitsStructuredCrossplaneAndCloudFormationViaSidecarUnion(t *testing.T) {
+	t.Parallel()
+
+	query := ListDeferredScopedRelationshipFactRecordsQuery
+	for _, want := range []string{
+		"UNION ALL",
+		"sidecar_keys.crossplane_packages_nonempty",
+		"sidecar_keys.cloudformation_nonempty",
+		"sidecar_keys.scope_id = $3",
+		"sidecar_keys.generation_id = $4",
+		"sidecar_keys.fact_id = fact.fact_id",
+		"AND (" + DeferredRelationshipFamilyCandidatePredicateSQL + ") IS NOT TRUE",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("shipped deferred query lacks structured Crossplane/CloudFormation sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(DeferredRelationshipFamilyPayloadFactsFilterSQL, "fact.admitted_by_sidecar") {
+		t.Fatal("payload-facts filter drops sidecar-admitted structured Crossplane/CloudFormation facts")
+	}
+	for _, want := range []string{
+		"ref.crossplane_packages_nonempty",
+		"ref.cloudformation_nonempty",
+	} {
+		if !strings.Contains(DeferredRelationshipFamilySidecarPredicateSQL, want) {
+			t.Errorf("sidecar predicate missing %q; keyed marker/anchor arms cannot select arbitrary-path Crossplane or CloudFormation file facts", want)
+		}
+	}
+}
+
+// TestDiscoverEvidenceArbitraryPathCrossplaneFileFactEmitsPackageInstall
+// proves the collector-shaped file fact for providers.yaml (no content_body,
+// no artifact_type, non-empty parsed_file_data.crossplane_packages) emits
+// CROSSPLANE_PACKAGE_INSTALL once DiscoverEvidence sees it.
+func TestDiscoverEvidenceArbitraryPathCrossplaneFileFactEmitsPackageInstall(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactKind: "file",
+		ScopeID:  "git-repository-scope:platform-gitops",
+		Payload: map[string]any{
+			"repo_id":       "platform-gitops",
+			"relative_path": "providers.yaml",
+			"parsed_file_data": map[string]any{
+				"crossplane_packages": []any{
+					map[string]any{
+						"kind":         "Provider",
+						"package":      "ghcr.io/example-org/configuration-platform:v1.4.0",
+						"package_kind": "Provider",
+						"object_name":  "provider-aws",
+						"ref_kind":     "crossplane_package_install",
+					},
+				},
+			},
+		},
+	}
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "platform-gitops", Aliases: []string{"platform-gitops"}},
+		{RepoID: "configuration-platform", Aliases: []string{"configuration-platform", "example-org/configuration-platform"}},
+	}
+	evidence := relationships.DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	found := false
+	for _, item := range evidence {
+		if item.EvidenceKind == relationships.EvidenceKindCrossplanePackageInstall &&
+			item.RelationshipType == relationships.RelDeploysFrom &&
+			item.SourceRepoID == "platform-gitops" &&
+			item.TargetRepoID == "configuration-platform" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("DiscoverEvidence(%#v) = %#v, want CROSSPLANE_PACKAGE_INSTALL DEPLOYS_FROM platform-gitops -> configuration-platform", envelope.Payload, evidence)
+	}
+
+	empty := envelope
+	empty.Payload = map[string]any{
+		"repo_id":       "platform-gitops",
+		"relative_path": "providers.yaml",
+		"parsed_file_data": map[string]any{
+			"crossplane_packages": []any{},
+		},
+	}
+	if got := relationships.DiscoverEvidence([]facts.Envelope{empty}, catalog); len(got) != 0 {
+		t.Fatalf("empty crossplane_packages evidence = %#v, want none", got)
+	}
+}
+
+// TestDiscoverEvidenceArbitraryPathCloudFormationFileFactEmitsTemplateURL
+// proves the collector-shaped file fact for infra/stack.yaml emits
+// CLOUDFORMATION_TEMPLATE_URL once DiscoverEvidence sees it. Content-only
+// facts stay silent under structured-only discovery.
+func TestDiscoverEvidenceArbitraryPathCloudFormationFileFactEmitsTemplateURL(t *testing.T) {
+	t.Parallel()
+
+	envelope := facts.Envelope{
+		FactKind: "file",
+		ScopeID:  "git-repository-scope:platform-stack",
+		Payload: map[string]any{
+			"repo_id":       "platform-stack",
+			"relative_path": "infra/stack.yaml",
+			"parsed_file_data": map[string]any{
+				"cloudformation_resources": []any{
+					map[string]any{
+						"name":          "ServerlessApp",
+						"resource_type": "AWS::Serverless::Application",
+						"template_url":  "https://github.com/acme/shared-lambda-templates/app.yaml",
+					},
+				},
+			},
+		},
+	}
+	catalog := []relationships.CatalogEntry{
+		{RepoID: "platform-stack", Aliases: []string{"platform-stack"}},
+		{RepoID: "shared-lambda-templates", Aliases: []string{"shared-lambda-templates"}},
+	}
+	evidence := relationships.DiscoverEvidence([]facts.Envelope{envelope}, catalog)
+	found := false
+	for _, item := range evidence {
+		if item.EvidenceKind == relationships.EvidenceKindCloudFormationTemplateURL &&
+			item.RelationshipType == relationships.RelDeploysFrom &&
+			item.SourceRepoID == "platform-stack" &&
+			item.TargetRepoID == "shared-lambda-templates" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("DiscoverEvidence(%#v) = %#v, want CLOUDFORMATION_TEMPLATE_URL DEPLOYS_FROM platform-stack -> shared-lambda-templates", envelope.Payload, evidence)
+	}
+
+	empty := envelope
+	empty.Payload = map[string]any{
+		"repo_id":       "platform-stack",
+		"relative_path": "infra/stack.yaml",
+		"parsed_file_data": map[string]any{
+			"cloudformation_resources":           []any{},
+			"cloudformation_cross_stack_imports": []any{},
+			"cloudformation_cross_stack_exports": []any{},
+			"cloudformation_outputs":             []any{},
+		},
+	}
+	if got := relationships.DiscoverEvidence([]facts.Envelope{empty}, catalog); len(got) != 0 {
+		t.Fatalf("empty CloudFormation buckets evidence = %#v, want none", got)
+	}
+
+	contentOnly := facts.Envelope{
+		FactKind: "content",
+		ScopeID:  "git-repository-scope:platform-stack",
+		Payload: map[string]any{
+			"repo_id":      "platform-stack",
+			"content_path": "infra/stack.yaml",
+			"content_body": "Resources:\n  ServerlessApp:\n    Type: AWS::Serverless::Application\n    Properties:\n      Location: https://github.com/acme/shared-lambda-templates/app.yaml\n",
+		},
+	}
+	if got := relationships.DiscoverEvidence([]facts.Envelope{contentOnly}, catalog); len(got) != 0 {
+		t.Fatalf("content-only CloudFormation evidence = %#v, want none under structured-only discovery", got)
+	}
+}
+
 // TestBackfillNonRepoIDAnchorRawTermsExcludesMarkersAndEmpties proves the
 // $8 raw anchors are exactly the alias anchors the $1 LIKE terms wrap:
 // no unconditional markers (the keyed marker arm covers those), no LIKE

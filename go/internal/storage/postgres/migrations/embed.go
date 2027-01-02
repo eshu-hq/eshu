@@ -68,7 +68,7 @@ const (
 	BaselinePublicOnlyPath = "go/internal/storage/postgres/migrations/002_baseline_public_only.sql"
 	// CurrentPath is the Definition.Path of the latest post-baseline
 	// migration required by readiness checks.
-	CurrentPath = "go/internal/storage/postgres/migrations/031_shared_projection_intents_repo_dep_epoch_idx.sql"
+	CurrentPath = "go/internal/storage/postgres/migrations/032_relationship_reference_structured_iac_nonempty.sql"
 	// DeferredBaselineName is the embedded deferred-variant file: part of
 	// the 001 baseline body, but NOT a Definition of its own.
 	DeferredBaselineName = "001_baseline.deferred.sql"

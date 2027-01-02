@@ -237,10 +237,14 @@ const DeferredScopedLatestGenerationCTE = `WITH latest_generations AS (
 // parser captured salt_gitfs_remotes, or whose sidecar row has
 // um_argocd_applications / um_argocd_applicationsets, are admitted by a
 // separate UNION ALL arm driven by those sidecar bits, so the index-matching
-// predicate stays unchanged. The UNION ALL arm uses
-// `(predicate) IS NOT TRUE` rather than `NOT predicate`: file facts with no
+// predicate stays unchanged. Structured Crossplane (`crossplane_packages_nonempty`)
+// and repo-bearing CloudFormation resource (`cloudformation_nonempty`, driven by
+// `cloudformation_resources`) file facts take the same UNION ALL arm. The UNION ALL
+// arm uses `(predicate) IS NOT TRUE` rather than `NOT predicate`: file facts with no
 // artifact_type, content, or Flux array make the family predicate NULL, and
-// `NOT NULL` would drop those structured Salt and ArgoCD rows.
+// `NOT NULL` would drop those structured Salt, ArgoCD, Crossplane, and
+// CloudFormation rows. Cross-stack CloudFormation export, import, and output
+// buckets without catalog aliases stay out of scope for alias-keyed backfill.
 // candidate_reference_keys then joins reference rows to those fact_ids before
 // comparing catalog keys, avoiding the prior catalog-size × whole-partition
 // reference-key cross-product.
@@ -320,6 +324,8 @@ source_facts AS MATERIALIZED (
       AND fact.fact_kind = 'file'
       AND (
         sidecar_keys.salt_gitfs_nonempty
+        OR sidecar_keys.crossplane_packages_nonempty
+        OR sidecar_keys.cloudformation_nonempty
         OR sidecar_keys.um_argocd_applications
         OR sidecar_keys.um_argocd_applicationsets
       )
@@ -357,6 +363,8 @@ keyed_reference_keys AS MATERIALIZED (
         ref.content_salt_gitfs,
         ref.flux_git_nonempty,
         ref.salt_gitfs_nonempty,
+        ref.crossplane_packages_nonempty,
+        ref.cloudformation_nonempty,
         ref.um_kind_application,
         ref.um_artifact_argocd,
         ref.um_argocd_applications,

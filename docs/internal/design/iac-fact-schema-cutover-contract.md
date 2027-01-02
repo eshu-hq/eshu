@@ -36,6 +36,16 @@ in `boundary_guard_test.go`:
   empty. `go/internal/invariants/parser_boundary_test.go` forbids
   `github.com/hashicorp/hcl/v2` anywhere under `eshu/go` and forbids YAML
   parser imports under `go/internal/relationships/`.
+  `TestParserBoundaryProblemsReportsPlantedImports` proves that guard fails
+  on a planted violating import.
+- Deferred corpus-wide re-discovery admits arbitrary-path Crossplane
+  (`crossplane_packages_nonempty`) and repo-bearing CloudFormation resource
+  (`cloudformation_nonempty`, driven by `cloudformation_resources`) file facts
+  through the same sidecar UNION ALL path Salt and root-level Argo CD already
+  use. Those file facts carry no `artifact_type` or content, so the v2 family
+  predicate alone would drop them. Cross-stack CloudFormation export, import,
+  and output buckets without catalog aliases remain out of scope for
+  alias-keyed deferred backfill.
 - Whenever a legacy extractor or raw import is retired, the allowlists in
   `boundary_guard_test.go` must shrink in the same pull request.
 

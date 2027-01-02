@@ -52,6 +52,8 @@ func TestDeferredPartitionRelationshipReferenceCandidateKeysCarriesV3Columns(t *
 		"content_salt_gitfs",
 		"flux_git_nonempty",
 		"salt_gitfs_nonempty",
+		"crossplane_packages_nonempty",
+		"cloudformation_nonempty",
 		"um_kind_application",
 		"um_artifact_argocd",
 		"um_argocd_applications",

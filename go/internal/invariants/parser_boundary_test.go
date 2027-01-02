@@ -4,6 +4,8 @@
 package invariants
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,5 +59,94 @@ func TestCoreForbidsHCLAndRelationshipsYAMLParsers(t *testing.T) {
 	}
 	for _, problem := range problems {
 		t.Error(problem)
+	}
+}
+
+// TestParserBoundaryProblemsReportsPlantedImports is the seeded-violation
+// proof for parserBoundaryProblems: a planted hashicorp/hcl/v2 import
+// anywhere under go/, and planted YAML parser imports under
+// go/internal/relationships/, must each appear in the reported problems.
+// YAML parsers outside relationships stay allowed.
+func TestParserBoundaryProblemsReportsPlantedImports(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeGo := func(rel, src string) {
+		t.Helper()
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeGo("go/internal/relationships/planted_yaml.go", `package relationships
+import (
+	_ "sigs.k8s.io/yaml"
+	_ "gopkg.in/yaml.v3"
+	_ "gopkg.in/yaml.v2"
+	_ "go.yaml.in/yaml/v3"
+)
+`)
+	writeGo("go/internal/collector/planted_hcl.go", `package collector
+import (
+	_ "github.com/hashicorp/hcl/v2"
+	_ "github.com/hashicorp/hcl/v2/hclsyntax"
+)
+`)
+	writeGo("go/internal/collector/allowed_yaml.go", `package collector
+import _ "sigs.k8s.io/yaml"
+`)
+	writeGo("go/internal/relationships/clean.go", `package relationships
+import _ "fmt"
+`)
+
+	problems, err := parserBoundaryProblems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(problems, "\n")
+	for _, want := range []string{
+		"go/internal/relationships/planted_yaml.go",
+		"sigs.k8s.io/yaml is forbidden",
+		"gopkg.in/yaml.v3 is forbidden",
+		"gopkg.in/yaml.v2 is forbidden",
+		"go.yaml.in/yaml/v3 is forbidden",
+		"go/internal/collector/planted_hcl.go",
+		"github.com/hashicorp/hcl/v2 is forbidden",
+		"github.com/hashicorp/hcl/v2/hclsyntax is forbidden",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("parserBoundaryProblems missed planted violation %q in:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "go/internal/collector/allowed_yaml.go") {
+		t.Errorf("YAML parser outside relationships was reported:\n%s", joined)
+	}
+	if strings.Contains(joined, "go/internal/relationships/clean.go") {
+		t.Errorf("clean relationships file was reported:\n%s", joined)
+	}
+}
+
+// TestParserBoundaryProblemsAcceptsCleanPlantedTree proves the guard stays
+// silent when a temporary module tree has no forbidden parser imports.
+func TestParserBoundaryProblemsAcceptsCleanPlantedTree(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "go", "internal", "relationships", "clean.go")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("package relationships\nimport _ \"fmt\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems, err := parserBoundaryProblems(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 0 {
+		t.Fatalf("parserBoundaryProblems(clean tree) = %v, want none", problems)
 	}
 }
