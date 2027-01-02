@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../../specs/schemas/rule-pack-manifest.v1.schema.json
+api_version: rule-pack-manifest/v1
+packs:
+  - file: packs/example.yaml
+    digest: sha256:d4392b09e13426f66ae6594e668802e1c90976e8ba5a468e3ffa13e683cebfe3
+    domain: example_s3_access_logging
+    worker_lane: reducer-cloud-infra
+    readiness_keyspace: cloud_resource_uid
+    readiness_phase: canonical_nodes_committed
+    evidence_source: reducer/rule-pack/example_s3_access_logging
+    grants:
+      labels: [CloudResource]
+      edge_types: [LOGS_TO]
+    edges:
+      LOGS_TO:
+        source_label: CloudResource
+        source_key: uid
+        target_label: CloudResource
+        target_key: uid

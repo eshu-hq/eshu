@@ -113,4 +113,7 @@ batch. `node` and `node_properties` report the rows Neo4j matched and wrote;
 ## Configuration
 
 `ESHU_RULE_PACK_DIR` opts in an operator pack directory (see
-`go/internal/app/reducer`).
+`go/internal/app/reducer`). `specs/schemas/rule-pack-manifest.v1.schema.json`
+documents the `rule-pack-manifest/v1` shape in lockstep with
+`manifest_schema_test.go`, and `templates/rule-pack/` provides a validated
+starter pack and manifest checked by `template_starter_test.go`.

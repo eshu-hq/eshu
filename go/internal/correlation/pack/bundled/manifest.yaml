@@ -1,7 +1,8 @@
-# First-party correlation-pack/v1 manifest (AWS pilot, Wave 0B, and code metadata domains).
+# yaml-language-server: $schema=../../../../../specs/schemas/rule-pack-manifest.v1.schema.json
+# First-party correlation-pack/v1 manifest (AWS infrastructure/posture and code metadata domains).
 api_version: rule-pack-manifest/v1
 packs:
-  # Wave 2B Phase 1 AWS pilot domains
+  # AWS infrastructure and posture domains
   - file: aws/ec2_uses_profile.yaml
     domain: ec2_uses_profile_materialization
     worker_lane: reducer-cloud-infra

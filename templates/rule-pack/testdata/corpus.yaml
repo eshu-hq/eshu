@@ -1,0 +1,191 @@
+schema_version: 1
+positive:
+  - id: s3-access-logging-matched
+    pack: ../packs/example.yaml
+    facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: " Access-Logs "
+      - id: resource-access-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs
+          name: access-logs
+    expect_intent_kinds: [edge, admission_decision]
+  - id: s3-access-logging-clamped-partial
+    pack: ../packs/example.yaml
+    facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        truth_level: partial
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: access-logs
+      - id: resource-access-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs
+          name: access-logs
+    expect_intent_kinds: [edge, admission_decision]
+    expect_truth_level: partial
+    expect_clamped: true
+negative:
+  - id: missing-target-bucket
+    pack: ../packs/example.yaml
+    facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: missing-logs
+    expect_state: missing_evidence
+  - id: stale-target-bucket
+    pack: ../packs/example.yaml
+    facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: access-logs
+      - id: resource-access-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        stale: true
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs
+          name: access-logs
+    expect_state: stale
+ambiguous:
+  - id: colliding-target-buckets
+    pack: ../packs/example.yaml
+    facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: access-logs
+      - id: resource-access-logs-a
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs-a
+          name: access-logs
+      - id: resource-access-logs-b
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs-b
+          name: access-logs
+    expect_reason: index_ambiguous
+retraction:
+  - id: sibling-bucket-retract
+    pack: ../packs/example.yaml
+    initial_facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: access-logs
+      - id: posture-billing-exports
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: billing-exports
+          logging_target_bucket: audit-logs
+      - id: resource-access-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs
+          name: access-logs
+      - id: resource-audit-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: audit-logs
+          name: audit-logs
+    remaining_facts:
+      - id: posture-app-assets
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        tombstone: true
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: app-assets
+          logging_target_bucket: access-logs
+      - id: posture-billing-exports
+        kind: s3_bucket_posture
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          bucket_name: billing-exports
+          logging_target_bucket: audit-logs
+      - id: resource-access-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: access-logs
+          name: access-logs
+      - id: resource-audit-logs
+        kind: aws_resource
+        scope_id: aws:111122223333:us-east-1
+        attributes:
+          account_id: "111122223333"
+          region: us-east-1
+          resource_type: aws_s3_bucket
+          resource_id: audit-logs
+          name: audit-logs
+    retract_left_id: posture-app-assets
+    sibling_left_id: posture-billing-exports
+    expected_retracted_keys:
+      - example_s3_access_logging:0ec672a2e39e016ee89be7f15b72a1dc

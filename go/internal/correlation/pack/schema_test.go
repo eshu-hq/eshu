@@ -66,6 +66,9 @@ func TestSchemaMatchesGoTypes(t *testing.T) {
 	t.Parallel()
 
 	schema := loadSchema(t)
+	if got, _ := schema["$id"].(string); got != "https://eshu.dev/schemas/correlation-pack/v1/correlation-pack.v1.schema.json" {
+		t.Errorf("schema $id = %q, want %q", got, "https://eshu.dev/schemas/correlation-pack/v1/correlation-pack.v1.schema.json")
+	}
 	defs := schema["$defs"].(map[string]any)
 	cases := map[string]struct {
 		node map[string]any
@@ -344,7 +347,7 @@ func validateSchema(root, node map[string]any, value any, at string) error {
 	for keyword, spec := range node {
 		var err error
 		switch keyword {
-		case "$schema", "title", "description", "default", "$defs":
+		case "$schema", "$id", "title", "description", "default", "$defs":
 		case "type":
 			err = checkType(spec.(string), value, at)
 		case "const":

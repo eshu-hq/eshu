@@ -1,0 +1,101 @@
+# yaml-language-server: $schema=../../../specs/schemas/correlation-pack.v1.schema.json
+api_version: correlation-pack/v1
+metadata:
+  name: example_s3_access_logging
+  version: 1.0.0
+  domain: example_s3_access_logging
+  description: Links S3 bucket posture facts declaring server access logging to the target S3 bucket resource.
+  owner: example-team
+tie_policy: abstain_ambiguous
+truth_ceiling: derived
+limits:
+  max_rules: 16
+  max_matches: 4
+  max_for_each: 16
+  max_intents: 1000
+  max_expression_depth: 6
+  max_input_facts: 10000
+inputs:
+  - name: postures
+    fact_kind: s3_bucket_posture
+    schema_version: 1.0.0
+    scope: same_scope
+  - name: resources
+    fact_kind: aws_resource
+    schema_version: 1.0.0
+    scope: same_scope
+indexes:
+  - name: target_buckets_by_name
+    rule: extract-target-bucket-name
+    conflict_policy: mark_ambiguous
+rules:
+  - name: extract-logging-target
+    kind: extract_key
+    input: postures
+    when:
+      op: exists
+      left: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}]}
+    key: {ref: fact.attributes.logging_target_bucket, normalize: [{op: trim}, {op: lower}]}
+  - name: extract-target-bucket-name
+    kind: extract_key
+    input: resources
+    when:
+      op: all_of
+      of:
+        - {op: equals, left: {ref: fact.attributes.resource_type}, right: {literal: aws_s3_bucket}}
+        - {op: exists, left: {ref: fact.attributes.name, normalize: [{op: trim}]}}
+    key: {ref: fact.attributes.name, normalize: [{op: trim}, {op: lower}]}
+  - name: match-target-bucket
+    kind: match
+    left: extract-logging-target
+    index: target_buckets_by_name
+    max_matches: 2
+  - name: admit-logs-to
+    kind: admit
+    match: match-target-bucket
+    when:
+      op: all_of
+      of:
+        - {op: exists, left: {ref: left.attributes.bucket_name, normalize: [{op: trim}]}}
+        - {op: exists, left: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.name}]}}
+    confidence: 0.94
+    min_confidence: 0.9
+  - name: derive-logs-to
+    kind: derive
+    from: admit-logs-to
+    emit: [logs-to-edge]
+  - name: explain-logs-to
+    kind: explain
+    for: admit-logs-to
+    message: s3 bucket posture logging_target_bucket matched target s3 bucket
+    fields:
+      source_bucket: {ref: left.attributes.bucket_name}
+      target_bucket: {ref: key}
+outputs:
+  - name: logs-to-edge
+    kind: edge
+    label: LOGS_TO
+    from:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: left.attributes.account_id}
+          region: {ref: left.attributes.region}
+          resource_id: {ref: left.attributes.bucket_name}
+          resource_type: {literal: aws_s3_bucket}
+    to:
+      stable_id:
+        namespace: CloudResource
+        fields:
+          account_id: {ref: right.attributes.account_id}
+          region: {ref: right.attributes.region}
+          resource_id: {coalesce: [{ref: right.attributes.resource_id}, {ref: right.attributes.name}]}
+          resource_type: {literal: aws_s3_bucket}
+    properties:
+      resolution_mode: {literal: bucket_name}
+    truth_level: derived
+retraction:
+  key:
+    stable_id:
+      namespace: example_s3_access_logging
+      parts: [{ref: left.id}]

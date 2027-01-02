@@ -1,0 +1,18 @@
+facts:
+  - id: posture-app-assets
+    kind: s3_bucket_posture
+    scope_id: aws:111122223333:us-east-1
+    attributes:
+      account_id: "111122223333"
+      region: us-east-1
+      bucket_name: app-assets
+      logging_target_bucket: " Access-Logs "
+  - id: resource-access-logs
+    kind: aws_resource
+    scope_id: aws:111122223333:us-east-1
+    attributes:
+      account_id: "111122223333"
+      region: us-east-1
+      resource_type: aws_s3_bucket
+      resource_id: access-logs
+      name: access-logs
