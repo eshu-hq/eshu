@@ -9,5 +9,5 @@ producers:
     - collector-git
 disposition: read_only
 no_reducer_reason: Consumed directly by bounded API/MCP code-flow readback queries via FlowReadFactKinds; no reducer projects function-level CFG/reaching-definition records into the graph.
-no_reducer_evidence: go/internal/facts/code/flow_read_kinds.go; go/internal/query/codemodel/code_flow_postgres.go
+no_reducer_evidence: go/internal/facts/code/flow_read_kinds.go; go/internal/storage/postgres/facts/store/facts_code_flow_indexes_test.go
 declaration: go/internal/facts/code/dataflow.go:81

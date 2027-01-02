@@ -83,7 +83,7 @@ var DataflowFamilyDeclaration = contract.Declare(contract.Family{
 			PayloadSchema:     "github.com/eshu-hq/eshu-sdk/factschema/schema/code_dataflow_function.v1.schema.json",
 			Disposition:       contract.DispositionReadOnly,
 			NoReducerReason:   "Consumed directly by bounded API/MCP code-flow readback queries via FlowReadFactKinds; no reducer projects function-level CFG/reaching-definition records into the graph.",
-			NoReducerEvidence: "go/internal/facts/code/flow_read_kinds.go; go/internal/query/codemodel/code_flow_postgres.go",
+			NoReducerEvidence: "go/internal/facts/code/flow_read_kinds.go; go/internal/storage/postgres/facts/store/facts_code_flow_indexes_test.go",
 		},
 		{
 			Kind:              "code_dataflow_scanned",
