@@ -235,24 +235,18 @@ func RelationshipReferenceCrossplanePackagesNonEmpty(payload map[string]any) boo
 	return nonEmptySliceValue(parsed["crossplane_packages"])
 }
 
-// RelationshipReferenceCloudFormationNonEmpty reports whether any structured
-// CloudFormation bucket deferred discovery consumes is a non-empty array.
+// RelationshipReferenceCloudFormationNonEmpty reports whether
+// parsed_file_data.cloudformation_resources is a non-empty array. Deferred
+// alias-keyed backfill matches repo-bearing references (such as
+// cloudformation_resources[].template_url); cross-stack export, import, and
+// output buckets without catalog aliases remain out of scope so they are not
+// detoasted in source_facts only to be dropped by matched_fact_ids.
 func RelationshipReferenceCloudFormationNonEmpty(payload map[string]any) bool {
 	parsed, ok := payload["parsed_file_data"].(map[string]any)
 	if !ok {
 		return false
 	}
-	for _, bucket := range []string{
-		"cloudformation_resources",
-		"cloudformation_cross_stack_imports",
-		"cloudformation_cross_stack_exports",
-		"cloudformation_outputs",
-	} {
-		if nonEmptySliceValue(parsed[bucket]) {
-			return true
-		}
-	}
-	return false
+	return nonEmptySliceValue(parsed["cloudformation_resources"])
 }
 
 func isNonEmptyObjectSlice(value any) bool {

@@ -208,6 +208,9 @@ VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		payload := map[string]any{
 			"repo_id":       sourceRepo,
 			"relative_path": "providers.yaml",
+			// Include a catalog alias token so matched_fact_ids would admit this
+			// row if either sidecar bit were erroneously set to TRUE.
+			"description": "notes mentioning configuration-platform",
 			"parsed_file_data": map[string]any{
 				"crossplane_packages":      []any{},
 				"cloudformation_resources": []any{},
@@ -233,6 +236,16 @@ VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
 		}
 		if err := factkeys.RefreshRelationshipReferenceCandidateKeys(ctx, postgres.SQLDB{DB: db}, []facts.Envelope{envelope}); err != nil {
 			t.Fatalf("write empty sidecar row: %v", err)
+		}
+		var crossplaneFlag, cloudFormationFlag bool
+		if err := db.QueryRowContext(ctx, `
+SELECT crossplane_packages_nonempty, cloudformation_nonempty
+FROM relationship_reference_candidate_keys
+WHERE fact_id = $1`, factID).Scan(&crossplaneFlag, &cloudFormationFlag); err != nil {
+			t.Fatalf("query empty sidecar flags: %v", err)
+		}
+		if crossplaneFlag || cloudFormationFlag {
+			t.Fatalf("empty sidecar flags = (crossplane=%v, cloudformation=%v), want (false, false)", crossplaneFlag, cloudFormationFlag)
 		}
 		catalog := []relationships.CatalogEntry{
 			{RepoID: sourceRepo, Aliases: []string{sourceRepo}},

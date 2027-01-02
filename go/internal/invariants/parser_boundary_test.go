@@ -109,13 +109,13 @@ import _ "fmt"
 	joined := strings.Join(problems, "\n")
 	for _, want := range []string{
 		"go/internal/relationships/planted_yaml.go",
-		"sigs.k8s.io/yaml",
-		"gopkg.in/yaml.v3",
-		"gopkg.in/yaml.v2",
-		"go.yaml.in/yaml/v3",
+		"sigs.k8s.io/yaml is forbidden",
+		"gopkg.in/yaml.v3 is forbidden",
+		"gopkg.in/yaml.v2 is forbidden",
+		"go.yaml.in/yaml/v3 is forbidden",
 		"go/internal/collector/planted_hcl.go",
-		"github.com/hashicorp/hcl/v2",
-		"github.com/hashicorp/hcl/v2/hclsyntax",
+		"github.com/hashicorp/hcl/v2 is forbidden",
+		"github.com/hashicorp/hcl/v2/hclsyntax is forbidden",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("parserBoundaryProblems missed planted violation %q in:\n%s", want, joined)

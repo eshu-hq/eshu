@@ -258,9 +258,9 @@ func TestRelationshipReferenceCloudFormationNonEmptyShapes(t *testing.T) {
 		{name: "missing parsed_file_data", payload: map[string]any{}, want: false},
 		{name: "empty resources", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_resources": []any{}}}, want: false},
 		{name: "non-empty resources", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_resources": []any{map[string]any{"name": "App"}}}}, want: true},
-		{name: "non-empty imports", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_imports": []any{map[string]any{"name": "Vpc"}}}}, want: true},
-		{name: "non-empty exports", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_exports": []any{map[string]any{"name": "Svc"}}}}, want: true},
-		{name: "non-empty outputs", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_outputs": []any{map[string]any{"name": "URL"}}}}, want: true},
+		{name: "non-empty imports only stays false", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_imports": []any{map[string]any{"name": "Vpc"}}}}, want: false},
+		{name: "non-empty exports only stays false", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_exports": []any{map[string]any{"name": "Svc"}}}}, want: false},
+		{name: "non-empty outputs only stays false", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_outputs": []any{map[string]any{"name": "URL"}}}}, want: false},
 		{name: "all empty buckets", payload: map[string]any{"parsed_file_data": map[string]any{
 			"cloudformation_resources":           []any{},
 			"cloudformation_cross_stack_imports": []any{},
