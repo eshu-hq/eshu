@@ -140,9 +140,10 @@ awk '
 if cmp -s "${ledger}" "${legacy_probe}/detached-backends.yaml"; then
 	fail "detached-backends probe changed nothing"
 fi
-if REPO_ROOT="${repo_root}" LEDGER_PATH="${legacy_probe}/detached-backends.yaml" "${script}" >/dev/null 2>&1; then
+if detached_err="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${legacy_probe}/detached-backends.yaml" "${script}" 2>&1)"; then
 	fail "validator accepted a Neo4j-only row with no backends pin"
 fi
+[[ "${detached_err}" == *"Neo4j-only"* ]] || fail "detached-backends rejection names no Neo4j-only cause: ${detached_err}"
 
 awk '/^    class: scheduled$/ && !changed { print "    class: postgres_ci"; changed = 1; next } { print }' \
 	"${ledger}" >"${legacy_probe}/unowned-promotion.yaml"
