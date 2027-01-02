@@ -217,6 +217,136 @@ func TestScanRelationshipReferenceMarkersIgnoresQuotedMarkerText(t *testing.T) {
 	}
 }
 
+func TestRelationshipReferenceCrossplanePackagesNonEmptyShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{name: "missing parsed_file_data", payload: map[string]any{}, want: false},
+		{name: "empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"crossplane_packages": []any{}}}, want: false},
+		{name: "non-empty any slice", payload: map[string]any{"parsed_file_data": map[string]any{"crossplane_packages": []any{map[string]any{"package": "ghcr.io/example-org/configuration-platform:v1.4.0"}}}}, want: true},
+		{name: "empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"crossplane_packages": []map[string]any{}}}, want: false},
+		{name: "non-empty map slice", payload: map[string]any{"parsed_file_data": map[string]any{"crossplane_packages": []map[string]any{{"package": "ghcr.io/example-org/configuration-platform:v1.4.0"}}}}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RelationshipReferenceCrossplanePackagesNonEmpty(tc.payload); got != tc.want {
+				t.Fatalf("RelationshipReferenceCrossplanePackagesNonEmpty() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRelationshipReferenceCloudFormationNonEmptyShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		payload map[string]any
+		want    bool
+	}{
+		{name: "missing parsed_file_data", payload: map[string]any{}, want: false},
+		{name: "empty resources", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_resources": []any{}}}, want: false},
+		{name: "non-empty resources", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_resources": []any{map[string]any{"name": "App"}}}}, want: true},
+		{name: "non-empty imports", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_imports": []any{map[string]any{"name": "Vpc"}}}}, want: true},
+		{name: "non-empty exports", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_cross_stack_exports": []any{map[string]any{"name": "Svc"}}}}, want: true},
+		{name: "non-empty outputs", payload: map[string]any{"parsed_file_data": map[string]any{"cloudformation_outputs": []any{map[string]any{"name": "URL"}}}}, want: true},
+		{name: "all empty buckets", payload: map[string]any{"parsed_file_data": map[string]any{
+			"cloudformation_resources":           []any{},
+			"cloudformation_cross_stack_imports": []any{},
+			"cloudformation_cross_stack_exports": []any{},
+			"cloudformation_outputs":             []any{},
+		}}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RelationshipReferenceCloudFormationNonEmpty(tc.payload); got != tc.want {
+				t.Fatalf("RelationshipReferenceCloudFormationNonEmpty() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeriveArbitraryPathCrossplaneAndCloudFormationFileFactsSetSidecarBits(t *testing.T) {
+	t.Parallel()
+
+	crossplane, ok, err := DeriveRelationshipReferenceCandidateKeyRow(facts.Envelope{
+		FactID:       "file:platform-gitops:providers.yaml",
+		ScopeID:      "git-repository-scope:platform-gitops",
+		GenerationID: "gen-1",
+		FactKind:     "file",
+		Payload: map[string]any{
+			"repo_id":       "platform-gitops",
+			"relative_path": "providers.yaml",
+			"parsed_file_data": map[string]any{
+				"crossplane_packages": []any{
+					map[string]any{"package": "ghcr.io/example-org/configuration-platform:v1.4.0"},
+				},
+			},
+		},
+	})
+	if err != nil || !ok {
+		t.Fatalf("derive crossplane row: ok=%v err=%v", ok, err)
+	}
+	if !crossplane.CrossplanePackagesNonEmpty {
+		t.Fatal("CrossplanePackagesNonEmpty = false, want true for non-empty parsed_file_data.crossplane_packages")
+	}
+	if crossplane.CloudFormationNonEmpty {
+		t.Fatal("CloudFormationNonEmpty = true, want false for a Crossplane-only file fact")
+	}
+
+	cfn, ok, err := DeriveRelationshipReferenceCandidateKeyRow(facts.Envelope{
+		FactID:       "file:platform-stack:infra/stack.yaml",
+		ScopeID:      "git-repository-scope:platform-stack",
+		GenerationID: "gen-1",
+		FactKind:     "file",
+		Payload: map[string]any{
+			"repo_id":       "platform-stack",
+			"relative_path": "infra/stack.yaml",
+			"parsed_file_data": map[string]any{
+				"cloudformation_resources": []any{
+					map[string]any{"name": "ServerlessApp", "template_url": "https://github.com/acme/shared-lambda-templates/app.yaml"},
+				},
+			},
+		},
+	})
+	if err != nil || !ok {
+		t.Fatalf("derive cloudformation row: ok=%v err=%v", ok, err)
+	}
+	if !cfn.CloudFormationNonEmpty {
+		t.Fatal("CloudFormationNonEmpty = false, want true for non-empty parsed_file_data.cloudformation_resources")
+	}
+	if cfn.CrossplanePackagesNonEmpty {
+		t.Fatal("CrossplanePackagesNonEmpty = true, want false for a CloudFormation-only file fact")
+	}
+
+	empty, ok, err := DeriveRelationshipReferenceCandidateKeyRow(facts.Envelope{
+		FactID:       "file:platform-gitops:empty.yaml",
+		ScopeID:      "git-repository-scope:platform-gitops",
+		GenerationID: "gen-1",
+		FactKind:     "file",
+		Payload: map[string]any{
+			"repo_id":       "platform-gitops",
+			"relative_path": "empty.yaml",
+			"parsed_file_data": map[string]any{
+				"crossplane_packages":      []any{},
+				"cloudformation_resources": []any{},
+			},
+		},
+	})
+	if err != nil || !ok {
+		t.Fatalf("derive empty row: ok=%v err=%v", ok, err)
+	}
+	if empty.CrossplanePackagesNonEmpty || empty.CloudFormationNonEmpty {
+		t.Fatalf("empty structured buckets set sidecar bits: %+v", empty)
+	}
+}
+
 func TestRelationshipReferenceSaltGitfsNonEmptyShapes(t *testing.T) {
 	t.Parallel()
 
@@ -343,19 +473,19 @@ func TestInsertRelationshipReferenceCandidateKeyBatchUsesSequentialPlaceholders(
 		t.Fatalf("exec calls = %d, want 1", len(dbExec.calls))
 	}
 	query := dbExec.calls[0].query
-	if !strings.Contains(query, "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)") {
+	if !strings.Contains(query, "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)") {
 		t.Fatalf("first row placeholders missing from query: %s", query)
 	}
-	if !strings.Contains(query, "($20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)") {
+	if !strings.Contains(query, "($22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42)") {
 		t.Fatalf("second row placeholders missing from query: %s", query)
 	}
-	if got, want := len(dbExec.calls[0].args), 38; got != want {
+	if got, want := len(dbExec.calls[0].args), 42; got != want {
 		t.Fatalf("insert args = %d, want %d", got, want)
 	}
 	if got, want := dbExec.calls[0].args[0], "fact-a"; got != want {
 		t.Fatalf("first fact_id = %v, want %q", got, want)
 	}
-	if got, want := dbExec.calls[0].args[19], "fact-b"; got != want {
+	if got, want := dbExec.calls[0].args[21], "fact-b"; got != want {
 		t.Fatalf("second fact_id = %v, want %q", got, want)
 	}
 }

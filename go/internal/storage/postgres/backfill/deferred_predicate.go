@@ -103,6 +103,8 @@ const DeferredRelationshipFamilyFluxGitRepositoryMarkerSQL = `(
 // sidecar UNION ALL on salt_gitfs_nonempty instead. Structured ArgoCD file
 // facts (non-empty parsed_file_data.argocd_applications / argocd_applicationsets)
 // take the same sidecar path via um_argocd_applications / um_argocd_applicationsets.
+// Structured Crossplane and CloudFormation file facts take the same sidecar
+// path via crossplane_packages_nonempty / cloudformation_nonempty.
 const DeferredRelationshipFamilySaltGitfsStructuredMarkerSQL = `(
             jsonb_typeof(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') = 'array'
             AND jsonb_array_length(fact.payload -> 'parsed_file_data' -> 'salt_gitfs_remotes') > 0
@@ -156,6 +158,8 @@ const DeferredRelationshipFamilySidecarPredicateSQL = `(
           OR ((ref.path_norm ~ ` + deferredRelationshipFamilyYamlSuffixPatternSQL + `) AND ref.content_salt_gitfs)
           OR ref.flux_git_nonempty
           OR ref.salt_gitfs_nonempty
+          OR ref.crossplane_packages_nonempty
+          OR ref.cloudformation_nonempty
           OR ref.um_argocd_applications
           OR ref.um_argocd_applicationsets
         )`
@@ -182,13 +186,15 @@ const DeferredRelationshipFamilyCandidatePredicateSQL = `(
 
 // DeferredRelationshipFamilyPayloadFactsFilterSQL is the WHERE arm the
 // deferred scoped-fact query builds from the relationship-family candidate
-// predicate plus sidecar structured-Salt and structured-ArgoCD admission.
+// predicate plus sidecar structured-Salt, structured-ArgoCD,
+// structured-Crossplane, and structured-CloudFormation admission.
 // Exported for the root guard proof that the shipped query embeds the
 // relationship-family arm (issue #7794 extraction seam). source_facts
-// already UNION ALLs sidecar-admitted Salt and ArgoCD rows and projects
-// admitted_by_sidecar, so this filter keeps those rows without a second
-// relationship_reference_candidate_keys probe. The candidate predicate
-// itself stays identical to the v2 partial-index WHERE clause.
+// already UNION ALLs sidecar-admitted Salt, ArgoCD, Crossplane, and
+// CloudFormation rows and projects admitted_by_sidecar, so this filter
+// keeps those rows without a second relationship_reference_candidate_keys
+// probe. The candidate predicate itself stays identical to the v2
+// partial-index WHERE clause.
 const DeferredRelationshipFamilyPayloadFactsFilterSQL = `WHERE (` + DeferredRelationshipFamilyCandidatePredicateSQL + `
           OR fact.admitted_by_sidecar
         )`

@@ -121,6 +121,14 @@ definitions plus one committed deferred-variant body:
   `repo_dependency` rows `(projection_epoch, acceptance_unit_id, created_at DESC, intent_id DESC)`
   so steady-state idle probes at `projection_epoch < N` hit 0 rows with zero
   heap fetches.
+- `032_relationship_reference_structured_iac_nonempty.sql` -- metadata-only
+  `ADD COLUMN IF NOT EXISTS crossplane_packages_nonempty` and
+  `cloudformation_nonempty BOOLEAN NOT NULL DEFAULT FALSE` on
+  `relationship_reference_candidate_keys`. No table rewrite and no `UPDATE`.
+  Pre-032 rows default `FALSE` and self-heal on the next source repository
+  generation commit, when the key writer sets the flags from non-empty
+  `parsed_file_data.crossplane_packages` or CloudFormation buckets. No new
+  `fact_records` payload JSONB index is added.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
 (replays the pre-squash migrations from a git ref on the digest-pinned

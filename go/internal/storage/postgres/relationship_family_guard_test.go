@@ -250,6 +250,30 @@ func TestDeferredRelationshipFamilyGuardKeepsSaltGitfsStructuredCarveOut(t *test
 	}
 }
 
+func TestDeferredRelationshipFamilyGuardKeepsCrossplaneAndCloudFormationStructuredCarveOut(t *testing.T) {
+	t.Parallel()
+
+	for _, bucket := range []string{"crossplane_packages", "cloudformation_resources"} {
+		if strings.Contains(guardedCandidatePredicateSQL, bucket) {
+			t.Fatalf("candidate predicate must stay identical to the v2 partial-index predicate; structured %s is admitted through the sidecar UNION ALL arm", bucket)
+		}
+	}
+	for _, want := range []string{
+		"sidecar_keys.crossplane_packages_nonempty",
+		"sidecar_keys.cloudformation_nonempty",
+	} {
+		if !strings.Contains(guardedDeferredScopedQuery, want) {
+			t.Fatalf("deferred scoped relationship query missing structured Crossplane/CloudFormation sidecar fragment %q", want)
+		}
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.crossplane_packages_nonempty") {
+		t.Fatal("sidecar predicate missing crossplane_packages_nonempty")
+	}
+	if !strings.Contains(backfill.DeferredRelationshipFamilySidecarPredicateSQL, "ref.cloudformation_nonempty") {
+		t.Fatal("sidecar predicate missing cloudformation_nonempty")
+	}
+}
+
 func TestRelationshipFamilyProofArgsBindKeyedAnchors(t *testing.T) {
 	t.Parallel()
 

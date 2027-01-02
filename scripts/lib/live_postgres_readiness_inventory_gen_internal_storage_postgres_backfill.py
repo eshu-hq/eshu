@@ -15,6 +15,9 @@ TABLE = {
             "TestDeferredScopedQueryLoadsStructuredSaltViaSidecarUnion",
             "TestDeferredScopedQueryLoadsStructuredArgoCDViaSidecarUnion",
         ),
+        "go/internal/storage/postgres/backfill/deferred_structured_iac_live_test.go": (
+            "TestDeferredScopedQueryLoadsStructuredCrossplaneAndCloudFormationViaSidecarUnion",
+        ),
         "go/internal/storage/postgres/backfill/memo_stall_live_test.go": (
             "TestBackfillMemoProbeAndAdvisoryLockStallLiveProof",
         ),

@@ -40,4 +40,5 @@ var orderedBootstrapDefinitionNames = []string{
 	"relationship_reference_salt_gitfs_nonempty",
 	"shared_projection_intents_projection_epoch",
 	"shared_projection_intents_repo_dep_epoch_idx",
+	"relationship_reference_structured_iac_nonempty",
 }
