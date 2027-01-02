@@ -22,7 +22,7 @@ tests:
     class: ci
     reason: "#13761 seeded Neo4j 5 live proof for bundled runtime_declaration_projection and codeowners_ownership rule packs through rulepack.Handler and storage/cypher/generic: legacy Tier-1 unpacked RuntimeDeclaration and bare-MERGE CodeownerTeam upgrade adoption, foreign-owner (node + edge) and bare-NULL preservation across write and retract, missing-repo defer/recover, last-pin delete, cross-repo and crossed-path delta path-fenced retraction, concurrent repositories, and parallel DECLARES_CODEOWNER edges with max(order_index) last-match-wins semantics; Neo4j-only matching canonical graph backend support"
     backends: neo4j
-  - file: go/internal/reducer/extensionhost/extensionhost_neo4j_live_test.go
+  - file: go/internal/reducer/extensionhost/neo4j_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#13757 seeded Neo4j 5 live proof for the reducer extension host through Host.Run (real plugin subprocess) and the real storage/cypher/generic writers: a foreign-owned node and a foreign-owned DEPENDS_ON edge survive plugin upsert and retract untouched, retracting plugin edge c->d leaves sibling plugin edge c->e and foreign edge c->ff intact, OrphanOnly node retract removes an orphaned plugin node but keeps one with an incident edge, replay of one claim is idempotent with no duplicate edge or property drift, and six disjoint scopes run concurrently under -race; Neo4j-only matching canonical graph backend support"

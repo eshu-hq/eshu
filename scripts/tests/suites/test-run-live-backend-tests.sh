@@ -314,7 +314,7 @@ EOF
 # (#13750: -1 unified_writer_live_test.go +1 internal/reducer/rulepack/aws_pilots_neo4j_live_test.go covering all 5 bundled AWS pilot packs)
 # (#13759: +1 neo4j ledger row for internal/reducer/rulepack/aws_wave0b_neo4j_live_test.go)
 # (#13761: -2 edge/writer/runtime/declaration/{writer,retract}_live_test.go +1 internal/reducer/rulepack/code_metadata_neo4j_live_test.go covering runtime_declaration_projection + codeowners_ownership packs)
-# (#13757: +1 neo4j ledger row for internal/reducer/extensionhost/extensionhost_neo4j_live_test.go)
+# (#13757: +1 neo4j ledger row for internal/reducer/extensionhost/neo4j_live_test.go)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
 [[ "${#plan[@]}" == "67" ]] || fail "planned runs ${#plan[@]}, want 67 neo4j"
 printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|' ||

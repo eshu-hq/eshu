@@ -91,7 +91,7 @@ allowlist (`runner_args.go`): resource limits, `--label`, `--init`,
 and `--stop-timeout` (`--log-driver` and `--log-opt` are excluded because daemon
 log drivers run on the host network and bypass `--network none`). Every other flag is refused.
 
-The live graph proof (`extensionhost_neo4j_live_test.go`, build tag
+The live graph proof (`neo4j_live_test.go`, build tag
 `live_neo4j_answer_truth`) runs the real writers against Neo4j: foreign-owned
 nodes and edges survive plugin writes and retracts, an edge retract removes only
 its own pair, and replay is idempotent.
