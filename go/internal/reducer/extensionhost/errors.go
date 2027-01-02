@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
 	"github.com/eshu-hq/eshu-sdk/reducer/stream"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 // Typed failure classes. Every host error wraps exactly one of these with %w so
@@ -50,9 +50,9 @@ var (
 // GrantDeniedError carries the gate decision behind an ErrGrantDenied.
 type GrantDeniedError struct {
 	Stage   Stage
-	Surface component.ReducerSurface
+	Surface reducercontract.ReducerSurface
 	Name    string
-	Reason  component.GrantReason
+	Reason  reducercontract.GrantReason
 }
 
 // Error implements error.

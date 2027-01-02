@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/reducer/conformance"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 func coreManifest() conformance.Manifest {
@@ -18,8 +18,8 @@ func coreManifest() conformance.Manifest {
 
 func TestInstallGateGrantMatrix(t *testing.T) {
 	t.Parallel()
-	label := liveGrant(component.ReducerSurfaceLabel, "Workload")
-	edge := liveGrant(component.ReducerSurfaceEdgeType, "DEPENDS_ON")
+	label := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
+	edge := liveGrant(reducercontract.ReducerSurfaceEdgeType, "DEPENDS_ON")
 
 	expired := label
 	expired.ExpiresAt = testNow.Add(-time.Second)
@@ -33,16 +33,16 @@ func TestInstallGateGrantMatrix(t *testing.T) {
 	tests := []struct {
 		name   string
 		source GrantSource
-		reason component.GrantReason
+		reason reducercontract.GrantReason
 	}{
-		{"live grants allow", staticGrants{grants: []component.ReducerGrant{label, edge}}, ""},
-		{"missing grants deny", staticGrants{}, component.GrantReasonNoMatchingGrant},
-		{"expired grant denies", staticGrants{grants: []component.ReducerGrant{expired, edge}}, component.GrantReasonExpired},
-		{"revoked grant denies", staticGrants{grants: []component.ReducerGrant{revoked, edge}}, component.GrantReasonRevoked},
-		{"wrong version denies", staticGrants{grants: []component.ReducerGrant{wrongVersion, edge}}, component.GrantReasonNoMatchingGrant},
-		{"wrong producer denies", staticGrants{grants: []component.ReducerGrant{wrongProducer, edge}}, component.GrantReasonNoMatchingGrant},
-		{"unreadable store denies", staticGrants{err: errors.New("disk on fire")}, component.GrantReasonGrantsUnreadable},
-		{"nil source denies", nil, component.GrantReasonGrantsUnreadable},
+		{"live grants allow", staticGrants{grants: []reducercontract.ReducerGrant{label, edge}}, ""},
+		{"missing grants deny", staticGrants{}, reducercontract.GrantReasonNoMatchingGrant},
+		{"expired grant denies", staticGrants{grants: []reducercontract.ReducerGrant{expired, edge}}, reducercontract.GrantReasonExpired},
+		{"revoked grant denies", staticGrants{grants: []reducercontract.ReducerGrant{revoked, edge}}, reducercontract.GrantReasonRevoked},
+		{"wrong version denies", staticGrants{grants: []reducercontract.ReducerGrant{wrongVersion, edge}}, reducercontract.GrantReasonNoMatchingGrant},
+		{"wrong producer denies", staticGrants{grants: []reducercontract.ReducerGrant{wrongProducer, edge}}, reducercontract.GrantReasonNoMatchingGrant},
+		{"unreadable store denies", staticGrants{err: errors.New("disk on fire")}, reducercontract.GrantReasonGrantsUnreadable},
+		{"nil source denies", nil, reducercontract.GrantReasonGrantsUnreadable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,7 +53,7 @@ func TestInstallGateGrantMatrix(t *testing.T) {
 	}
 }
 
-func assertDecision(t *testing.T, err error, stage Stage, reason component.GrantReason) {
+func assertDecision(t *testing.T, err error, stage Stage, reason reducercontract.GrantReason) {
 	t.Helper()
 	if reason == "" {
 		if err != nil {
@@ -78,7 +78,7 @@ func TestInstallGateNamespacedNeedsNoGrantButUnreadableStoreStillDenies(t *testi
 		t.Fatalf("namespaced-only manifest with zero grants must install: %v", err)
 	}
 	err := CheckInstall(InstallRequest{Manifest: manifest, Grants: staticGrants{err: errors.New("corrupt")}, Now: testNow})
-	assertDecision(t, err, StageInstall, component.GrantReasonGrantsUnreadable)
+	assertDecision(t, err, StageInstall, reducercontract.GrantReasonGrantsUnreadable)
 }
 
 func TestInstallGateDeniesSurfaceOutsideCoreAndPrefix(t *testing.T) {
@@ -137,7 +137,7 @@ func TestGateObserverSeesEveryDecision(t *testing.T) {
 	for _, d := range seen {
 		byClass[d.Class] = d
 	}
-	if d := byClass[SurfaceCore]; d.Allowed || d.Reason != component.GrantReasonNoMatchingGrant {
+	if d := byClass[SurfaceCore]; d.Allowed || d.Reason != reducercontract.GrantReasonNoMatchingGrant {
 		t.Fatalf("core decision = %+v", d)
 	}
 	if d := byClass[SurfaceNamespaced]; !d.Allowed || d.Reason != ReasonNamespaced {
@@ -147,17 +147,17 @@ func TestGateObserverSeesEveryDecision(t *testing.T) {
 
 func TestClaimGateChecksDomainAndScope(t *testing.T) {
 	t.Parallel()
-	g := grantGate{source: staticGrants{grants: []component.ReducerGrant{liveGrant(component.ReducerSurfaceLabel, "Workload")}}}
-	refs := []surfaceRef{{component.ReducerSurfaceLabel, "Workload"}}
+	g := grantGate{source: staticGrants{grants: []reducercontract.ReducerGrant{liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")}}}
+	refs := []surfaceRef{{reducercontract.ReducerSurfaceLabel, "Workload"}}
 	producer := producerIdent{ID: testProducer, Version: testVersion}
 
 	if err := g.check(StageEmission, producer, claimBinding{Domain: testDomain, ScopeKind: testScope}, refs, testNow); err != nil {
 		t.Fatalf("matching claim denied: %v", err)
 	}
 	err := g.check(StageEmission, producer, claimBinding{Domain: "other_domain", ScopeKind: testScope}, refs, testNow)
-	assertDecision(t, err, StageEmission, component.GrantReasonDomainMismatch)
+	assertDecision(t, err, StageEmission, reducercontract.GrantReasonDomainMismatch)
 	err = g.check(StageEmission, producer, claimBinding{Domain: testDomain, ScopeKind: "account"}, refs, testNow)
-	assertDecision(t, err, StageEmission, component.GrantReasonScopeMismatch)
+	assertDecision(t, err, StageEmission, reducercontract.GrantReasonScopeMismatch)
 	err = g.check(StageEmission, producer, claimBinding{Domain: testDomain, ScopeKind: testScope}, refs, testNow.Add(48*time.Hour))
-	assertDecision(t, err, StageEmission, component.GrantReasonExpired)
+	assertDecision(t, err, StageEmission, reducercontract.GrantReasonExpired)
 }

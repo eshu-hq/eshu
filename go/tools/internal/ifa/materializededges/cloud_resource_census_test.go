@@ -131,7 +131,14 @@ func TestCloudResourcePredicateSoleCreatorCensus(t *testing.T) {
 	// maps an existing edge's type prefix to a provider label and creates
 	// nothing. Only the writer files may CONSTRUCT a type from the prefix;
 	// neither reader concatenates it onto a verb.
+	//
+	// The reducer extension host's runner.go lists "AWS_" in its credential
+	// scrub list. It only inspects environment variable names to strip AWS
+	// credentials from plugin processes and never builds a relationship type.
 	prefixLiteralReaders := map[string]map[string]struct{}{
+		"AWS_": {
+			"go/internal/reducer/extensionhost/runner.go": {},
+		},
 		"GCP_": {
 			"go/tools/internal/ifa/graphdump/gcp_project_scope_integrity.go": {},
 			"go/internal/reducer/workload/cross/repo/evidence_type.go":       {},

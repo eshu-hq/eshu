@@ -14,8 +14,8 @@ import (
 	"github.com/eshu-hq/eshu-sdk/reducer"
 	"github.com/eshu-hq/eshu-sdk/reducer/stream"
 	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/runtime/sandbox"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -180,17 +180,17 @@ func (h *Host) invoke(ctx context.Context, claim reducer.Claim, request []byte) 
 // and subjects included.
 func usedRefs(intents []reducer.Intent) []surfaceRef {
 	var refs []surfaceRef
-	label := func(name string) { refs = append(refs, surfaceRef{component.ReducerSurfaceLabel, name}) }
+	label := func(name string) { refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceLabel, name}) }
 	for _, in := range intents {
 		switch typed := in.(type) {
 		case reducer.NodeIntent:
 			label(typed.Label)
 		case reducer.EdgeIntent:
-			refs = append(refs, surfaceRef{component.ReducerSurfaceEdgeType, typed.RelType})
+			refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceEdgeType, typed.RelType})
 			label(typed.From.Label)
 			label(typed.To.Label)
 		case reducer.FindingIntent:
-			refs = append(refs, surfaceRef{component.ReducerSurfaceFindingKind, typed.Kind})
+			refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceFindingKind, typed.Kind})
 			label(typed.Subject.Label)
 		}
 	}

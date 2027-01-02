@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
 	"github.com/eshu-hq/eshu-sdk/reducer/stream"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 )
@@ -21,16 +21,16 @@ import (
 func TestGrantDeniedErrorNamesTheSurfaceOnlyWhenThereIsOne(t *testing.T) {
 	t.Parallel()
 	named := &GrantDeniedError{
-		Stage: StageEmission, Surface: component.ReducerSurfaceLabel, Name: "Workload",
-		Reason: component.GrantReasonRevoked,
+		Stage: StageEmission, Surface: reducercontract.ReducerSurfaceLabel, Name: "Workload",
+		Reason: reducercontract.GrantReasonRevoked,
 	}
 	want := fmt.Sprintf("reducer extension grant denied at %s gate: %s %q: %s",
-		StageEmission, component.ReducerSurfaceLabel, "Workload", component.GrantReasonRevoked)
+		StageEmission, reducercontract.ReducerSurfaceLabel, "Workload", reducercontract.GrantReasonRevoked)
 	if got := named.Error(); got != want {
 		t.Fatalf("named denial = %q, want %q", got, want)
 	}
-	bare := &GrantDeniedError{Stage: StageActivation, Reason: component.GrantReasonGrantsUnreadable}
-	want = fmt.Sprintf("reducer extension grant denied at %s gate: %s", StageActivation, component.GrantReasonGrantsUnreadable)
+	bare := &GrantDeniedError{Stage: StageActivation, Reason: reducercontract.GrantReasonGrantsUnreadable}
+	want = fmt.Sprintf("reducer extension grant denied at %s gate: %s", StageActivation, reducercontract.GrantReasonGrantsUnreadable)
 	if got := bare.Error(); got != want {
 		t.Fatalf("bare denial = %q, want %q", got, want)
 	}
@@ -53,7 +53,7 @@ func TestRetryableClassifiesEveryFailureClass(t *testing.T) {
 		{"plugin retryable", fmt.Errorf("run: %w", &PluginFailedError{State: reducer.StateRetryable}), true},
 		{"plugin terminal", fmt.Errorf("run: %w", &PluginFailedError{State: reducer.StateTerminal}), false},
 		{"protocol", fmt.Errorf("%w: %w", ErrProtocol, errBoom), false},
-		{"grant", &GrantDeniedError{Stage: StageEmission, Reason: component.GrantReasonRevoked}, false},
+		{"grant", &GrantDeniedError{Stage: StageEmission, Reason: reducercontract.GrantReasonRevoked}, false},
 		{"config", fmt.Errorf("%w: %w", ErrConfig, errBoom), false},
 		{"collision", ErrIntentCollision, false},
 		{"plain", errBoom, false},
@@ -99,7 +99,7 @@ func TestGateWithNoSurfacesStillDeniesAnUnreadableStore(t *testing.T) {
 	producer := producerIdent{ID: testProducer, Version: testVersion}
 	unreadable := grantGate{source: staticGrants{err: errBoom}}
 	err := unreadable.check(StageActivation, producer, claimBinding{}, nil, testNow)
-	assertDecision(t, err, StageActivation, component.GrantReasonGrantsUnreadable)
+	assertDecision(t, err, StageActivation, reducercontract.GrantReasonGrantsUnreadable)
 
 	readable := grantGate{source: staticGrants{}}
 	if err := readable.check(StageActivation, producer, claimBinding{}, nil, testNow); err != nil {

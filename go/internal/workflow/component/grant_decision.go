@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -30,30 +31,38 @@ const (
 )
 
 // GrantReason is the closed decision reason: GrantReasonGranted for an allow,
-// otherwise exactly one deny reason.
-type GrantReason string
+// otherwise exactly one deny reason. It aliases the Layer 0 contract type so
+// producer grants here and reducer grants in go/internal/reducer/extensionhost
+// share one vocabulary without the reducer importing this package.
+type GrantReason = reducercontract.GrantReason
 
-// The closed set of grant-decision reasons.
+// The closed set of grant-decision reasons. Everything except
+// GrantReasonSchemaNotCovered is defined by the Layer 0 reducer contract and
+// re-exported here unchanged.
 const (
 	// GrantReasonGranted marks an allow: a live grant covers the emission.
-	GrantReasonGranted GrantReason = "granted"
+	GrantReasonGranted = reducercontract.GrantReasonGranted
 	// GrantReasonNoMatchingGrant marks a deny with no grant naming this
 	// producer, version, and kind.
-	GrantReasonNoMatchingGrant GrantReason = "no_matching_grant"
+	GrantReasonNoMatchingGrant = reducercontract.GrantReasonNoMatchingGrant
 	// GrantReasonRevoked marks a deny where every matching grant is revoked.
-	GrantReasonRevoked GrantReason = "revoked"
+	GrantReasonRevoked = reducercontract.GrantReasonRevoked
 	// GrantReasonExpired marks a deny where every unrevoked matching grant is
 	// past its expiry.
-	GrantReasonExpired GrantReason = "expired"
+	GrantReasonExpired = reducercontract.GrantReasonExpired
 	// GrantReasonScopeMismatch marks a deny where a live grant exists but its
 	// scope is not one the manifest declares.
-	GrantReasonScopeMismatch GrantReason = "scope_mismatch"
+	GrantReasonScopeMismatch = reducercontract.GrantReasonScopeMismatch
 	// GrantReasonSchemaNotCovered marks a deny where a live in-scope grant
 	// exists but does not cover the emitted schema version.
 	GrantReasonSchemaNotCovered GrantReason = "schema_not_covered"
 	// GrantReasonGrantsUnreadable marks a fail-closed deny because the grant
 	// set could not be read.
-	GrantReasonGrantsUnreadable GrantReason = "grants_unreadable"
+	GrantReasonGrantsUnreadable = reducercontract.GrantReasonGrantsUnreadable
+	// GrantReasonDomainMismatch marks a reducer deny where a live grant names
+	// the producer, version, surface, and name, but for a different reducer
+	// domain.
+	GrantReasonDomainMismatch = reducercontract.GrantReasonDomainMismatch
 )
 
 // GrantDecision is one producer-grant allow or deny for a core-owned fact

@@ -9,8 +9,8 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/runtime/replay"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -28,6 +28,11 @@ const (
 	metricIntents        = "eshu_dp_reducer_extension_intents_total"
 	metricRunDuration    = "eshu_dp_reducer_extension_run_duration_seconds"
 )
+
+// runDurationBuckets are second-scale boundaries for one reducer extension
+// claim, from launch to final commit or refusal. The OTEL default set is sized
+// for milliseconds and cannot resolve sub-5-second claims.
+var runDurationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}
 
 // Closed run outcomes for the runs counter.
 const (
@@ -80,6 +85,7 @@ func newInstruments(meter metric.Meter) (instruments, error) {
 	}
 	in.duration, err = meter.Float64Histogram(metricRunDuration,
 		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(runDurationBuckets...),
 		metric.WithDescription("Wall time of one reducer extension claim from launch to final commit or refusal."))
 	return in, err
 }
@@ -129,7 +135,7 @@ func (i instruments) recordDecision(ctx context.Context, d Decision) {
 	))
 }
 
-func surfaceKind(s component.ReducerSurface) string {
+func surfaceKind(s reducercontract.ReducerSurface) string {
 	if s.Valid() {
 		return string(s)
 	}

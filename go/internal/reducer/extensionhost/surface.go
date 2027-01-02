@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // SurfaceClass says who owns a graph surface name.
@@ -54,19 +54,19 @@ func ProducerPrefix(producerID string) (string, error) {
 //
 // Core is decided first, so a registered name is never namespaced even if it
 // happens to carry the prefix.
-func ClassifySurface(producerID string, surface component.ReducerSurface, name string) SurfaceClass {
+func ClassifySurface(producerID string, surface reducercontract.ReducerSurface, name string) SurfaceClass {
 	switch surface {
-	case component.ReducerSurfaceLabel:
+	case reducercontract.ReducerSurfaceLabel:
 		if graph.IsRegisteredLabel(name) {
 			return SurfaceCore
 		}
 		return classifyPrefixed(producerID, name)
-	case component.ReducerSurfaceEdgeType:
+	case reducercontract.ReducerSurfaceEdgeType:
 		if edgetype.IsRegistered(name) {
 			return SurfaceCore
 		}
 		return classifyPrefixed(producerID, name)
-	case component.ReducerSurfaceFindingKind:
+	case reducercontract.ReducerSurfaceFindingKind:
 		if name != "" && !strings.Contains(name, ".") {
 			return SurfaceCore
 		}

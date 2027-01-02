@@ -17,8 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 func happySpec() helperSpec {
@@ -72,29 +72,29 @@ func TestHostRunWriterFailureIsRetryableAndNeverSuccess(t *testing.T) {
 }
 
 func TestHostRunGrantMatrixAtActivationAndEmission(t *testing.T) {
-	expired := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	expired := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	expired.ExpiresAt = testNow.Add(-time.Hour)
-	revoked := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	revoked := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	revoked.Revoked = true
-	wrongDomain := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	wrongDomain := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	wrongDomain.Domain = "other_domain"
-	wrongScope := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	wrongScope := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	wrongScope.Scope = "account"
-	edge := liveGrant(component.ReducerSurfaceEdgeType, "DEPENDS_ON")
+	edge := liveGrant(reducercontract.ReducerSurfaceEdgeType, "DEPENDS_ON")
 
 	tests := []struct {
 		name    string
 		grants  GrantSource
 		stage   Stage
-		reason  component.GrantReason
+		reason  reducercontract.GrantReason
 		atBuild bool
 	}{
-		{"expired", staticGrants{grants: []component.ReducerGrant{expired, edge}}, StageActivation, component.GrantReasonExpired, true},
-		{"revoked", staticGrants{grants: []component.ReducerGrant{revoked, edge}}, StageActivation, component.GrantReasonRevoked, true},
-		{"missing", staticGrants{}, StageActivation, component.GrantReasonNoMatchingGrant, true},
-		{"unreadable", staticGrants{err: errBoom}, StageActivation, component.GrantReasonGrantsUnreadable, true},
-		{"wrong domain", staticGrants{grants: []component.ReducerGrant{wrongDomain, edge}}, StageActivation, component.GrantReasonDomainMismatch, false},
-		{"wrong scope", staticGrants{grants: []component.ReducerGrant{wrongScope, edge}}, StageActivation, component.GrantReasonScopeMismatch, false},
+		{"expired", staticGrants{grants: []reducercontract.ReducerGrant{expired, edge}}, StageActivation, reducercontract.GrantReasonExpired, true},
+		{"revoked", staticGrants{grants: []reducercontract.ReducerGrant{revoked, edge}}, StageActivation, reducercontract.GrantReasonRevoked, true},
+		{"missing", staticGrants{}, StageActivation, reducercontract.GrantReasonNoMatchingGrant, true},
+		{"unreadable", staticGrants{err: errBoom}, StageActivation, reducercontract.GrantReasonGrantsUnreadable, true},
+		{"wrong domain", staticGrants{grants: []reducercontract.ReducerGrant{wrongDomain, edge}}, StageActivation, reducercontract.GrantReasonDomainMismatch, false},
+		{"wrong scope", staticGrants{grants: []reducercontract.ReducerGrant{wrongScope, edge}}, StageActivation, reducercontract.GrantReasonScopeMismatch, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,9 +123,9 @@ func TestHostRunGrantMatrixAtActivationAndEmission(t *testing.T) {
 func TestHostEmissionGateRereadsGrantsAfterTheStream(t *testing.T) {
 	rec := &recorder{}
 	now := testNow
-	grant := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	grant := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	grant.ExpiresAt = testNow.Add(10 * time.Second)
-	edge := liveGrant(component.ReducerSurfaceEdgeType, "DEPENDS_ON")
+	edge := liveGrant(reducercontract.ReducerSurfaceEdgeType, "DEPENDS_ON")
 	s := hostManifest()
 	runner := runnerFunc(func(ctx context.Context, req []byte, stdout, stderr io.Writer) error {
 		// The plugin "takes" 30s: the grant lapses between activation and emission.
@@ -134,36 +134,36 @@ func TestHostEmissionGateRereadsGrantsAfterTheStream(t *testing.T) {
 	})
 	host, err := NewHost(Config{
 		Manifest: testManifest(testProducer, s.labels, s.edges, s.findings), Runner: runner,
-		Grants: staticGrants{grants: []component.ReducerGrant{grant, edge}}, Nodes: rec, Edges: rec,
+		Grants: staticGrants{grants: []reducercontract.ReducerGrant{grant, edge}}, Nodes: rec, Edges: rec,
 		Clock: clock.NowFunc(func() time.Time { return now }),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = host.Run(context.Background(), testInput())
-	assertDecision(t, err, StageEmission, component.GrantReasonExpired)
+	assertDecision(t, err, StageEmission, reducercontract.GrantReasonExpired)
 	assertNoWrites(t, rec)
 }
 
 func TestHostEmissionGateDeniesWhenTheGrantChangesDuringTheRun(t *testing.T) {
-	revoked := liveGrant(component.ReducerSurfaceLabel, "Workload")
+	revoked := liveGrant(reducercontract.ReducerSurfaceLabel, "Workload")
 	revoked.Revoked = true
-	edge := liveGrant(component.ReducerSurfaceEdgeType, "DEPENDS_ON")
+	edge := liveGrant(reducercontract.ReducerSurfaceEdgeType, "DEPENDS_ON")
 	tests := []struct {
 		name     string
 		manifest testManifestSurfaces
 		spec     helperSpec
 		after    staticGrants
-		reason   component.GrantReason
+		reason   reducercontract.GrantReason
 	}{
-		{"revoked after launch", hostManifest(), happySpec(), staticGrants{grants: []component.ReducerGrant{revoked, edge}}, component.GrantReasonRevoked},
-		{"store unreadable after launch", hostManifest(), happySpec(), staticGrants{err: errBoom}, component.GrantReasonGrantsUnreadable},
+		{"revoked after launch", hostManifest(), happySpec(), staticGrants{grants: []reducercontract.ReducerGrant{revoked, edge}}, reducercontract.GrantReasonRevoked},
+		{"store unreadable after launch", hostManifest(), happySpec(), staticGrants{err: errBoom}, reducercontract.GrantReasonGrantsUnreadable},
 		{
 			"store unreadable after launch, namespaced-only manifest",
 			testManifestSurfaces{labels: []string{"dev_acme_widgets_Widget"}},
 			helperSpec{Nodes: []reducer.NodeIntent{namespacedNode("n3", "w")}},
 			staticGrants{err: errBoom},
-			component.GrantReasonGrantsUnreadable,
+			reducercontract.GrantReasonGrantsUnreadable,
 		},
 	}
 	for _, tt := range tests {

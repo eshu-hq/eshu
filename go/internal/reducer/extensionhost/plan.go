@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // planConfig carries the host-owned facts the plan stamps on every write. None
@@ -131,7 +131,7 @@ func buildPlan(cfg planConfig, intents []reducer.Intent) (*writePlan, error) {
 	return b.out, nil
 }
 
-func (b *planBuilder) classify(surface component.ReducerSurface, name string) (SurfaceClass, error) {
+func (b *planBuilder) classify(surface reducercontract.ReducerSurface, name string) (SurfaceClass, error) {
 	class := ClassifySurface(b.cfg.Producer.ID, surface, name)
 	if class == SurfaceDenied {
 		return class, fmt.Errorf("%w: %s %q is neither core nor under the producer namespace", ErrAdmission, surface, name)
@@ -165,7 +165,7 @@ func identityKey(label string, identity map[string]string) string {
 }
 
 func (b *planBuilder) node(in reducer.NodeIntent) error {
-	class, err := b.classify(component.ReducerSurfaceLabel, in.Label)
+	class, err := b.classify(reducercontract.ReducerSurfaceLabel, in.Label)
 	if err != nil {
 		return err
 	}
@@ -228,15 +228,15 @@ func (b *planBuilder) node(in reducer.NodeIntent) error {
 }
 
 func (b *planBuilder) edge(in reducer.EdgeIntent) error {
-	relClass, err := b.classify(component.ReducerSurfaceEdgeType, in.RelType)
+	relClass, err := b.classify(reducercontract.ReducerSurfaceEdgeType, in.RelType)
 	if err != nil {
 		return err
 	}
-	fromClass, err := b.classify(component.ReducerSurfaceLabel, in.From.Label)
+	fromClass, err := b.classify(reducercontract.ReducerSurfaceLabel, in.From.Label)
 	if err != nil {
 		return err
 	}
-	toClass, err := b.classify(component.ReducerSurfaceLabel, in.To.Label)
+	toClass, err := b.classify(reducercontract.ReducerSurfaceLabel, in.To.Label)
 	if err != nil {
 		return err
 	}
@@ -331,11 +331,11 @@ func (b *planBuilder) edgeRetract(in reducer.EdgeIntent, fromKeys, toKeys []stri
 // finding admits a finding. Findings have no writer yet, so an admitted
 // finding is counted and dropped from the write plan.
 func (b *planBuilder) finding(in reducer.FindingIntent) error {
-	class, err := b.classify(component.ReducerSurfaceFindingKind, in.Kind)
+	class, err := b.classify(reducercontract.ReducerSurfaceFindingKind, in.Kind)
 	if err != nil {
 		return err
 	}
-	if _, err := b.classify(component.ReducerSurfaceLabel, in.Subject.Label); err != nil {
+	if _, err := b.classify(reducercontract.ReducerSurfaceLabel, in.Subject.Label); err != nil {
 		return err
 	}
 	b.unrouted(reducer.IntentFinding, class)

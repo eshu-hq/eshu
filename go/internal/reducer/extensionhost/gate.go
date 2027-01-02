@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 
 	"github.com/eshu-hq/eshu-sdk/reducer/conformance"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 // Stage names one of the three gates a reducer plugin passes.
@@ -33,16 +33,16 @@ const (
 
 const (
 	// ReasonNamespaced marks an allow for a surface under the producer prefix.
-	ReasonNamespaced component.GrantReason = "namespaced"
+	ReasonNamespaced reducercontract.GrantReason = "namespaced"
 	// ReasonNotNamespaced marks a deny for a name that is neither core nor
 	// under the producer prefix.
-	ReasonNotNamespaced component.GrantReason = "not_namespaced"
+	ReasonNotNamespaced reducercontract.GrantReason = "not_namespaced"
 )
 
 // GrantSource reads the durable reducer grants. component.Registry satisfies
 // it. A read error denies the whole run, namespaced surfaces included.
 type GrantSource interface {
-	ReducerGrants() ([]component.ReducerGrant, error)
+	ReducerGrants() ([]reducercontract.ReducerGrant, error)
 }
 
 // Decision is one gate outcome for one surface, offered to a DecisionObserver
@@ -50,18 +50,18 @@ type GrantSource interface {
 // metrics must never label by it.
 type Decision struct {
 	Stage   Stage
-	Surface component.ReducerSurface
+	Surface reducercontract.ReducerSurface
 	Class   SurfaceClass
 	Name    string
 	Allowed bool
-	Reason  component.GrantReason
+	Reason  reducercontract.GrantReason
 }
 
 // DecisionObserver receives every gate decision.
 type DecisionObserver func(Decision)
 
 type surfaceRef struct {
-	Surface component.ReducerSurface
+	Surface reducercontract.ReducerSurface
 	Name    string
 }
 
@@ -97,17 +97,17 @@ func (g grantGate) check(stage Stage, producer producerIdent, claim claimBinding
 		decision := Decision{Stage: stage, Surface: ref.Surface, Class: class, Name: ref.Name}
 		switch {
 		case readErr != nil:
-			decision.Reason = component.GrantReasonGrantsUnreadable
+			decision.Reason = reducercontract.GrantReasonGrantsUnreadable
 		case class == SurfaceDenied:
 			decision.Reason = ReasonNotNamespaced
 		case class == SurfaceNamespaced:
 			decision.Reason, decision.Allowed = ReasonNamespaced, true
 		default:
-			decision.Reason = component.ClassifyReducerSurface(grants, component.ReducerSurfaceQuery{
+			decision.Reason = reducercontract.ClassifyReducerSurface(grants, reducercontract.ReducerSurfaceQuery{
 				ProducerID: producer.ID, Version: producer.Version, Surface: ref.Surface, Name: ref.Name,
 				Domain: claim.Domain, Scope: claim.ScopeKind, AnyDomainScope: claim.anyDomainScope(),
 			}, now)
-			decision.Allowed = decision.Reason == component.GrantReasonGranted
+			decision.Allowed = decision.Reason == reducercontract.GrantReasonGranted
 		}
 		if g.observer != nil {
 			g.observer(decision)
@@ -117,12 +117,12 @@ func (g grantGate) check(stage Stage, producer producerIdent, claim claimBinding
 		}
 	}
 	if len(refs) == 0 && readErr != nil {
-		return &GrantDeniedError{Stage: stage, Reason: component.GrantReasonGrantsUnreadable}
+		return &GrantDeniedError{Stage: stage, Reason: reducercontract.GrantReasonGrantsUnreadable}
 	}
 	return first
 }
 
-func (g grantGate) readGrants() ([]component.ReducerGrant, error) {
+func (g grantGate) readGrants() ([]reducercontract.ReducerGrant, error) {
 	if g.source == nil {
 		return nil, errors.New("grant source is not configured")
 	}
@@ -145,13 +145,13 @@ func dedupeRefs(refs []surfaceRef) []surfaceRef {
 func manifestRefs(m conformance.Manifest) []surfaceRef {
 	var refs []surfaceRef
 	for _, name := range m.Spec.Graph.Labels {
-		refs = append(refs, surfaceRef{component.ReducerSurfaceLabel, name})
+		refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceLabel, name})
 	}
 	for _, name := range m.Spec.Graph.EdgeTypes {
-		refs = append(refs, surfaceRef{component.ReducerSurfaceEdgeType, name})
+		refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceEdgeType, name})
 	}
 	for _, name := range m.Spec.Graph.FindingKinds {
-		refs = append(refs, surfaceRef{component.ReducerSurfaceFindingKind, name})
+		refs = append(refs, surfaceRef{reducercontract.ReducerSurfaceFindingKind, name})
 	}
 	return refs
 }

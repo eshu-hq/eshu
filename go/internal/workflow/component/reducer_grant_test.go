@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 func liveReducerGrant() ReducerGrant {
@@ -34,119 +36,34 @@ func queryFor(g ReducerGrant) ReducerSurfaceQuery {
 	}
 }
 
-func TestClassifyReducerSurfaceGrantsALiveMatchingGrant(t *testing.T) {
+// TestComponentReasonsAliasContractReasons pins that the registry's reason
+// vocabulary is the Layer 0 contract's, so reducer and producer decisions
+// compare equal across the package boundary.
+func TestComponentReasonsAliasContractReasons(t *testing.T) {
 	t.Parallel()
 
+	// Passing the component constants where the contract type is required
+	// compiles only while the two vocabularies are the same type.
+	asContract := func(r reducercontract.GrantReason) reducercontract.GrantReason { return r }
+	if asContract(GrantReasonDomainMismatch) != reducercontract.GrantReasonDomainMismatch {
+		t.Fatalf("GrantReasonDomainMismatch = %q, want contract value", GrantReasonDomainMismatch)
+	}
 	grant := liveReducerGrant()
 	now := time.Now()
 	if got := ClassifyReducerSurface([]ReducerGrant{grant}, queryFor(grant), now); got != GrantReasonGranted {
 		t.Fatalf("ClassifyReducerSurface() = %q, want granted", got)
 	}
+	other := queryFor(grant)
+	other.Domain = "other_domain"
+	if got := ClassifyReducerSurface([]ReducerGrant{grant}, other, now); got != GrantReasonDomainMismatch {
+		t.Fatalf("ClassifyReducerSurface() = %q, want domain_mismatch", got)
+	}
 	if !AuthorizesReducerSurface([]ReducerGrant{grant}, queryFor(grant), now) {
 		t.Fatal("AuthorizesReducerSurface() = false, want true")
 	}
-}
-
-func TestClassifyReducerSurfaceVersionSpellingsShareIdentity(t *testing.T) {
-	t.Parallel()
-
-	grant := liveReducerGrant()
-	grant.Version = "v0.1.0"
-	query := queryFor(grant)
-	query.Version = "0.1.0"
-	if got := ClassifyReducerSurface([]ReducerGrant{grant}, query, time.Now()); got != GrantReasonGranted {
-		t.Fatalf("v-prefixed grant vs bare query = %q, want granted", got)
-	}
-}
-
-// TestClassifyReducerSurfaceDeniesEveryMismatch proves each grant field is
-// load-bearing: one deviation from a live matching grant denies with a single
-// closed reason, and nothing grants by default.
-func TestClassifyReducerSurfaceDeniesEveryMismatch(t *testing.T) {
-	t.Parallel()
-
-	now := time.Now()
-	cases := []struct {
-		name   string
-		grant  func(*ReducerGrant)
-		query  func(*ReducerSurfaceQuery)
-		reason GrantReason
-	}{
-		{name: "no grants at all", grant: func(g *ReducerGrant) { g.Name = "Other" }, reason: GrantReasonNoMatchingGrant},
-		{name: "different producer", grant: func(g *ReducerGrant) { g.ProducerID = "dev.example.other" }, reason: GrantReasonNoMatchingGrant},
-		{name: "different version", grant: func(g *ReducerGrant) { g.Version = "0.2.0" }, reason: GrantReasonNoMatchingGrant},
-		{name: "different surface", grant: func(g *ReducerGrant) { g.Surface = ReducerSurfaceEdgeType }, reason: GrantReasonNoMatchingGrant},
-		{name: "revoked", grant: func(g *ReducerGrant) { g.Revoked = true }, reason: GrantReasonRevoked},
-		{name: "expired", grant: func(g *ReducerGrant) { g.ExpiresAt = now.Add(-time.Second) }, reason: GrantReasonExpired},
-		{name: "zero expiry", grant: func(g *ReducerGrant) { g.ExpiresAt = time.Time{} }, reason: GrantReasonExpired},
-		{name: "expires exactly now", grant: func(g *ReducerGrant) { g.ExpiresAt = now }, reason: GrantReasonExpired},
-		{name: "wrong domain", grant: func(g *ReducerGrant) { g.Domain = "other_domain" }, reason: GrantReasonDomainMismatch},
-		{name: "wrong scope", grant: func(g *ReducerGrant) { g.Scope = "account" }, reason: GrantReasonScopeMismatch},
-		{name: "empty scope never matches", grant: func(g *ReducerGrant) { g.Scope = "" }, query: func(q *ReducerSurfaceQuery) { q.Scope = "" }, reason: GrantReasonScopeMismatch},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			grant := liveReducerGrant()
-			query := queryFor(grant)
-			tc.grant(&grant)
-			if tc.query != nil {
-				tc.query(&query)
-			}
-			got := ClassifyReducerSurface([]ReducerGrant{grant}, query, now)
-			if got != tc.reason {
-				t.Fatalf("ClassifyReducerSurface() = %q, want %q", got, tc.reason)
-			}
-			if AuthorizesReducerSurface([]ReducerGrant{grant}, query, now) {
-				t.Fatal("AuthorizesReducerSurface() = true, want false")
-			}
-		})
-	}
-	if got := ClassifyReducerSurface(nil, queryFor(liveReducerGrant()), now); got != GrantReasonNoMatchingGrant {
-		t.Fatalf("nil grants = %q, want no_matching_grant", got)
-	}
-}
-
-// TestClassifyReducerSurfaceAnyDomainScopeIgnoresDomainAndScopeOnly proves the
-// install-time query ignores domain and scope but keeps every other gate: a
-// revoked or expired grant still denies, and a live one for another domain
-// satisfies it.
-func TestClassifyReducerSurfaceAnyDomainScopeIgnoresDomainAndScopeOnly(t *testing.T) {
-	t.Parallel()
-
-	now := time.Now()
-	grant := liveReducerGrant()
-	grant.Domain = "some_other_domain"
-	grant.Scope = "account"
-	query := queryFor(liveReducerGrant())
-	query.AnyDomainScope = true
-	if got := ClassifyReducerSurface([]ReducerGrant{grant}, query, now); got != GrantReasonGranted {
-		t.Fatalf("live grant for another domain/scope = %q, want granted", got)
-	}
-	grant.Revoked = true
-	if got := ClassifyReducerSurface([]ReducerGrant{grant}, query, now); got != GrantReasonRevoked {
-		t.Fatalf("revoked grant = %q, want revoked", got)
-	}
-	grant.Revoked = false
-	grant.ExpiresAt = now.Add(-time.Minute)
-	if got := ClassifyReducerSurface([]ReducerGrant{grant}, query, now); got != GrantReasonExpired {
-		t.Fatalf("expired grant = %q, want expired", got)
-	}
-	grant.ExpiresAt = now.Add(time.Hour)
-	grant.Name = "Other"
-	if got := ClassifyReducerSurface([]ReducerGrant{grant}, query, now); got != GrantReasonNoMatchingGrant {
-		t.Fatalf("grant for another name = %q, want no_matching_grant", got)
-	}
-}
-
-func TestClassifyReducerSurfaceAnyLiveGrantWinsOverRevokedTwin(t *testing.T) {
-	t.Parallel()
-
-	live := liveReducerGrant()
-	revoked := liveReducerGrant()
-	revoked.Revoked = true
-	if got := ClassifyReducerSurface([]ReducerGrant{revoked, live}, queryFor(live), time.Now()); got != GrantReasonGranted {
-		t.Fatalf("revoked twin beside a live grant = %q, want granted", got)
+	if NormalizeGrantVersion("0.1.0") != reducercontract.NormalizeGrantVersion("0.1.0") ||
+		normalizeSemver(" 0.1.0 ") != reducercontract.NormalizeGrantVersion(" 0.1.0 ") {
+		t.Fatal("component and contract version normalization diverged")
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
 	"github.com/eshu-hq/eshu-sdk/reducer/conformance"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 const (
@@ -44,11 +44,11 @@ func testManifest(id string, labels, edges, kinds []string) conformance.Manifest
 
 // staticGrants is an in-memory GrantSource.
 type staticGrants struct {
-	grants []component.ReducerGrant
+	grants []reducercontract.ReducerGrant
 	err    error
 }
 
-func (s staticGrants) ReducerGrants() ([]component.ReducerGrant, error) { return s.grants, s.err }
+func (s staticGrants) ReducerGrants() ([]reducercontract.ReducerGrant, error) { return s.grants, s.err }
 
 // flippingGrants is a GrantSource a test changes while a plugin runs.
 type flippingGrants struct {
@@ -56,7 +56,7 @@ type flippingGrants struct {
 	staticGrants
 }
 
-func (f *flippingGrants) ReducerGrants() ([]component.ReducerGrant, error) {
+func (f *flippingGrants) ReducerGrants() ([]reducercontract.ReducerGrant, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.staticGrants.ReducerGrants()
@@ -69,8 +69,8 @@ func (f *flippingGrants) set(s staticGrants) {
 }
 
 // liveGrant issues a live grant for the test producer.
-func liveGrant(surface component.ReducerSurface, name string) component.ReducerGrant {
-	return component.ReducerGrant{
+func liveGrant(surface reducercontract.ReducerSurface, name string) reducercontract.ReducerGrant {
+	return reducercontract.ReducerGrant{
 		ProducerID: testProducer, Version: testVersion, Surface: surface, Name: name,
 		Domain: testDomain, Scope: testScope, ExpiresAt: testNow.Add(24 * time.Hour),
 	}

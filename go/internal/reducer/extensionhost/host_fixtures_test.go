@@ -14,8 +14,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
-	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -69,9 +69,9 @@ func (r *recorder) names() []string {
 }
 
 func allGrants() staticGrants {
-	return staticGrants{grants: []component.ReducerGrant{
-		liveGrant(component.ReducerSurfaceLabel, "Workload"),
-		liveGrant(component.ReducerSurfaceEdgeType, "DEPENDS_ON"),
+	return staticGrants{grants: []reducercontract.ReducerGrant{
+		liveGrant(reducercontract.ReducerSurfaceLabel, "Workload"),
+		liveGrant(reducercontract.ReducerSurfaceEdgeType, "DEPENDS_ON"),
 	}}
 }
 

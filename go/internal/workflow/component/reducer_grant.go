@@ -6,96 +6,51 @@ package component
 import (
 	"strings"
 	"time"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 )
 
 // ReducerSurface names the kind of graph surface a ReducerGrant authorizes. The
-// set is closed and matches the three surfaces a reducer-sdk/v1alpha1 intent can
-// touch.
-type ReducerSurface string
+// type and the grant classifier are defined by the Layer 0 reducer contract so
+// go/internal/reducer/extensionhost can evaluate grants without importing
+// workflow state; this package owns only their durable registry persistence.
+type ReducerSurface = reducercontract.ReducerSurface
 
 // The closed set of reducer grant surfaces.
 const (
 	// ReducerSurfaceLabel authorizes a node label (node intents and edge
 	// endpoints).
-	ReducerSurfaceLabel ReducerSurface = "label"
+	ReducerSurfaceLabel = reducercontract.ReducerSurfaceLabel
 	// ReducerSurfaceEdgeType authorizes a relationship type.
-	ReducerSurfaceEdgeType ReducerSurface = "edge_type"
+	ReducerSurfaceEdgeType = reducercontract.ReducerSurfaceEdgeType
 	// ReducerSurfaceFindingKind authorizes a finding kind.
-	ReducerSurfaceFindingKind ReducerSurface = "finding_kind"
+	ReducerSurfaceFindingKind = reducercontract.ReducerSurfaceFindingKind
 )
 
-// Valid reports whether the surface is one of the closed set.
-func (s ReducerSurface) Valid() bool {
-	switch s {
-	case ReducerSurfaceLabel, ReducerSurfaceEdgeType, ReducerSurfaceFindingKind:
-		return true
-	default:
-		return false
-	}
-}
-
-// GrantReasonDomainMismatch marks a reducer deny where a live grant names the
-// producer, version, surface, and name, but for a different reducer domain.
-const GrantReasonDomainMismatch GrantReason = "domain_mismatch"
-
 // ReducerGrant is the core-issued authorization for an out-of-process reducer
-// plugin to write one core-owned graph surface. Delegation never transfers
-// canonical ownership: the grant names who may write, which label, edge type,
-// or finding kind, for which reducer domain, and for claims over which scope
-// kind. Anything outside the grant fails closed at install, activation, and
-// emission.
-//
-// Versions compare in normalized form (see NormalizeGrantVersion), exactly like
-// ProducerGrant, so "v0.1.0" and "0.1.0" name the same grant.
-type ReducerGrant struct {
-	// ProducerID is the manifest metadata.id of the granted component.
-	ProducerID string `json:"producer_id"`
-	// Version pins the granted manifest metadata.version.
-	Version string `json:"version"`
-	// Surface is the kind of graph surface the grant covers.
-	Surface ReducerSurface `json:"surface"`
-	// Name is the label, edge type, or finding kind the grant covers.
-	Name string `json:"name"`
-	// Domain is the reducer domain the grant is valid for.
-	Domain string `json:"domain"`
-	// Scope is the claim scope kind the grant is valid for. Empty never
-	// matches.
-	Scope string `json:"scope"`
-	// ExpiresAt bounds the grant lifetime. Zero means already expired.
-	ExpiresAt time.Time `json:"expires_at"`
-	// Revoked marks a withdrawn grant. Revoked grants never match. The key is
-	// always present so live grants report an explicit false.
-	Revoked bool `json:"revoked"`
+// plugin to write one core-owned graph surface. See the contract type for the
+// field semantics; the registry persists it in reducer_grants.
+type ReducerGrant = reducercontract.ReducerGrant
+
+// ReducerSurfaceQuery names one surface a reducer claim wants to write.
+type ReducerSurfaceQuery = reducercontract.ReducerSurfaceQuery
+
+// AuthorizesReducerSurface reports whether the grants authorize the query at
+// now. It forwards to the Layer 0 contract classifier.
+func AuthorizesReducerSurface(grants []ReducerGrant, query ReducerSurfaceQuery, now time.Time) bool {
+	return reducercontract.AuthorizesReducerSurface(grants, query, now)
 }
 
-// ReducerSurfaceQuery names one surface a reducer claim wants to write. It is
-// the unit both the activation and emission gates ask the grants about.
-type ReducerSurfaceQuery struct {
-	ProducerID string
-	Version    string
-	Surface    ReducerSurface
-	Name       string
-	Domain     string
-	// Scope is the claim's scope kind.
-	Scope string
-	// AnyDomainScope ignores Domain and Scope. Install and activation ask
-	// "could this component ever write this surface"; only a claim knows its
-	// domain and scope kind, so claim-time gates leave it false.
-	AnyDomainScope bool
+// ClassifyReducerSurface returns GrantReasonGranted when a live grant covers the
+// query, else the single deny reason. It forwards to the Layer 0 contract
+// classifier.
+func ClassifyReducerSurface(grants []ReducerGrant, query ReducerSurfaceQuery, now time.Time) GrantReason {
+	return reducercontract.ClassifyReducerSurface(grants, query, now)
 }
 
-// sameGrant reports whether two grants share the storage key: producer,
-// normalized version, surface, name, domain, and scope.
-func (g ReducerGrant) sameGrant(other ReducerGrant) bool {
-	return g.ProducerID == other.ProducerID &&
-		normalizeSemver(g.Version) == normalizeSemver(other.Version) &&
-		g.Surface == other.Surface &&
-		g.Name == other.Name &&
-		g.Domain == other.Domain &&
-		g.Scope == other.Scope
-}
-
-func (g ReducerGrant) validate() error {
+// validateReducerGrant rejects a grant with a blank identity field or a
+// surface outside the closed set.
+func validateReducerGrant(g ReducerGrant) error {
 	for field, value := range map[string]string{
 		"producer_id": g.ProducerID,
 		"version":     g.Version,
@@ -118,7 +73,7 @@ func (g ReducerGrant) validate() error {
 // stored grant so rotation and revocation converge on one record per key. A
 // malformed grant is rejected before any write.
 func (r Registry) RecordReducerGrant(grant ReducerGrant) error {
-	if err := grant.validate(); err != nil {
+	if err := validateReducerGrant(grant); err != nil {
 		return err
 	}
 	state, err := r.load()
@@ -127,7 +82,7 @@ func (r Registry) RecordReducerGrant(grant ReducerGrant) error {
 	}
 	replaced := false
 	for i, existing := range state.ReducerGrants {
-		if existing.sameGrant(grant) {
+		if existing.SameKey(grant) {
 			state.ReducerGrants[i] = grant
 			replaced = true
 		}
@@ -151,7 +106,7 @@ func (r Registry) RevokeReducerGrant(producerID, version string, surface Reducer
 	}
 	revoked := false
 	for i, existing := range state.ReducerGrants {
-		if existing.sameGrant(key) {
+		if existing.SameKey(key) {
 			state.ReducerGrants[i].Revoked = true
 			revoked = true
 		}
@@ -172,60 +127,4 @@ func (r Registry) ReducerGrants() ([]ReducerGrant, error) {
 		return nil, err
 	}
 	return append([]ReducerGrant(nil), state.ReducerGrants...), nil
-}
-
-// AuthorizesReducerSurface reports whether the grants authorize the query at
-// now: a live grant naming the producer, version, surface, name, domain, and
-// claim scope kind, neither revoked nor expired. Anything else fails closed.
-func AuthorizesReducerSurface(grants []ReducerGrant, query ReducerSurfaceQuery, now time.Time) bool {
-	return ClassifyReducerSurface(grants, query, now) == GrantReasonGranted
-}
-
-// ClassifyReducerSurface returns GrantReasonGranted when a live grant covers the
-// query, else the single deny reason naming the furthest gate a matching grant
-// cleared: no grant for the producer, version, surface, and name; every match
-// revoked; every unrevoked match expired; a live match for another domain; or a
-// live match for another scope kind. Empty scopes never match.
-func ClassifyReducerSurface(grants []ReducerGrant, query ReducerSurfaceQuery, now time.Time) GrantReason {
-	version := normalizeSemver(query.Version)
-	var matched, unrevoked, live, inDomain bool
-	for _, grant := range grants {
-		if grant.ProducerID != query.ProducerID ||
-			normalizeSemver(grant.Version) != version ||
-			grant.Surface != query.Surface ||
-			grant.Name != query.Name {
-			continue
-		}
-		matched = true
-		if grant.Revoked {
-			continue
-		}
-		unrevoked = true
-		if !now.Before(grant.ExpiresAt) {
-			continue
-		}
-		live = true
-		if query.AnyDomainScope {
-			return GrantReasonGranted
-		}
-		if grant.Domain != query.Domain {
-			continue
-		}
-		inDomain = true
-		if strings.TrimSpace(grant.Scope) != "" && grant.Scope == query.Scope {
-			return GrantReasonGranted
-		}
-	}
-	switch {
-	case !matched:
-		return GrantReasonNoMatchingGrant
-	case !unrevoked:
-		return GrantReasonRevoked
-	case !live:
-		return GrantReasonExpired
-	case !inDomain:
-		return GrantReasonDomainMismatch
-	default:
-		return GrantReasonScopeMismatch
-	}
 }
