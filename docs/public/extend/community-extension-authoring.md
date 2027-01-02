@@ -350,10 +350,13 @@ Use this checklist when triaging an extension PR.
 - Review compromised-publisher behavior: publisher and component revocation
   override allowlists, installed state, enabled instances, index membership,
   and prior successful verification.
-- Review schema-collision behavior: core-owned fact kinds and non-namespaced
-  fact kinds on non-first-party entries, incompatible schema-version majors,
-  undeclared emitted facts, and duplicate fact-kind ownership (outside distinct
-  `eshu-hq` first-party entries) fail before publication or hosted activation.
+- Review schema-collision behavior: in the offline index verifier, core-owned
+  and non-namespaced fact kinds on non-first-party entries, incompatible
+  schema-version majors, undeclared emitted facts, and duplicate fact-kind
+  ownership (outside distinct `eshu-hq` first-party entries) fail before
+  publication; at install and hosted activation time, non-core namespaced kinds
+  still require a single owner and sharing a core-owned kind requires live
+  producer grants with matching schema-version major sets.
 - Confirm hosted enablement is reviewed separately from local experimental
   install, including egress, resource limits, credential references, isolation
   profile, tenant scope, and revocation response.
