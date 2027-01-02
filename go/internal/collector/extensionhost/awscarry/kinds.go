@@ -62,6 +62,10 @@ const (
 	// in, so a row can only be carried when attributes.claim_regions proves
 	// the failing loader was the sole loader in the claim.
 	exclusionTrustedAdvisorRegion = "payload region is the flagged resource's region or null, never the loader region"
+	// exclusionCanonicalCloudMirror covers canonical cloud/v1 dual-emitted
+	// mirror kinds whose payload schemas make region optional and whose
+	// provider-specific aws_* counterparts are carried independently (#13821).
+	exclusionCanonicalCloudMirror = "canonical cloud/v1 dual-emitted mirrors make region optional and duplicate provider-specific aws_* kinds carried independently"
 )
 
 // kindRule classifies one fact kind:
@@ -105,6 +109,11 @@ var kindRules = map[string]kindRule{
 	cloud.SSMHostApplicationFactKind:           {exclusion: exclusionSSMHostSupersession},
 	cloud.SSMHostPlatformFactKind:              {exclusion: exclusionSSMHostSupersession},
 	cloud.AWSTagObservationFactKind:            {exclusion: exclusionNoSchema},
+	cloud.ResourceFactKind:                     {exclusion: exclusionCanonicalCloudMirror},
+	cloud.RelationshipFactKind:                 {exclusion: exclusionCanonicalCloudMirror},
+	cloud.DNSRecordFactKind:                    {exclusion: exclusionCanonicalCloudMirror},
+	cloud.TagObservationFactKind:               {exclusion: exclusionCanonicalCloudMirror},
+	cloud.WarningFactKind:                      {exclusion: exclusionWarning},
 	cloud.TrustedAdvisorCheckFactKind:          {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
 	cloud.TrustedAdvisorResourceFactKind:       {soleLoaderService: ServiceTrustedAdvisor, exclusion: exclusionTrustedAdvisorRegion},
 }

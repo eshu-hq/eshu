@@ -816,7 +816,7 @@ internal/reducer/facts/schema/factschema_decode_secretsiam.go:212:6: unreachable
 internal/reducer/facts/schema/factschema_decode_secretsiam.go:226:6: unreachable func: DecodeGCPIAMPermissionPolicy
 internal/reducer/facts/schema/factschema_decode_secretsiam.go:241:6: unreachable func: DecodeKubernetesServiceAccountTokenPosture
 internal/reducer/facts/write/owner_guard.go:175:6: unreachable func: CanProbeOwners
-internal/reducer/incident/routing_evidence_decode.go:30:6: unreachable func: BuildIncidentRoutingEvidenceInputs
+internal/reducer/incident/routing_evidence_decode.go:32:6: unreachable func: BuildIncidentRoutingEvidenceInputs
 internal/reducer/kubernetes/correlation/kubernetes.go:246:6: unreachable func: BuildKubernetesCorrelationDecisions
 internal/reducer/kubernetes/correlation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetes/correlation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len

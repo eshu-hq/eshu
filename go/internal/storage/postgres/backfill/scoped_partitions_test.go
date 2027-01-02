@@ -136,8 +136,8 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 	// emit sites in go/internal/collector so a future collector cannot emit one of
 	// those fact kinds under an excluded ScopeKind undetected.
 	allowedProducers := map[string]map[string]bool{
-		"file":                   {"git-parser-core": true},
-		"content":                {"git-parser-core": true, "git-core": true},
+		"file":                   {"git-parser-core": true, "collector-git": true},
+		"content":                {"git-parser-core": true, "git-core": true, "collector-git": true},
 		"gcp_cloud_relationship": {"collector-gcp-cloud": true},
 	}
 	factsRoot := filepath.Join("..", "..", "..", "facts")

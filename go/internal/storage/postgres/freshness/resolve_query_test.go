@@ -170,6 +170,7 @@ func TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer(t *testing.T)
 
 	allowedProducers := map[string]bool{
 		"git-parser-core": true,
+		"collector-git":   true,
 	}
 	factsRoot := filepath.Join("..", "..", "..", "facts")
 	fset := token.NewFileSet()
