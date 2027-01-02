@@ -956,3 +956,17 @@ func TestRunCorrelationDSLPreservesErrorCauseAndTranslatesFlags(t *testing.T) {
 		t.Fatalf("report check error = %+v, want translated 'pass -fixtures'", rep.Checks)
 	}
 }
+
+func TestRunCorrelationDSLPreservesCanceledContextCause(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rep, err := RunCorrelationDSL(ctx, CorrelationDSLOptions{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("RunCorrelationDSL(canceled context) error = %v, want errors.Is(err, context.Canceled)", err)
+	}
+	if rep.Passed() {
+		t.Fatalf("report = %+v, want a canceled run not to pass", rep)
+	}
+}

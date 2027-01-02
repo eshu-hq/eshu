@@ -8,6 +8,9 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack/bundled"
+	"github.com/eshu-hq/eshu/go/internal/reducer/rulepack"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	packcontract "github.com/eshu-hq/eshu/go/tools/internal/correlation/pack/contract"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
@@ -170,6 +173,66 @@ func TestCorrelationPackRetractableSurfacesLockstep(t *testing.T) {
 		}
 		if _, ok := specEdges[edgeType]; !ok {
 			t.Errorf("correlation-pack emitted edge type %q is missing from %s", edgeType, replaycoverage.DepthRequirementsFileName)
+		}
+	}
+}
+
+// TestNonRetractingPackNodesAreExemptNotCovered keeps the delta_tombstone ledger
+// honest for bundled packs that set retract_nodes: false. The handler never
+// issues a node retract for them, so no test can prove one: each node label must
+// carry an audited depth exemption and no delta_tombstone coverage row.
+func TestNonRetractingPackNodesAreExemptNotCovered(t *testing.T) {
+	root := reporoot.MustRoot()
+	packs, err := rulepack.LoadEmbedded(bundled.FS)
+	if err != nil {
+		t.Fatalf("LoadEmbedded() error = %v", err)
+	}
+	retracting, nonRetracting := map[string]struct{}{}, map[string]struct{}{}
+	for _, p := range packs {
+		labels := nonRetracting
+		if p.RetractNodes {
+			labels = retracting
+		}
+		for _, out := range p.Pack.Outputs {
+			if out.Kind == pack.OutputNode {
+				labels[out.Label] = struct{}{}
+			}
+		}
+	}
+	if len(nonRetracting) == 0 {
+		t.Fatal("no bundled pack sets retract_nodes: false; this check would be vacuous")
+	}
+
+	dr, err := replaycoverage.LoadDepthRequirements(filepath.Join(root, "specs", replaycoverage.DepthRequirementsFileName))
+	if err != nil {
+		t.Fatalf("load depth requirements: %v", err)
+	}
+	exempt := map[string]struct{}{}
+	for _, ex := range dr.Exemptions {
+		if ex.ScenarioType == replaycoverage.ScenarioTypeDeltaTombstone {
+			exempt[ex.Surface] = struct{}{}
+		}
+	}
+	m, err := replaycoverage.LoadManifest(filepath.Join(root, "specs", replaycoverage.ManifestFileName))
+	if err != nil {
+		t.Fatalf("load manifest: %v", err)
+	}
+	covered := map[string]string{}
+	for _, c := range m.Coverage {
+		if c.ScenarioType == replaycoverage.ScenarioTypeDeltaTombstone {
+			covered[c.Surface] = c.Ref
+		}
+	}
+	for label := range nonRetracting {
+		if _, ok := retracting[label]; ok {
+			continue // another bundled pack does retract this label
+		}
+		surface := "retractable_node:" + label
+		if ref, ok := covered[surface]; ok {
+			t.Errorf("%s claims delta_tombstone coverage by %s, but its pack sets retract_nodes: false", surface, ref)
+		}
+		if _, ok := exempt[surface]; !ok {
+			t.Errorf("%s needs a delta_tombstone exemption in %s: its pack sets retract_nodes: false", surface, replaycoverage.DepthRequirementsFileName)
 		}
 	}
 }

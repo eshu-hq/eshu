@@ -129,6 +129,21 @@ if REPO_ROOT="${repo_root}" LEDGER_PATH="${legacy_probe}/wrong-migration-tag.yam
 	fail "validator accepted an untagged migration row"
 fi
 
+# A row whose reason says Neo4j-only must pin backends: neo4j (#13842). An
+# omitted line defaults to both, so a row inserted between a reason and its
+# backends line would silently widen the target.
+awk '
+  /^  - file: go\/internal\/reducer\/rulepack\/aws_wave0b_neo4j_live_test.go$/ { selected = 1 }
+  selected && /^    backends: neo4j$/ { selected = 0; next }
+  { print }
+' "${ledger}" >"${legacy_probe}/detached-backends.yaml"
+if cmp -s "${ledger}" "${legacy_probe}/detached-backends.yaml"; then
+	fail "detached-backends probe changed nothing"
+fi
+if REPO_ROOT="${repo_root}" LEDGER_PATH="${legacy_probe}/detached-backends.yaml" "${script}" >/dev/null 2>&1; then
+	fail "validator accepted a Neo4j-only row with no backends pin"
+fi
+
 awk '/^    class: scheduled$/ && !changed { print "    class: postgres_ci"; changed = 1; next } { print }' \
 	"${ledger}" >"${legacy_probe}/unowned-promotion.yaml"
 if REPO_ROOT="${repo_root}" LEDGER_PATH="${legacy_probe}/unowned-promotion.yaml" "${script}" >/dev/null 2>&1; then

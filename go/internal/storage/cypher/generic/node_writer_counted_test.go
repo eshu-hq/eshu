@@ -182,3 +182,36 @@ func TestWriteNodesCountedEmptyRowsWriteNothing(t *testing.T) {
 		t.Fatalf("got (%d, %v), want (0, nil)", written, err)
 	}
 }
+
+// TestWriteNodesCountedEmptyRulePackStaysNullSafe pins the ownership guard for a
+// writer with no rule_pack. Its rows carry a NULL rule_pack, and in Cypher
+// coalesce(NULL, NULL) = NULL is NULL, so a guard with no empty-string fallback would
+// stop the writer from updating or counting its own nodes.
+func TestWriteNodesCountedEmptyRulePackStaysNullSafe(t *testing.T) {
+	t.Parallel()
+
+	exec := &countingGroupExecutor{counts: []int64{1}}
+	prov := countedProv()
+	prov.RulePack, prov.RulePackVersion = "", ""
+	written, err := NewGenericNodeWriterWithDialect(exec, 500, search.Off).
+		WriteNodesCounted(context.Background(), countedSpec(), countedRows(1), prov)
+	if err != nil || written != 1 {
+		t.Fatalf("WriteNodesCounted() = (%d, %v), want (1, nil)", written, err)
+	}
+	stmt := exec.groups[0][0]
+	row := stmt.Parameters["rows"].([]map[string]any)[0]
+	if got, present := row[PropRulePack]; !present || got != nil {
+		t.Fatalf("row rule_pack = (%v, present=%v), want an explicit NULL", got, present)
+	}
+	if got := stmt.Parameters["owner_rule_pack"]; got != "" {
+		t.Fatalf("owner_rule_pack = %#v, want \"\" so the count never compares with NULL", got)
+	}
+	for _, guard := range []string{
+		"coalesce(n.rule_pack, '') = coalesce(row.rule_pack, '')",
+		"coalesce(n.rule_pack, '') = $owner_rule_pack",
+	} {
+		if !strings.Contains(stmt.Cypher, guard) {
+			t.Errorf("statement lacks the NULL-safe guard %q:\n%s", guard, stmt.Cypher)
+		}
+	}
+}
