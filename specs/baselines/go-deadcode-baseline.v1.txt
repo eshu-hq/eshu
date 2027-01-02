@@ -255,7 +255,7 @@ internal/facts/fact_kind_registry.go:82:6: unreachable func: ValidateFactKindReg
 internal/facts/ref_overlay.go:64:6: unreachable func: RefOverlayScopeID
 internal/facts/repository_catalog.go:26:6: unreachable func: RepositoryCatalogOmittedPayloadKeys
 internal/facts/repository_catalog.go:35:6: unreachable func: ProjectRepositoryCatalogPayload
-internal/facts/schema_version.go:125:6: unreachable func: liveSchemaVersionRegistry
+internal/facts/schema_version.go:128:6: unreachable func: liveSchemaVersionRegistry
 internal/facts/semantic/encode.go:107:6: unreachable func: encodeSemanticCodeEntityRefs
 internal/facts/semantic/encode.go:118:6: unreachable func: encodeSemanticCodeEntityRef
 internal/facts/semantic/encode.go:133:6: unreachable func: jsonShapePayload
@@ -673,7 +673,7 @@ internal/ifa/slots.go:61:6: unreachable func: ScaleSlotByID
 internal/ifa/symbol_runtime_family_cassette.go:45:6: unreachable func: LoadSymbolRuntimeFamilyOdu
 internal/ifa/workload_dependency_family_catalog.go:111:6: unreachable func: WorkloadDependencyFamilyOdu
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob
-internal/payloadusage/schema.go:450:6: unreachable func: MergeRegistryPayloadSchemaFields
+internal/payloadusage/schema.go:455:6: unreachable func: MergeRegistryPayloadSchemaFields
 internal/payloadusage/structshape.go:48:22: unreachable func: StructShape.FieldByGoName
 internal/perfcontract/claim_latency.go:24:6: unreachable func: ReducerClaimLatency
 internal/perfcontract/claim_latency.go:38:31: unreachable func: ClaimLatencyContract.WithinBudget
