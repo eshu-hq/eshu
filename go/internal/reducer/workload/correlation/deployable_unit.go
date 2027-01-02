@@ -253,7 +253,7 @@ const deployableUnitFallbackPackName = "deployable-unit-fallback"
 
 var deployableUnitFallbackPack = mustDecodeDeployableUnitFallbackPack()
 
-func mustDecodeDeployableUnitFallbackPack() rules.RulePack {
+func mustDecodeDeployableUnitFallbackPack() pack.Pack {
 	const raw = `api_version: correlation-pack/v1
 metadata:
   name: deployable-unit-fallback
@@ -329,11 +329,7 @@ retraction:
 	if err != nil {
 		panic(fmt.Sprintf("decode deployable-unit-fallback pack: %v", err))
 	}
-	rp, err := rules.PackToRulePack(decoded)
-	if err != nil {
-		panic(fmt.Sprintf("project deployable-unit-fallback pack: %v", err))
-	}
-	return rp
+	return decoded
 }
 
 func evaluateDeployableUnitCandidates(
@@ -345,17 +341,17 @@ func evaluateDeployableUnitCandidates(
 	}
 
 	type packBatch struct {
-		pack       rules.RulePack
+		pack       pack.Pack
 		candidates []correlationmodel.Candidate
 	}
 	batchesByPack := make(map[string]*packBatch, len(candidates))
 	for _, candidate := range candidates {
 		selectedPack := deployableUnitRulePack(candidate)
 		modelCandidates := deployableUnitModelCandidates(intent, candidate)
-		batch, ok := batchesByPack[selectedPack.Name]
+		batch, ok := batchesByPack[selectedPack.Metadata.Name]
 		if !ok {
 			batch = &packBatch{pack: selectedPack}
-			batchesByPack[selectedPack.Name] = batch
+			batchesByPack[selectedPack.Metadata.Name] = batch
 		}
 		batch.candidates = append(batch.candidates, modelCandidates...)
 	}
@@ -532,7 +528,7 @@ func rewriteCrossPackDecisionIntent(
 	res.Intents = filtered
 }
 
-func deployableUnitRulePack(candidate workload.WorkloadCandidate) rules.RulePack {
+func deployableUnitRulePack(candidate workload.WorkloadCandidate) pack.Pack {
 	switch {
 	case workload.HasProvenance(
 		candidate.Provenance,

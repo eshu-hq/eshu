@@ -48,8 +48,8 @@ func TestDeployableUnitRulePackSelectsSupportedFamilyPacks(t *testing.T) {
 				Confidence:   0.9,
 				WorkloadName: "service-a",
 			}
-			if got := deployableUnitRulePack(candidate).Name; got != tt.want {
-				t.Fatalf("deployableUnitRulePack(...).Name = %q, want %q", got, tt.want)
+			if got := deployableUnitRulePack(candidate).Metadata.Name; got != tt.want {
+				t.Fatalf("deployableUnitRulePack(...).Metadata.Name = %q, want %q", got, tt.want)
 			}
 		})
 	}

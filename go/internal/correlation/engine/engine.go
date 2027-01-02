@@ -14,7 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
 // Result is the deterministic evaluation output for one candidate.
@@ -33,76 +32,21 @@ type Evaluation struct {
 	Results          []Result
 }
 
-// Evaluate applies the bounded rule pack and deterministic admission behavior.
-// When rulePack carries a decoded correlation-pack/v1 Declarative pack,
-// Evaluate executes the pack through pack/evaluator with full extract_key,
-// match, admit, derive, explain, and abstain_ambiguous semantics. Otherwise it
-// runs the legacy admission path for inline test packs.
-func Evaluate(rulePack rules.RulePack, candidates []model.Candidate) (Evaluation, error) {
-	if err := rulePack.Validate(); err != nil {
-		return Evaluation{}, err
-	}
-	if rulePack.Declarative != nil {
-		return evaluateDeclarative(rulePack, candidates)
-	}
-
-	orderedRules := slices.Clone(rulePack.Rules)
-	slices.SortFunc(orderedRules, func(left rules.Rule, right rules.Rule) int {
-		if left.Priority != right.Priority {
-			return cmp.Compare(left.Priority, right.Priority)
-		}
-		return cmp.Compare(left.Name, right.Name)
-	})
-
-	results := make([]Result, 0, len(candidates))
-	orderedRuleNames := make([]string, 0, len(orderedRules))
-	for _, rule := range orderedRules {
-		orderedRuleNames = append(orderedRuleNames, rule.Name)
-	}
-
-	for _, candidate := range candidates {
-		evaluatedCandidate, outcome, err := admission.Evaluate(candidate, rulePack.MinAdmissionConfidence, rulePack.RequiredEvidence)
-		if err != nil {
-			return Evaluation{}, err
-		}
-
-		matchCounts := make(map[string]int, len(orderedRules))
-		for _, rule := range orderedRules {
-			if rule.Kind != rules.RuleKindMatch {
-				continue
-			}
-			matchCounts[rule.Name] = boundedMatchCount(rule.MaxMatches, len(evaluatedCandidate.Evidence))
-		}
-		if evaluatedCandidate.State == model.CandidateStateRejected && !outcome.MeetsConfidence {
-			evaluatedCandidate.RejectionReasons = append(evaluatedCandidate.RejectionReasons, model.RejectionReasonLowConfidence)
-		}
-		if evaluatedCandidate.State == model.CandidateStateRejected && !outcome.MeetsStructure {
-			evaluatedCandidate.RejectionReasons = append(evaluatedCandidate.RejectionReasons, model.RejectionReasonStructuralMismatch)
-		}
-
-		results = append(results, Result{
-			Candidate:   evaluatedCandidate,
-			RulePack:    rulePack.Name,
-			MatchCounts: matchCounts,
-		})
-	}
-
-	admitWinners(results)
-	sortEvaluationResults(results)
-
-	return Evaluation{
-		OrderedRuleNames: orderedRuleNames,
-		Results:          results,
-	}, nil
-}
-
 type indexedCandidate struct {
 	candidate model.Candidate
 	outcome   admission.Outcome
 }
 
-func evaluateDeclarative(rulePack rules.RulePack, candidates []model.Candidate) (Evaluation, error) {
-	decl := rulePack.Declarative.Normalized()
+// Evaluate applies a validated correlation-pack/v1 pack to candidates via
+// pack/evaluator with full extract_key, match, admit, derive, explain, and
+// abstain_ambiguous semantics.
+func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
+	decl := p.Normalized()
+	if err := decl.Validate(); err != nil {
+		return Evaluation{}, err
+	}
+
+	minConfidence, requiredEvidence := packAdmissionRequirements(decl)
 	orderedRuleNames := make([]string, 0, len(decl.Rules))
 	matchRuleNames := make([]string, 0, len(decl.Rules))
 	for _, r := range decl.Rules {
@@ -120,7 +64,7 @@ func evaluateDeclarative(rulePack rules.RulePack, candidates []model.Candidate) 
 	byKey := make(map[string][]indexedCandidate, len(candidates))
 	keyOrder := make([]string, 0, len(candidates))
 	for _, c := range candidates {
-		_, outcome, err := admission.Evaluate(c, rulePack.MinAdmissionConfidence, rulePack.RequiredEvidence)
+		_, outcome, err := admission.Evaluate(c, minConfidence, requiredEvidence)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -144,7 +88,7 @@ func evaluateDeclarative(rulePack rules.RulePack, candidates []model.Candidate) 
 	for _, key := range keyOrder {
 		group := byKey[key]
 		if len(batch) > 0 && len(batch)+len(group) > maxBatch {
-			batchResults, err := evaluateDeclarativeBatch(decl, rulePack, matchRuleNames, batch)
+			batchResults, err := evaluateBatch(decl, requiredEvidence, matchRuleNames, batch)
 			if err != nil {
 				return Evaluation{}, err
 			}
@@ -154,7 +98,7 @@ func evaluateDeclarative(rulePack rules.RulePack, candidates []model.Candidate) 
 		batch = append(batch, group...)
 	}
 	if len(batch) > 0 {
-		batchResults, err := evaluateDeclarativeBatch(decl, rulePack, matchRuleNames, batch)
+		batchResults, err := evaluateBatch(decl, requiredEvidence, matchRuleNames, batch)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -168,23 +112,79 @@ func evaluateDeclarative(rulePack rules.RulePack, candidates []model.Candidate) 
 	}, nil
 }
 
-func evaluateDeclarativeBatch(
+func packAdmissionRequirements(decl pack.Pack) (float64, []admission.EvidenceRequirement) {
+	for _, r := range decl.Rules {
+		if r.Kind != pack.RuleKindAdmit {
+			continue
+		}
+		var minConfidence float64
+		if r.MinConfidence != nil {
+			minConfidence = *r.MinConfidence
+		}
+		var required []admission.EvidenceRequirement
+		if r.When != nil {
+			if selectors := extractEvidenceSelectors(*r.When); len(selectors) > 0 {
+				required = append(required, admission.EvidenceRequirement{
+					Name:     decl.Metadata.Name + "-evidence",
+					MinCount: 1,
+					MatchAll: selectors,
+				})
+			}
+		}
+		return minConfidence, required
+	}
+	return 0, nil
+}
+
+func extractEvidenceSelectors(pr pack.Predicate) []admission.EvidenceSelector {
+	switch pr.Op {
+	case pack.PredAllOf:
+		var out []admission.EvidenceSelector
+		for _, child := range pr.Of {
+			out = append(out, extractEvidenceSelectors(child)...)
+		}
+		return out
+	case pack.PredEquals:
+		if pr.Left == nil || pr.Right == nil || pr.Right.Literal == nil {
+			return nil
+		}
+		val := strings.TrimSpace(*pr.Right.Literal)
+		if val == "" {
+			return nil
+		}
+		switch pr.Left.Ref {
+		case "left.attributes.evidence_type":
+			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldEvidenceType, Value: val}}
+		case "left.attributes.evidence_key":
+			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldKey, Value: val}}
+		case "left.attributes.source_system":
+			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldSourceSystem, Value: val}}
+		}
+	case pack.PredNotEquals, pack.PredIn, pack.PredExists, pack.PredIsTrue,
+		pack.PredListEmpty, pack.PredAnyOf, pack.PredNot, pack.PredAggregate:
+		return nil
+	}
+	return nil
+}
+
+func evaluateBatch(
 	decl pack.Pack,
-	rulePack rules.RulePack,
+	requiredEvidence []admission.EvidenceRequirement,
 	matchRuleNames []string,
 	batch []indexedCandidate,
 ) ([]Result, error) {
+	packName := decl.Metadata.Name
 	factKind := decl.Inputs[0].FactKind
 	facts := make([]evaluator.Fact, 0, len(batch))
 	factToIdx := make(map[string]int, len(batch))
 	for i, item := range batch {
 		factID := fmt.Sprintf("cand:%d:%s", i, item.candidate.ID)
 		factToIdx[factID] = i
-		facts = append(facts, candidateToEvaluatorFact(factID, factKind, rulePack, item.candidate, item.outcome))
+		facts = append(facts, candidateToEvaluatorFact(factID, factKind, requiredEvidence, item.candidate, item.outcome))
 	}
 	evalRes, err := evaluator.Evaluate(decl, facts)
 	if err != nil {
-		return nil, fmt.Errorf("evaluate declarative correlation pack %q: %w", rulePack.Name, err)
+		return nil, fmt.Errorf("evaluate declarative correlation pack %q: %w", packName, err)
 	}
 
 	intentsByDecision := make(map[string][]evaluator.Intent, len(evalRes.Decisions))
@@ -201,15 +201,15 @@ func evaluateDeclarativeBatch(
 			continue
 		}
 		decisionIDByIdx[idx] = d.ID
-		batchResults[idx] = buildDeclarativeResult(batch[idx], rulePack.Name, matchRuleNames, d, intentsByDecision[d.ID])
+		batchResults[idx] = buildResult(batch[idx], packName, matchRuleNames, d, intentsByDecision[d.ID])
 		if d.State == model.CandidateStateAmbiguous && d.Reason == evaluator.ReasonTiedConfidence && d.GroupKey != "" {
 			tiedGroups[d.GroupKey] = append(tiedGroups[d.GroupKey], idx)
 		}
 	}
 
-	if err := resolveDeclarativeTiedGroups(
+	if err := resolveTiedGroups(
 		decl,
-		rulePack.Name,
+		packName,
 		matchRuleNames,
 		batch,
 		facts,
@@ -223,7 +223,7 @@ func evaluateDeclarativeBatch(
 	return batchResults, nil
 }
 
-func buildDeclarativeResult(
+func buildResult(
 	item indexedCandidate,
 	packName string,
 	matchRuleNames []string,
@@ -262,12 +262,12 @@ func buildDeclarativeResult(
 	}
 }
 
-// resolveDeclarativeTiedGroups mirrors TieAbstainAmbiguous with per-candidate
-// confidence: a strictly higher candidate confidence wins, re-evaluates
-// through pack/evaluator to emit its admitted admission_decision and derive
-// intents, and supersedes lower-confidence peers; equal top confidence stays
-// ambiguous with zero derive writes.
-func resolveDeclarativeTiedGroups(
+// resolveTiedGroups mirrors TieAbstainAmbiguous with per-candidate confidence:
+// a strictly higher candidate confidence wins, re-evaluates through
+// pack/evaluator to emit its admitted admission_decision and derive intents,
+// and supersedes lower-confidence peers; equal top confidence stays ambiguous
+// with zero derive writes.
+func resolveTiedGroups(
 	decl pack.Pack,
 	packName string,
 	matchRuleNames []string,
@@ -363,7 +363,7 @@ func resolveDeclarativeTiedGroups(
 		if !ok {
 			continue
 		}
-		batchResults[idx] = buildDeclarativeResult(batch[idx], packName, matchRuleNames, d, winIntentsByDecision[d.ID])
+		batchResults[idx] = buildResult(batch[idx], packName, matchRuleNames, d, winIntentsByDecision[d.ID])
 	}
 	return nil
 }
@@ -412,7 +412,7 @@ func rewriteDecisionIntent(res *Result, state model.CandidateState, reason strin
 func candidateToEvaluatorFact(
 	factID string,
 	factKind string,
-	rulePack rules.RulePack,
+	requiredEvidence []admission.EvidenceRequirement,
 	candidate model.Candidate,
 	outcome admission.Outcome,
 ) evaluator.Fact {
@@ -432,7 +432,7 @@ func candidateToEvaluatorFact(
 		"meets_confidence":   outcome.MeetsConfidence,
 	}
 
-	if atom, ok := findMatchingRequiredAtom(candidate.Evidence, rulePack.RequiredEvidence); ok {
+	if atom, ok := findMatchingRequiredAtom(candidate.Evidence, requiredEvidence); ok {
 		attrs["evidence_type"] = atom.EvidenceType
 		attrs["evidence_key"] = atom.Key
 		attrs["source_system"] = atom.SourceSystem
@@ -476,7 +476,7 @@ func candidateToEvaluatorFact(
 	}
 }
 
-func findMatchingRequiredAtom(evidence []model.EvidenceAtom, requirements []rules.EvidenceRequirement) (model.EvidenceAtom, bool) {
+func findMatchingRequiredAtom(evidence []model.EvidenceAtom, requirements []admission.EvidenceRequirement) (model.EvidenceAtom, bool) {
 	if len(requirements) == 0 {
 		if len(evidence) > 0 {
 			return evidence[0], true
@@ -489,15 +489,15 @@ func findMatchingRequiredAtom(evidence []model.EvidenceAtom, requirements []rule
 		for _, sel := range req.MatchAll {
 			var got string
 			switch sel.Field {
-			case rules.EvidenceFieldSourceSystem:
+			case admission.EvidenceFieldSourceSystem:
 				got = atom.SourceSystem
-			case rules.EvidenceFieldEvidenceType:
+			case admission.EvidenceFieldEvidenceType:
 				got = atom.EvidenceType
-			case rules.EvidenceFieldScopeID:
+			case admission.EvidenceFieldScopeID:
 				got = atom.ScopeID
-			case rules.EvidenceFieldKey:
+			case admission.EvidenceFieldKey:
 				got = atom.Key
-			case rules.EvidenceFieldValue:
+			case admission.EvidenceFieldValue:
 				got = atom.Value
 			}
 			if got != sel.Value {
@@ -533,41 +533,4 @@ func sortEvaluationResults(results []Result) {
 		}
 		return cmp.Compare(left.Candidate.ID, right.Candidate.ID)
 	})
-}
-
-func admitWinners(results []Result) {
-	winningIndexByKey := make(map[string]int)
-	for idx := range results {
-		candidate := results[idx].Candidate
-		if candidate.State != model.CandidateStateAdmitted {
-			continue
-		}
-		winningIndex, ok := winningIndexByKey[candidate.CorrelationKey]
-		if !ok {
-			winningIndexByKey[candidate.CorrelationKey] = idx
-			continue
-		}
-		if compareCandidates(candidate, results[winningIndex].Candidate) < 0 {
-			results[winningIndex].Candidate.State = model.CandidateStateRejected
-			results[winningIndex].Candidate.RejectionReasons = append(results[winningIndex].Candidate.RejectionReasons, model.RejectionReasonLostTieBreak)
-			winningIndexByKey[candidate.CorrelationKey] = idx
-			continue
-		}
-		results[idx].Candidate.State = model.CandidateStateRejected
-		results[idx].Candidate.RejectionReasons = append(results[idx].Candidate.RejectionReasons, model.RejectionReasonLostTieBreak)
-	}
-}
-
-func compareCandidates(left model.Candidate, right model.Candidate) int {
-	if left.Confidence != right.Confidence {
-		return cmp.Compare(right.Confidence, left.Confidence)
-	}
-	return cmp.Compare(left.ID, right.ID)
-}
-
-func boundedMatchCount(maxMatches int, available int) int {
-	if maxMatches <= 0 || available <= maxMatches {
-		return available
-	}
-	return maxMatches
 }

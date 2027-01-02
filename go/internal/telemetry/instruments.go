@@ -9751,9 +9751,9 @@ func AttrJoinMode(v string) attribute.KeyValue {
 // AttrOwnershipFamily returns a family attribute shared by two graphowner
 // signal groups: the #5007 cross-scope ownership contention counter
 // (cloud_resource / ec2_instance / kubernetes_workload) and the #5101
-// lock-only gate locked-rows counter and lock-wait histogram (rds_posture /
-// ec2_internet_exposure / generic_node_property / s3_internet_exposure
-// / ec2_instance_identity / indirect_exposure / cloudflare_node_properties). See MetricDimensionOwnershipFamily.
+// lock-only gate locked-rows counter and lock-wait histogram
+// (ec2_internet_exposure / generic_node_property / indirect_exposure /
+// cloudflare_node_properties). See MetricDimensionOwnershipFamily.
 func AttrOwnershipFamily(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionOwnershipFamily, v)
 }

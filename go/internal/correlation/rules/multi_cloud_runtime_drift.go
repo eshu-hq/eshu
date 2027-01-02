@@ -3,6 +3,8 @@
 
 package rules
 
+import "github.com/eshu-hq/eshu/go/internal/correlation/pack"
+
 // MultiCloudRuntimeDriftPackName is the stable rule-pack identifier for the
 // provider-neutral cloud-runtime drift join. It mirrors the AWS pack but keys on
 // the canonical cloud_resource_uid keyspace so AWS, GCP, and Azure share one
@@ -29,6 +31,6 @@ const MultiCloudRuntimeDriftEvidenceType = "cloud_resource_uid"
 // MultiCloudRuntimeDriftRulePack loads the embedded correlation-pack/v1 YAML
 // pack for joining provider-neutral cloud runtime observations with Terraform
 // state and config by canonical cloud_resource_uid.
-func MultiCloudRuntimeDriftRulePack() RulePack {
-	return mustLoadRulePack(MultiCloudRuntimeDriftPackName)
+func MultiCloudRuntimeDriftRulePack() pack.Pack {
+	return mustLoadPack(MultiCloudRuntimeDriftPackName)
 }

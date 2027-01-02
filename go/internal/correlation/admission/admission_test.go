@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
 func TestEvaluatePromotesCandidateAtOrAboveThreshold(t *testing.T) {
@@ -95,13 +94,13 @@ func TestEvaluateRejectsCandidateThatMissesRequiredEvidenceStructure(t *testing.
 		},
 	}
 
-	requirements := []rules.EvidenceRequirement{
+	requirements := []EvidenceRequirement{
 		{
 			Name:     "runtime-image",
 			MinCount: 1,
-			MatchAll: []rules.EvidenceSelector{
-				{Field: rules.EvidenceFieldEvidenceType, Value: "dockerfile"},
-				{Field: rules.EvidenceFieldKey, Value: "image"},
+			MatchAll: []EvidenceSelector{
+				{Field: EvidenceFieldEvidenceType, Value: "dockerfile"},
+				{Field: EvidenceFieldKey, Value: "image"},
 			},
 		},
 	}

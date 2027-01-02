@@ -61,6 +61,10 @@ func TestInstrumentsStructExcludesRetiredAWSPilotCounters(t *testing.T) {
 		"IAMInstanceProfileRoleSkipped",
 		"EC2BlockDeviceKMSPostureDecisions",
 		"EC2BlockDeviceKMSPostureSkipped",
+		"SecurityGroupEndpointNodes",
+		"IAMCanAssumeEdges",
+		"S3InternetExposureDecisions",
+		"S3InternetExposureSkipped",
 	} {
 		if _, exists := typ.FieldByName(retired); exists {
 			t.Errorf("Instruments still declares retired counter %q", retired)

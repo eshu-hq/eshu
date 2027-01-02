@@ -148,9 +148,14 @@ import (
 // rule_pack_nodes_not_ready class in nonCountingReducerRetryFailureClasses
 // adds one predicate to ReducerClaimAttemptCountCaseSQL; the funnel and the
 // frozen pre-#11234 gate digests are unchanged.
+// The batch digest moves for #13819: removing the 9 retired per-domain
+// *_nodes_not_ready classes (replaced by rule_pack_nodes_not_ready after the
+// declarative rule-pack migrations) removes their predicates from
+// ReducerClaimAttemptCountCaseSQL; the funnel and frozen pre-#11234 gate
+// digests are unchanged.
 const (
 	staleGate11234PreGateSHA    = "30a3fd23ee77b417d8c6cd5a981dfae7953c30749f8552953f41b766a38b3aeb"
-	staleGate11234BaseBatchSHA  = "6794d554e6debea112288a59d0ab336c1d812b4ce13b4e4a437fe45d50a30129"
+	staleGate11234BaseBatchSHA  = "5ac63e57efb79f3807846e77a0532a85330bd846e989bddf408881a4fda880a6"
 	staleGate11234BaseFunnelSHA = "2ab02f1109cb112bde073ecec793426ee9fcb02adb7ece77a63f8a73b5d76b49"
 )
 

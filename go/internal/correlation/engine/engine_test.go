@@ -4,85 +4,58 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/admission"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack/evaluator"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
-func TestEvaluateOrdersRulesDeterministicallyByPriorityThenName(t *testing.T) {
+func TestEvaluateRejectsInvalidPack(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.RulePack{
-		Name:                   "container_core",
-		MinAdmissionConfidence: 0.75,
-		Rules: []rules.Rule{
-			{Name: "z-last", Kind: rules.RuleKindExplain, Priority: 20},
-			{Name: "b-second", Kind: rules.RuleKindMatch, Priority: 10, MaxMatches: 4},
-			{Name: "a-first", Kind: rules.RuleKindExtractKey, Priority: 10},
-		},
-	}
-
-	evaluation, err := Evaluate(pack, []model.Candidate{newCandidate("candidate-1", "sample-service", 0.9, nil)})
-	if err != nil {
-		t.Fatalf("Evaluate() error = %v, want nil", err)
-	}
-
-	want := []string{"a-first", "b-second", "z-last"}
-	if len(evaluation.OrderedRuleNames) != len(want) {
-		t.Fatalf("len(OrderedRuleNames) = %d, want %d", len(evaluation.OrderedRuleNames), len(want))
-	}
-	for i := range want {
-		if evaluation.OrderedRuleNames[i] != want[i] {
-			t.Fatalf("OrderedRuleNames[%d] = %q, want %q", i, evaluation.OrderedRuleNames[i], want[i])
-		}
+	if _, err := Evaluate(pack.Pack{}, nil); err == nil {
+		t.Fatal("Evaluate(empty pack) error = nil, want validation error")
 	}
 }
 
-func TestEvaluateBoundsMatchFanOut(t *testing.T) {
+func TestEvaluateOrdersDeclarativeRulesDeterministically(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.RulePack{
-		Name:                   "container_core",
-		MinAdmissionConfidence: 0.75,
-		Rules: []rules.Rule{
-			{Name: "match-image", Kind: rules.RuleKindMatch, Priority: 1, MaxMatches: 2},
-		},
-	}
-
-	candidate := newCandidate("candidate-1", "sample-service", 0.9, []model.EvidenceAtom{
-		newEvidence("ev-1"),
-		newEvidence("ev-2"),
-		newEvidence("ev-3"),
-	})
-
-	evaluation, err := Evaluate(pack, []model.Candidate{candidate})
+	p := rules.DockerfileRulePack()
+	evaluation, err := Evaluate(p, nil)
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
-	if len(evaluation.Results) != 1 {
-		t.Fatalf("len(Results) = %d, want 1", len(evaluation.Results))
+	want := make([]string, 0, len(p.Rules))
+	for _, r := range p.Rules {
+		want = append(want, r.Name)
 	}
-
-	got := evaluation.Results[0].MatchCounts["match-image"]
-	if got != 2 {
-		t.Fatalf("MatchCounts[match-image] = %d, want 2", got)
+	if !slices.Equal(evaluation.OrderedRuleNames, want) {
+		t.Fatalf("OrderedRuleNames = %v, want %v", evaluation.OrderedRuleNames, want)
 	}
 }
 
 func TestEvaluatePreservesLowConfidenceRejectionReason(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.RulePack{
-		Name:                   "container_core",
-		MinAdmissionConfidence: 0.75,
-		Rules: []rules.Rule{
-			{Name: "admit-workload", Kind: rules.RuleKindAdmit, Priority: 1},
+	p := rules.DockerfileRulePack()
+	evaluation, err := Evaluate(p, []model.Candidate{
+		{
+			ID:             "candidate-1",
+			Kind:           "deployable_unit",
+			CorrelationKey: "repo-1:api",
+			Confidence:     0.42,
+			State:          model.CandidateStateProvisional,
+			Evidence: []model.EvidenceAtom{
+				{ID: "ev-repo", SourceSystem: "git", EvidenceType: "repository_identity", ScopeID: "scope-1", Key: "repo_id", Value: "repo-1", Confidence: 0.42},
+				{ID: "ev-df", SourceSystem: "git", EvidenceType: "dockerfile", ScopeID: "scope-1", Key: "image", Value: "api", Confidence: 0.42},
+			},
 		},
-	}
-
-	evaluation, err := Evaluate(pack, []model.Candidate{newCandidate("candidate-1", "sample-service", 0.42, []model.EvidenceAtom{newEvidence("ev-1")})})
+	})
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
@@ -91,81 +64,35 @@ func TestEvaluatePreservesLowConfidenceRejectionReason(t *testing.T) {
 	if got.State != model.CandidateStateRejected {
 		t.Fatalf("State = %q, want %q", got.State, model.CandidateStateRejected)
 	}
-	if len(got.RejectionReasons) != 1 || got.RejectionReasons[0] != model.RejectionReasonLowConfidence {
+	if !slices.Equal(got.RejectionReasons, []model.RejectionReason{model.RejectionReasonLowConfidence}) {
 		t.Fatalf("RejectionReasons = %#v, want [%q]", got.RejectionReasons, model.RejectionReasonLowConfidence)
-	}
-	if len(got.Evidence) != 1 || got.Evidence[0].ID != "ev-1" {
-		t.Fatalf("Evidence = %#v, want preserved evidence metadata", got.Evidence)
-	}
-}
-
-func TestEvaluateUsesDeterministicTieBreakForSameCorrelationKey(t *testing.T) {
-	t.Parallel()
-
-	pack := rules.RulePack{
-		Name:                   "container_core",
-		MinAdmissionConfidence: 0.75,
-		Rules: []rules.Rule{
-			{Name: "admit-workload", Kind: rules.RuleKindAdmit, Priority: 1},
-		},
-	}
-
-	winnerA := newCandidate("candidate-a", "sample-service", 0.91, []model.EvidenceAtom{newEvidence("ev-a")})
-	winnerB := newCandidate("candidate-b", "sample-service", 0.91, []model.EvidenceAtom{newEvidence("ev-b")})
-
-	evaluation, err := Evaluate(pack, []model.Candidate{winnerB, winnerA})
-	if err != nil {
-		t.Fatalf("Evaluate() error = %v, want nil", err)
-	}
-
-	if evaluation.Results[0].Candidate.ID != "candidate-a" {
-		t.Fatalf("winner ID = %q, want %q", evaluation.Results[0].Candidate.ID, "candidate-a")
-	}
-	if evaluation.Results[0].Candidate.State != model.CandidateStateAdmitted {
-		t.Fatalf("winner state = %q, want %q", evaluation.Results[0].Candidate.State, model.CandidateStateAdmitted)
-	}
-	if evaluation.Results[1].Candidate.State != model.CandidateStateRejected {
-		t.Fatalf("loser state = %q, want %q", evaluation.Results[1].Candidate.State, model.CandidateStateRejected)
-	}
-	if evaluation.Results[1].Candidate.RejectionReasons[0] != model.RejectionReasonLostTieBreak {
-		t.Fatalf("loser reason = %#v, want %q", evaluation.Results[1].Candidate.RejectionReasons, model.RejectionReasonLostTieBreak)
 	}
 }
 
 func TestEvaluatePreservesStructuralMismatchRejectionReason(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.RulePack{
-		Name:                   "dockerfile",
-		MinAdmissionConfidence: 0.75,
-		RequiredEvidence: []rules.EvidenceRequirement{
+	p := rules.DockerfileRulePack()
+	candidate := model.Candidate{
+		ID:             "candidate-1",
+		Kind:           "deployable_unit",
+		CorrelationKey: "sample-service",
+		Confidence:     0.95,
+		State:          model.CandidateStateProvisional,
+		Evidence: []model.EvidenceAtom{
 			{
-				Name:     "runtime-image",
-				MinCount: 1,
-				MatchAll: []rules.EvidenceSelector{
-					{Field: rules.EvidenceFieldEvidenceType, Value: "dockerfile"},
-					{Field: rules.EvidenceFieldKey, Value: "image"},
-				},
+				ID:           "ev-1",
+				SourceSystem: "git",
+				EvidenceType: "dockerfile",
+				ScopeID:      "repo:sample-service",
+				Key:          "repository",
+				Value:        "sample-service",
+				Confidence:   0.95,
 			},
-		},
-		Rules: []rules.Rule{
-			{Name: "admit-runtime-image-candidate", Kind: rules.RuleKindAdmit, Priority: 1},
 		},
 	}
 
-	candidate := newCandidate("candidate-1", "sample-service", 0.9, []model.EvidenceAtom{
-		{
-			ID:           "ev-1",
-			SourceSystem: "git",
-			EvidenceType: "dockerfile",
-			ScopeID:      "repo:sample-service",
-			Key:          "repository",
-			Value:        "sample-service",
-			Confidence:   0.9,
-		},
-	})
-
-	evaluation, err := Evaluate(pack, []model.Candidate{candidate})
+	evaluation, err := Evaluate(p, []model.Candidate{candidate})
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
@@ -174,7 +101,7 @@ func TestEvaluatePreservesStructuralMismatchRejectionReason(t *testing.T) {
 	if got.State != model.CandidateStateRejected {
 		t.Fatalf("State = %q, want %q", got.State, model.CandidateStateRejected)
 	}
-	if len(got.RejectionReasons) != 1 || got.RejectionReasons[0] != model.RejectionReasonStructuralMismatch {
+	if !slices.Equal(got.RejectionReasons, []model.RejectionReason{model.RejectionReasonStructuralMismatch}) {
 		t.Fatalf("RejectionReasons = %#v, want [%q]", got.RejectionReasons, model.RejectionReasonStructuralMismatch)
 	}
 }
@@ -182,61 +109,65 @@ func TestEvaluatePreservesStructuralMismatchRejectionReason(t *testing.T) {
 func TestEvaluateAccumulatesAllFailedAdmissionReasonsInStableOrder(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.RulePack{
-		Name:                   "dockerfile",
-		MinAdmissionConfidence: 0.95,
-		RequiredEvidence: []rules.EvidenceRequirement{
+	p := rules.DockerfileRulePack()
+	candidate := model.Candidate{
+		ID:             "candidate-1",
+		Kind:           "deployable_unit",
+		CorrelationKey: "sample-service",
+		Confidence:     0.42,
+		State:          model.CandidateStateProvisional,
+		Evidence: []model.EvidenceAtom{
 			{
-				Name:     "runtime-image",
-				MinCount: 1,
-				MatchAll: []rules.EvidenceSelector{
-					{Field: rules.EvidenceFieldEvidenceType, Value: "dockerfile"},
-					{Field: rules.EvidenceFieldKey, Value: "image"},
-				},
+				ID:           "ev-1",
+				SourceSystem: "git",
+				EvidenceType: "dockerfile",
+				ScopeID:      "repo:sample-service",
+				Key:          "repository",
+				Value:        "sample-service",
+				Confidence:   0.42,
 			},
-		},
-		Rules: []rules.Rule{
-			{Name: "admit-runtime-image-candidate", Kind: rules.RuleKindAdmit, Priority: 1},
 		},
 	}
 
-	candidate := newCandidate("candidate-1", "sample-service", 0.42, []model.EvidenceAtom{
-		{
-			ID:           "ev-1",
-			SourceSystem: "git",
-			EvidenceType: "dockerfile",
-			ScopeID:      "repo:sample-service",
-			Key:          "repository",
-			Value:        "sample-service",
-			Confidence:   0.42,
-		},
-	})
-
-	evaluation, err := Evaluate(pack, []model.Candidate{candidate})
+	evaluation, err := Evaluate(p, []model.Candidate{candidate})
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v, want nil", err)
 	}
 
-	got := evaluation.Results[0].Candidate.RejectionReasons
 	want := []model.RejectionReason{
 		model.RejectionReasonLowConfidence,
 		model.RejectionReasonStructuralMismatch,
 	}
-	if len(got) != len(want) {
-		t.Fatalf("len(RejectionReasons) = %d, want %d (%#v)", len(got), len(want), got)
+	if !slices.Equal(evaluation.Results[0].Candidate.RejectionReasons, want) {
+		t.Fatalf("RejectionReasons = %#v, want %#v", evaluation.Results[0].Candidate.RejectionReasons, want)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("RejectionReasons[%d] = %q, want %q", i, got[i], want[i])
-		}
+}
+
+func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T) {
+	t.Parallel()
+
+	ecs := "ecs"
+	got := extractEvidenceSelectors(pack.Predicate{
+		Op: pack.PredAllOf,
+		Of: []pack.Predicate{
+			{Op: pack.PredListEmpty, Over: "left.attributes.attachments"},
+			{
+				Op:    pack.PredEquals,
+				Left:  &pack.Expr{Ref: "left.attributes.evidence_type"},
+				Right: &pack.Expr{Literal: &ecs},
+			},
+		},
+	})
+	if len(got) != 1 || got[0].Field != admission.EvidenceFieldEvidenceType || got[0].Value != "ecs" {
+		t.Fatalf("extractEvidenceSelectors(AllOf(ListEmpty, Equals)) = %+v, want [{evidence_type ecs}]", got)
 	}
 }
 
 func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *testing.T) {
 	t.Parallel()
 
-	pack := rules.DockerfileRulePack()
-	admittedOnly, err := Evaluate(pack, []model.Candidate{
+	p := rules.DockerfileRulePack()
+	admittedOnly, err := Evaluate(p, []model.Candidate{
 		{
 			ID:             "cand-1",
 			Kind:           "deployable_unit",
@@ -270,7 +201,7 @@ func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *
 	}
 
 	// Equal-confidence competing candidates on the same CorrelationKey must abstain as ambiguous.
-	tied, err := Evaluate(pack, []model.Candidate{
+	tied, err := Evaluate(p, []model.Candidate{
 		{
 			ID:             "cand-a",
 			Kind:           "deployable_unit",
@@ -322,7 +253,7 @@ func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *
 
 	// Strictly higher confidence wins and supersedes the lower-confidence peer,
 	// emitting an admitted admission_decision intent plus the pack's derive intent.
-	ranked, err := Evaluate(pack, []model.Candidate{
+	ranked, err := Evaluate(p, []model.Candidate{
 		{
 			ID:             "cand-low",
 			Kind:           "deployable_unit",
@@ -402,7 +333,7 @@ func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *
 
 	// Partial tie: two equal top-confidence candidates abstain as ambiguous with
 	// zero derive writes while a strictly lower-confidence peer is superseded.
-	partialTie, err := Evaluate(pack, []model.Candidate{
+	partialTie, err := Evaluate(p, []model.Candidate{
 		{
 			ID:             "cand-top-a",
 			Kind:           "deployable_unit",
@@ -461,28 +392,5 @@ func TestEvaluateDeclarativePackAbstainsOnEqualConfidenceAndExplainsAdmitted(t *
 				t.Fatalf("partialTie top candidate %q CompetingWith = %v, want 1 top peer", r.Candidate.ID, r.CompetingWith)
 			}
 		}
-	}
-}
-
-func newCandidate(id string, key string, confidence float64, evidence []model.EvidenceAtom) model.Candidate {
-	return model.Candidate{
-		ID:             id,
-		Kind:           "deployable_unit",
-		CorrelationKey: key,
-		State:          model.CandidateStateProvisional,
-		Confidence:     confidence,
-		Evidence:       evidence,
-	}
-}
-
-func newEvidence(id string) model.EvidenceAtom {
-	return model.EvidenceAtom{
-		ID:           id,
-		SourceSystem: "git",
-		EvidenceType: "dockerfile",
-		ScopeID:      "repo:sample-service",
-		Key:          "image",
-		Value:        "sample-service",
-		Confidence:   0.8,
 	}
 }

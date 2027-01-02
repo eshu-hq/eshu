@@ -15,7 +15,7 @@ already-completed evaluation.
 ```mermaid
 flowchart LR
   A["raw evidence\n(facts / relationships)"] --> B["model.Candidate\nslice"]
-  B --> C["engine.Evaluate\napply rules.RulePack"]
+  B --> C["engine.Evaluate\napply pack.Pack"]
   C --> D["admission.Evaluate\nconfidence + structure gate"]
   D --> C
   C --> E["engine.Evaluation\nordered results"]
@@ -63,13 +63,13 @@ reducer status surfaces, structured logs) around the summary they receive.
 ## Gotchas / invariants
 
 - `Summary.EvaluatedRules` is derived from `engine.Evaluation.OrderedRuleNames`
-  (see `BuildSummary` in `observability.go`), which reflects the sort-by-priority-then-name rule
-  order, not the count of rules in the source rule pack.
+  (see `BuildSummary` in `observability.go`), which reflects the canonical
+  normalized rule order of the evaluated pack.
 - A single candidate can carry both rejection reasons `low_confidence` and
   `lost_tie_break`. `BuildSummary` walks all rejection reasons on every result,
   so one candidate can increment both `LowConfidenceCount` and `ConflictCount`.
 - Every candidate state has a counter, so nothing is dropped:
-  the state counters sum to the number of results. The legacy engine never
+  the state counters sum to the number of results. `engine.Evaluate` never
   returns `provisional` as a final state; if one reaches `BuildSummary` it is
   counted in `ProvisionalCandidates` and shows up as a pipeline bug rather than
   vanishing.

@@ -5,6 +5,7 @@ package registry
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
@@ -223,4 +224,24 @@ func unwiredByDomain(defs []DomainDefinition) map[reducercontract.Domain]DomainD
 		byDomain[def.Domain] = def
 	}
 	return byDomain
+}
+
+func TestDefaultHandlersExcludesRetiredDeadFields(t *testing.T) {
+	t.Parallel()
+
+	defaultType := reflect.TypeOf(DefaultHandlers{})
+	for _, retired := range []string{
+		"CodeCallEdgeWriter",
+		"SQLRelationshipEdgeWriter",
+		"RationaleEdgeWriter",
+		"RepoDependencyEdgeWriter",
+	} {
+		if _, found := defaultType.FieldByName(retired); found {
+			t.Errorf("DefaultHandlers still exposes retired field %q", retired)
+		}
+	}
+	scType := reflect.TypeOf(SupplyChainSecurityHandlers{})
+	if _, found := scType.FieldByName("APIEndpointRepoPathPresenceLookup"); found {
+		t.Error("SupplyChainSecurityHandlers still exposes retired field APIEndpointRepoPathPresenceLookup")
+	}
 }

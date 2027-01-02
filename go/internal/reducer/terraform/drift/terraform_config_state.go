@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -220,8 +221,8 @@ func (h TerraformConfigStateDriftHandler) Handle(
 	}
 
 	candidates := tfconfigstate.BuildCandidates(rows, anchor, scopeID)
-	pack := rules.TerraformConfigStateDriftRulePack()
-	evaluation, err := engine.Evaluate(pack, candidates)
+	p := rules.TerraformConfigStateDriftRulePack()
+	evaluation, err := engine.Evaluate(p, candidates)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("evaluate drift rule pack: %w", err)
 	}
@@ -234,7 +235,7 @@ func (h TerraformConfigStateDriftHandler) Handle(
 			})
 		}
 	}
-	admitted := h.emitTelemetry(ctx, intent, pack, evaluation)
+	admitted := h.emitTelemetry(ctx, intent, p, evaluation)
 
 	canonicalWrites := 0
 	if h.Writer != nil {
@@ -367,7 +368,7 @@ func parseDriftIntentScope(intent reducercontract.Intent) (backendKind, locatorH
 func (h TerraformConfigStateDriftHandler) emitTelemetry(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	pack rules.RulePack,
+	p pack.Pack,
 	evaluation engine.Evaluation,
 ) int {
 	admitted := 0
@@ -381,11 +382,9 @@ func (h TerraformConfigStateDriftHandler) emitTelemetry(
 		address := result.Candidate.CorrelationKey
 
 		// Emit rule-match counter increments using the engine's
-		// reducercontract.Result.MatchCounts. The engine populates this map for RuleKindMatch
-		// rules only (correlation/engine/engine.go:50-56), keyed by rule name
-		// with boundedMatchCount(MaxMatches, len(Evidence)). Iteration order
-		// is sorted by rule name for deterministic test capture; counter
-		// addition is commutative, so order does not affect end values.
+		// Result.MatchCounts. Iteration order is sorted by rule name for
+		// deterministic test capture; counter addition is commutative, so order
+		// does not affect end values.
 		if h.Instruments != nil && h.Instruments.CorrelationRuleMatches != nil {
 			matchRuleNames := make([]string, 0, len(result.MatchCounts))
 			for ruleName := range result.MatchCounts {
@@ -398,7 +397,7 @@ func (h TerraformConfigStateDriftHandler) emitTelemetry(
 					continue
 				}
 				h.Instruments.CorrelationRuleMatches.Add(ctx, int64(count), metric.WithAttributes(
-					attribute.String(telemetry.MetricDimensionPack, pack.Name),
+					attribute.String(telemetry.MetricDimensionPack, p.Metadata.Name),
 					attribute.String(telemetry.MetricDimensionRule, ruleName),
 				))
 			}
@@ -409,7 +408,7 @@ func (h TerraformConfigStateDriftHandler) emitTelemetry(
 		// not into the metric label space.
 		if h.Instruments != nil && h.Instruments.CorrelationDriftDetected != nil && driftKind != "" {
 			h.Instruments.CorrelationDriftDetected.Add(ctx, 1, metric.WithAttributes(
-				attribute.String(telemetry.MetricDimensionPack, pack.Name),
+				attribute.String(telemetry.MetricDimensionPack, p.Metadata.Name),
 				attribute.String(telemetry.MetricDimensionRule, rules.TerraformConfigStateDriftRuleAdmitDriftEvidence),
 				attribute.String(telemetry.MetricDimensionDriftKind, driftKind),
 			))
@@ -421,7 +420,7 @@ func (h TerraformConfigStateDriftHandler) emitTelemetry(
 				log.Domain(string(intent.Domain)),
 				log.ScopeID(intent.ScopeID),
 				log.GenerationID(intent.GenerationID),
-				slog.String("drift.pack", pack.Name),
+				slog.String("drift.pack", p.Metadata.Name),
 				slog.String("drift.kind", driftKind),
 				slog.String("drift.address", address),
 			)

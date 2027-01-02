@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
 // Outcome records which generic admission gates a candidate satisfied.
@@ -17,7 +16,7 @@ type Outcome struct {
 }
 
 // Evaluate applies bounded confidence and exact-match evidence requirements without altering identity.
-func Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []rules.EvidenceRequirement) (model.Candidate, Outcome, error) {
+func Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []EvidenceRequirement) (model.Candidate, Outcome, error) {
 	if !model.ConfidenceInRange(threshold) {
 		return model.Candidate{}, Outcome{}, fmt.Errorf("threshold must be a finite number within [0,1]")
 	}
@@ -44,7 +43,7 @@ func Evaluate(candidate model.Candidate, threshold float64, requiredEvidence []r
 	return evaluated, outcome, nil
 }
 
-func satisfiesRequirements(evidence []model.EvidenceAtom, requirements []rules.EvidenceRequirement) bool {
+func satisfiesRequirements(evidence []model.EvidenceAtom, requirements []EvidenceRequirement) bool {
 	for _, requirement := range requirements {
 		matches := 0
 		for _, atom := range evidence {
@@ -59,7 +58,7 @@ func satisfiesRequirements(evidence []model.EvidenceAtom, requirements []rules.E
 	return true
 }
 
-func matchesRequirement(atom model.EvidenceAtom, requirement rules.EvidenceRequirement) bool {
+func matchesRequirement(atom model.EvidenceAtom, requirement EvidenceRequirement) bool {
 	for _, selector := range requirement.MatchAll {
 		if evidenceFieldValue(atom, selector.Field) != selector.Value {
 			return false
@@ -68,17 +67,17 @@ func matchesRequirement(atom model.EvidenceAtom, requirement rules.EvidenceRequi
 	return true
 }
 
-func evidenceFieldValue(atom model.EvidenceAtom, field rules.EvidenceField) string {
+func evidenceFieldValue(atom model.EvidenceAtom, field EvidenceField) string {
 	switch field {
-	case rules.EvidenceFieldSourceSystem:
+	case EvidenceFieldSourceSystem:
 		return atom.SourceSystem
-	case rules.EvidenceFieldEvidenceType:
+	case EvidenceFieldEvidenceType:
 		return atom.EvidenceType
-	case rules.EvidenceFieldScopeID:
+	case EvidenceFieldScopeID:
 		return atom.ScopeID
-	case rules.EvidenceFieldKey:
+	case EvidenceFieldKey:
 		return atom.Key
-	case rules.EvidenceFieldValue:
+	case EvidenceFieldValue:
 		return atom.Value
 	default:
 		return ""

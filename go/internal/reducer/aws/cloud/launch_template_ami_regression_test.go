@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -234,7 +234,7 @@ func TestAWSCloudRuntimeDriftHandlerDoesNotLogLaunchTemplateCompletionOnWriteErr
 		t.Fatalf("launch template completion log must NOT be emitted when durable write fails:\n%s", logBuf.String())
 	}
 
-	if _, _, _, err := evaluateAWSCloudRuntimeDriftRulePack(rules.RulePack{}, rows, "scope-1"); err == nil {
+	if _, _, _, err := evaluateAWSCloudRuntimeDriftRulePack(pack.Pack{}, rows, "scope-1"); err == nil {
 		t.Fatal("evaluateAWSCloudRuntimeDriftRulePack(invalid pack) error = nil, want error")
 	}
 }

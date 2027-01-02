@@ -166,3 +166,14 @@ func TestAzureCloudResourceEdgeWriterRetractByUIDsEmptyIsNoOp(t *testing.T) {
 		t.Fatalf("len(calls) = %d, want 0 for empty uids", len(executor.calls))
 	}
 }
+
+func TestAzureCloudResourceEdgeWriterExportsCanonicalTemplates(t *testing.T) {
+	t.Parallel()
+
+	if AzureRelationshipCypherTypePrefix != "AZURE_" {
+		t.Fatalf("AzureRelationshipCypherTypePrefix = %q, want AZURE_", AzureRelationshipCypherTypePrefix)
+	}
+	if !strings.Contains(CanonicalAzureCloudResourceEdgeUpsertCypherFormat, "MERGE (source)-[rel:%s]->(target)") {
+		t.Fatalf("CanonicalAzureCloudResourceEdgeUpsertCypherFormat = %q", CanonicalAzureCloudResourceEdgeUpsertCypherFormat)
+	}
+}

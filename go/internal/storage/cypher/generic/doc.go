@@ -32,6 +32,10 @@
 // DETACH DELETE, or REMOVE predicates so foreign-scope and foreign-writer
 // state is never modified.
 //
+// CloudEdgeWriter wraps GenericEdgeWriter with provider-prefixed dynamic
+// CloudResource relationship edge upserts and scope/UID-anchored retracts
+// shared by the AWS, GCP, and Azure relationship edge writers.
+//
 // Retract rule_pack fences are strict (rule_pack = $rule_pack) by default.
 // A spec's AdoptLegacyUnpackedOwner flag widens them, and the owned-node
 // upsert guard, to also adopt same-evidence_source rows whose rule_pack is

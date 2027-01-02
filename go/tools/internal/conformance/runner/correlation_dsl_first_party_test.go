@@ -47,9 +47,10 @@ func TestEmbeddedFirstPartyRulePacksPassCorrelationDSLConformance(t *testing.T) 
 	if len(diskNames) != len(specs) {
 		t.Fatalf("embedded YAML pack count = %d (%v), want %d", len(diskNames), diskNames, len(specs))
 	}
-	firstParty := rules.FirstPartyRulePacks()
-	if len(firstParty) != len(specs) {
-		t.Fatalf("rules.FirstPartyRulePacks() count = %d, want %d", len(firstParty), len(specs))
+	for _, spec := range specs {
+		if _, err := rules.LoadPack(spec.name); err != nil {
+			t.Fatalf("rules.LoadPack(%q) error = %v", spec.name, err)
+		}
 	}
 
 	for _, spec := range specs {

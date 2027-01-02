@@ -409,7 +409,6 @@ func BuildSupplyChainSecurityHandlers(
 		EndpointPresenceWriter:            presence.SecretsIAMWriter,
 		EndpointPresenceLookup:            presence.SecretsIAMLookup,
 		APIEndpointRepoPathPresenceWriter: presence.HandlesRouteWriter,
-		APIEndpointRepoPathPresenceLookup: presence.HandlesRouteLookup,
 	}
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package generic
+package generic_test
 
 import (
 	"context"
@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/ec2"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 )
 
@@ -32,7 +33,7 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 	genExec := &recordingGroupExecutor{}
 
 	refWriter := resource.NewCloudResourceNodeWriterWithDialect(refExec, 2, search.On)
-	genWriter := NewGenericNodeWriterWithDialect(genExec, 2, search.On)
+	genWriter := generic.NewGenericNodeWriterWithDialect(genExec, 2, search.On)
 
 	rows := []map[string]any{
 		{
@@ -62,7 +63,7 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 		},
 	}
 
-	spec := NodeWriteSpec{
+	spec := generic.NodeWriteSpec{
 		Label:                   "CloudResource",
 		IdentityKeys:            []string{"uid"},
 		Properties:              []string{"arn", "resource_id", "resource_type", "name"},
@@ -71,9 +72,9 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 		PreserveExistingScopeID: true,
 		Phase:                   "cloud_resource",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		EvidenceSource: "reducer/aws-resources",
-		TruthLevel:     TruthLevelExact,
+		TruthLevel:     generic.TruthLevelExact,
 	}
 
 	if err := refWriter.WriteCloudResourceNodes(context.Background(), rows, "reducer/aws-resources"); err != nil {
@@ -149,29 +150,29 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 	if _, intact := rows[0]["attributes"]; !intact {
 		t.Fatal("WriteNodes mutated caller input fixture by removing attributes")
 	}
-	for _, field := range []string{"uid", "arn", "resource_id", "resource_type", "name", PropScopeID, PropEvidenceSource} {
+	for _, field := range []string{"uid", "arn", "resource_id", "resource_type", "name", generic.PropScopeID, generic.PropEvidenceSource} {
 		if genBatch0[0][field] != refBatch0[0][field] {
 			t.Errorf("batch0 row0[%q] = %#v, ref = %#v", field, genBatch0[0][field], refBatch0[0][field])
 		}
 	}
-	if genBatch0[0][PropTruthLevel] != string(TruthLevelExact) {
-		t.Errorf("batch0 row0[truth_level] = %#v, want %q", genBatch0[0][PropTruthLevel], TruthLevelExact)
+	if genBatch0[0][generic.PropTruthLevel] != string(generic.TruthLevelExact) {
+		t.Errorf("batch0 row0[truth_level] = %#v, want %q", genBatch0[0][generic.PropTruthLevel], generic.TruthLevelExact)
 	}
-	for _, optKey := range []string{PropGenerationID, PropSourceFactID, PropRulePack, PropRulePackVersion} {
+	for _, optKey := range []string{generic.PropGenerationID, generic.PropSourceFactID, generic.PropRulePack, generic.PropRulePackVersion} {
 		if val, present := genBatch0[0][optKey]; !present || val != nil {
 			t.Errorf("batch0 row0[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
 		}
 	}
-	if genBatch0[1][PropScopeID] != "" {
-		t.Errorf("batch0 row1[scope_id] = %#v, want empty string for PreserveExistingScopeID CASE", genBatch0[1][PropScopeID])
+	if genBatch0[1][generic.PropScopeID] != "" {
+		t.Errorf("batch0 row1[scope_id] = %#v, want empty string for PreserveExistingScopeID CASE", genBatch0[1][generic.PropScopeID])
 	}
-	if genBatch1[0]["uid"] != refBatch1[0]["uid"] || genBatch1[0][PropTruthLevel] != string(TruthLevelExact) {
+	if genBatch1[0]["uid"] != refBatch1[0]["uid"] || genBatch1[0][generic.PropTruthLevel] != string(generic.TruthLevelExact) {
 		t.Errorf("batch1 row0 mismatch: gen=%+v ref=%+v", genBatch1[0], refBatch1[0])
 	}
 
 	// Replay idempotency: second identical write produces byte-identical statements and parameter maps.
 	genExecReplay := &recordingGroupExecutor{}
-	genWriterReplay := NewGenericNodeWriterWithDialect(genExecReplay, 2, search.On)
+	genWriterReplay := generic.NewGenericNodeWriterWithDialect(genExecReplay, 2, search.On)
 	if err := genWriterReplay.WriteNodes(context.Background(), spec, rows, prov); err != nil {
 		t.Fatalf("replay WriteNodes() error = %v", err)
 	}
@@ -183,7 +184,7 @@ func TestParityWithCloudResourceNodeWriter(t *testing.T) {
 	if err := refWriter.RetractCloudResourceNodes(context.Background(), []string{"u1", "u2", "u3"}, "reducer/aws-resources"); err != nil {
 		t.Fatalf("ref RetractCloudResourceNodes() error = %v", err)
 	}
-	if err := genWriter.RetractNodes(context.Background(), NodeRetractSpec{
+	if err := genWriter.RetractNodes(context.Background(), generic.NodeRetractSpec{
 		Label:          "CloudResource",
 		IdentityKeys:   []string{"uid"},
 		EvidenceSource: "reducer/aws-resources",
@@ -238,7 +239,7 @@ func TestParityWithEdgeWriter(t *testing.T) {
 	refExec := &recordingGroupExecutor{}
 	genExec := &recordingGroupExecutor{}
 	refWriter := edgewriter.NewEdgeWriter(refExec, 2)
-	genWriter := NewGenericEdgeWriter(genExec, 2)
+	genWriter := generic.NewGenericEdgeWriter(genExec, 2)
 
 	intentRows := []sharedintent.Row{
 		{IntentID: "i1", ProjectionDomain: reducercontract.DomainWorkloadDependency, RepositoryID: "repo-1", ScopeID: "scope-1", GenerationID: "gen-1", Payload: map[string]any{"workload_id": "w1", "target_workload_id": "w2"}},
@@ -250,7 +251,7 @@ func TestParityWithEdgeWriter(t *testing.T) {
 		{"workload_id": "w2", "target_workload_id": "w3"},
 		{"workload_id": "w3", "target_workload_id": "w4"},
 	}
-	spec := EdgeWriteSpec{
+	spec := generic.EdgeWriteSpec{
 		SourceLabel:        "Workload",
 		TargetLabel:        "Workload",
 		SourceIdentityKeys: []string{"id"},
@@ -260,11 +261,11 @@ func TestParityWithEdgeWriter(t *testing.T) {
 		EdgeType:           string(edgetype.DependsOn),
 		Phase:              "workload_dependency",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "finalization/workloads",
-		TruthLevel:     TruthLevelDerived,
+		TruthLevel:     generic.TruthLevelDerived,
 	}
 
 	if _, err := refWriter.WriteEdges(context.Background(), reducercontract.DomainWorkloadDependency, intentRows, "finalization/workloads"); err != nil {
@@ -314,11 +315,11 @@ func TestParityWithEdgeWriter(t *testing.T) {
 	if edgeBatch0[0]["workload_id"] != "w1" || edgeBatch0[0]["target_workload_id"] != "w2" {
 		t.Fatalf("GenericEdgeWriter batch0 row0 params mismatch: %+v", edgeBatch0[0])
 	}
-	if edgeStmt0.Parameters[PropScopeID] != "scope-1" || edgeStmt0.Parameters[PropGenerationID] != "gen-1" ||
-		edgeStmt0.Parameters[PropEvidenceSource] != "finalization/workloads" || edgeStmt0.Parameters[PropTruthLevel] != string(TruthLevelDerived) {
+	if edgeStmt0.Parameters[generic.PropScopeID] != "scope-1" || edgeStmt0.Parameters[generic.PropGenerationID] != "gen-1" ||
+		edgeStmt0.Parameters[generic.PropEvidenceSource] != "finalization/workloads" || edgeStmt0.Parameters[generic.PropTruthLevel] != string(generic.TruthLevelDerived) {
 		t.Fatalf("GenericEdgeWriter batch0 statement provenance mismatch: %+v", edgeStmt0.Parameters)
 	}
-	for _, optKey := range []string{PropSourceFactID, PropRulePack, PropRulePackVersion} {
+	for _, optKey := range []string{generic.PropSourceFactID, generic.PropRulePack, generic.PropRulePackVersion} {
 		if val, present := edgeStmt0.Parameters[optKey]; !present || val != nil {
 			t.Errorf("GenericEdgeWriter batch0 stmt.Parameters[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
 		}
@@ -329,7 +330,7 @@ func TestParityWithEdgeWriter(t *testing.T) {
 
 	// Deterministic replay parity.
 	genExecReplay := &recordingGroupExecutor{}
-	genWriterReplay := NewGenericEdgeWriter(genExecReplay, 2)
+	genWriterReplay := generic.NewGenericEdgeWriter(genExecReplay, 2)
 	if err := genWriterReplay.WriteEdges(context.Background(), spec, genericRows, prov); err != nil {
 		t.Fatalf("replay GenericEdgeWriter.WriteEdges() error = %v", err)
 	}
@@ -341,7 +342,7 @@ func TestParityWithEdgeWriter(t *testing.T) {
 	if err := refWriter.RetractEdges(context.Background(), reducercontract.DomainWorkloadDependency, intentRows, "finalization/workloads"); err != nil {
 		t.Fatalf("ref EdgeWriter.RetractEdges() error = %v", err)
 	}
-	if err := genWriter.RetractEdges(context.Background(), EdgeRetractSpec{
+	if err := genWriter.RetractEdges(context.Background(), generic.EdgeRetractSpec{
 		SourceLabel:    "Workload",
 		TargetLabel:    "Workload",
 		EdgeTypes:      []string{string(edgetype.DependsOn)},
@@ -392,14 +393,14 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	refExec := &recordingGroupExecutor{}
 	genExec := &recordingGroupExecutor{}
 	refWriter := resource.NewCloudResourceEdgeWriter(refExec, 2)
-	genWriter := NewGenericEdgeWriter(genExec, 2)
+	genWriter := generic.NewGenericEdgeWriter(genExec, 2)
 
 	rows := []map[string]any{
 		{"source_uid": "s1", "target_uid": "t1", "relationship_type": "lambda_function_uses_image", "target_type": "aws_ecr_image", "resolution_mode": "arn", "attributes": map[string]any{"drop": true}},
 		{"source_uid": "s2", "target_uid": "t2", "relationship_type": "lambda_function_uses_image", "target_type": "aws_ecr_image", "resolution_mode": "arn"},
 		{"source_uid": "s3", "target_uid": "t3", "relationship_type": "lambda_function_uses_image", "target_type": "aws_ecr_image", "resolution_mode": "arn"},
 	}
-	spec := EdgeWriteSpec{
+	spec := generic.EdgeWriteSpec{
 		SourceLabel:        "CloudResource",
 		TargetLabel:        "CloudResource",
 		SourceIdentityKeys: []string{"uid"},
@@ -407,11 +408,11 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 		EdgeType:           string(edgetype.AWSLambdaFunctionUsesImage),
 		Properties:         []string{"relationship_type", "target_type", "resolution_mode"},
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		ScopeID:        "scope-1",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/aws-relationships",
-		TruthLevel:     TruthLevelExact,
+		TruthLevel:     generic.TruthLevelExact,
 	}
 
 	if err := refWriter.WriteCloudResourceEdges(context.Background(), rows, "scope-1", "gen-1", "reducer/aws-relationships"); err != nil {
@@ -461,13 +462,13 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 		cloudEdgeBatch0[0]["resolution_mode"] != "arn" {
 		t.Fatalf("cloud edge batch0 row0 params mismatch: %+v", cloudEdgeBatch0[0])
 	}
-	if cloudEdgeStmt0.Parameters[PropTruthLevel] != string(TruthLevelExact) ||
-		cloudEdgeStmt0.Parameters[PropScopeID] != "scope-1" ||
-		cloudEdgeStmt0.Parameters[PropGenerationID] != "gen-1" ||
-		cloudEdgeStmt0.Parameters[PropEvidenceSource] != "reducer/aws-relationships" {
+	if cloudEdgeStmt0.Parameters[generic.PropTruthLevel] != string(generic.TruthLevelExact) ||
+		cloudEdgeStmt0.Parameters[generic.PropScopeID] != "scope-1" ||
+		cloudEdgeStmt0.Parameters[generic.PropGenerationID] != "gen-1" ||
+		cloudEdgeStmt0.Parameters[generic.PropEvidenceSource] != "reducer/aws-relationships" {
 		t.Fatalf("cloud edge batch0 statement provenance mismatch: %+v", cloudEdgeStmt0.Parameters)
 	}
-	for _, optKey := range []string{PropSourceFactID, PropRulePack, PropRulePackVersion} {
+	for _, optKey := range []string{generic.PropSourceFactID, generic.PropRulePack, generic.PropRulePackVersion} {
 		if val, present := cloudEdgeStmt0.Parameters[optKey]; !present || val != nil {
 			t.Errorf("cloud edge batch0 stmt.Parameters[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
 		}
@@ -477,7 +478,7 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	if err := refWriter.RetractCloudResourceEdges(context.Background(), []string{"scope-1"}, "gen-1", "reducer/aws-relationships"); err != nil {
 		t.Fatalf("ref RetractCloudResourceEdges() error = %v", err)
 	}
-	if err := genWriter.RetractEdges(context.Background(), EdgeRetractSpec{
+	if err := genWriter.RetractEdges(context.Background(), generic.EdgeRetractSpec{
 		SourceLabel:    "CloudResource",
 		TargetLabel:    "CloudResource",
 		EdgeTypes:      []string{string(edgetype.AWSLambdaFunctionUsesImage)},
@@ -512,7 +513,7 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	if err := refWriter.RetractCloudResourceEdgesByUIDs(context.Background(), []string{"s1", "s2", "s3"}, []string{"scope-1"}, "reducer/aws-relationships"); err != nil {
 		t.Fatalf("ref RetractCloudResourceEdgesByUIDs() error = %v", err)
 	}
-	if err := genWriter.RetractEdgesBySourceIDs(context.Background(), EdgeRetractSpec{
+	if err := genWriter.RetractEdgesBySourceIDs(context.Background(), generic.EdgeRetractSpec{
 		SourceLabel:       "CloudResource",
 		EdgeTypes:         []string{string(edgetype.AWSLambdaFunctionUsesImage)},
 		SourceIdentityKey: "uid",
@@ -559,7 +560,7 @@ func TestParityWithRegisteredCloudResourceEdgeTypes(t *testing.T) {
 	}
 	openGenSpec := spec
 	openGenSpec.EdgeType = "AWS_USES_KMS_KEY"
-	if err := NewGenericEdgeWriter(&recordingExecutor{}, 100).WriteEdges(context.Background(), openGenSpec, openRows, prov); err == nil {
+	if err := generic.NewGenericEdgeWriter(&recordingExecutor{}, 100).WriteEdges(context.Background(), openGenSpec, openRows, prov); err == nil {
 		t.Fatal("GenericEdgeWriter accepted unregistered AWS_USES_KMS_KEY edge, want fail-closed error")
 	}
 }
@@ -576,13 +577,13 @@ func TestParityWithEC2InternetExposureWriter(t *testing.T) {
 	genReader := &echoingExistenceReader{existing: map[any]bool{"i-1": true}}
 
 	refWriter := ec2.NewEC2InternetExposureNodeWriter(refExec, refReader, 500)
-	genWriter := NewGenericNodePropertyWriterWithExistenceReader(genExec, genReader, 500, search.On)
+	genWriter := generic.NewGenericNodePropertyWriterWithExistenceReader(genExec, genReader, 500, search.On)
 
 	rows := []map[string]any{
 		{"uid": "i-1", "state": "exposed", "internet_exposed": true, "reason": "public_ip", "attributes": map[string]any{"drop": true}},
 		{"uid": "i-missing", "state": "not_exposed", "internet_exposed": false, "reason": "private_subnet"},
 	}
-	spec := NodePropertyWriteSpec{
+	spec := generic.NodePropertyWriteSpec{
 		Label:        "CloudResource",
 		IdentityKeys: []string{"uid"},
 		Properties:   []string{"ec2_internet_exposure_state", "ec2_internet_exposed", "ec2_internet_exposure_reason"},
@@ -593,11 +594,11 @@ func TestParityWithEC2InternetExposureWriter(t *testing.T) {
 		},
 		ProvenancePrefix: "ec2_internet_exposure_",
 	}
-	prov := Provenance{
+	prov := generic.Provenance{
 		ScopeID:        "scope-ec2",
 		GenerationID:   "gen-1",
 		EvidenceSource: "reducer/ec2-internet-exposure",
-		TruthLevel:     TruthLevelDerived,
+		TruthLevel:     generic.TruthLevelDerived,
 	}
 
 	if err := refWriter.WriteEC2InternetExposureNodes(context.Background(), rows, "scope-ec2", "gen-1", "reducer/ec2-internet-exposure"); err != nil {
@@ -635,12 +636,12 @@ func TestParityWithEC2InternetExposureWriter(t *testing.T) {
 		t.Fatal("GenericNodePropertyWriter leaked nested attributes map into emitted row parameters")
 	}
 	if genRows[0]["state"] != "exposed" || genRows[0]["internet_exposed"] != true || genRows[0]["reason"] != "public_ip" ||
-		genRows[0][PropScopeID] != "scope-ec2" || genRows[0][PropGenerationID] != "gen-1" ||
-		genRows[0][PropEvidenceSource] != "reducer/ec2-internet-exposure" ||
-		genRows[0][PropTruthLevel] != string(TruthLevelDerived) {
+		genRows[0][generic.PropScopeID] != "scope-ec2" || genRows[0][generic.PropGenerationID] != "gen-1" ||
+		genRows[0][generic.PropEvidenceSource] != "reducer/ec2-internet-exposure" ||
+		genRows[0][generic.PropTruthLevel] != string(generic.TruthLevelDerived) {
 		t.Fatalf("GenericNodePropertyWriter row0 params mismatch: %+v", genRows[0])
 	}
-	for _, optKey := range []string{PropSourceFactID, PropRulePack, PropRulePackVersion} {
+	for _, optKey := range []string{generic.PropSourceFactID, generic.PropRulePack, generic.PropRulePackVersion} {
 		if val, present := genRows[0][optKey]; !present || val != nil {
 			t.Errorf("GenericNodePropertyWriter row0[%q] = (%#v, present=%v), want explicit (nil, true)", optKey, val, present)
 		}
@@ -649,7 +650,7 @@ func TestParityWithEC2InternetExposureWriter(t *testing.T) {
 	if err := refWriter.RetractEC2InternetExposureNodes(context.Background(), []string{"scope-ec2"}, "gen-1", "reducer/ec2-internet-exposure"); err != nil {
 		t.Fatalf("ref RetractEC2InternetExposureNodes() error = %v", err)
 	}
-	if err := genWriter.RetractNodeProperties(context.Background(), NodePropertyRetractSpec{
+	if err := genWriter.RetractNodeProperties(context.Background(), generic.NodePropertyRetractSpec{
 		Label:            "CloudResource",
 		Properties:       spec.Properties,
 		ProvenancePrefix: spec.ProvenancePrefix,
@@ -706,10 +707,10 @@ func TestGeneratedCypherPassesIndexKeyGuardAnalysis(t *testing.T) {
 	t.Parallel()
 
 	exec := &recordingExecutor{}
-	nodeWriter := NewGenericNodeWriterWithDialect(exec, 500, search.On)
-	prov := Provenance{ScopeID: "s1", GenerationID: "g1", EvidenceSource: "reducer/test", TruthLevel: TruthLevelDerived}
+	nodeWriter := generic.NewGenericNodeWriterWithDialect(exec, 500, search.On)
+	prov := generic.Provenance{ScopeID: "s1", GenerationID: "g1", EvidenceSource: "reducer/test", TruthLevel: generic.TruthLevelDerived}
 
-	for _, spec := range []NodeWriteSpec{
+	for _, spec := range []generic.NodeWriteSpec{
 		{Label: "CloudResource", IdentityKeys: []string{"uid"}, Properties: []string{"arn", "name"}, AliasIDToIdentityKey: true, PreserveExistingScopeID: true},
 		{Label: "ExternalPrincipal", IdentityKeys: []string{"uid"}, Properties: []string{"principal_kind", "principal_value"}},
 		{Label: "Repository", IdentityKeys: []string{"id"}, Properties: []string{"name"}},
@@ -721,8 +722,8 @@ func TestGeneratedCypherPassesIndexKeyGuardAnalysis(t *testing.T) {
 		}
 	}
 
-	edgeWriter := NewGenericEdgeWriter(exec, 500)
-	if err := edgeWriter.WriteEdges(context.Background(), EdgeWriteSpec{
+	edgeWriter := generic.NewGenericEdgeWriter(exec, 500)
+	if err := edgeWriter.WriteEdges(context.Background(), generic.EdgeWriteSpec{
 		SourceLabel: "CloudResource", TargetLabel: "CloudResource",
 		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
 		EdgeType: string(edgetype.CanAssume), Properties: []string{"resolution_mode"},
@@ -731,14 +732,14 @@ func TestGeneratedCypherPassesIndexKeyGuardAnalysis(t *testing.T) {
 	}
 	// Cover a relationship type with a schema property index on rel.scope_id in
 	// both batch-constant and per-row provenance modes.
-	if err := edgeWriter.WriteEdges(context.Background(), EdgeWriteSpec{
+	if err := edgeWriter.WriteEdges(context.Background(), generic.EdgeWriteSpec{
 		SourceLabel: "SecretsIAMServiceAccount", TargetLabel: "CloudResource",
 		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
 		EdgeType: string(edgetype.SecretsIamAssumesIamRole),
 	}, []map[string]any{{"source_uid": "sa-1", "target_uid": "role-1"}}, prov); err != nil {
 		t.Fatalf("WriteEdges(indexed rel batch-prov) error = %v", err)
 	}
-	if err := edgeWriter.WriteEdges(context.Background(), EdgeWriteSpec{
+	if err := edgeWriter.WriteEdges(context.Background(), generic.EdgeWriteSpec{
 		SourceLabel: "SecretsIAMServiceAccount", TargetLabel: "CloudResource",
 		SourceIdentityKeys: []string{"uid"}, TargetIdentityKeys: []string{"uid"},
 		EdgeType: string(edgetype.SecretsIamAssumesIamRole),
@@ -746,8 +747,8 @@ func TestGeneratedCypherPassesIndexKeyGuardAnalysis(t *testing.T) {
 		t.Fatalf("WriteEdges(indexed rel row-prov) error = %v", err)
 	}
 
-	propWriter := NewGenericNodePropertyWriterWithDialect(exec, 500, search.On)
-	if err := propWriter.WriteNodeProperties(context.Background(), NodePropertyWriteSpec{
+	propWriter := generic.NewGenericNodePropertyWriterWithDialect(exec, 500, search.On)
+	if err := propWriter.WriteNodeProperties(context.Background(), generic.NodePropertyWriteSpec{
 		Label: "CloudResource", IdentityKeys: []string{"uid"},
 		Properties: []string{"ec2_block_device_kms_state"}, ProvenancePrefix: "ec2_block_device_kms_",
 	}, []map[string]any{{"uid": "u1", "ec2_block_device_kms_state": "encrypted"}}, prov); err != nil {

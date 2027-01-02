@@ -298,7 +298,7 @@ func TestExtractDeployableUnitCorrelationRowsRecordsActualRulePackNotEvidenceTyp
 		},
 	}
 
-	wantPack := deployableUnitRulePack(candidates[0]).Name
+	wantPack := deployableUnitRulePack(candidates[0]).Metadata.Name
 	rows, _, _, err := ExtractDeployableUnitCorrelationRows(intent, candidates, resolved, nil)
 	if err != nil {
 		t.Fatalf("ExtractDeployableUnitCorrelationRows() error = %v", err)
@@ -325,12 +325,18 @@ func TestDeployableUnitFallbackAndDirectProvenanceAdmission(t *testing.T) {
 			Provenance:   []string{string(workload.SignalK8sResource)},
 		}
 
-		pack := deployableUnitRulePack(candidate)
-		if pack.Name != deployableUnitFallbackPackName {
-			t.Fatalf("deployableUnitRulePack() = %q, want %q", pack.Name, deployableUnitFallbackPackName)
+		p := deployableUnitRulePack(candidate)
+		if p.Metadata.Name != deployableUnitFallbackPackName {
+			t.Fatalf("deployableUnitRulePack() = %q, want %q", p.Metadata.Name, deployableUnitFallbackPackName)
 		}
-		if len(pack.RequiredEvidence) == 0 {
-			t.Fatalf("fallback pack %q has empty RequiredEvidence, want explicit structural requirements", pack.Name)
+		var hasAdmitWhen bool
+		for _, r := range p.Rules {
+			if r.Kind == "admit" && r.When != nil {
+				hasAdmitWhen = true
+			}
+		}
+		if !hasAdmitWhen {
+			t.Fatalf("fallback pack %q has no admit structural predicate, want explicit structural requirements", p.Metadata.Name)
 		}
 
 		evaluation, err := evaluateDeployableUnitCandidates(deployableUnitIntent("repo:repo-k8s-empty"), []workload.WorkloadCandidate{candidate})

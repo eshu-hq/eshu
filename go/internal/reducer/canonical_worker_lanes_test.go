@@ -121,3 +121,21 @@ func TestCanonicalWorkerLanesReturnsDefensiveCopies(t *testing.T) {
 		t.Fatalf("CanonicalWorkerLanes()[0].Domains[0] mutated to %q, want %q", second[0].Domains[0], origDomain)
 	}
 }
+
+func TestCanonicalWorkerLanesIncludesKnownRulePackDomains(t *testing.T) {
+	t.Parallel()
+
+	lanes := CanonicalWorkerLanes()
+	if len(lanes) == 0 {
+		t.Fatal("CanonicalWorkerLanes() returned no lanes")
+	}
+	seen := make(map[string]struct{})
+	for _, lane := range lanes {
+		for _, domain := range lane.Domains {
+			seen[string(domain)] = struct{}{}
+		}
+	}
+	if _, ok := seen[string(reducercontract.DomainAWSResourceMaterialization)]; !ok {
+		t.Fatalf("CanonicalWorkerLanes() missing %q", reducercontract.DomainAWSResourceMaterialization)
+	}
+}

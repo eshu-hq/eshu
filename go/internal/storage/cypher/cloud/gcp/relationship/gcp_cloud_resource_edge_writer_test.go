@@ -320,3 +320,14 @@ func TestGCPCloudResourceEdgeWriterRetractByUIDsBatchesUids(t *testing.T) {
 		t.Fatalf("len(calls) = %d, want 3 batches", len(executor.calls))
 	}
 }
+
+func TestGCPCloudResourceEdgeWriterExportsCanonicalTemplates(t *testing.T) {
+	t.Parallel()
+
+	if GCPRelationshipCypherTypePrefix != "GCP_" {
+		t.Fatalf("GCPRelationshipCypherTypePrefix = %q, want GCP_", GCPRelationshipCypherTypePrefix)
+	}
+	if !strings.Contains(CanonicalGCPCloudResourceEdgeUpsertCypherFormat, "MERGE (source)-[rel:%s]->(target)") {
+		t.Fatalf("CanonicalGCPCloudResourceEdgeUpsertCypherFormat = %q", CanonicalGCPCloudResourceEdgeUpsertCypherFormat)
+	}
+}

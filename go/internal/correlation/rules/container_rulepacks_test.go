@@ -14,10 +14,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
 
-func TestContainerRulePacksShipFirstPartyCoverageForSupportedFamilies(t *testing.T) {
+func TestShippedFirstPartyPacksCoverSupportedFamilies(t *testing.T) {
 	t.Parallel()
 
-	packs := []RulePack{
+	packs := []pack.Pack{
 		DockerfileRulePack(),
 		DockerComposeRulePack(),
 		GitHubActionsRulePack(),
@@ -26,95 +26,42 @@ func TestContainerRulePacksShipFirstPartyCoverageForSupportedFamilies(t *testing
 		ArgoCDRulePack(),
 		KustomizeRulePack(),
 		TerraformConfigRulePack(),
+		TerragruntRulePack(),
+		AnsibleRulePack(),
 		CloudFormationRulePack(),
+		TerraformConfigStateDriftRulePack(),
+		AWSCloudRuntimeDriftRulePack(),
+		MultiCloudRuntimeDriftRulePack(),
 	}
 
-	for _, pack := range packs {
-		pack := pack
-		t.Run(pack.Name, func(t *testing.T) {
+	for _, p := range packs {
+		p := p
+		t.Run(p.Metadata.Name, func(t *testing.T) {
 			t.Parallel()
 
-			if err := pack.Validate(); err != nil {
+			if err := p.Validate(); err != nil {
 				t.Fatalf("Validate() error = %v, want nil", err)
 			}
-			if !containsRuleKind(pack.Rules, RuleKindExtractKey) {
-				t.Fatalf("pack %q missing extract_key rule", pack.Name)
+			for _, kind := range []pack.RuleKind{
+				pack.RuleKindExtractKey,
+				pack.RuleKindMatch,
+				pack.RuleKindAdmit,
+				pack.RuleKindExplain,
+			} {
+				if !containsRuleKind(p.Rules, kind) {
+					t.Fatalf("pack %q missing %q rule", p.Metadata.Name, kind)
+				}
 			}
-			if !containsRuleKind(pack.Rules, RuleKindMatch) {
-				t.Fatalf("pack %q missing match rule", pack.Name)
-			}
-			if !containsRuleKind(pack.Rules, RuleKindAdmit) {
-				t.Fatalf("pack %q missing admit rule", pack.Name)
-			}
-			if !containsRuleKind(pack.Rules, RuleKindExplain) {
-				t.Fatalf("pack %q missing explain rule", pack.Name)
-			}
-			if pack.MinAdmissionConfidence < 0.75 {
-				t.Fatalf("pack %q MinAdmissionConfidence = %v, want >= 0.75", pack.Name, pack.MinAdmissionConfidence)
-			}
-			if len(pack.RequiredEvidence) == 0 {
-				t.Fatalf("pack %q missing required evidence constraints", pack.Name)
+			for _, r := range p.Rules {
+				if r.Kind == pack.RuleKindAdmit && (r.MinConfidence == nil || *r.MinConfidence < 0.75) {
+					t.Fatalf("pack %q admit rule %q MinConfidence = %v, want >= 0.75", p.Metadata.Name, r.Name, r.MinConfidence)
+				}
 			}
 		})
 	}
 }
 
-func TestContainerRulePacksReturnsStableOrder(t *testing.T) {
-	t.Parallel()
-
-	got := ContainerRulePacks()
-	want := []string{
-		"dockerfile",
-		"docker_compose",
-		"github_actions",
-		"jenkins",
-		"helm",
-		"argocd",
-		"kustomize",
-		"terraform_config",
-		"cloudformation",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("len(ContainerRulePacks()) = %d, want %d", len(got), len(want))
-	}
-	for i := range want {
-		if got[i].Name != want[i] {
-			t.Fatalf("ContainerRulePacks()[%d].Name = %q, want %q", i, got[i].Name, want[i])
-		}
-	}
-}
-
-func TestFirstPartyRulePacksShipCoverageForSupportedFamilies(t *testing.T) {
-	t.Parallel()
-
-	got := FirstPartyRulePacks()
-	want := []string{
-		"dockerfile",
-		"docker_compose",
-		"github_actions",
-		"jenkins",
-		"helm",
-		"argocd",
-		"kustomize",
-		"terraform_config",
-		"terragrunt",
-		"ansible",
-		"cloudformation",
-		"terraform_config_state_drift",
-		"aws_cloud_runtime_drift",
-		"multi_cloud_runtime_drift",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("len(FirstPartyRulePacks()) = %d, want %d", len(got), len(want))
-	}
-	for i := range want {
-		if got[i].Name != want[i] {
-			t.Fatalf("FirstPartyRulePacks()[%d].Name = %q, want %q", i, got[i].Name, want[i])
-		}
-	}
-}
-
-func TestEmbeddedYAMLRulePacksDecodeStrictlyAndMatchFirstPartyPacks(t *testing.T) {
+func TestEmbeddedYAMLRulePacksDecodeStrictlyAndMatchShippedLoaders(t *testing.T) {
 	t.Parallel()
 
 	entries, err := fs.ReadDir(EmbeddedPacks, "packs")
@@ -130,37 +77,49 @@ func TestEmbeddedYAMLRulePacksDecodeStrictlyAndMatchFirstPartyPacks(t *testing.T
 	}
 	slices.Sort(yamlNames)
 
-	firstParty := FirstPartyRulePacks()
-	if len(yamlNames) != len(firstParty) {
-		t.Fatalf("embedded YAML count = %d (%v), want %d", len(yamlNames), yamlNames, len(firstParty))
+	shipped := []pack.Pack{
+		DockerfileRulePack(),
+		DockerComposeRulePack(),
+		GitHubActionsRulePack(),
+		JenkinsRulePack(),
+		HelmRulePack(),
+		ArgoCDRulePack(),
+		KustomizeRulePack(),
+		TerraformConfigRulePack(),
+		TerragruntRulePack(),
+		AnsibleRulePack(),
+		CloudFormationRulePack(),
+		TerraformConfigStateDriftRulePack(),
+		AWSCloudRuntimeDriftRulePack(),
+		MultiCloudRuntimeDriftRulePack(),
 	}
-	for _, rp := range firstParty {
-		rp := rp
-		t.Run(rp.Name, func(t *testing.T) {
+	if len(yamlNames) != len(shipped) {
+		t.Fatalf("embedded YAML count = %d (%v), want %d", len(yamlNames), yamlNames, len(shipped))
+	}
+	for _, p := range shipped {
+		p := p
+		t.Run(p.Metadata.Name, func(t *testing.T) {
 			t.Parallel()
 
-			if rp.Declarative == nil {
-				t.Fatalf("pack %q Declarative = nil, want decoded correlation-pack/v1 pack", rp.Name)
-			}
-			loaded, err := LoadPack(rp.Name)
+			loaded, err := LoadPack(p.Metadata.Name)
 			if err != nil {
-				t.Fatalf("LoadPack(%q) error = %v", rp.Name, err)
+				t.Fatalf("LoadPack(%q) error = %v", p.Metadata.Name, err)
 			}
 			if loaded.TiePolicy != pack.TieAbstainAmbiguous {
-				t.Fatalf("pack %q tie_policy = %q, want %q", rp.Name, loaded.TiePolicy, pack.TieAbstainAmbiguous)
+				t.Fatalf("pack %q tie_policy = %q, want %q", p.Metadata.Name, loaded.TiePolicy, pack.TieAbstainAmbiguous)
 			}
 			if loaded.TruthCeiling != pack.CoreTruthCeiling {
-				t.Fatalf("pack %q truth_ceiling = %q, want %q", rp.Name, loaded.TruthCeiling, pack.CoreTruthCeiling)
+				t.Fatalf("pack %q truth_ceiling = %q, want %q", p.Metadata.Name, loaded.TruthCeiling, pack.CoreTruthCeiling)
 			}
 			for _, out := range loaded.Outputs {
 				switch out.Kind {
 				case pack.OutputEdge:
 					if !edgetype.IsRegistered(out.Label) {
-						t.Fatalf("pack %q edge output %q uses unregistered edge type %q", rp.Name, out.Name, out.Label)
+						t.Fatalf("pack %q edge output %q uses unregistered edge type %q", p.Metadata.Name, out.Name, out.Label)
 					}
 				case pack.OutputNode, pack.OutputNodeProperties:
 					if out.Label != "" && !graph.IsRegisteredLabel(out.Label) {
-						t.Fatalf("pack %q node output %q uses unregistered label %q", rp.Name, out.Name, out.Label)
+						t.Fatalf("pack %q node output %q uses unregistered label %q", p.Metadata.Name, out.Name, out.Label)
 					}
 				}
 			}
@@ -168,7 +127,17 @@ func TestEmbeddedYAMLRulePacksDecodeStrictlyAndMatchFirstPartyPacks(t *testing.T
 	}
 }
 
-func containsRuleKind(rules []Rule, want RuleKind) bool {
+func TestLoadPackRejectsInvalidNames(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"", " ", "../secret", "a/b", "dockerfile.yaml", "nonexistent_pack"} {
+		if _, err := LoadPack(name); err == nil {
+			t.Errorf("LoadPack(%q) error = nil, want error", name)
+		}
+	}
+}
+
+func containsRuleKind(rules []pack.Rule, want pack.RuleKind) bool {
 	for _, rule := range rules {
 		if rule.Kind == want {
 			return true

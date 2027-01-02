@@ -20,3 +20,11 @@ func TestAWSDriftHandlerStoresWireOverSQLDB(t *testing.T) {
 	var _ cloud.AWSCloudRuntimeDriftFencingTokenIssuer = drift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: database}
 	_ = drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: database}
 }
+
+func TestAWSCloudRuntimeDriftWriterForNilDBReturnsNil(t *testing.T) {
+	t.Parallel()
+
+	if writer := awsCloudRuntimeDriftWriterFor(nil); writer != nil {
+		t.Fatalf("awsCloudRuntimeDriftWriterFor(nil) = %#v, want nil", writer)
+	}
+}

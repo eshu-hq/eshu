@@ -357,13 +357,6 @@ type SupplyChainSecurityHandlers struct {
 	// receive it, so they emit no uid presence unless secrets/IAM is enabled. Nil
 	// (the default when the gate is off) makes presence publication a no-op.
 	APIEndpointRepoPathPresenceWriter readiness.EndpointPresenceWriter
-
-	// APIEndpointRepoPathPresenceLookup answers property-keyed (repo_id, path)
-	// :Endpoint presence for the handles_route readiness gate (#2809). It is
-	// independent of EndpointPresenceLookup so the handles_route gate is toggled
-	// solely by its own kill switch, never by the secrets/IAM flag. Nil disables
-	// the gate, leaving handles_route byte-identical to its pre-#2809 behavior.
-	APIEndpointRepoPathPresenceLookup readiness.EndpointPresenceLookup
 }
 
 // IncidentRoutingHandlers groups the PagerDuty incident-routing materialization

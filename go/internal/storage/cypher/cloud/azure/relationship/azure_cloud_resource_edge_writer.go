@@ -6,92 +6,64 @@ package relationship
 import (
 	"context"
 	"fmt"
-	"sort"
-	"strings"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
 const canonicalPhaseAzureCloudResourceEdge = "azure_cloud_resource_edge"
 
 // AzureRelationshipCypherTypePrefix is the relationship-type prefix every
-// Azure cloud-resource edge type carries: canonicalAzureRelationshipCypherType
-// prepends it to the per-row relationship_type token. The Ifá
-// predicate-scoped family registry (#8358) holds this const rather than a
-// copy of the literal. See AWSRelationshipCypherTypePrefix.
+// Azure cloud-resource edge type carries. The Ifá predicate-scoped family
+// registry (#8358) holds this const rather than a copy of the literal.
 const AzureRelationshipCypherTypePrefix = "AZURE_"
 
-// Exported aliases of the production templates in this file, held by the Ifá
-// materialized-edge family registry (#8358). See the AWS writer's aliases in
-// cloud_resource_edge_writer.go.
+// Exported aliases of the production templates executed by
+// AzureCloudResourceEdgeWriter, held by the Ifá materialized-edge family
+// registry (#8358).
 const (
-	// CanonicalAzureCloudResourceEdgeUpsertCypherFormat is
-	// canonicalAzureCloudResourceEdgeUpsertCypherFormat.
-	CanonicalAzureCloudResourceEdgeUpsertCypherFormat = canonicalAzureCloudResourceEdgeUpsertCypherFormat
-	// RetractAzureCloudResourceEdgesCypher is retractAzureCloudResourceEdgesCypher.
-	RetractAzureCloudResourceEdgesCypher = retractAzureCloudResourceEdgesCypher
-	// RetractAzureCloudResourceEdgesByUIDsCypher is
-	// retractAzureCloudResourceEdgesByUIDsCypher.
-	RetractAzureCloudResourceEdgesByUIDsCypher = retractAzureCloudResourceEdgesByUIDsCypher
+	// CanonicalAzureCloudResourceEdgeUpsertCypherFormat is the batched Azure
+	// relationship edge upsert template.
+	CanonicalAzureCloudResourceEdgeUpsertCypherFormat = generic.CloudResourceSupportedEdgeUpsertCypherFormat
+	// RetractAzureCloudResourceEdgesCypher is the whole-scope Azure
+	// relationship edge retract template.
+	RetractAzureCloudResourceEdgesCypher = generic.CloudResourceRetractEdgesCypher
+	// RetractAzureCloudResourceEdgesByUIDsCypher is the ledger-anchored Azure
+	// relationship edge retract template.
+	RetractAzureCloudResourceEdgesByUIDsCypher = generic.CloudResourceRetractEdgesByUIDsCypher
 )
-
-const canonicalAzureCloudResourceEdgeUpsertCypherFormat = `UNWIND $rows AS row
-MATCH (source:CloudResource {uid: row.source_uid})
-MATCH (target:CloudResource {uid: row.target_uid})
-MERGE (source)-[rel:%s]->(target)
-SET rel.relationship_type = row.relationship_type,
-    rel.target_type = row.target_type,
-    rel.support_state = row.support_state,
-    rel.resolution_mode = row.resolution_mode,
-    rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source`
 
 const canonicalAzureRelationshipTypeManagedBy = "managed_by"
 
-const retractAzureCloudResourceEdgesCypher = `MATCH (source:CloudResource)-[rel]->(:CloudResource)
-WHERE rel.scope_id IN $scope_ids
-  AND rel.evidence_source = $evidence_source
-DELETE rel`
-
-// retractAzureCloudResourceEdgesByUIDsCypher is the ledger-anchored
-// counterpart of retractAzureCloudResourceEdgesCypher: it enumerates source
-// CloudResource uids via a `WHERE source.uid IN $source_uids` predicate
-// instead of scanning the whole :CloudResource label. `source.uid IN
-// $source_uids` (a single-clause MATCH with the IN-list predicate on the
-// source node) seeds the CloudResource.uid index so the engine expands
-// adjacency for only the ledger-enumerated sources instead of the whole label.
-// A bare `[rel]` is safe here because the `evidence_source` predicate already
-// scopes the delete to only this writer's edges.
-const retractAzureCloudResourceEdgesByUIDsCypher = `MATCH (source:CloudResource)-[rel]->()
-WHERE source.uid IN $source_uids
-  AND rel.scope_id IN $scope_ids
-  AND rel.evidence_source = $evidence_source
-DELETE rel`
-
-// azureCloudResourceEdgeRetractUIDBatchSize bounds the number of source uids
-// passed in the $source_uids IN-list per anchored-retract statement.
-const azureCloudResourceEdgeRetractUIDBatchSize = 500
-
 // AzureCloudResourceEdgeWriter materializes resolved azure_cloud_relationship
-// facts into canonical Azure relationship edges between CloudResource nodes.
+// facts into canonical Azure relationship edges between CloudResource nodes. It
+// delegates batching, provenance stamping, grouped upserts, and sequential
+// retracts to the shared parameterized GenericEdgeWriter wrapper.
 type AzureCloudResourceEdgeWriter struct {
-	executor  sourcecypher.Executor
-	batchSize int
+	writer *generic.CloudEdgeWriter
 }
 
 // NewAzureCloudResourceEdgeWriter returns an AzureCloudResourceEdgeWriter backed
 // by the given Executor. A batchSize of 0 or less uses DefaultBatchSize.
 func NewAzureCloudResourceEdgeWriter(executor sourcecypher.Executor, batchSize int) *AzureCloudResourceEdgeWriter {
-	if batchSize <= 0 {
-		batchSize = sourcecypher.DefaultBatchSize
+	return &AzureCloudResourceEdgeWriter{
+		writer: generic.NewCloudEdgeWriter(
+			generic.NewGenericEdgeWriter(executor, batchSize),
+			generic.CloudEdgeWriterConfig{
+				Provider:            "azure",
+				Phase:               canonicalPhaseAzureCloudResourceEdge,
+				EntityLabel:         "AZURE_RELATIONSHIP",
+				TypePrefix:          AzureRelationshipCypherTypePrefix,
+				RetractCypher:       RetractAzureCloudResourceEdgesCypher,
+				RetractByUIDsCypher: RetractAzureCloudResourceEdgesByUIDsCypher,
+				ResolveCypherType:   canonicalAzureRelationshipCypherType,
+			},
+		),
 	}
-	return &AzureCloudResourceEdgeWriter{executor: executor, batchSize: batchSize}
 }
 
 // WriteCloudResourceEdges upserts Azure relationship edges with MATCH-only
-// endpoint resolution. Missing CloudResource endpoints produce no edge and no
-// fabricated node.
+// endpoint resolution through the shared GenericEdgeWriter wrapper.
 func (w *AzureCloudResourceEdgeWriter) WriteCloudResourceEdges(
 	ctx context.Context,
 	rows []map[string]any,
@@ -99,172 +71,38 @@ func (w *AzureCloudResourceEdgeWriter) WriteCloudResourceEdges(
 	generationID string,
 	evidenceSource string,
 ) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	if w.executor == nil {
-		return fmt.Errorf("azure cloud resource edge writer executor is required")
-	}
-
-	grouped := make(map[string][]map[string]any)
-	cypherTypes := make([]string, 0, len(rows))
-	for _, row := range rows {
-		cypherType, err := canonicalAzureRelationshipCypherType(row)
-		if err != nil {
-			return err
-		}
-		cloned := make(map[string]any, len(row)+3)
-		for key, value := range row {
-			cloned[key] = value
-		}
-		cloned["scope_id"] = scopeID
-		cloned["generation_id"] = generationID
-		cloned["evidence_source"] = evidenceSource
-		if _, exists := grouped[cypherType]; !exists {
-			cypherTypes = append(cypherTypes, cypherType)
-		}
-		grouped[cypherType] = append(grouped[cypherType], cloned)
-	}
-	sort.Strings(cypherTypes)
-
-	var stmts []sourcecypher.Statement
-	for _, cypherType := range cypherTypes {
-		cypher := fmt.Sprintf(canonicalAzureCloudResourceEdgeUpsertCypherFormat, cypherType)
-		batches := sourcecypher.BuildBatchedStatements(cypher, grouped[cypherType], w.batchSize)
-		for index := range batches {
-			batchRows := batches[index].Parameters["rows"].([]map[string]any)
-			batches[index].Parameters[sourcecypher.StatementMetadataPhaseKey] = canonicalPhaseAzureCloudResourceEdge
-			batches[index].Parameters[sourcecypher.StatementMetadataEntityLabelKey] = "AZURE_RELATIONSHIP"
-			batches[index].Parameters[sourcecypher.StatementMetadataSummaryKey] = fmt.Sprintf(
-				"edge=AZURE_RELATIONSHIP type=%s rows=%d",
-				cypherType,
-				len(batchRows),
-			)
-		}
-		stmts = append(stmts, batches...)
-	}
-	return w.dispatch(ctx, stmts)
-}
-
-func canonicalAzureRelationshipCypherType(row map[string]any) (string, error) {
-	raw, ok := row["relationship_type"].(string)
-	if !ok || raw == "" || raw != strings.TrimSpace(raw) {
-		return "", fmt.Errorf("azure relationship_type must be a non-empty string")
-	}
-	if raw != canonicalAzureRelationshipTypeManagedBy {
-		return "", fmt.Errorf("azure relationship_type %q is not supported", raw)
-	}
-	for i := 0; i < len(raw); i++ {
-		ch := raw[i]
-		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' {
-			continue
-		}
-		return "", fmt.Errorf("azure relationship_type %q contains unsupported character %q", raw, ch)
-	}
-	return AzureRelationshipCypherTypePrefix + raw, nil
+	return w.writer.Write(ctx, CanonicalAzureCloudResourceEdgeUpsertCypherFormat, rows, scopeID, generationID, evidenceSource)
 }
 
 // RetractCloudResourceEdges removes Azure relationship edges owned by this
-// reducer for the given scopes. It deletes relationships only, never endpoint
-// CloudResource nodes.
+// reducer for the given scopes.
 func (w *AzureCloudResourceEdgeWriter) RetractCloudResourceEdges(
 	ctx context.Context,
 	scopeIDs []string,
 	generationID string,
 	evidenceSource string,
 ) error {
-	if len(scopeIDs) == 0 {
-		return nil
-	}
-	if w.executor == nil {
-		return fmt.Errorf("azure cloud resource edge writer executor is required")
-	}
-	stmt := sourcecypher.Statement{
-		Operation: sourcecypher.OperationCanonicalRetract,
-		Cypher:    retractAzureCloudResourceEdgesCypher,
-		Parameters: map[string]any{
-			"scope_ids":                                  scopeIDs,
-			"evidence_source":                            evidenceSource,
-			sourcecypher.StatementMetadataPhaseKey:       canonicalPhaseAzureCloudResourceEdge,
-			sourcecypher.StatementMetadataEntityLabelKey: "AZURE_RELATIONSHIP",
-			sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
-				"edge=AZURE_RELATIONSHIP retract scopes=%d generation=%s",
-				len(scopeIDs),
-				generationID,
-			),
-		},
-	}
-	return w.dispatchRetract(ctx, []sourcecypher.Statement{stmt})
+	return w.writer.Retract(ctx, scopeIDs, generationID, evidenceSource)
 }
 
-// RetractCloudResourceEdgesByUIDs removes Azure relationship edges owned by
-// this reducer for the given scopes, enumerating source CloudResource uids
-// from the projected-source ledger instead of scanning the whole
-// :CloudResource label. It is a no-op for an empty uid set.
+// RetractCloudResourceEdgesByUIDs removes Azure relationship edges anchored on
+// source CloudResource uids from the projected-source ledger.
 func (w *AzureCloudResourceEdgeWriter) RetractCloudResourceEdgesByUIDs(
 	ctx context.Context,
 	sourceUIDs []string,
 	scopeIDs []string,
 	evidenceSource string,
 ) error {
-	if len(sourceUIDs) == 0 {
-		return nil
-	}
-	if w.executor == nil {
-		return fmt.Errorf("azure cloud resource edge writer executor is required")
-	}
-	batches := sourcecypher.ChunkStrings(sourceUIDs, azureCloudResourceEdgeRetractUIDBatchSize)
-	stmts := make([]sourcecypher.Statement, 0, len(batches))
-	for _, batch := range batches {
-		stmts = append(stmts, sourcecypher.Statement{
-			Operation: sourcecypher.OperationCanonicalRetract,
-			Cypher:    retractAzureCloudResourceEdgesByUIDsCypher,
-			Parameters: map[string]any{
-				"source_uids":                          batch,
-				"scope_ids":                            scopeIDs,
-				"evidence_source":                      evidenceSource,
-				sourcecypher.StatementMetadataPhaseKey: canonicalPhaseAzureCloudResourceEdge,
-				sourcecypher.StatementMetadataEntityLabelKey: "AZURE_RELATIONSHIP",
-				sourcecypher.StatementMetadataSummaryKey: fmt.Sprintf(
-					"edge=AZURE_RELATIONSHIP retract_by_uids scopes=%d uids=%d",
-					len(scopeIDs),
-					len(batch),
-				),
-			},
-		})
-	}
-	return w.dispatchRetract(ctx, stmts)
+	return w.writer.RetractByUIDs(ctx, sourceUIDs, scopeIDs, evidenceSource)
 }
 
-func (w *AzureCloudResourceEdgeWriter) dispatch(ctx context.Context, stmts []sourcecypher.Statement) error {
-	if len(stmts) == 0 {
-		return nil
+func canonicalAzureRelationshipCypherType(row map[string]any) (string, error) {
+	prefixed, err := generic.ValidatePrefixedCloudRelationshipType(row, "azure", AzureRelationshipCypherTypePrefix)
+	if err != nil {
+		return "", err
 	}
-	if ge, ok := w.executor.(sourcecypher.GroupExecutor); ok {
-		if err := ge.ExecuteGroup(ctx, stmts); err != nil {
-			return sourcecypher.WrapRetryableNeo4jError(err)
-		}
-		return nil
+	if raw := row["relationship_type"].(string); raw != canonicalAzureRelationshipTypeManagedBy {
+		return "", fmt.Errorf("azure relationship_type %q is not supported", raw)
 	}
-	for _, stmt := range stmts {
-		if err := w.executor.Execute(ctx, stmt); err != nil {
-			return sourcecypher.WrapRetryableNeo4jError(err)
-		}
-	}
-	return nil
-}
-
-// dispatchRetract routes anchored-retract statements through sequential
-// Execute calls, never ExecuteGroup, mirroring
-// CloudResourceEdgeWriter.dispatchRetract.
-func (w *AzureCloudResourceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
-	if len(stmts) == 0 {
-		return nil
-	}
-	for _, stmt := range stmts {
-		if err := w.executor.Execute(ctx, stmt); err != nil {
-			return sourcecypher.WrapRetryableNeo4jError(err)
-		}
-	}
-	return nil
+	return prefixed, nil
 }

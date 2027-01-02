@@ -3,7 +3,10 @@
 
 package rules
 
-import tfdrift "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
+import (
+	tfdrift "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
+	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
+)
 
 // TerraformConfigStateDriftPackName aliases the Layer 0 rule-pack identifier.
 const TerraformConfigStateDriftPackName = tfdrift.TerraformConfigStateDriftPackName
@@ -19,6 +22,6 @@ const (
 
 // TerraformConfigStateDriftRulePack loads the embedded correlation-pack/v1
 // YAML pack for Terraform config-vs-state drift evaluation.
-func TerraformConfigStateDriftRulePack() RulePack {
-	return mustLoadRulePack(TerraformConfigStateDriftPackName)
+func TerraformConfigStateDriftRulePack() pack.Pack {
+	return mustLoadPack(TerraformConfigStateDriftPackName)
 }
