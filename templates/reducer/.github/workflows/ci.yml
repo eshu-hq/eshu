@@ -1,0 +1,197 @@
+name: ci
+
+# Org gate contract for eshu-hq reducer plugin repos: stable job names, a
+# changes path-filter, govulncheck and gosec scans, docs-check, public hygiene
+# checks, and a ci-complete aggregator. ci-complete is the only context the
+# main ruleset requires.
+#
+# Lane bodies run from the pinned eshu-hq/.github reusable workflow
+# go-collector-ci.yml. Despite its name it is a generic single-module Go lane
+# set (lint, test, race, image, scans, docs-check); `module` only names
+# artifacts. The caller keeps the changes path-filter and the ci-complete
+# aggregator, so the required context name never churns. Pinned to an
+# immutable commit SHA (never a mutable tag); advance the SHA and version
+# comment together with templates/collector, and re-prove every lane on the
+# advance.
+#
+# This file seeds every new reducer plugin (copied from templates/reducer), so
+# keep it thin: per-repo differences are inputs below, never inline lane
+# bodies.
+#
+# Coverage notes: ratchet coverage-floor from 0 to the measured total on the
+# first green run, then only upward; never lower it or delete assertions to
+# move it.
+#
+# Image note: the Dockerfile builds the actual plugin, so run-image follows
+# the image filter and the lane runs a real build (no push).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Weekly Monday 05:17 UTC sweep: every lane runs as a record. Scan
+    # findings on scheduled runs fail their lanes and upload artifacts for
+    # triage.
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      fixtures: ${{ steps.filter.outputs.fixtures }}
+      shell: ${{ steps.filter.outputs.shell }}
+      deps: ${{ steps.filter.outputs.deps }}
+      docs: ${{ steps.filter.outputs.docs }}
+      workflow: ${{ steps.filter.outputs.workflow }}
+      image: ${{ steps.filter.outputs.image }}
+      misc: ${{ steps.filter.outputs.misc }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: filter
+        with:
+          # Needed so the `misc` catch-all below can use `!` negations;
+          # groups without negations behave exactly as before.
+          predicate-quantifier: 'some-with-excludes'
+          filters: |
+            go:
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+            fixtures:
+              # Test-consumed data: grant_test.go reads grant.example.json,
+              # and every test reads manifest.yaml through loadManifest.
+              - 'testdata/**'
+              - '**/*.json'
+              - 'manifest.yaml'
+              - 'grant.example.json'
+            shell:
+              - '**/*.sh'
+            deps:
+              - 'go.mod'
+              - 'go.sum'
+              - '.golangci.yml'
+            docs:
+              - '**/*.md'
+              - 'docs/**'
+              - 'manifest.yaml'
+              - 'doc.go'
+              - '**/doc.go'
+            workflow:
+              - '.github/workflows/**'
+            image:
+              - 'Dockerfile'
+              - 'cmd/**'
+            misc:
+              # Fail-closed catch-all: anything not classified above runs
+              # the full Go lanes (lint+test+race). Docs stay out of misc so a
+              # docs-only PR runs docs-check without triggering Go lanes;
+              # every classified pattern is negated too so narrow lanes keep
+              # their shape.
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!LICENSE'
+              - '!CODEOWNERS'
+              - '!**/*.go'
+              - '!go.mod'
+              - '!go.sum'
+              - '!.golangci.yml'
+              - '!testdata/**'
+              - '!**/*.json'
+              - '!manifest.yaml'
+              - '!grant.example.json'
+              - '!**/*.sh'
+              - '!Dockerfile'
+              - '!cmd/**'
+              - '!.github/workflows/**'
+
+  lanes:
+    name: lanes
+    needs: [changes]
+    # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
+    # inner lane carries its own timeout, which bounds this job.
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
+    with:
+      module: reducer
+      go-version-file: go.mod
+      coverage-floor: 0
+      # Pin the tool set explicitly. Reusable defaults float across tags, so a
+      # SHA advance must neither downgrade nor silently upgrade a scanner:
+      # review these pins on every advance. gosec v2.31.0 carries the directory
+      # loader required for modern Go modules.
+      golangci-lint-version: v2.12.2
+      govulncheck-version: v1.9.0
+      gosec-version: v2.31.0
+      actionlint-version: 1.7.12
+      actionlint-sha256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      run-lint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
+      run-test: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
+      run-race: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
+      run-shell: ${{ github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.workflow == 'true' }}
+      # Filter-only (see the image note above): the Dockerfile builds the
+      # actual plugin, so any Dockerfile or cmd change runs a real
+      # image build (no push) in the lane. The weekly sweep runs every
+      # lane as a record, so off-PR events bypass the filter like the
+      # other run-* inputs.
+      run-image: ${{ github.event_name != 'pull_request' || needs.changes.outputs.image == 'true' }}
+      # The import boundary runs inside go test (boundary_test.go); a port
+      # that adds more guards can set boundary-command here.
+      run-boundary: false
+      run-govulncheck: ${{ github.event_name != 'pull_request' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' }}
+      run-gosec: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflow == 'true' }}
+      # Advisory scans: findings upload as artifacts but never fail the lane;
+      # each port flips this deliberately when it starts triaging.
+      gosec-fail-on-findings: false
+      run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true' }}
+      run-docs-check: ${{ github.event_name != 'pull_request' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflow == 'true' }}
+      # The template directory inside the monorepo cannot ship a nested
+      # AGENTS.md; flip this to true once the new standalone repository adds
+      # its root AGENTS.md.
+      require-agents-md: false
+
+  public-hygiene:
+    name: public-hygiene
+    uses: eshu-hq/.github/.github/workflows/check-no-tracker-leaks.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
+
+  ci-complete:
+    name: ci-complete
+    needs: [changes, lanes, public-hygiene]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Aggregate lane results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import sys
+          needs = json.loads(os.environ['NEEDS'])
+          for name in sorted(needs):
+              print(f"{name}: {needs[name].get('result')}")
+          bad = {k: v.get('result') for k, v in needs.items()
+                 if v.get('result') not in ('success', 'skipped')}
+          if bad:
+              print(f'ci-complete: failing lanes: {bad}')
+              sys.exit(1)
+          print('ci-complete: every lane succeeded or was legitimately skipped')
+          EOF

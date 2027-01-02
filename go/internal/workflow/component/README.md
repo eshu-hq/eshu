@@ -123,8 +123,10 @@ The CLI in `go/cmd/eshu-admin` calls this package for `eshu component inspect`,
   proof, and a component ID whose prefix is the publisher namespace
   (`<publisher>.`, `dev.<publisher>.`, or first-party `dev.eshu.` /
   `eshu.`). Collector-only `emittedFacts`, `collectorKinds`, and `runtime`
-  fail closed. `componentType: reducer` fails closed until ADR-007 Decision
-  Gate 3. Index membership never grants runtime trust.
+  fail closed. `componentType: reducer` fails closed until the reducer package
+  install path ships; Tier-3 reducer plugins run through
+  `go/internal/reducer/extensionhost` today. Index membership never grants
+  runtime trust.
 - Component manifests must declare source-confidence values per emitted fact
   family. `unknown` remains a storage compatibility fallback, not component
   output.

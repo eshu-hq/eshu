@@ -436,7 +436,7 @@ Required manifest fields:
 | `metadata.id` / `metadata.publisher` | Lowercase identifier with no leading or trailing whitespace; padded values fail validation, never trimmed; collector kinds and fact kinds follow the same rule. Revocation and allowlists match them exactly. |
 | `metadata.version` | Semantic version. |
 | `spec.compatibleCore` | Core version range. Release builds enforce it; local `dev` builds parse it but skip release comparison. |
-| `spec.componentType` | `collector` or `rule-pack`. `reducer` is reserved and fails closed until ADR-007 Decision Gate 3. |
+| `spec.componentType` | `collector` or `rule-pack`. `reducer` is reserved and fails closed until the reducer package install path ships; Tier-3 plugins are built from the [reducer template](../guides/reducer-plugin-authoring.md). |
 | `spec.collectorKinds` | One or more collector-family identifiers. |
 | `spec.runtime.sdkProtocol` | Collector SDK wire protocol. The first supported value is `collector-sdk/v1alpha1`. |
 | `spec.runtime.adapter` | Host adapter shape. The first supported values are `oci` and `process`. |

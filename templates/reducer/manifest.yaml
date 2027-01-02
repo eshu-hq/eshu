@@ -1,0 +1,33 @@
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.template.reducer
+  name: Template reducer
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.1.1 <0.2.0"
+  componentType: reducer
+  runtime:
+    sdkProtocol: reducer-sdk/v1alpha1
+    adapter: oci
+  artifacts:
+    # Placeholder digest. Replace it with the pushed image digest
+    # (scripts/pin-digest.sh) before release.
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/template-reducer@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  inputFacts:
+    - kind: aws_resource
+      schemaVersions:
+        - 1.0.0
+  graph:
+    # Namespaced under the producer prefix: no grant needed. Core labels and
+    # edge types listed here each need a grant row (see grant.example.json).
+    labels:
+      - dev_eshu_template_reducer_Resource
+  quotas:
+    maxFactsPerGeneration: 10000
+    maxIntentsPerClaim: 10000
+    maxBytesPerIntent: 16384
+  telemetry:
+    metricsPrefix: eshu_dp_template_reducer_

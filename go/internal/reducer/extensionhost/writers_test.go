@@ -101,7 +101,11 @@ func TestHostWritesThroughGenericWritersWithHostOwnedFences(t *testing.T) {
 			if got := stmt.Parameters["rule_pack"]; got != testProducer {
 				t.Errorf("retract rule_pack = %v", got)
 			}
-		case strings.Contains(text, "MERGE (source)-[rel:DEPENDS_ON]->(target)"):
+		case strings.Contains(text, "MERGE (source)-[rel:DEPENDS_ON"):
+			// The relationship MERGE must key on the host-owned writer key.
+			if !strings.Contains(text, "MERGE (source)-[rel:DEPENDS_ON {writer_key: row.writer_key}]->(target)") {
+				t.Errorf("edge upsert must MERGE on writer_key: %s", text)
+			}
 			sawUpsertEdge = true
 			for _, guard := range []string{"ON CREATE SET", "ON MATCH SET", "rel.evidence_source = $evidence_source"} {
 				if !strings.Contains(text, guard) {

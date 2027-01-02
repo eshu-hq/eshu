@@ -14,6 +14,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/generic"
 )
 
+// WriterKeyProperty is the relationship property every plugin core-edge upsert
+// MERGEs on. The host stamps it with the plugin's evidence source,
+// "reducer/plugin/<producer id>", and a plugin may never supply it. A core
+// writer of the same edge type that keys on its own writer_key (a bundled
+// pack uses its pack name, which never carries that prefix) therefore never
+// lands on, or suppresses, a plugin edge between the same endpoints, and the
+// reverse holds too, whatever id a plugin picks.
+const WriterKeyProperty = "writer_key"
+
 // planConfig carries the host-owned facts the plan stamps on every write. None
 // of it comes from the plugin.
 type planConfig struct {
@@ -261,7 +270,9 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 		b.edgeRetract(in, fromKeys, toKeys)
 		return nil
 	}
-	propNames, values, err := propertyRow(in.Properties, nil)
+	// Passing the writer key as a reserved identity key makes propertyRow
+	// refuse a plugin that tries to choose its own owner key.
+	propNames, values, err := propertyRow(in.Properties, []string{WriterKeyProperty})
 	if err != nil {
 		return err
 	}
@@ -279,6 +290,7 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 				SourceLabel: in.From.Label, TargetLabel: in.To.Label,
 				SourceIdentityKeys: fromKeys, TargetIdentityKeys: toKeys,
 				EdgeType: in.RelType, Properties: propNames,
+				RelationshipIdentityKeys: []string{WriterKeyProperty},
 				// A plugin upsert must never overwrite or re-own a relationship
 				// another writer created between the same endpoints.
 				PreserveForeignOwner: true,
@@ -286,7 +298,8 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 			Prov: prov,
 		})
 	}
-	row := make(map[string]any, len(fromKeys)+len(toKeys)+len(propNames))
+	row := make(map[string]any, len(fromKeys)+len(toKeys)+len(propNames)+1)
+	row[WriterKeyProperty] = b.cfg.evidenceSource()
 	for _, key := range fromKeys {
 		row["source_"+key] = in.From.Identity[key]
 	}

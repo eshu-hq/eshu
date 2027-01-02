@@ -180,7 +180,12 @@ outputs:
           region: {ref: role.attributes.region}
           resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
           resource_type: {literal: aws_iam_role}
+    # writer_key keys the CAN_ASSUME MERGE so a Tier-3 role-chain plugin edge
+    # (keyed by the extension host on reducer/plugin/<producer id>) on the same pair
+    # stays a separate relationship.
+    edge_identity_keys: [writer_key]
     properties:
+      writer_key: {literal: iam_can_assume}
       principal_kind: {literal: role}
       resolution_mode: {literal: arn}
     truth_level: derived
@@ -203,7 +208,12 @@ outputs:
           region: {ref: role.attributes.region}
           resource_id: {coalesce: [{ref: role.attributes.resource_id}, {ref: role.attributes.arn}]}
           resource_type: {literal: aws_iam_role}
+    # writer_key keys the CAN_ASSUME MERGE so a Tier-3 role-chain plugin edge
+    # (keyed by the extension host on reducer/plugin/<producer id>) on the same pair
+    # stays a separate relationship.
+    edge_identity_keys: [writer_key]
     properties:
+      writer_key: {literal: iam_can_assume}
       principal_kind: {literal: user}
       resolution_mode: {literal: arn}
     truth_level: derived

@@ -127,7 +127,10 @@ var goPackageSubcommands = map[string]struct{}{
 // statementmanifest drops the count from 30 to 29.
 // #13748 added ifa-correlation-dsl running `go -C go/tools run ./cmd/eshu-conformance correlation-dsl`,
 // raising the count from 31 to 32.
-const goPackageGateCount = 32
+// #13758 added template-reducer-conformance running `go test ./...` in
+// templates/reducer and examples/reducers/iam-role-chain, raising the count
+// from 32 to 33, and reducer-pilot-oci (the OCIRunner proof) raised it to 34.
+const goPackageGateCount = 34
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

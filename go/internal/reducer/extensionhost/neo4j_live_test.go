@@ -215,6 +215,20 @@ func liveRun(ctx context.Context, t *testing.T, host *Host, scope string) {
 func liveNode(key, id string) reducer.NodeIntent        { return workloadNode(key, id) }
 func liveRetractNode(key, id string) reducer.NodeIntent { return workloadRetract(key, id) }
 
+// splitByOwner separates relationship property maps into the foreign
+// writer's and the plugin's.
+func splitByOwner(edges []map[string]any) (foreign, plugin []map[string]any) {
+	for _, e := range edges {
+		switch e["evidence_source"] {
+		case liveForeignSource:
+			foreign = append(foreign, e)
+		case livePluginSource:
+			plugin = append(plugin, e)
+		}
+	}
+	return foreign, plugin
+}
+
 func requireNode(t *testing.T, label string, props map[string]any, wantSource, wantTier string) {
 	t.Helper()
 	if props == nil {
@@ -227,7 +241,8 @@ func requireNode(t *testing.T, label string, props map[string]any, wantSource, w
 
 // TestLiveNeo4jExtensionHostForeignOwnershipAndExactEdgeRetract proves, against
 // a real Neo4j, that plugin writes and retracts never overwrite, re-own, or
-// delete what another writer owns, that retracting one plugin edge leaves its
+// delete what another writer owns (a plugin edge on a foreign-owned pair is a
+// separate relationship keyed on writer_key), that retracting one plugin edge leaves its
 // plugin-owned sibling alone, and that OrphanOnly node retract keeps a node that
 // still has an incident relationship.
 func TestLiveNeo4jExtensionHostForeignOwnershipAndExactEdgeRetract(t *testing.T) {
@@ -254,13 +269,21 @@ func TestLiveNeo4jExtensionHostForeignOwnershipAndExactEdgeRetract(t *testing.T)
 
 	requireNode(t, "foreign node fx after plugin upsert", g.nodeProps(ctx, t, "fx"), liveForeignSource, "foreign-tier")
 	requireNode(t, "plugin node c", g.nodeProps(ctx, t, "c"), livePluginSource, "gold")
-	if got := g.edgeProps(ctx, t, "fx", "ff"); len(got) != 1 || got[0]["marker"] != "foreign-edge" ||
-		got[0]["evidence_source"] != liveForeignSource || got[0]["rule_pack"] != liveForeignPack || got[0]["scope_id"] != "other-scope" {
-		t.Fatalf("foreign edge fx->ff was overwritten or re-owned by a plugin upsert: %v", got)
+	// The plugin upsert MERGEs on its own writer_key, so it adds a separate
+	// relationship beside the unkeyed foreign edge and never touches it.
+	fxff := g.edgeProps(ctx, t, "fx", "ff")
+	foreign, plugin := splitByOwner(fxff)
+	if len(foreign) != 1 || foreign[0]["marker"] != "foreign-edge" || foreign[0]["rule_pack"] != liveForeignPack ||
+		foreign[0]["scope_id"] != "other-scope" || foreign[0]["writer_key"] != nil {
+		t.Fatalf("foreign edge fx->ff was overwritten or re-owned by a plugin upsert: %v", fxff)
+	}
+	if len(plugin) != 1 || plugin[0]["writer_key"] != livePluginSource || plugin[0]["marker"] != nil {
+		t.Fatalf("plugin edge fx->ff = %v, want one keyed plugin relationship beside the foreign one", fxff)
 	}
 	for _, to := range []string{"d", "e"} {
 		got := g.edgeProps(ctx, t, "c", to)
-		if len(got) != 1 || got[0]["evidence_source"] != livePluginSource || got[0]["rule_pack"] != testProducer {
+		if len(got) != 1 || got[0]["evidence_source"] != livePluginSource || got[0]["rule_pack"] != testProducer ||
+			got[0]["writer_key"] != livePluginSource {
 			t.Fatalf("plugin edge c->%s = %v, want one plugin-owned edge", to, got)
 		}
 	}
@@ -284,7 +307,7 @@ func TestLiveNeo4jExtensionHostForeignOwnershipAndExactEdgeRetract(t *testing.T)
 		t.Fatalf("foreign sibling edge c->ff was touched by a plugin retract: %v", got)
 	}
 	if got := g.edgeProps(ctx, t, "fx", "ff"); len(got) != 1 || got[0]["marker"] != "foreign-edge" || got[0]["evidence_source"] != liveForeignSource {
-		t.Fatalf("foreign edge fx->ff was deleted by a plugin retract: %v", got)
+		t.Fatalf("plugin retract of fx->ff must delete only its own relationship, leaving the foreign one: %v", got)
 	}
 	if g.nodeProps(ctx, t, "d") != nil {
 		t.Fatal("orphaned plugin node d was not removed by an OrphanOnly retract")

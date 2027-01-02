@@ -50,8 +50,15 @@ Any error before the write step commits nothing.
 - Identities must match a registered key group. Identity keys that are numeric
   in the graph (`line_number`, `function_line_number`, `order_index`) are
   refused because intent identities are strings.
-- Edge upserts use `PreserveForeignOwner`: a relationship another writer owns
-  between the same endpoints keeps its properties and provenance.
+- Edge upserts MERGE on `writer_key`, which the host stamps with
+  `reducer/plugin/<producerID>` and refuses from a plugin
+  (`WriterKeyProperty`). A core writer of the same type that keys on its own
+  `writer_key` (the bundled `iam_can_assume` pack uses `iam_can_assume`) keeps
+  a separate relationship on the same pair. Grant a core edge type only while
+  every core writer of it is keyed; `pilot/writers_test.go` enforces this for
+  `CAN_ASSUME`.
+- Edge upserts also use `PreserveForeignOwner`: a relationship another writer
+  owns between the same endpoints keeps its properties and provenance.
 - Edge retract is exact-pair (`RetractEdgesByPairs`). It removes only the
   plugin-owned edge between the named source and target, fenced by scope,
   `evidence_source`, and `rule_pack`. A sibling edge from the same source to
@@ -95,6 +102,10 @@ The live graph proof (`neo4j_live_test.go`, build tag
 `live_neo4j_answer_truth`) runs the real writers against Neo4j: foreign-owned
 nodes and edges survive plugin writes and retracts, an edge retract removes only
 its own pair, and replay is idempotent.
+
+The `pilot` subpackage is the end-to-end proof for the Tier-3 pilot in
+`examples/reducers/iam-role-chain`: it builds the pilot as a standalone binary
+and runs it through this host. See `pilot/README.md`.
 
 ## Contributor notes
 

@@ -651,6 +651,9 @@ func TestBundledRulePackPropertyKeyedEdgeInventory(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
+		// CAN_ASSUME keys on writer_key so the Tier-3 role-chain plugin's
+		// host-keyed edges on the same pair stay separate relationships.
+		"CAN_ASSUME":         {"writer_key"},
 		"DECLARES_CODEOWNER": {"pattern", "source_path"},
 	}
 	if !reflect.DeepEqual(got, want) {

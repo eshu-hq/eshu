@@ -1,17 +1,18 @@
-# Gate the Tier-3 reducer plugin protocol behind ADR-007 Decision Gate 3
+# Specify the Tier-3 reducer plugin protocol that passed ADR-007 Decision Gate 3
 
-Status: Proposed. This document specifies the gated `reducer-sdk/v1alpha1`
-protocol as published in `eshu-sdk/reducer` v0.1.0 and as implemented by the
-core host in `go/internal/reducer/extensionhost`. It does not approve GA
-unlock. The host exists and is tested, but reducer components are still not
-installable: `componentType: reducer` manifests and community-index entries
-fail closed in `component.Registry.Install`, `verify`, and `enable`.
+Status: Accepted for Decision Gate 3. This document specifies the
+`reducer-sdk/v1alpha1` protocol as published in `eshu-sdk/reducer` v0.1.0 and
+as implemented by the core host in `go/internal/reducer/extensionhost`. It
+does not approve GA unlock. Reducer components are still not installable:
+`componentType: reducer` manifests and community-index entries fail closed in
+`component.Registry.Install`, `verify`, and `enable`.
 
-**Tier-3 reducer plugins stay closed until ADR-007 Decision Gate 3 lands a
-written protocol, deterministic intent validation, replay/idempotency tests,
-and an explicit trust and sandbox model.** This page is the written protocol.
-The host, the grant gates, and the protocol checks below are built and tested;
-the install path and namespaced graph persistence are not.
+**ADR-007 Decision Gate 3 has passed: the written protocol, deterministic
+intent validation, replay/idempotency tests, and the trust and sandbox model
+are all proven.** This page is the written protocol. The IAM role-chain pilot
+(`13758-tier3-reducer-pilot.md`) is the end-to-end proof through both
+runners and on Neo4j. The GA unlock criteria below stay open: runtime wiring,
+the install path, signed provenance, and namespaced graph persistence.
 
 ## Context
 
@@ -30,8 +31,8 @@ Decision Gate 3 requires:
 | --- | --- | --- |
 | Written protocol | This specification | Written against SDK v0.1.0 |
 | Deterministic intent validation | Core rejects unknown fields, raw queries, secret-like keys, and unbound identities | Built in the SDK reader and the host admission plan |
-| Replay and idempotency | Replaying the same claim and intents yields the same write set | Tested: shuffled order and retry after a writer failure |
-| Trust and sandbox | OCI or process isolation, quotas, and a three-gate `ReducerGrant` | Built; the install path is not open |
+| Replay and idempotency | Replaying the same claim and intents yields the same write set | Tested: shuffled order, retry after a writer failure, and eight concurrent pilot retries converging on Neo4j |
+| Trust and sandbox | OCI or process isolation, quotas, and a three-gate `ReducerGrant` | Built; the pilot runs through a digest-pinned `OCIRunner`; the install path is not open |
 
 ## Versions
 
@@ -247,7 +248,7 @@ Tier-3 stays gated until every row is proven:
 | Operator signals | Bounded metrics, spans, or structured logs for grant, quota, and abort |
 | Install path | `componentType: reducer` installable only behind the gate, with a grant-issuing command |
 | Persistence | A design for namespaced node, edge, and finding writes |
-| Policy | ADR-007 Decision Gate 3 explicitly opened |
+| Policy | ADR-007 Decision Gate 3 explicitly opened (done) |
 
 Until those proofs land, `componentType: reducer` remains reserved.
 
@@ -255,6 +256,6 @@ Until those proofs land, `componentType: reducer` remains reserved.
 
 - Letting a plugin write Neo4j or Postgres
 - Treating community-index membership as a runtime trust grant
-- Opening GA without the Decision Gate 3 proofs above
+- Opening GA before every GA unlock criterion above is proven
 - Opening reducer installs or issuing grants from a command yet
 - Persisting namespaced nodes, edges, or findings yet

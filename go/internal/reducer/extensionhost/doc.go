@@ -41,6 +41,13 @@
 // write (scope, evidence_source, rule_pack) comes from the host and the claim,
 // never from the plugin.
 //
+// Edge identity. Every core edge upsert MERGEs on WriterKeyProperty, which the
+// host stamps with "reducer/plugin/<producer id>" and refuses from a plugin.
+// A core writer of the same edge type that keys on its own writer_key keeps a
+// separate relationship between the same endpoints, so neither writer's
+// upsert or retract reaches the other's edge. Grant a plugin a core edge type
+// only while every core writer of that type is keyed this way.
+//
 // Telemetry. The host emits eshu_dp_reducer_extension_* metrics with closed
 // labels, a reducer.extension.run span, and structured logs. Terminal
 // telemetry deltas replay through runtime/replay under

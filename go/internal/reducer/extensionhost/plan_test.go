@@ -84,8 +84,13 @@ func TestBuildPlanEdgeUpsertAndRetract(t *testing.T) {
 		!reflect.DeepEqual(up.Spec.SourceIdentityKeys, []string{"id"}) {
 		t.Fatalf("edge spec = %+v", up.Spec)
 	}
-	if !reflect.DeepEqual(up.Rows, []map[string]any{{"source_id": "a", "target_id": "b"}}) {
+	if !reflect.DeepEqual(up.Rows, []map[string]any{{"source_id": "a", "target_id": "b", WriterKeyProperty: "reducer/plugin/" + testProducer}}) {
 		t.Fatalf("edge rows = %+v", up.Rows)
+	}
+	// The relationship MERGE keys on the host-owned writer key, so a core
+	// writer's edge between the same endpoints stays a separate relationship.
+	if !reflect.DeepEqual(up.Spec.RelationshipIdentityKeys, []string{WriterKeyProperty}) {
+		t.Fatalf("relationship identity keys = %v, want [%s]", up.Spec.RelationshipIdentityKeys, WriterKeyProperty)
 	}
 	if !up.Spec.PreserveForeignOwner {
 		t.Fatal("an edge upsert must preserve a foreign-owned relationship")
@@ -202,6 +207,20 @@ func TestBuildPlanRefusals(t *testing.T) {
 		if _, err := buildPlan(testPlanConfig(), []reducer.Intent{intent}); !errors.Is(err, ErrAdmission) {
 			t.Errorf("%s: err = %v, want ErrAdmission", name, err)
 		}
+	}
+}
+
+func TestBuildPlanRefusesPluginSuppliedWriterKey(t *testing.T) {
+	t.Parallel()
+	edge := dependsEdge("e1", "a", "b")
+	edge.Properties = map[string]any{WriterKeyProperty: "core.pack"}
+	if _, err := buildPlan(testPlanConfig(), []reducer.Intent{edge}); !errors.Is(err, ErrAdmission) {
+		t.Fatalf("err = %v, want ErrAdmission: a plugin must not pick the owner key", err)
+	}
+	// Positive control: an ordinary edge property is admitted.
+	edge.Properties = map[string]any{"weight": "high"}
+	if _, err := buildPlan(testPlanConfig(), []reducer.Intent{edge}); err != nil {
+		t.Fatalf("ordinary property: %v", err)
 	}
 }
 

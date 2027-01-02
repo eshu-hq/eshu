@@ -17,6 +17,7 @@ Reducers and graph writers own canonical graph truth.
 | Understand package ownership | [Source Layout](../reference/source-layout.md) |
 | Author a collector | [Collector Authoring](../guides/collector-authoring.md) |
 | Author a correlation rule pack | [Correlation Pack Authoring](../guides/correlation-pack-authoring.md) |
+| Author a Tier-3 reducer plugin | [Reducer Plugin Authoring](../guides/reducer-plugin-authoring.md) |
 | Design GCP or Azure runtime collection | [Multi-Cloud Runtime Collector Contract](../reference/multi-cloud-collector-contract.md) |
 | Emit facts and version schemas | [Fact Envelope Reference](../reference/fact-envelope-reference.md), [Fact Schema Versioning](../reference/fact-schema-versioning.md) |
 | Package and trust plugins | [Plugin Trust Model](../reference/plugin-trust-model.md) |
@@ -48,6 +49,7 @@ directives and no dependency on `github.com/eshu-hq/eshu/go/internal/...`:
 | `github.com/eshu-hq/eshu-sdk/collector` | `collector/v0.6.1` | Collector types, redaction helpers, validator, conformance harness | `collector-sdk/v1alpha1` (default); `v1alpha2`/`v1alpha3` opt-in |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `factschema/v0.4.0` | Versioned fact envelopes, typed decoders, package identity normalization, payload schemas | Payload schema major `1` |
 | `github.com/eshu-hq/eshu-sdk/runtimecontract` | `runtimecontract/v0.6.1` | Shared runtime health, status, and lifecycle contract types | Runtime contract `v1` |
+| `github.com/eshu-hq/eshu-sdk/reducer` | `reducer/v0.1.0` | Reducer plugin request and intent types, `Guard`, NDJSON `stream`, conformance harness | `reducer-sdk/v1alpha1` |
 | `github.com/eshu-hq/eshu-sdk/wirecontract` | `wirecontract/v0.3.1` | Thin-client wire shapes and HTTP envelope helpers (`wirecontract/httpwire`, envelopes, profiles, MCP tools, client env registry) | Client wire contract `v1` (`application/eshu.envelope+json`) |
 | `github.com/eshu-hq/eshu-sdk/apicontract` | `apicontract/v0.1.1` (deprecated) | Deprecated in favor of `github.com/eshu-hq/eshu-sdk/wirecontract/httpwire` | `application/eshu.envelope+json` |
 

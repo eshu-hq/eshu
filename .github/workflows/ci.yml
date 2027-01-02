@@ -519,6 +519,8 @@ jobs:
       scorecard: ${{ steps.filter.outputs.scorecard }}
       pagerduty: ${{ steps.filter.outputs.pagerduty }}
       template_collector: ${{ steps.filter.outputs.template_collector }}
+      template_reducer: ${{ steps.filter.outputs.template_reducer }}
+      reducer_pilot_oci: ${{ steps.filter.outputs.reducer_pilot_oci }}
       payload: ${{ steps.filter.outputs.payload == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.payload_tree.outputs.payload_tree == 'true') }}
       code: ${{ steps.code.outputs.code }}
       lockstep: ${{ steps.lockstep.outputs.lockstep }}
@@ -579,6 +581,21 @@ jobs:
               - '.github/workflows/ci.yml'
             template_collector:
               - 'templates/collector/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            template_reducer:
+              - 'templates/reducer/**'
+              - 'examples/reducers/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/ci.yml'
+            reducer_pilot_oci:
+              - 'go/internal/reducer/extensionhost/**'
+              - 'go/internal/runtime/sandbox/**'
+              - 'examples/reducers/**'
               - 'go/go.mod'
               - 'go/go.sum'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -911,6 +928,73 @@ jobs:
       - name: Run collector template tests
         working-directory: templates/collector
         run: go test ./... -count=1
+
+  scorecard-template-reducer-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'scorecard-template-reducer-test')) && (needs.contracts-changes.outputs.template_reducer == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'template-reducer-conformance'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.template_reducer == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    name: Template reducer go test
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: templates/reducer/go.mod
+          cache-dependency-path: templates/reducer/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh templates/reducer
+
+      - name: Run reducer template tests
+        working-directory: templates/reducer
+        run: go test ./... -count=1
+
+      - name: Run reducer template script tests
+        run: bash templates/reducer/scripts/test-helpers.sh
+
+      - name: Pre-warm IAM role-chain example modules
+        run: scripts/ci/go-mod-download-retry.sh examples/reducers/iam-role-chain
+
+      - name: Run IAM role-chain example tests
+        working-directory: examples/reducers/iam-role-chain
+        env:
+          GOWORK: "off"
+        run: go test ./... -count=1
+
+  reducer-pilot-oci-test:
+    if: ${{ (github.event_name != 'schedule' || github.event.schedule == '23 9 * * 1') && (always() && !cancelled() && needs.contracts-changes.result != 'failure' && needs.contracts-changes.result != 'cancelled' && ((github.event_name == 'pull_request' && (needs.pr-plan.result == 'success' && contains(fromJSON(needs.pr-plan.outputs.jobs || '{}')['ci.yml'], 'reducer-pilot-oci-test')) && (needs.contracts-changes.outputs.reducer_pilot_oci == 'true' || contains(fromJSON(needs.pr-plan.outputs.gates || '[]'), 'reducer-pilot-oci'))) || (github.event_name == 'push' && needs.contracts-changes.outputs.reducer_pilot_oci == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'scorecard')))) }}
+    name: Reducer pilot OCI proof
+    needs: [pr-plan, contracts-changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh && scripts/ci/go-mod-download-retry.sh examples/reducers/iam-role-chain
+
+      # Builds the pilot image, pushes it to a throwaway local registry, and
+      # runs one claim through OCIRunner by digest. The test removes every
+      # container and image it labels.
+      - name: Run the pilot through a digest-pinned OCIRunner
+        working-directory: go
+        run: go test -count=1 -tags reducer_pilot_oci -run TestPilotThroughDigestPinnedOCIRunner ./internal/reducer/extensionhost/pilot/
 
   agent-hygiene-test:
     needs: [pr-plan]
@@ -1594,6 +1678,9 @@ jobs:
 
       - name: Verify collector template CI caller
         run: bash scripts/tests/test-template-collector-caller.sh
+
+      - name: Verify reducer template CI caller
+        run: bash scripts/tests/test-template-collector-caller.sh templates/reducer/.github/workflows/ci.yml
 
       - name: Verify docker-publish mirror-mode partition
         run: bash scripts/tests/test-verify-docker-publish-moving-tags.sh && bash scripts/tests/test-verify-docker-publish-pr-platforms.sh && bash scripts/tests/test-promote-moving-tags.sh && bash scripts/tests/test-publish-ci-image-mirrors.sh && bash scripts/tests/test-docker-publish-ci-mirror-mode.sh && python3 scripts/tests/test-release-draft-publish.py

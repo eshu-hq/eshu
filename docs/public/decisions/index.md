@@ -124,8 +124,10 @@ repository under
   initialized as a metadata-only discovery index and will host a sharded,
   Cosign-signed `CommunityExtensionIndex` for `collector`, `rule-pack`, and
   `reducer` entries so community extensions can publish with no pull request
-  against `eshu`. Core admits `collector` and `rule-pack` today; `reducer`
-  stays reserved behind ADR-007 Decision Gate 3. Index membership is
+  against `eshu`. Core admits `collector` and `rule-pack` today. `reducer`
+  stays reserved until the reducer package install path ships: ADR-007
+  Decision Gate 3 has passed for the reducer protocol and host, not for
+  installs. Index membership is
   discovery-only and never a runtime trust grant: operators keep explicit
   local trust policy, producer grants, and revocation lists, and core
   re-verifies every package at install, on readback, and before claim
@@ -235,10 +237,11 @@ repository under
      `model`, and `admission`, shipping 14 first-party rule packs across
      container, IaC, CI/CD, Terraform drift, and cloud-runtime drift;
      `tests/fixtures/correlation_dsl/` is currently a verification fixture
-     suite, not a standalone user DSL runtime). Tier 3 (proposed direction, not
-     shipped today) adds an optional out-of-process `eshu-sdk/reducer` boundary
-     where plugins receive bounded facts and return admitted graph write
-     intents without raw SQL or Cypher handles.
+     suite, not a standalone user DSL runtime). Tier 3 (Decision Gate 3
+     passed) is an optional out-of-process boundary over
+     `reducer-sdk/v1alpha1` and `eshu-sdk/reducer` `v0.1.0`: plugins receive
+     bounded facts and return graph write intents that core admits and
+     writes, with no raw SQL or Cypher handles. See the Tier 3 status below.
   4. **Schema-driven Postgres and Neo4j writers:** Today core provides
      `CanonicalNodeWriter` (`go/internal/storage/cypher`) and `EdgeWriter`
      (`go/internal/storage/cypher/edge/writer`) alongside per-domain writers
@@ -264,8 +267,45 @@ repository under
   admission, and canonical graph projection while external integrations expand
   without requiring raw database access or per-collector core PRs. The tradeoff
   is stricter contract discipline on canonical fact schemas, explicit parity
-  gates when migrating IaC parsing or edge writers, and deferral of Tier 3
-  plugins and registry tooling until their prerequisites are proven.
+  gates when migrating IaC parsing or edge writers, and deferral of reducer
+  package installs and registry tooling until their prerequisites are proven.
+- **Tier 3 status (Decision Gate 3 passed):** The gate asked for four proofs.
+  All four now exist:
+  - A written protocol: `reducer-sdk/v1alpha1`, published as
+    `eshu-sdk/reducer` `v0.1.0`.
+  - Deterministic intent validation: the SDK guard and the core host's
+    admission plan reject unknown fields, raw queries, secret-like values,
+    undeclared surfaces, and plugin-supplied `writer_key` values.
+  - Replay and idempotency: an IAM role-chain pilot
+    (`examples/reducers/iam-role-chain`) reproduces its golden edge set,
+    its retractions between generations, and one converged edge set after
+    concurrent retries, on an in-memory graph model and on Neo4j 5.
+  - Trust and sandbox: three-gate `ReducerGrant` checks, quotas, a
+    `process` runner, and a digest-pinned `oci` runner with no network, a
+    read-only root, no capabilities, and a non-root user.
+
+  The [reducer template](https://github.com/eshu-hq/eshu/tree/main/templates/reducer)
+  and the [Reducer Plugin Authoring](../guides/reducer-plugin-authoring.md)
+  guide are shipped. Still open:
+  - Wiring the host into a core reducer runtime.
+  - `componentType: reducer` installs, which still fail closed in the
+    package manager.
+  - A grant-issuing command.
+  - Signed reducer provenance.
+  - Storing namespaced nodes, edges, and findings.
+- **Phase 2 inventory (reducer domain migration):**
+  - 13 bundled Tier-2 YAML packs now run on the shared rule-pack handler and
+    generic writers: 11 AWS packs and 2 code-metadata packs (CODEOWNERS
+    ownership and runtime-declaration projection).
+  - The remaining candidates were audited and ruled to stay Tier 1: 5 cloud,
+    Terraform state, Crossplane, and Kubernetes join domains, 3 AWS domains,
+    and 12 code, documentation, and repository metadata, observability,
+    incident, and SBOM domains. Each needs Postgres or graph reads, locks,
+    fencing, or read-model writes outside a pack's read-facts, write-graph
+    boundary.
+  - `hashicorp/hcl/v2` is removed from core: relationship and Terraform-state
+    code consumes structured `eshu-parser` payloads instead.
+  - `eshu-hq/eshu-registry` is stood up as the metadata-only discovery index.
 - **Alternatives:** Keeping all parsing, per-provider reducers, and bespoke
   writers inside core couples every integration to core releases; granting
   third-party collectors or reducers direct Postgres or Neo4j handles breaks

@@ -146,3 +146,14 @@ internal/storage/postgres/schema_bootstrap_lock.go:344:112:bool
 # return value are unchanged. No test can observe the difference.
 internal/reducer/rulepack/apply.go:406:44:arith
 internal/reducer/rulepack/apply.go:406:57:arith
+# Audited equivalent mutants (#13758 Tier-3 pilot): the three + -> - flips in
+# the edge-row map capacity hint at extensionhost/plan.go:301
+# (make(map[string]any, len(fromKeys)+len(toKeys)+len(propNames)+1), the +1
+# being the host-stamped writer_key). The hint only presizes the map; a
+# smaller or negative non-constant hint does not panic on go1.26.12
+# (re-verified with a scratch program, hint len(a)-len(b)-len(c)-1 on empty
+# slices) and the map grows as needed, so the row, the write spec, and every
+# return value are unchanged. No test can observe the difference.
+internal/reducer/extensionhost/plan.go:301:43:arith
+internal/reducer/extensionhost/plan.go:301:55:arith
+internal/reducer/extensionhost/plan.go:301:70:arith

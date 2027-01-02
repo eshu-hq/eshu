@@ -1,0 +1,4 @@
+[
+  {"producer_id":"dev.eshu.pilot.iam-role-chain","version":"0.1.0","surface":"label","name":"CloudResource","domain":"iam_role_chain_closure","scope":"account","expires_at":"2027-09-01T00:00:00Z","revoked":false},
+  {"producer_id":"dev.eshu.pilot.iam-role-chain","version":"0.1.0","surface":"edge_type","name":"CAN_ASSUME","domain":"iam_role_chain_closure","scope":"account","expires_at":"2027-09-01T00:00:00Z","revoked":false}
+]

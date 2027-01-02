@@ -1,0 +1,36 @@
+apiVersion: eshu.dev/v1alpha1
+kind: ComponentPackage
+metadata:
+  id: dev.eshu.pilot.iam-role-chain
+  name: IAM role-chain closure (Tier-3 pilot)
+  publisher: eshu-hq
+  version: 0.1.0
+spec:
+  compatibleCore: ">=0.1.1 <0.2.0"
+  componentType: reducer
+  runtime:
+    sdkProtocol: reducer-sdk/v1alpha1
+    adapter: oci
+  artifacts:
+    # Placeholder digest. Replace it with the pushed image digest
+    # (docker inspect --format '{{index .RepoDigests 0}}') before release.
+    - platform: linux/amd64
+      image: ghcr.io/eshu-hq/reducer-iam-role-chain@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  inputFacts:
+    - kind: aws_iam_permission
+      schemaVersions:
+        - 1.0.0
+    - kind: aws_resource
+      schemaVersions:
+        - 1.0.0
+  graph:
+    labels:
+      - CloudResource
+    edgeTypes:
+      - CAN_ASSUME
+  quotas:
+    maxFactsPerGeneration: 100000
+    maxIntentsPerClaim: 50000
+    maxBytesPerIntent: 65536
+  telemetry:
+    metricsPrefix: eshu_dp_iam_role_chain_
