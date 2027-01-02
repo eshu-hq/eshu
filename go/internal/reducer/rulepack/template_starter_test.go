@@ -18,10 +18,13 @@ import (
 )
 
 const (
-	packSchemaPath       = "../../../../specs/schemas/correlation-pack.v1.schema.json"
-	templateRulePackDir  = "../../../../templates/rule-pack"
-	bundledPacksRoot     = "../../correlation/pack/bundled"
-	legacyRulesPacksRoot = "../../correlation/rules/packs"
+	packSchemaPath         = "../../../../specs/schemas/correlation-pack.v1.schema.json"
+	templateRulePackDir    = "../../../../templates/rule-pack"
+	templateRulePackFile   = "../../../../templates/rule-pack/packs/example.yaml"
+	templateRuleManifest   = "../../../../templates/rule-pack/manifest.yaml"
+	templateRuleCorpusFile = "../../../../templates/rule-pack/testdata/corpus.yaml"
+	bundledPacksRoot       = "../../correlation/pack/bundled"
+	legacyRulesPacksRoot   = "../../correlation/rules/packs"
 )
 
 // TestTemplateRulePackEndToEnd validates templates/rule-pack/ across Decode,
@@ -30,12 +33,8 @@ const (
 func TestTemplateRulePackEndToEnd(t *testing.T) {
 	t.Parallel()
 
-	packPath := filepath.Join(templateRulePackDir, "packs", "example.yaml")
-	manifestPath := filepath.Join(templateRulePackDir, rulepack.ManifestFileName)
-	fixturesPath := filepath.Join(templateRulePackDir, "testdata", "corpus.yaml")
-
 	// 1. Decode and validate against correlation-pack.v1.schema.json.
-	packBytes, err := os.ReadFile(packPath)
+	packBytes, err := os.ReadFile(templateRulePackFile)
 	if err != nil {
 		t.Fatalf("read starter pack: %v", err)
 	}
@@ -49,7 +48,7 @@ func TestTemplateRulePackEndToEnd(t *testing.T) {
 	}
 
 	// 2. Decode and validate manifest against rule-pack-manifest.v1.schema.json.
-	manifestBytes, err := os.ReadFile(manifestPath)
+	manifestBytes, err := os.ReadFile(templateRuleManifest)
 	if err != nil {
 		t.Fatalf("read starter manifest: %v", err)
 	}
@@ -67,8 +66,8 @@ func TestTemplateRulePackEndToEnd(t *testing.T) {
 
 	// 3. Run the six-cell correlation-dsl conformance suite.
 	report, err := sdkconf.Run(context.Background(), sdkconf.Options{
-		PackPath:     packPath,
-		FixturesPath: fixturesPath,
+		PackPath:     templateRulePackFile,
+		FixturesPath: templateRuleCorpusFile,
 	})
 	if err != nil {
 		t.Fatalf("correlation-dsl conformance failed: %v (checks: %+v)", err, report.Checks)
