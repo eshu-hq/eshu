@@ -41,4 +41,5 @@ var orderedBootstrapDefinitionNames = []string{
 	"shared_projection_intents_projection_epoch",
 	"shared_projection_intents_repo_dep_epoch_idx",
 	"relationship_reference_structured_iac_nonempty",
+	"rule_pack_registry",
 }

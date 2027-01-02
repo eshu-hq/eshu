@@ -30,8 +30,8 @@ import (
 // The per-migration accretion history that used to live here is preserved
 // in git history at the archive tag.
 const (
-	goldenBootstrapDefinitionsDigest = "68ddcc50f897a89def2629c5527cbc4b60cdb8590a2b688c8a3023525cb3f5ff"
-	goldenBootstrapDefinitionsCount  = 32
+	goldenBootstrapDefinitionsDigest = "281ad9468f04954c52adc15099b6f010b80569ef27a206d0feacc5502585a056"
+	goldenBootstrapDefinitionsCount  = 33
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
