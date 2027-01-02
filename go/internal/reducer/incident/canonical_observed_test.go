@@ -103,6 +103,9 @@ func TestBuildIncidentRoutingEvidenceInputsDualEmissionConvergesWithoutFalseAmbi
 	if len(rows) != 1 {
 		t.Fatalf("ExtractIncidentRoutingEvidenceRows() rows = %d, want 1 exact live-only row", len(rows))
 	}
+	if gotKind := rows[0]["evidence_kind"]; gotKind != factsincident.IncidentRoutingObservedServiceFactKind {
+		t.Fatalf("rows[0][evidence_kind] = %v, want %q", gotKind, factsincident.IncidentRoutingObservedServiceFactKind)
+	}
 }
 
 func TestBuildIncidentRoutingEvidenceInputsDualEmissionOrderIndependentAmbiguity(t *testing.T) {

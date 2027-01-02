@@ -96,10 +96,12 @@ AWS, GCP, and Azure:
   so AWS `launch_template_ami_regression` findings and generic `runtime_drift`
   findings on the same ARN never collide while preserving identical grouping for
   GCP and Azure rows.
-- AWS drift candidates (`go/internal/correlation/drift/cloudruntime`) emit the
-  canonical `cloud_resource_uid` evidence atom alongside `aws_cloud_resource_arn`
-  while preserving `AWSCloudRuntimeDriftPackName` on existing AWS metrics and
-  logs.
+- AWS drift candidates (`go/internal/correlation/drift/cloudruntime`) emit
+  `aws_cloud_resource_arn` (plus canonical `cloud_resource_uid` on Launch
+  Template findings when populated) while `engine.go` evaluates both via
+  `any_of` in `multi_cloud_runtime_drift.yaml`, maps `correlation_key` to
+  `cloud_resource_uid` for grouping, and preserves
+  `AWSCloudRuntimeDriftPackName` on existing AWS metrics and logs.
 
 ## Dual-Emission Cutover And Deprecation Timeline
 
@@ -111,7 +113,7 @@ releases):
 1. **Phase 1 — Core & SDK registration (this change, `factschema/v0.5.0`)**:
    - Core registers `cloud.*` and `incident_routing.observed_*` in
      `specs/fact-kind-registry.v1.yaml`, `schema_version.go`, `domain_family.go`,
-     and Postgres `fact_domain_family(text)` (migration `033`).
+     and Postgres `fact_domain_family(text)` (migration `034`).
    - Incident reducers accept both legacy and vendor-neutral
      `incident_routing.observed_*` facts with idempotent dual-emission
      deduplication.

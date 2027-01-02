@@ -801,18 +801,6 @@ func testArgoCDManifestScopeIndexPoolOfOneLockSeparationLive(t *testing.T) {
 	}
 }
 
-// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
-// Wave 2A squash: tests that asserted on a single pre-squash migration
-// file now assert on the final baseline shape instead.
-func baselineSQLForTest() string {
-	var sb strings.Builder
-	for _, def := range migrations.BootstrapDefinitions() {
-		sb.WriteString(def.SQL)
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
 // baselineStatementsForTest returns the non-PublicOnly baseline
 // statements for exec fixtures that used to stitch minimal schemas from
 // individual pre-squash migration files.

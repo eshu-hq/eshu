@@ -239,7 +239,9 @@ func compareObservedEvidence(a, b IncidentRoutingObservedEvidence) int {
 
 func observedServiceMirrorsEqual(legacy, canonical IncidentRoutingObservedEvidence) bool {
 	legacy.FactID = ""
+	legacy.FactKind = ""
 	canonical.FactID = ""
+	canonical.FactKind = ""
 	return legacy == canonical
 }
 
@@ -316,6 +318,7 @@ func incidentRoutingObservedFromDecoded(
 ) IncidentRoutingObservedEvidence {
 	return IncidentRoutingObservedEvidence{
 		FactID:                    env.FactID,
+		FactKind:                  strings.TrimSpace(env.FactKind),
 		SourceClass:               strings.TrimSpace(service.SourceClass),
 		SourceKind:                strings.TrimSpace(service.SourceKind),
 		Outcome:                   strings.TrimSpace(service.Outcome),
