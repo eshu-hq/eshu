@@ -6,6 +6,7 @@ package replaycoverage_test
 import (
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/pack"
@@ -207,10 +208,10 @@ func TestNonRetractingPackNodesAreExemptNotCovered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load depth requirements: %v", err)
 	}
-	exempt := map[string]struct{}{}
+	exempt := map[string]string{}
 	for _, ex := range dr.Exemptions {
 		if ex.ScenarioType == replaycoverage.ScenarioTypeDeltaTombstone {
-			exempt[ex.Surface] = struct{}{}
+			exempt[ex.Surface] = ex.Reason
 		}
 	}
 	m, err := replaycoverage.LoadManifest(filepath.Join(root, "specs", replaycoverage.ManifestFileName))
@@ -233,6 +234,19 @@ func TestNonRetractingPackNodesAreExemptNotCovered(t *testing.T) {
 		}
 		if _, ok := exempt[surface]; !ok {
 			t.Errorf("%s needs a delta_tombstone exemption in %s: its pack sets retract_nodes: false", surface, replaycoverage.DepthRequirementsFileName)
+		}
+	}
+	for surface, reason := range exempt {
+		label, ok := strings.CutPrefix(surface, "retractable_node:")
+		if !ok {
+			continue
+		}
+		if _, isRetracting := retracting[label]; isRetracting {
+			t.Errorf("%s keeps a stale delta_tombstone exemption in %s, but a bundled pack retracts it", surface, replaycoverage.DepthRequirementsFileName)
+		} else if strings.Contains(reason, "retract_nodes: false") {
+			if _, isNonRetracting := nonRetracting[label]; !isNonRetracting {
+				t.Errorf("%s cites retract_nodes: false in %s, but no bundled non-retracting pack emits it", surface, replaycoverage.DepthRequirementsFileName)
+			}
 		}
 	}
 }
