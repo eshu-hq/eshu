@@ -265,3 +265,85 @@ func TestReduceRejectsCanceledContext(t *testing.T) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
+
+func TestReduceRetractsWhenTombstonedRoleSharesLiveARN(t *testing.T) {
+	t.Parallel()
+	// Role b was deleted (old resource_id) and recreated under the same ARN
+	// (new resource_id). Meanwhile b now trusts alice directly (shrinking
+	// alice->b to one hop) and c's trust of b is tombstoned (breaking chains
+	// to c). The live and tombstoned ambiguity tables must stay separate so
+	// ever does not mark b's ARN ambiguous and suppress retracts.
+	oldB := role("b")
+	oldB.StableKey = "res:role-b-old"
+	oldB.Payload = map[string]any{
+		"account_id": testAccount, "region": "aws-global", "resource_type": "aws_iam_role",
+		"resource_id": "AROABOLD", "arn": roleARN("b"),
+	}
+	oldB = tombstone(oldB)
+	oldBUID := cloudResourceUID(testAccount, "aws-global", "aws_iam_role", "AROABOLD")
+
+	newB := role("b")
+	newB.StableKey = "res:role-b-new"
+	newB.Payload = map[string]any{
+		"account_id": testAccount, "region": "aws-global", "resource_type": "aws_iam_role",
+		"resource_id": "AROABNEW", "arn": roleARN("b"),
+	}
+	newBUID := cloudResourceUID(testAccount, "aws-global", "aws_iam_role", "AROABNEW")
+
+	facts := []reducer.Fact{
+		user("alice"), role("a"), oldB, newB, role("c"),
+		trust("a", "a", userARN("alice")),
+		trust("b", "b", roleARN("a")),
+		trust("b-alice", "b", userARN("alice")),
+		tombstone(trust("c", "c", roleARN("b"))),
+	}
+	got := reducePairs(t, testRequest(t, facts...))
+	if ups := upserts(got); len(ups) != 0 {
+		t.Fatalf("no multi-hop chain survives, got upserts %v", ups)
+	}
+	r := retracts(got)
+	for _, wantKey := range []string{
+		userUID("alice") + ">" + newBUID,
+		userUID("alice") + ">" + oldBUID,
+		userUID("alice") + ">" + roleUID("c"),
+		roleUID("a") + ">" + roleUID("c"),
+		newBUID + ">" + roleUID("c"),
+		oldBUID + ">" + roleUID("c"),
+	} {
+		if !r[wantKey] {
+			t.Fatalf("missing retract for %s; got retracts=%v", wantKey, r)
+		}
+	}
+}
+
+func TestReduceIgnoresTombstonedChainPastHopBound(t *testing.T) {
+	t.Parallel()
+	// Start from a (MaxHops+1)-hop chain, then tombstone the middle link so
+	// the live graph fits within MaxHops. ever must not fail closed on a
+	// tombstoned path longer than MaxHops that no valid prior run could emit.
+	facts := hopChain(MaxHops + 1)
+	midIdx := -1
+	for i, f := range facts {
+		if f.Kind == FactKindPermission && trimmed(f.Payload, "principal_arn") == roleARN("r4") {
+			midIdx = i
+			break
+		}
+	}
+	if midIdx < 0 {
+		t.Fatal("fixture missing trust for r4")
+	}
+	facts[midIdx] = tombstone(facts[midIdx])
+
+	got := reducePairs(t, testRequest(t, facts...))
+	ups := upserts(got)
+	if _, ok := ups[userUID("alice")+">"+roleUID("r3")]; !ok {
+		t.Fatalf("expected surviving live chain alice->r3, got upserts=%v", ups)
+	}
+	if _, ok := ups[roleUID("r4")+">"+roleUID("r8")]; !ok {
+		t.Fatalf("expected surviving live chain r4->r8, got upserts=%v", ups)
+	}
+	r := retracts(got)
+	if !r[userUID("alice")+">"+roleUID("r4")] || !r[userUID("alice")+">"+roleUID("r5")] {
+		t.Fatalf("expected broken pairs up to MaxHops to be retracted, got retracts=%v", r)
+	}
+}

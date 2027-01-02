@@ -41,28 +41,47 @@ type trustGraph struct {
 	next map[string][]string
 }
 
-// buildGraph resolves one fact view into a trust graph. When live is true,
-// tombstoned facts are skipped; when false, every fact counts (the view the
-// plugin compares against to find what a tombstone removed).
-func buildGraph(facts []reducer.Fact, live bool) trustGraph {
-	g := trustGraph{nodes: map[string]principal{}, next: map[string][]string{}}
-	index := map[string]string{} // arn or resource_id -> uid
-	ambiguous := map[string]bool{}
-	claim := func(key, uid string) {
-		if key == "" || ambiguous[key] {
-			return
-		}
-		if prev, ok := index[key]; ok && prev != uid {
-			// Two different scanned principals claim one key. Resolving it
-			// either way would depend on fact order, so abstain.
-			delete(index, key)
-			ambiguous[key] = true
-			return
-		}
-		index[key] = uid
+// principalIndex maps each unique ARN or resource_id in one fact view to its
+// principal UID, abstaining on any key claimed by two distinct UIDs in that
+// same view so resolution never depends on fact order.
+type principalIndex struct {
+	byKey     map[string]string
+	ambiguous map[string]bool
+}
+
+func newPrincipalIndex() *principalIndex {
+	return &principalIndex{
+		byKey:     map[string]string{},
+		ambiguous: map[string]bool{},
 	}
+}
+
+func (idx *principalIndex) claim(key, uid string) {
+	if key == "" || idx.ambiguous[key] {
+		return
+	}
+	if prev, ok := idx.byKey[key]; ok && prev != uid {
+		// Two different scanned principals claim one key. Resolving it
+		// either way would depend on fact order, so abstain.
+		delete(idx.byKey, key)
+		idx.ambiguous[key] = true
+		return
+	}
+	idx.byKey[key] = uid
+}
+
+func (idx *principalIndex) lookup(key string) (string, bool) {
+	uid, ok := idx.byKey[key]
+	return uid, ok
+}
+
+// buildGraph resolves the live fact view into a trust graph. Tombstoned facts
+// are skipped.
+func buildGraph(facts []reducer.Fact) trustGraph {
+	g := trustGraph{nodes: map[string]principal{}, next: map[string][]string{}}
+	idx := newPrincipalIndex()
 	for _, f := range facts {
-		if f.Kind != FactKindResource || (live && f.Tombstone) {
+		if f.Kind != FactKindResource || f.Tombstone {
 			continue
 		}
 		p, ok := principalFromResource(f.Payload)
@@ -70,18 +89,18 @@ func buildGraph(facts []reducer.Fact, live bool) trustGraph {
 			continue
 		}
 		g.nodes[p.UID] = p
-		claim(trimmed(f.Payload, "arn"), p.UID)
-		claim(trimmed(f.Payload, "resource_id"), p.UID)
+		idx.claim(trimmed(f.Payload, "arn"), p.UID)
+		idx.claim(trimmed(f.Payload, "resource_id"), p.UID)
 	}
 	edges := map[string]map[string]struct{}{}
 	for _, f := range facts {
-		if f.Kind != FactKindPermission || (live && f.Tombstone) {
+		if f.Kind != FactKindPermission || f.Tombstone {
 			continue
 		}
 		if trimmed(f.Payload, "policy_source") != "trust" || trimmed(f.Payload, "effect") != "Allow" {
 			continue
 		}
-		target, ok := index[trimmed(f.Payload, "principal_arn")]
+		target, ok := idx.lookup(trimmed(f.Payload, "principal_arn"))
 		if !ok || g.nodes[target].Kind != "role" {
 			continue
 		}
@@ -90,16 +109,94 @@ func buildGraph(facts []reducer.Fact, live bool) trustGraph {
 			if !assumePrincipalPattern.MatchString(arn) {
 				continue
 			}
-			from, ok := index[arn]
+			from, ok := idx.lookup(arn)
 			if !ok || from == target {
 				continue
 			}
-			if edges[from] == nil {
-				edges[from] = map[string]struct{}{}
-			}
-			edges[from][target] = struct{}{}
+			addTrustEdge(edges, from, target)
 		}
 	}
+	finalizeTrustEdges(&g, edges)
+	return g
+}
+
+// buildEverGraph builds the union trust graph used to discover pairs that may
+// need retraction. Live and tombstoned resources maintain separate ARN
+// ambiguity tables so a deleted-and-recreated role sharing an ARN does not
+// mark itself ambiguous and suppress retracts for either the old or new UID.
+func buildEverGraph(facts []reducer.Fact) trustGraph {
+	g := trustGraph{nodes: map[string]principal{}, next: map[string][]string{}}
+	liveIdx := newPrincipalIndex()
+	deadIdx := newPrincipalIndex()
+	for _, f := range facts {
+		if f.Kind != FactKindResource {
+			continue
+		}
+		p, ok := principalFromResource(f.Payload)
+		if !ok {
+			continue
+		}
+		g.nodes[p.UID] = p
+		targetIdx := liveIdx
+		if f.Tombstone {
+			targetIdx = deadIdx
+		}
+		targetIdx.claim(trimmed(f.Payload, "arn"), p.UID)
+		targetIdx.claim(trimmed(f.Payload, "resource_id"), p.UID)
+	}
+	resolveAll := func(key string) []string {
+		var out []string
+		if uid, ok := liveIdx.lookup(key); ok {
+			out = append(out, uid)
+		}
+		if uid, ok := deadIdx.lookup(key); ok && !slices.Contains(out, uid) {
+			out = append(out, uid)
+		}
+		return out
+	}
+	edges := map[string]map[string]struct{}{}
+	for _, f := range facts {
+		if f.Kind != FactKindPermission {
+			continue
+		}
+		if trimmed(f.Payload, "policy_source") != "trust" || trimmed(f.Payload, "effect") != "Allow" {
+			continue
+		}
+		targets := resolveAll(trimmed(f.Payload, "principal_arn"))
+		if len(targets) == 0 {
+			continue
+		}
+		for _, raw := range stringList(f.Payload["assume_principals"]) {
+			arn := strings.TrimSpace(raw)
+			if !assumePrincipalPattern.MatchString(arn) {
+				continue
+			}
+			froms := resolveAll(arn)
+			for _, target := range targets {
+				if g.nodes[target].Kind != "role" {
+					continue
+				}
+				for _, from := range froms {
+					if from == target {
+						continue
+					}
+					addTrustEdge(edges, from, target)
+				}
+			}
+		}
+	}
+	finalizeTrustEdges(&g, edges)
+	return g
+}
+
+func addTrustEdge(edges map[string]map[string]struct{}, from, target string) {
+	if edges[from] == nil {
+		edges[from] = map[string]struct{}{}
+	}
+	edges[from][target] = struct{}{}
+}
+
+func finalizeTrustEdges(g *trustGraph, edges map[string]map[string]struct{}) {
 	for from, targets := range edges {
 		list := make([]string, 0, len(targets))
 		for to := range targets {
@@ -108,7 +205,6 @@ func buildGraph(facts []reducer.Fact, live bool) trustGraph {
 		slices.Sort(list)
 		g.next[from] = list
 	}
-	return g
 }
 
 func principalFromResource(payload map[string]any) (principal, bool) {

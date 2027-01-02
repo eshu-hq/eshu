@@ -111,11 +111,14 @@ to key both writers:
 Rejected: ordering the two writers so they never overlap. It serializes
 work to hide a collision and breaks under retries.
 
-Upgrade: graphs written before this change hold unkeyed pack edges. The
-pack's scope retract runs before its write whenever the scope has an older
-generation, and it adopts edges without `rule_pack`, so one pack run leaves
-exactly one keyed edge per pair. The live Neo4j test proves both the
-with-`rule_pack` and without-`rule_pack` cases.
+Upgrade: graphs written before this change hold unkeyed pack edges. Packs
+declaring `edge_identity_keys` never skip the prior-output retract in
+`rulepack/handler.go` (even on first-generation attempt 1), and the pack's
+scope retract adopts edges without `rule_pack`, so both prior-generation runs
+and first-generation upgrades replace legacy unkeyed edges with one keyed edge
+per pair. The live Neo4j test proves both `prior_generation` and
+`first_generation_attempt_1` across the with-`rule_pack` and
+without-`rule_pack` cases.
 
 ## Rules the pilot follows
 

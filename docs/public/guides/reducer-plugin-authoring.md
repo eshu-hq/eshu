@@ -182,8 +182,8 @@ Your plugin's own counters arrive in its terminal telemetry, under its
 ## Cost
 
 On the pilot's 134-fact corpus (70 resources, 1,331 role chains), one claim
-through the process runner took about 160 ms more than replaying the same
-frames in process, with a 16.5 MiB child process. A profile puts most of the
+through the process runner took about 153 ms more than replaying the same
+frames in process, with a 16.7 MiB child process. A profile puts most of the
 host's time in the content-safety scan on each intent; process start-up was
 not measured on its own. These figures come from one macOS machine. Measure
 your own plugin with a benchmark modeled on the pilot's before you depend on a

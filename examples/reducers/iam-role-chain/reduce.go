@@ -48,12 +48,12 @@ func Reduce(ctx context.Context, req reducer.Request) ([]reducer.Intent, error) 
 		return nil, err
 	}
 	limit := req.Quotas.MaxIntentsPerClaim
-	liveGraph := buildGraph(req.Facts, true)
+	liveGraph := buildGraph(req.Facts)
 	live, err := reach(ctx, liveGraph, limit, true)
 	if err != nil {
 		return nil, err
 	}
-	ever, err := reach(ctx, buildGraph(req.Facts, false), limit, false)
+	ever, err := reach(ctx, buildEverGraph(req.Facts), limit, false)
 	if err != nil {
 		return nil, err
 	}

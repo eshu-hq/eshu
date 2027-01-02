@@ -33,8 +33,11 @@ func (c chain) hops() int { return len(c.Via) + 1 }
 // reach walks g breadth-first from every node and returns every pair it
 // reaches, one hop included, keyed "from>to". A visited set makes it
 // cycle-safe, and a node never reaches itself. Successors are sorted, so the
-// first shortest path found, and therefore Via, is deterministic. A node still
-// undiscovered after MaxHops levels returns ErrHopBoundExceeded.
+// first shortest path found, and therefore Via, is deterministic. When withVia
+// is true (the live view), a node still undiscovered after MaxHops levels
+// returns ErrHopBoundExceeded. When withVia is false (the ever view used for
+// retraction), paths beyond MaxHops are not expanded because no valid prior
+// generation could have emitted a chain longer than MaxHops.
 //
 // Every reached pair becomes an intent, so the walk stops with
 // ErrIntentQuotaExceeded the moment it passes limit: memory stays bounded by
@@ -55,6 +58,9 @@ func reach(ctx context.Context, g trustGraph, limit int, withVia bool) (map[stri
 		parent := map[string]string{src: ""}
 		frontier := []string{src}
 		for depth := 1; len(frontier) > 0; depth++ {
+			if depth > MaxHops && !withVia {
+				break
+			}
 			var nextFrontier []string
 			for _, at := range frontier {
 				for _, to := range g.next[at] {
