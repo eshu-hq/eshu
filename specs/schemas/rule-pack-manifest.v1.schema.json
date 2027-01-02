@@ -51,7 +51,8 @@
         "file": {
           "type": "string",
           "minLength": 1,
-          "description": "Clean relative path to the correlation-pack/v1 file inside the manifest directory."
+          "pattern": "^([^\\s./][^/\\s]*|\\.[^./\\s][^/\\s]*|\\.\\.[^/\\s]+)(/([^\\s./][^/\\s]*|\\.[^./\\s][^/\\s]*|\\.\\.[^/\\s]+))*$",
+          "description": "Clean relative path to the correlation-pack/v1 file inside the manifest directory (no leading slash, whitespace, or ./.. traversal segments)."
         },
         "digest": {
           "type": "string",

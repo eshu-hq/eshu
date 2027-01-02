@@ -107,8 +107,10 @@ func TestYAMLLanguageServerHeadersResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	packSchema := loadJSONSchema(t, packSchemaPath)
+	manifestSchema := loadJSONSchema(t, manifestSchemaPath)
 
-	checkHeader := func(path, wantSchema string) {
+	checkHeader := func(path, wantSchema string, isManifest bool) {
 		t.Helper()
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -128,12 +130,32 @@ func TestYAMLLanguageServerHeadersResolve(t *testing.T) {
 		}
 		if resolved != wantSchema {
 			t.Errorf("%s: $schema resolves to %s, want %s", path, resolved, wantSchema)
+			return
+		}
+		if isManifest {
+			m, err := rulepack.DecodeManifest(raw)
+			if err != nil {
+				t.Errorf("%s: DecodeManifest: %v", path, err)
+				return
+			}
+			if err := validateJSONSchema(manifestSchema, manifestSchema, marshalToGeneric(t, m), "$"); err != nil {
+				t.Errorf("%s: violates bound manifest schema: %v", path, err)
+			}
+			return
+		}
+		p, err := pack.Decode(raw)
+		if err != nil {
+			t.Errorf("%s: pack.Decode: %v", path, err)
+			return
+		}
+		if err := validateJSONSchema(packSchema, packSchema, marshalToGeneric(t, p), "$"); err != nil {
+			t.Errorf("%s: violates bound correlation-pack schema: %v", path, err)
 		}
 	}
 
 	// Check bundled manifest and all bundled packs.
 	bundledManifest := filepath.Join(bundledPacksRoot, rulepack.ManifestFileName)
-	checkHeader(bundledManifest, wantManifestSchema)
+	checkHeader(bundledManifest, wantManifestSchema, true)
 	bundledCount := 0
 	err = filepath.WalkDir(bundledPacksRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".yaml") {
@@ -142,7 +164,7 @@ func TestYAMLLanguageServerHeadersResolve(t *testing.T) {
 		if filepath.Base(path) == rulepack.ManifestFileName {
 			return nil
 		}
-		checkHeader(path, wantPackSchema)
+		checkHeader(path, wantPackSchema, false)
 		bundledCount++
 		return nil
 	})
@@ -162,10 +184,10 @@ func TestYAMLLanguageServerHeadersResolve(t *testing.T) {
 		t.Errorf("found %d rules/packs YAML files, want 14", len(rulePackPaths))
 	}
 	for _, path := range rulePackPaths {
-		checkHeader(path, wantPackSchema)
+		checkHeader(path, wantPackSchema, false)
 	}
 
 	// Check starter template manifest and pack.
-	checkHeader(filepath.Join(templateRulePackDir, rulepack.ManifestFileName), wantManifestSchema)
-	checkHeader(filepath.Join(templateRulePackDir, "packs", "example.yaml"), wantPackSchema)
+	checkHeader(templateRuleManifest, wantManifestSchema, true)
+	checkHeader(templateRulePackFile, wantPackSchema, false)
 }
