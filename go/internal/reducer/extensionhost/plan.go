@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/reducer"
@@ -163,14 +164,34 @@ func (b *planBuilder) provenance(confidence float64) generic.Provenance {
 	}
 }
 
+// identityKey encodes one node identity for collision checks. Identity values
+// are plugin-supplied text, so no delimiter is safe: each token carries its
+// length and the identity carries its entry count. Two keys are equal only when
+// label and identity are equal, also when an edge key joins several of them.
 func identityKey(label string, identity map[string]string) string {
 	keys := sortedStringKeys(identity)
 	var sb strings.Builder
-	sb.WriteString(label)
+	writeToken(&sb, label)
+	sb.WriteString(strconv.Itoa(len(keys)) + ";")
 	for _, key := range keys {
-		sb.WriteString("|" + key + "=" + identity[key])
+		writeToken(&sb, key)
+		writeToken(&sb, identity[key])
 	}
 	return sb.String()
+}
+
+// edgeKey encodes one exact (type, source, target) edge for collision checks.
+func edgeKey(in reducer.EdgeIntent) string {
+	var sb strings.Builder
+	writeToken(&sb, in.RelType)
+	sb.WriteString(identityKey(in.From.Label, in.From.Identity))
+	sb.WriteString(identityKey(in.To.Label, in.To.Identity))
+	return sb.String()
+}
+
+// writeToken appends text prefixed with its byte length.
+func writeToken(sb *strings.Builder, text string) {
+	sb.WriteString(strconv.Itoa(len(text)) + ":" + text)
 }
 
 func (b *planBuilder) node(in reducer.NodeIntent) error {
@@ -178,7 +199,7 @@ func (b *planBuilder) node(in reducer.NodeIntent) error {
 	if err != nil {
 		return err
 	}
-	target := "node|" + identityKey(in.Label, in.Identity)
+	target := identityKey(in.Label, in.Identity)
 	if _, dup := b.nodeTargets[target]; dup {
 		return fmt.Errorf("%w: two intents target node %s", ErrIntentCollision, in.Label)
 	}
@@ -249,7 +270,7 @@ func (b *planBuilder) edge(in reducer.EdgeIntent) error {
 	if err != nil {
 		return err
 	}
-	target := "edge|" + in.RelType + "|" + identityKey(in.From.Label, in.From.Identity) + "|" + identityKey(in.To.Label, in.To.Identity)
+	target := edgeKey(in)
 	if _, dup := b.edgeTargets[target]; dup {
 		return fmt.Errorf("%w: two edge intents share one source, type, and target", ErrIntentCollision)
 	}
