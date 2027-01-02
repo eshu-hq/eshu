@@ -127,7 +127,8 @@ definitions plus one committed deferred-variant body:
   `relationship_reference_candidate_keys`. No table rewrite and no `UPDATE`.
   Pre-032 rows default `FALSE` and self-heal on the next source repository
   generation commit, when the key writer sets the flags from non-empty
-  `parsed_file_data.crossplane_packages` or CloudFormation buckets. No new
+  `parsed_file_data.crossplane_packages` or `cloudformation_resources`
+  (cross-stack export, import, and output buckets stay `FALSE`). No new
   `fact_records` payload JSONB index is added.
 
 Regenerate the four baseline files (`001`, `001.deferred`, `002`, `003`) with `scripts/generate/postgres-v1-baseline.sh`
