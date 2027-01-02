@@ -56,6 +56,17 @@ func TestCloudEdgeWriterGroupsSortsBatchesAndDispatches(t *testing.T) {
 func TestCloudEdgeWriterFailsClosedOnNilExecutorAndErrors(t *testing.T) {
 	t.Parallel()
 
+	var nilReceiver *CloudEdgeWriter
+	if err := nilReceiver.Write(context.Background(), CloudResourceEdgeUpsertCypherFormat, []map[string]any{{"relationship_type": "REL"}}, "s", "g", "src"); err == nil {
+		t.Fatal("(*CloudEdgeWriter)(nil).Write() error = nil, want error")
+	}
+	if err := nilReceiver.Retract(context.Background(), []string{"s"}, "g", "src"); err == nil {
+		t.Fatal("(*CloudEdgeWriter)(nil).Retract() error = nil, want error")
+	}
+	if err := nilReceiver.RetractByUIDs(context.Background(), []string{"u1"}, []string{"s"}, "src"); err == nil {
+		t.Fatal("(*CloudEdgeWriter)(nil).RetractByUIDs() error = nil, want error")
+	}
+
 	nilWriter := NewCloudEdgeWriter(NewGenericEdgeWriter(nil, 0), CloudEdgeWriterConfig{
 		Provider:   "aws",
 		TypePrefix: "AWS_",

@@ -627,6 +627,7 @@ families:
     citations:
       - go/internal/reducer/cloud/aws_relationship_materialization.go
       - go/internal/storage/cypher/cloud/resource/edge_writer.go
+      - go/internal/storage/cypher/generic/cloud_edge_writer.go
       - go/internal/storage/cypher/edge/materialized/predicate_families.go
       - go/internal/storage/postgres/queue/reducer/readiness_sql.go
       - go/tools/internal/conformance/runner/determinism.go

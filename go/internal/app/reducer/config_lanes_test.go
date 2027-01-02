@@ -1969,7 +1969,7 @@ func TestMaintenanceOnlyLaneWiresMaintenanceRunnersWithZeroWorkers(t *testing.T)
 	require.NotNil(t, evidenceMaintainer.FullFreshness)
 }
 
-func TestParseWorkerLaneDomainsAcceptsCanonicalDomains(t *testing.T) {
+func TestCanonicalWorkerLanesHaveNamesAndDomains(t *testing.T) {
 	t.Parallel()
 
 	lanes := reducer.CanonicalWorkerLanes()

@@ -12,7 +12,7 @@ machine, and confidence contract.
 
 ```mermaid
 flowchart LR
-  A["model.Candidate\n+ []EvidenceAtom"] --> B["rules.RulePack\nschema"]
+  A["model.Candidate\n+ []EvidenceAtom"] --> B["pack.Pack\nschema"]
   A --> C["engine.Evaluate\napply rules"]
   A --> D["admission.Evaluate\nconfidence + structure gate"]
   A --> E["explain.Render\nstable text"]

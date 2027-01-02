@@ -8,6 +8,7 @@ import (
 	"sort"
 	"testing"
 
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
@@ -123,19 +124,33 @@ func TestCanonicalWorkerLanesReturnsDefensiveCopies(t *testing.T) {
 }
 
 func TestCanonicalWorkerLanesIncludesKnownRulePackDomains(t *testing.T) {
-	t.Parallel()
+	// Not t.Parallel(): mutates the process-wide rule-pack domain registry.
+	const testDomain reducercontract.Domain = "test_canonical_lane_rule_pack"
+	const wantLane = WorkerLaneCloudInfra
+
+	unregister, err := contractdomain.RegisterRulePackDomain(testDomain, wantLane)
+	if err != nil {
+		t.Fatalf("RegisterRulePackDomain(%q, %q) error = %v", testDomain, wantLane, err)
+	}
+	t.Cleanup(unregister)
 
 	lanes := CanonicalWorkerLanes()
 	if len(lanes) == 0 {
 		t.Fatal("CanonicalWorkerLanes() returned no lanes")
 	}
-	seen := make(map[string]struct{})
+	foundInWant := false
 	for _, lane := range lanes {
-		for _, domain := range lane.Domains {
-			seen[string(domain)] = struct{}{}
+		for _, d := range lane.Domains {
+			if d != testDomain {
+				continue
+			}
+			if lane.Name != wantLane {
+				t.Fatalf("rule-pack domain %q assigned to lane %q, want %q", testDomain, lane.Name, wantLane)
+			}
+			foundInWant = true
 		}
 	}
-	if _, ok := seen[string(reducercontract.DomainAWSResourceMaterialization)]; !ok {
-		t.Fatalf("CanonicalWorkerLanes() missing %q", reducercontract.DomainAWSResourceMaterialization)
+	if !foundInWant {
+		t.Fatalf("CanonicalWorkerLanes() missing dynamically registered rule-pack domain %q in lane %q", testDomain, wantLane)
 	}
 }

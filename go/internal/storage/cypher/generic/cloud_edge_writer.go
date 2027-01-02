@@ -115,6 +115,9 @@ func NewCloudEdgeWriter(edges *GenericEdgeWriter, cfg CloudEdgeWriterConfig) *Cl
 }
 
 func (w *CloudEdgeWriter) executorError() error {
+	if w == nil {
+		return fmt.Errorf("cloud resource edge writer executor is required")
+	}
 	if w.cfg.ExecutorRequiredMessage != "" {
 		return fmt.Errorf("%s", w.cfg.ExecutorRequiredMessage)
 	}
