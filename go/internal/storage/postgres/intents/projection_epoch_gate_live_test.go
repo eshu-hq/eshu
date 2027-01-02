@@ -267,3 +267,61 @@ func TestRepoDependencyStaleEpochStampRechecksAcceptanceUnderLockLive(t *testing
 		t.Fatalf("follow-up pass reopened=%d stamped=%d, want 1 and 0 (now-accepted row re-projects)", reopened, stamped)
 	}
 }
+
+// TestRepoDependencyStaleEpochReopenRechecksAuthorityUnderLockLive proves
+// reopenStaleEpochIntentsSQL re-evaluates scope activation and the
+// relationship-generation gate under the row lock. The candidate scan
+// classifies a cross-repo row as an active reopen candidate; a concurrent
+// commit then supersedes its relationship generation before the locked UPDATE.
+// The reopen UPDATE must skip the row and return (0, 0) rather than reopening
+// a row whose authority was revoked mid-transaction.
+func TestRepoDependencyStaleEpochReopenRechecksAuthorityUnderLockLive(t *testing.T) {
+	fixture := openAcceptanceMonotonicFixture(t)
+	ctx := t.Context()
+	db := fixture.db
+
+	now := time.Date(2027, time.January, 2, 4, 15, 0, 0, time.UTC)
+	older := now.Add(-time.Hour)
+	const (
+		scopeID  = "epoch13843-reopen-race:scope"
+		genID    = "epoch13843-reopen-race:gen"
+		unitID   = "repository:epoch13843-reopen-race"
+		runID    = "repo_dependency:epoch13843-reopen-race:scope"
+		intentID = "epoch13843-reopen-race-1"
+	)
+
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM shared_projection_intents WHERE intent_id LIKE 'epoch13843-reopen-race-%'`)
+		_, _ = db.Exec(`DELETE FROM shared_projection_acceptance WHERE scope_id LIKE 'epoch13843-reopen-race:%'`)
+		_, _ = db.Exec(`DELETE FROM relationship_generations WHERE generation_id LIKE 'epoch13843-reopen-race:%'`)
+		_, _ = db.Exec(`DELETE FROM scope_generations WHERE generation_id LIKE 'epoch13843-reopen-race:%'`)
+		_, _ = db.Exec(`DELETE FROM ingestion_scopes WHERE scope_id LIKE 'epoch13843-reopen-race:%'`)
+	})
+
+	seedEpochTestScope(t, ctx, db, scopeID, genID, "active", unitID, runID, older)
+	seedEpochTestRelationshipGeneration(t, ctx, db, genID, scopeID, "active", older)
+	insertEpochTestIntent(t, ctx, db, intentID, "repo_dependency", scopeID, unitID, runID, genID, "{}", older, &older, 0)
+
+	hookRan := false
+	racing := interleavingBeginner{
+		SQLDB: postgres.SQLDB{DB: db},
+		once:  &sync.Once{},
+		hook: func() {
+			hookRan = true
+			if _, err := db.ExecContext(ctx, `UPDATE relationship_generations SET status = 'superseded' WHERE generation_id = $1`, genID); err != nil {
+				t.Errorf("supersede relationship generation mid-transaction: %v", err)
+			}
+		},
+	}
+	reopened, stamped, err := intentsstore.NewSharedIntentStore(racing).ReopenStaleEpochIntents(ctx, "repo_dependency", 1, 16, now)
+	if err != nil {
+		t.Fatalf("racing ReopenStaleEpochIntents() error = %v", err)
+	}
+	if !hookRan {
+		t.Fatal("interleaving hook never ran; the row was not classified as an active reopen candidate")
+	}
+	if reopened != 0 || stamped != 0 {
+		t.Fatalf("racing pass reopened=%d stamped=%d, want 0 and 0 (relationship generation superseded before locked reopen)", reopened, stamped)
+	}
+	requireEpochTestIntentUntouched(t, ctx, db, intentID)
+}
