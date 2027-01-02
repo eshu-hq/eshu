@@ -59,7 +59,7 @@ func TestIncidentRoutingHandlerReconcilesFindingCorrelation(t *testing.T) {
 		t.Fatalf("correlation calls = %d evidence = %v, want one incident", rec.calls, rec.evidence)
 	}
 	ev := rec.evidence[0]
-	if ev.IncidentUID != pagerdutyNodeUID(topologyLabelIncident, "P1") || ev.AlertKey == "" || ev.Summary == "" || ev.CreatedAt.IsZero() {
+	if ev.IncidentUID != pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P1") || ev.AlertKey == "" || ev.Summary == "" || ev.CreatedAt.IsZero() {
 		t.Fatalf("evidence = %+v, want topology uid with alert proof and time", ev)
 	}
 }
@@ -164,14 +164,14 @@ func TestIncidentFindingEvidenceRules(t *testing.T) {
 	for _, ev := range got {
 		byUID[ev.IncidentUID] = ev
 	}
-	p1, ok := byUID[pagerdutyNodeUID(topologyLabelIncident, "P1")]
+	p1, ok := byUID[pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P1")]
 	if !ok {
 		t.Fatalf("missing P1 in %+v", got)
 	}
 	if !p1.CreatedAt.Equal(earlyObserved) || p1.AlertKey != "k-p1" {
 		t.Fatalf("P1 = %+v, want ObservedAt fallback and k-p1", p1)
 	}
-	p2, ok := byUID[pagerdutyNodeUID(topologyLabelIncident, "P2")]
+	p2, ok := byUID[pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P2")]
 	if !ok {
 		t.Fatalf("missing P2 in %+v", got)
 	}
@@ -271,14 +271,14 @@ func TestIncidentFindingEvidenceMutationGuards(t *testing.T) {
 	for _, ev := range got {
 		byUID[ev.IncidentUID] = ev
 	}
-	if p0 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P0")]; !p0.CreatedAt.IsZero() {
+	if p0 := byUID[pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P0")]; !p0.CreatedAt.IsZero() {
 		t.Fatalf("P0 CreatedAt = %v, want zero when ObservedAt and alerts are absent", p0.CreatedAt)
 	}
-	p1 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P1")]
+	p1 := byUID[pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P1")]
 	if !p1.CreatedAt.Equal(obsEarly) || p1.AlertKey != "" || p1.Summary != "" {
 		t.Fatalf("P1 = %+v, want CreatedAt=%v and no leaked non-PagerDuty/invalid alert fields", p1, obsEarly)
 	}
-	p2 := byUID[pagerdutyNodeUID(topologyLabelIncident, "P2")]
+	p2 := byUID[pagerdutyNodeUID(topologyLabelIncident, "pagerduty", "P2")]
 	if !p2.CreatedAt.Equal(alertValid) {
 		t.Fatalf("P2 CreatedAt = %v, want valid alert time %v preserved across bad alert times", p2.CreatedAt, alertValid)
 	}

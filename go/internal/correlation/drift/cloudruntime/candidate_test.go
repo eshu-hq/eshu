@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
@@ -189,8 +190,17 @@ func TestBuildCandidatesValidatesStructuralEvidenceWithRulePack(t *testing.T) {
 	if !hasEvidenceType(candidates[0], EvidenceTypeCloudResourceARN) {
 		t.Fatalf("candidate evidence missing %q", EvidenceTypeCloudResourceARN)
 	}
-	if !hasEvidenceType(candidates[0], rules.MultiCloudRuntimeDriftEvidenceType) {
-		t.Fatalf("candidate evidence missing %q", rules.MultiCloudRuntimeDriftEvidenceType)
+	for _, atom := range candidates[0].Evidence {
+		if atom.Key == rules.MultiCloudRuntimeDriftEvidenceType {
+			t.Fatalf("AWS drift candidate must not emit ARN-valued %q atom: %+v", rules.MultiCloudRuntimeDriftEvidenceType, atom)
+		}
+	}
+	eval, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), candidates)
+	if err != nil {
+		t.Fatalf("engine.Evaluate() error = %v", err)
+	}
+	if len(eval.Results) != 1 || eval.Results[0].Candidate.State != model.CandidateStateAdmitted {
+		t.Fatalf("engine.Evaluate() results = %+v, want 1 admitted candidate", eval.Results)
 	}
 }
 

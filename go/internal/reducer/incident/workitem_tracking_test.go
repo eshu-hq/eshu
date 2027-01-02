@@ -74,8 +74,11 @@ func TestIncidentRoutingHandlerFailsWhenWorkItemTrackingFails(t *testing.T) {
 func TestWorkItemIncidentUIDMatchesTheTopologyWriter(t *testing.T) {
 	t.Parallel()
 	for _, id := range []string{"P1", " PABC123 ", "Q0X"} {
-		if got, want := graphmodel.IncidentUID(id), pagerdutyNodeUID(topologyLabelIncident, id); got != want {
+		if got, want := graphmodel.IncidentUID(id), pagerdutyNodeUID(topologyLabelIncident, "pagerduty", id); got != want {
 			t.Fatalf("IncidentUID(%q) = %s, want the topology uid %s", id, got, want)
+		}
+		if got, want := pagerdutyNodeUID(topologyLabelIncident, "", id), pagerdutyNodeUID(topologyLabelIncident, "pagerduty", id); got != want {
+			t.Fatalf("blank provider uid = %s, want pagerduty default %s", got, want)
 		}
 	}
 }

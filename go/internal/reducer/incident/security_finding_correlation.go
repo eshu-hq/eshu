@@ -44,7 +44,7 @@ func incidentFindingEvidence(scopeID, generationID string, rawFacts []facts.Enve
 		ev, ok := byID[providerIncidentID]
 		if !ok {
 			ev = &bridge.IncidentEvidence{
-				IncidentUID:  pagerdutyNodeUID(topologyLabelIncident, providerIncidentID),
+				IncidentUID:  pagerdutyNodeUID(topologyLabelIncident, "pagerduty", providerIncidentID),
 				ScopeID:      scopeID,
 				GenerationID: generationID,
 			}

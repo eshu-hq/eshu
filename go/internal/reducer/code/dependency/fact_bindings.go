@@ -10,7 +10,15 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 var CodeBuildCodeImportRepoDependencyIntentsBinding = contract.Bind(contract.Binding{
 	ID: "dependency/reducer_build_code_import_repo_intents", FamilyID: "code",
 	ReducerDir: "go/internal/reducer/code/dependency", Symbol: "BuildCodeImportRepoDependencyIntents",
-	Kinds: []string{"content_entity", "file", "repository"},
+	Kinds: []string{"file", "repository"},
+})
+
+// CodeExtractRationaleEdgeRowsBinding declares this package's verified reducer consumption of
+// content_entity facts for rationale EXPLAINS edge materialization. Build-time metadata only.
+var CodeExtractRationaleEdgeRowsBinding = contract.Bind(contract.Binding{
+	ID: "dependency/reducer_extract_rationale_edge_rows", FamilyID: "code",
+	ReducerDir: "go/internal/reducer/code/dependency", Symbol: "ExtractRationaleEdgeRows",
+	Kinds: []string{"content_entity"},
 })
 
 // DocumentationHandleBinding declares this package's verified reducer consumption of

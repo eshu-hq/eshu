@@ -78,12 +78,24 @@ func pagerdutyRowsConflict(a, b map[string]any) bool {
 	return false
 }
 
-// pagerdutyNodeUID derives the stable graph uid for one PagerDuty topology
-// node from its label and exact provider ID. Provider IDs are globally
-// unique inside one PagerDuty account, so the same service converges on one
-// node across scopes and generations.
-func pagerdutyNodeUID(label, providerID string) string {
-	sum := sha256.Sum256([]byte(label + "|pagerduty|" + strings.TrimSpace(providerID)))
+// normalizeTopologyProvider normalizes an incident-routing provider token and
+// defaults blank providers to "pagerduty" so legacy PagerDuty UIDs remain
+// byte-identical while multi-provider facts stay isolated per provider.
+func normalizeTopologyProvider(provider string) string {
+	normalized := strings.ToLower(strings.TrimSpace(provider))
+	if normalized == "" {
+		return "pagerduty"
+	}
+	return normalized
+}
+
+// pagerdutyNodeUID derives the stable graph uid for one incident-routing
+// topology node from its label, normalized provider, and exact provider ID.
+// Blank providers default to "pagerduty" so existing PagerDuty UIDs remain
+// byte-identical, while non-PagerDuty providers sharing the same provider ID
+// produce distinct UIDs.
+func pagerdutyNodeUID(label, provider, providerID string) string {
+	sum := sha256.Sum256([]byte(label + "|" + normalizeTopologyProvider(provider) + "|" + strings.TrimSpace(providerID)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -279,11 +291,12 @@ func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bo
 		tally.skipped++
 		return nil
 	}
+	provider := normalizeTopologyProvider(v.Provider)
 	name := payload.FirstNonBlank(derefIncident(v.Name), serviceID)
-	uid := pagerdutyNodeUID(topologyLabelPagerDutyService, serviceID)
+	uid := pagerdutyNodeUID(topologyLabelPagerDutyService, provider, serviceID)
 	if !addNode(map[string]any{
 		"label": topologyLabelPagerDutyService, "uid": uid,
-		"name": name, "provider": payload.FirstNonBlank(v.Provider, "pagerduty"),
+		"name": name, "provider": provider,
 		"provider_id": serviceID, "provider_uid": serviceID,
 		"status":         derefIncident(v.Status),
 		"service_type":   derefIncident(v.ServiceType),
@@ -298,7 +311,7 @@ func extractPagerDutyService(env facts.Envelope, addNode func(map[string]any) bo
 			"source_label":      topologyLabelPagerDutyService,
 			"target_label":      topologyLabelEscalationPolicy,
 			"source_uid":        uid,
-			"target_key":        pagerdutyNodeUID(topologyLabelEscalationPolicy, policyID),
+			"target_key":        pagerdutyNodeUID(topologyLabelEscalationPolicy, provider, policyID),
 			"resolution_method": "exact_escalation_policy_id",
 		})
 	}
@@ -326,11 +339,12 @@ func extractEscalationPolicy(env facts.Envelope, addNode func(map[string]any) bo
 		tally.skipped++
 		return nil
 	}
+	provider := normalizeTopologyProvider(v.Provider)
 	addNode(map[string]any{
 		"label":       topologyLabelEscalationPolicy,
-		"uid":         pagerdutyNodeUID(topologyLabelEscalationPolicy, policyID),
+		"uid":         pagerdutyNodeUID(topologyLabelEscalationPolicy, provider, policyID),
 		"name":        payload.FirstNonBlank(derefIncident(v.Name), policyID),
-		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
+		"provider":    provider,
 		"provider_id": policyID, "provider_uid": policyID,
 		"sanitized_url":  derefIncident(v.SanitizedHTMLURL),
 		"source_fact_id": env.FactID,
@@ -361,11 +375,12 @@ func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool
 		tally.skipped++
 		return nil
 	}
-	uid := pagerdutyNodeUID(topologyLabelOnCallSchedule, scheduleID)
+	provider := normalizeTopologyProvider(v.Provider)
+	uid := pagerdutyNodeUID(topologyLabelOnCallSchedule, provider, scheduleID)
 	if !addNode(map[string]any{
 		"label": topologyLabelOnCallSchedule, "uid": uid,
 		"name":        payload.FirstNonBlank(derefIncident(v.Name), scheduleID),
-		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
+		"provider":    provider,
 		"provider_id": scheduleID, "provider_uid": scheduleID,
 		"time_zone":      derefIncident(v.TimeZone),
 		"sanitized_url":  derefIncident(v.SanitizedHTMLURL),
@@ -382,7 +397,7 @@ func extractOnCallSchedule(env facts.Envelope, addNode func(map[string]any) bool
 			"relationship_type": "ROUTES_TO_SCHEDULE",
 			"source_label":      topologyLabelEscalationPolicy,
 			"target_label":      topologyLabelOnCallSchedule,
-			"source_uid":        pagerdutyNodeUID(topologyLabelEscalationPolicy, policyID),
+			"source_uid":        pagerdutyNodeUID(topologyLabelEscalationPolicy, provider, policyID),
 			"target_key":        uid,
 			"resolution_method": "exact_schedule_escalation_policy_id",
 		})
@@ -411,12 +426,13 @@ func extractServiceDependency(env facts.Envelope, edges *[]map[string]any, tally
 		tally.skipped++
 		return nil
 	}
+	provider := normalizeTopologyProvider(v.Provider)
 	*edges = append(*edges, map[string]any{
 		"relationship_type": "DEPENDS_ON_SERVICE",
 		"source_label":      topologyLabelPagerDutyService,
 		"target_label":      topologyLabelPagerDutyService,
-		"source_uid":        pagerdutyNodeUID(topologyLabelPagerDutyService, dependent),
-		"target_key":        pagerdutyNodeUID(topologyLabelPagerDutyService, supporting),
+		"source_uid":        pagerdutyNodeUID(topologyLabelPagerDutyService, provider, dependent),
+		"target_key":        pagerdutyNodeUID(topologyLabelPagerDutyService, provider, supporting),
 		"resolution_method": "exact_dependency_service_ids",
 	})
 	return nil
@@ -441,7 +457,8 @@ func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool
 	if v.Service != nil {
 		serviceID = payload.FirstNonBlank(serviceID, derefIncident(v.Service.ID))
 	}
-	uid := pagerdutyNodeUID(topologyLabelIncident, incidentID)
+	provider := normalizeTopologyProvider(v.Provider)
+	uid := pagerdutyNodeUID(topologyLabelIncident, provider, incidentID)
 	severity := derefIncident(v.Urgency)
 	if v.Priority != nil && derefIncident(v.Priority.Summary) != "" {
 		severity = derefIncident(v.Priority.Summary)
@@ -450,7 +467,7 @@ func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool
 		"label": topologyLabelIncident, "uid": uid,
 		"name":        payload.FirstNonBlank(derefIncident(v.Title), incidentID),
 		"title":       derefIncident(v.Title),
-		"provider":    payload.FirstNonBlank(v.Provider, "pagerduty"),
+		"provider":    provider,
 		"provider_id": incidentID, "provider_uid": incidentID,
 		"status":         derefIncident(v.Status),
 		"severity":       severity,
@@ -468,7 +485,7 @@ func extractIncidentRecord(env facts.Envelope, addNode func(map[string]any) bool
 			"source_label":      topologyLabelIncident,
 			"target_label":      topologyLabelPagerDutyService,
 			"source_uid":        uid,
-			"target_key":        pagerdutyNodeUID(topologyLabelPagerDutyService, serviceID),
+			"target_key":        pagerdutyNodeUID(topologyLabelPagerDutyService, provider, serviceID),
 			"resolution_method": "exact_incident_service_id",
 		})
 	}

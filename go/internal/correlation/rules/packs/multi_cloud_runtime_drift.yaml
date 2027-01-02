@@ -33,7 +33,10 @@ rules:
     when:
       op: all_of
       of:
-        - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: cloud_resource_uid}}
+        - op: any_of
+          of:
+            - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: cloud_resource_uid}}
+            - {op: equals, left: {ref: left.attributes.evidence_type}, right: {literal: aws_cloud_resource_arn}}
         - {op: is_true, left: {ref: left.attributes.meets_confidence}}
     confidence: 1.0
     min_confidence: 0.85

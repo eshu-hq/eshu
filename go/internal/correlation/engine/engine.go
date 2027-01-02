@@ -33,8 +33,9 @@ type Evaluation struct {
 }
 
 type indexedCandidate struct {
-	candidate model.Candidate
-	outcome   admission.Outcome
+	candidate       model.Candidate
+	outcome         admission.Outcome
+	matchedEvidence []admission.EvidenceRequirement
 }
 
 // Evaluate applies a validated correlation-pack/v1 pack to candidates via
@@ -46,7 +47,7 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 		return Evaluation{}, err
 	}
 
-	minConfidence, requiredEvidence := packAdmissionRequirements(decl)
+	minConfidence, requiredAlternatives := packAdmissionRequirements(decl)
 	orderedRuleNames := make([]string, 0, len(decl.Rules))
 	matchRuleNames := make([]string, 0, len(decl.Rules))
 	for _, r := range decl.Rules {
@@ -64,7 +65,7 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 	byKey := make(map[string][]indexedCandidate, len(candidates))
 	keyOrder := make([]string, 0, len(candidates))
 	for _, c := range candidates {
-		_, outcome, err := admission.Evaluate(c, minConfidence, requiredEvidence)
+		outcome, matchedReq, err := evaluateCandidateAdmission(c, minConfidence, requiredAlternatives)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -72,8 +73,9 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 			keyOrder = append(keyOrder, c.CorrelationKey)
 		}
 		byKey[c.CorrelationKey] = append(byKey[c.CorrelationKey], indexedCandidate{
-			candidate: c,
-			outcome:   outcome,
+			candidate:       c,
+			outcome:         outcome,
+			matchedEvidence: matchedReq,
 		})
 	}
 	slices.Sort(keyOrder)
@@ -88,7 +90,7 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 	for _, key := range keyOrder {
 		group := byKey[key]
 		if len(batch) > 0 && len(batch)+len(group) > maxBatch {
-			batchResults, err := evaluateBatch(decl, requiredEvidence, matchRuleNames, batch)
+			batchResults, err := evaluateBatch(decl, matchRuleNames, batch)
 			if err != nil {
 				return Evaluation{}, err
 			}
@@ -98,7 +100,7 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 		batch = append(batch, group...)
 	}
 	if len(batch) > 0 {
-		batchResults, err := evaluateBatch(decl, requiredEvidence, matchRuleNames, batch)
+		batchResults, err := evaluateBatch(decl, matchRuleNames, batch)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -112,7 +114,30 @@ func Evaluate(p pack.Pack, candidates []model.Candidate) (Evaluation, error) {
 	}, nil
 }
 
-func packAdmissionRequirements(decl pack.Pack) (float64, []admission.EvidenceRequirement) {
+func evaluateCandidateAdmission(
+	c model.Candidate,
+	minConfidence float64,
+	alternatives [][]admission.EvidenceRequirement,
+) (admission.Outcome, []admission.EvidenceRequirement, error) {
+	if len(alternatives) == 0 {
+		_, outcome, err := admission.Evaluate(c, minConfidence, nil)
+		return outcome, nil, err
+	}
+	var lastOutcome admission.Outcome
+	for _, reqs := range alternatives {
+		_, outcome, err := admission.Evaluate(c, minConfidence, reqs)
+		if err != nil {
+			return admission.Outcome{}, nil, err
+		}
+		if outcome.MeetsStructure {
+			return outcome, reqs, nil
+		}
+		lastOutcome = outcome
+	}
+	return lastOutcome, alternatives[0], nil
+}
+
+func packAdmissionRequirements(decl pack.Pack) (float64, [][]admission.EvidenceRequirement) {
 	for _, r := range decl.Rules {
 		if r.Kind != pack.RuleKindAdmit {
 			continue
@@ -121,27 +146,53 @@ func packAdmissionRequirements(decl pack.Pack) (float64, []admission.EvidenceReq
 		if r.MinConfidence != nil {
 			minConfidence = *r.MinConfidence
 		}
-		var required []admission.EvidenceRequirement
+		var alternatives [][]admission.EvidenceRequirement
 		if r.When != nil {
-			if selectors := extractEvidenceSelectors(*r.When); len(selectors) > 0 {
-				required = append(required, admission.EvidenceRequirement{
+			for _, selectors := range extractEvidenceSelectorAlternatives(*r.When) {
+				alternatives = append(alternatives, []admission.EvidenceRequirement{{
 					Name:     decl.Metadata.Name + "-evidence",
 					MinCount: 1,
 					MatchAll: selectors,
-				})
+				}})
 			}
 		}
-		return minConfidence, required
+		return minConfidence, alternatives
 	}
 	return 0, nil
 }
 
-func extractEvidenceSelectors(pr pack.Predicate) []admission.EvidenceSelector {
+func extractEvidenceSelectorAlternatives(pr pack.Predicate) [][]admission.EvidenceSelector {
 	switch pr.Op {
 	case pack.PredAllOf:
-		var out []admission.EvidenceSelector
+		combined := [][]admission.EvidenceSelector{{}}
 		for _, child := range pr.Of {
-			out = append(out, extractEvidenceSelectors(child)...)
+			childAlts := extractEvidenceSelectorAlternatives(child)
+			if len(childAlts) == 0 {
+				continue
+			}
+			next := make([][]admission.EvidenceSelector, 0, len(combined)*len(childAlts))
+			for _, base := range combined {
+				for _, alt := range childAlts {
+					merged := make([]admission.EvidenceSelector, 0, len(base)+len(alt))
+					merged = append(merged, base...)
+					merged = append(merged, alt...)
+					next = append(next, merged)
+				}
+			}
+			combined = next
+		}
+		if len(combined) == 1 && len(combined[0]) == 0 {
+			return nil
+		}
+		return combined
+	case pack.PredAnyOf:
+		var out [][]admission.EvidenceSelector
+		for _, child := range pr.Of {
+			childAlts := extractEvidenceSelectorAlternatives(child)
+			if len(childAlts) == 0 {
+				return nil
+			}
+			out = append(out, childAlts...)
 		}
 		return out
 	case pack.PredEquals:
@@ -154,14 +205,14 @@ func extractEvidenceSelectors(pr pack.Predicate) []admission.EvidenceSelector {
 		}
 		switch pr.Left.Ref {
 		case "left.attributes.evidence_type":
-			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldEvidenceType, Value: val}}
+			return [][]admission.EvidenceSelector{{{Field: admission.EvidenceFieldEvidenceType, Value: val}}}
 		case "left.attributes.evidence_key":
-			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldKey, Value: val}}
+			return [][]admission.EvidenceSelector{{{Field: admission.EvidenceFieldKey, Value: val}}}
 		case "left.attributes.source_system":
-			return []admission.EvidenceSelector{{Field: admission.EvidenceFieldSourceSystem, Value: val}}
+			return [][]admission.EvidenceSelector{{{Field: admission.EvidenceFieldSourceSystem, Value: val}}}
 		}
 	case pack.PredNotEquals, pack.PredIn, pack.PredExists, pack.PredIsTrue,
-		pack.PredListEmpty, pack.PredAnyOf, pack.PredNot, pack.PredAggregate:
+		pack.PredListEmpty, pack.PredNot, pack.PredAggregate:
 		return nil
 	}
 	return nil
@@ -169,7 +220,6 @@ func extractEvidenceSelectors(pr pack.Predicate) []admission.EvidenceSelector {
 
 func evaluateBatch(
 	decl pack.Pack,
-	requiredEvidence []admission.EvidenceRequirement,
 	matchRuleNames []string,
 	batch []indexedCandidate,
 ) ([]Result, error) {
@@ -180,7 +230,7 @@ func evaluateBatch(
 	for i, item := range batch {
 		factID := fmt.Sprintf("cand:%d:%s", i, item.candidate.ID)
 		factToIdx[factID] = i
-		facts = append(facts, candidateToEvaluatorFact(factID, factKind, requiredEvidence, item.candidate, item.outcome))
+		facts = append(facts, candidateToEvaluatorFact(factID, factKind, item.matchedEvidence, item.candidate, item.outcome))
 	}
 	evalRes, err := evaluator.Evaluate(decl, facts)
 	if err != nil {

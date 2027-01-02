@@ -3,12 +3,12 @@
   "blocking": true,
   "totals": {
     "total": 561,
-    "covered": 510,
-    "uncovered": 9,
+    "covered": 511,
+    "uncovered": 8,
     "unresolved": 0,
     "exempt": 42,
     "proof_off": 0,
-    "percent_satisfied": 98.4
+    "percent_satisfied": 98.57
   },
   "registry_summaries": [
     {
@@ -74,12 +74,12 @@
     {
       "registry": "projection",
       "total": 41,
-      "covered": 36,
-      "uncovered": 4,
+      "covered": 37,
+      "uncovered": 3,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 90.24
+      "percent_satisfied": 92.68
     },
     {
       "registry": "reducer_drain",
@@ -136,12 +136,12 @@
     {
       "scenario_type": "cost",
       "total": 40,
-      "covered": 35,
-      "uncovered": 4,
+      "covered": 36,
+      "uncovered": 3,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 90
+      "percent_satisfied": 92.5
     },
     {
       "scenario_type": "crash",
@@ -3179,8 +3179,11 @@
       "registry": "projection",
       "key": "projection:multi_cloud_runtime_drift",
       "scenario_type": "cost",
-      "status": "uncovered",
-      "detail": "no replay scenario mapped for required scenario_type cost"
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go"
     },
     {
       "registry": "projection",
@@ -5647,7 +5650,6 @@
     "projection:code_function_summary|cost",
     "projection:code_interproc_evidence|cost",
     "projection:code_taint_evidence|cost",
-    "projection:multi_cloud_runtime_drift|cost",
     "retractable_edge:DECLARES_CODEOWNER|delta_tombstone",
     "retractable_edge:DECLARES_RUNTIME|delta_tombstone",
     "retractable_edge:DERIVED_OWNED_BY|delta_tombstone",

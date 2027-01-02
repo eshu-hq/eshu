@@ -13,7 +13,7 @@ producers:
     - git-parser-core
 reducer_bindings:
     - crossplane/satisfied_by_code
-    - dependency/reducer_build_code_import_repo_intents
+    - dependency/reducer_extract_rationale_edge_rows
     - identity/containerimage_handle_code
     - inheritance/extract_rows_code
     - relationship/extract_sql_rows_code

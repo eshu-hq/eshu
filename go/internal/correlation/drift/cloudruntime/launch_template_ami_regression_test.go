@@ -6,6 +6,10 @@ package cloudruntime
 import (
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/correlation/engine"
+	"github.com/eshu-hq/eshu/go/internal/correlation/model"
+	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
 )
 
 func timePtr(s string) *time.Time {
@@ -329,4 +333,88 @@ func TestLaunchTemplateAMIRegressionEdgeCasesAndRowExtraction(t *testing.T) {
 	if cveOnlyClean.Status != AMIRegressionStatusNoRegression {
 		t.Fatalf("cveOnlyClean Status = %q, want no_regression", cveOnlyClean.Status)
 	}
+}
+
+func TestBuildLaunchTemplateAMIRegressionCandidateNoDuplicateCloudResourceUID(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ltARN = "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-0123456789abcdef0"
+		ltUID = "aws:123456789012:us-east-1:aws_ec2_launch_template:lt-0123456789abcdef0"
+	)
+
+	t.Run("with_canonical_cloud_resource_uid", func(t *testing.T) {
+		t.Parallel()
+
+		finding := AMIRegressionFinding{
+			LaunchTemplateID:  "lt-0123456789abcdef0",
+			LaunchTemplateARN: ltARN,
+			CloudResourceUID:  ltUID,
+			Status:            AMIRegressionStatusRegression,
+			Reason:            AMIRegressionReasonOlderCreationDate,
+			PriorVersion:      1,
+			CurrentVersion:    2,
+			PriorAMIID:        "ami-new",
+			CurrentAMIID:      "ami-old",
+			OwnershipStatus:   AMIRegressionOwnershipUnlinked,
+		}
+		cand, ok := BuildLaunchTemplateAMIRegressionCandidate(finding, "aws:123456789012:us-east-1")
+		if !ok {
+			t.Fatal("BuildLaunchTemplateAMIRegressionCandidate() ok = false, want true")
+		}
+
+		var uidAtoms []model.EvidenceAtom
+		for _, atom := range cand.Evidence {
+			if atom.Key == rules.MultiCloudRuntimeDriftEvidenceType {
+				uidAtoms = append(uidAtoms, atom)
+			}
+		}
+		if len(uidAtoms) != 1 {
+			t.Fatalf("cloud_resource_uid evidence atoms = %+v, want exactly 1 canonical atom", uidAtoms)
+		}
+		if uidAtoms[0].Value != ltUID {
+			t.Fatalf("cloud_resource_uid atom value = %q, want canonical %q (not raw ARN)", uidAtoms[0].Value, ltUID)
+		}
+
+		eval, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), []model.Candidate{cand})
+		if err != nil {
+			t.Fatalf("engine.Evaluate() error = %v", err)
+		}
+		if len(eval.Results) != 1 || eval.Results[0].Candidate.State != model.CandidateStateAdmitted {
+			t.Fatalf("engine.Evaluate() results = %+v, want 1 admitted candidate", eval.Results)
+		}
+	})
+
+	t.Run("without_canonical_cloud_resource_uid", func(t *testing.T) {
+		t.Parallel()
+
+		finding := AMIRegressionFinding{
+			LaunchTemplateID:  "lt-0123456789abcdef0",
+			LaunchTemplateARN: ltARN,
+			Status:            AMIRegressionStatusRegression,
+			Reason:            AMIRegressionReasonOlderCreationDate,
+			PriorVersion:      1,
+			CurrentVersion:    2,
+			PriorAMIID:        "ami-new",
+			CurrentAMIID:      "ami-old",
+			OwnershipStatus:   AMIRegressionOwnershipUnlinked,
+		}
+		cand, ok := BuildLaunchTemplateAMIRegressionCandidate(finding, "aws:123456789012:us-east-1")
+		if !ok {
+			t.Fatal("BuildLaunchTemplateAMIRegressionCandidate() ok = false, want true")
+		}
+		for _, atom := range cand.Evidence {
+			if atom.Key == rules.MultiCloudRuntimeDriftEvidenceType {
+				t.Fatalf("finding without canonical UID must not emit ARN-valued cloud_resource_uid atom: %+v", atom)
+			}
+		}
+
+		eval, err := engine.Evaluate(rules.MultiCloudRuntimeDriftRulePack(), []model.Candidate{cand})
+		if err != nil {
+			t.Fatalf("engine.Evaluate() error = %v", err)
+		}
+		if len(eval.Results) != 1 || eval.Results[0].Candidate.State != model.CandidateStateAdmitted {
+			t.Fatalf("engine.Evaluate() results = %+v, want 1 admitted candidate", eval.Results)
+		}
+	})
 }

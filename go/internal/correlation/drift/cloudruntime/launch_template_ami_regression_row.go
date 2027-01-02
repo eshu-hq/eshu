@@ -383,7 +383,6 @@ func BuildLaunchTemplateAMIRegressionCandidate(finding AMIRegressionFinding, sco
 
 	evidence := []model.EvidenceAtom{
 		atom("/arn", EvidenceTypeCloudResourceARN, evidenceKeyARN, corrKey),
-		atom("/uid", rules.MultiCloudRuntimeDriftEvidenceType, rules.MultiCloudRuntimeDriftEvidenceType, corrKey),
 		atom("/finding_kind", EvidenceTypeFindingKind, evidenceKeyFindingKind, string(FindingKindLaunchTemplateAMIRegression)),
 		atom("/management_status", EvidenceTypeManagementStatus, evidenceKeyStatus, managementStatus),
 		atom("/reason", EvidenceTypeLaunchTemplateAMIRegression, "regression_reason", string(finding.Reason)),

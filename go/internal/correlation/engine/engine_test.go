@@ -147,7 +147,7 @@ func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T)
 	t.Parallel()
 
 	ecs := "ecs"
-	got := extractEvidenceSelectors(pack.Predicate{
+	got := extractEvidenceSelectorAlternatives(pack.Predicate{
 		Op: pack.PredAllOf,
 		Of: []pack.Predicate{
 			{Op: pack.PredListEmpty, Over: "left.attributes.attachments"},
@@ -158,8 +158,79 @@ func TestExtractEvidenceSelectorsPreservesEqualsAlongsideListEmpty(t *testing.T)
 			},
 		},
 	})
-	if len(got) != 1 || got[0].Field != admission.EvidenceFieldEvidenceType || got[0].Value != "ecs" {
-		t.Fatalf("extractEvidenceSelectors(AllOf(ListEmpty, Equals)) = %+v, want [{evidence_type ecs}]", got)
+	if len(got) != 1 || len(got[0]) != 1 || got[0][0].Field != admission.EvidenceFieldEvidenceType || got[0][0].Value != "ecs" {
+		t.Fatalf("extractEvidenceSelectorAlternatives(AllOf(ListEmpty, Equals)) = %+v, want [[{evidence_type ecs}]]", got)
+	}
+
+	// An any_of containing a non-evidence predicate imposes no structural requirement.
+	unconstrained := extractEvidenceSelectorAlternatives(pack.Predicate{
+		Op: pack.PredAnyOf,
+		Of: []pack.Predicate{
+			{Op: pack.PredIsTrue, Left: &pack.Expr{Ref: "left.attributes.meets_confidence"}},
+			{
+				Op:    pack.PredEquals,
+				Left:  &pack.Expr{Ref: "left.attributes.evidence_type"},
+				Right: &pack.Expr{Literal: &ecs},
+			},
+		},
+	})
+	if len(unconstrained) != 0 {
+		t.Fatalf("extractEvidenceSelectorAlternatives(AnyOf(IsTrue, Equals)) = %+v, want empty", unconstrained)
+	}
+}
+
+func TestEvaluateSupportsAnyOfEvidenceTypeAlternatives(t *testing.T) {
+	t.Parallel()
+
+	p := rules.MultiCloudRuntimeDriftRulePack()
+	uidCand := model.Candidate{
+		ID:             "cand-uid",
+		Kind:           rules.MultiCloudRuntimeDriftPackName,
+		CorrelationKey: "gcp:proj:instance:1",
+		Confidence:     1.0,
+		State:          model.CandidateStateProvisional,
+		Evidence: []model.EvidenceAtom{
+			{ID: "ev-uid", SourceSystem: "reducer/multi_cloud_runtime_drift", EvidenceType: rules.MultiCloudRuntimeDriftEvidenceType, ScopeID: "gcp:proj", Key: "cloud_resource_uid", Value: "gcp:proj:instance:1", Confidence: 1.0},
+		},
+	}
+	arnCand := model.Candidate{
+		ID:             "cand-arn",
+		Kind:           rules.AWSCloudRuntimeDriftPackName,
+		CorrelationKey: "arn:aws:lambda:us-east-1:123456789012:function:worker",
+		Confidence:     1.0,
+		State:          model.CandidateStateProvisional,
+		Evidence: []model.EvidenceAtom{
+			{ID: "ev-arn", SourceSystem: "reducer/aws_cloud_runtime_drift", EvidenceType: "aws_cloud_resource_arn", ScopeID: "aws:123456789012:us-east-1", Key: "arn", Value: "arn:aws:lambda:us-east-1:123456789012:function:worker", Confidence: 1.0},
+		},
+	}
+	badCand := model.Candidate{
+		ID:             "cand-bad",
+		Kind:           rules.AWSCloudRuntimeDriftPackName,
+		CorrelationKey: "arn:aws:lambda:us-east-1:123456789012:function:missing",
+		Confidence:     1.0,
+		State:          model.CandidateStateProvisional,
+		Evidence: []model.EvidenceAtom{
+			{ID: "ev-other", SourceSystem: "reducer/aws_cloud_runtime_drift", EvidenceType: "unrelated_evidence", ScopeID: "aws:123456789012:us-east-1", Key: "other", Value: "x", Confidence: 1.0},
+		},
+	}
+
+	eval, err := Evaluate(p, []model.Candidate{uidCand, arnCand, badCand})
+	if err != nil {
+		t.Fatalf("Evaluate() error = %v", err)
+	}
+	byID := map[string]model.Candidate{}
+	for _, r := range eval.Results {
+		byID[r.Candidate.ID] = r.Candidate
+	}
+	if byID["cand-uid"].State != model.CandidateStateAdmitted {
+		t.Fatalf("cand-uid state = %q, want admitted", byID["cand-uid"].State)
+	}
+	if byID["cand-arn"].State != model.CandidateStateAdmitted {
+		t.Fatalf("cand-arn state = %q, want admitted", byID["cand-arn"].State)
+	}
+	if byID["cand-bad"].State != model.CandidateStateMissingEvidence ||
+		!slices.Equal(byID["cand-bad"].RejectionReasons, []model.RejectionReason{model.RejectionReasonStructuralMismatch}) {
+		t.Fatalf("cand-bad = (state=%q reasons=%v), want missing_evidence/structural_mismatch", byID["cand-bad"].State, byID["cand-bad"].RejectionReasons)
 	}
 }
 
