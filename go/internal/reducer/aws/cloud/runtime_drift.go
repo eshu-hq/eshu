@@ -254,7 +254,7 @@ func (h AWSCloudRuntimeDriftHandler) Handle(ctx context.Context, intent reducerc
 		evaluatedARNs = plan.Diff.ChangedKeys()
 	}
 
-	pack := rules.AWSCloudRuntimeDriftRulePack()
+	pack := rules.MultiCloudRuntimeDriftRulePack()
 	evaluation, totalEvaluated, ltSummary, err := evaluateAWSCloudRuntimeDriftRulePack(pack, rows, intent.ScopeID)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("evaluate aws cloud runtime drift rule pack: %w", err)

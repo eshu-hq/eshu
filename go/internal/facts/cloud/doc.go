@@ -9,10 +9,10 @@
 // identifier renamed: every exported name is unchanged from its facts-root
 // declaration.
 //
-// Each family file (aws.go, azure.go, cloudflare.go, gcp.go, kubernetes_live.go,
-// terraform_state.go, ec2_instance_posture.go, rds_posture.go,
-// s3_bucket_posture.go, s3_external_principal_grant.go, ssm_host.go,
-// security_finding.go)
+// Each family file (cloud.go, aws.go, azure.go, cloudflare.go, gcp.go,
+// kubernetes_live.go, terraform_state.go, ec2_instance_posture.go,
+// rds_posture.go, s3_bucket_posture.go, s3_external_principal_grant.go,
+// ssm_host.go, security_finding.go)
 // declares that
 // family's fact-kind string constants, its schema-version string
 // constants, and two accessors: <Family>FactKinds() returns the family's

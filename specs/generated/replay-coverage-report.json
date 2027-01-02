@@ -2,13 +2,13 @@
   "schema_version": "replay-coverage-report.v5",
   "blocking": true,
   "totals": {
-    "total": 556,
-    "covered": 510,
-    "uncovered": 5,
+    "total": 561,
+    "covered": 511,
+    "uncovered": 8,
     "unresolved": 0,
-    "exempt": 41,
+    "exempt": 42,
     "proof_off": 0,
-    "percent_satisfied": 99.1
+    "percent_satisfied": 98.57
   },
   "registry_summaries": [
     {
@@ -43,11 +43,11 @@
     },
     {
       "registry": "fact_kind_registry",
-      "total": 31,
+      "total": 32,
       "covered": 29,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 2,
+      "exempt": 3,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -73,13 +73,13 @@
     },
     {
       "registry": "projection",
-      "total": 37,
-      "covered": 36,
-      "uncovered": 0,
+      "total": 41,
+      "covered": 37,
+      "uncovered": 3,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 92.68
     },
     {
       "registry": "reducer_drain",
@@ -125,23 +125,23 @@
   "scenario_type_summaries": [
     {
       "scenario_type": "baseline",
-      "total": 289,
+      "total": 290,
       "covered": 261,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 28,
+      "exempt": 29,
       "proof_off": 0,
       "percent_satisfied": 100
     },
     {
       "scenario_type": "cost",
-      "total": 36,
-      "covered": 35,
-      "uncovered": 0,
+      "total": 40,
+      "covered": 36,
+      "uncovered": 3,
       "unresolved": 0,
       "exempt": 1,
       "proof_off": 0,
-      "percent_satisfied": 100
+      "percent_satisfied": 92.5
     },
     {
       "scenario_type": "crash",
@@ -2769,6 +2769,13 @@
     },
     {
       "registry": "fact_kind_registry",
+      "key": "read_surface:POST /api/v0/code/flow/taint-path",
+      "scenario_type": "baseline",
+      "status": "exempt",
+      "detail": "Opt-in value-flow emission (ESHU_EMIT_DATAFLOW) is disabled in the default offline golden-corpus snapshot so repositories stay byte-identical when dataflow analysis is off; the four code_flow.* capabilities are covered by capability_claim entries in this manifest and remote validation proofs (prod-code-flow-cfg-summary, prod-code-flow-pdg-summary, prod-code-flow-taint-path), and code_taint_evidence / code_interproc_evidence reducer materialization is covered by unit and catalog Odu tests."
+    },
+    {
+      "registry": "fact_kind_registry",
       "key": "read_surface:POST /api/v0/runtime-declarations/query",
       "scenario_type": "baseline",
       "status": "covered",
@@ -3019,6 +3026,13 @@
     },
     {
       "registry": "projection",
+      "key": "projection:code_function_summary",
+      "scenario_type": "cost",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type cost"
+    },
+    {
+      "registry": "projection",
       "key": "projection:code_graph_projection",
       "scenario_type": "cost",
       "status": "covered",
@@ -3026,6 +3040,20 @@
       "ref": "go/tools/internal/replay/costcounting/cost_counting_test.go",
       "proof_gate": "go-test-race",
       "detail": "artifact present: go/tools/internal/replay/costcounting/cost_counting_test.go"
+    },
+    {
+      "registry": "projection",
+      "key": "projection:code_interproc_evidence",
+      "scenario_type": "cost",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type cost"
+    },
+    {
+      "registry": "projection",
+      "key": "projection:code_taint_evidence",
+      "scenario_type": "cost",
+      "status": "uncovered",
+      "detail": "no replay scenario mapped for required scenario_type cost"
     },
     {
       "registry": "projection",
@@ -3146,6 +3174,16 @@
       "ref": "go/tools/internal/replay/costcounting/kubernetes_workload_node_cost_test.go",
       "proof_gate": "go-test-race",
       "detail": "artifact present: go/tools/internal/replay/costcounting/kubernetes_workload_node_cost_test.go"
+    },
+    {
+      "registry": "projection",
+      "key": "projection:multi_cloud_runtime_drift",
+      "scenario_type": "cost",
+      "status": "covered",
+      "scenario": "go_test",
+      "ref": "go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go",
+      "proof_gate": "go-test-race",
+      "detail": "artifact present: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go"
     },
     {
       "registry": "projection",
@@ -5609,6 +5647,9 @@
     }
   ],
   "gaps": [
+    "projection:code_function_summary|cost",
+    "projection:code_interproc_evidence|cost",
+    "projection:code_taint_evidence|cost",
     "retractable_edge:DECLARES_CODEOWNER|delta_tombstone",
     "retractable_edge:DECLARES_RUNTIME|delta_tombstone",
     "retractable_edge:DERIVED_OWNED_BY|delta_tombstone",

@@ -5,4 +5,4 @@ reducer_dir: go/internal/reducer/code/dependency
 symbol: Handle
 kinds:
     - submodule.pin
-declaration: go/internal/reducer/code/dependency/fact_bindings.go:37
+declaration: go/internal/reducer/code/dependency/fact_bindings.go:45

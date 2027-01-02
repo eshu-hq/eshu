@@ -7,4 +7,4 @@ kinds:
     - attestation.signature_verification
     - attestation.slsa_provenance
     - attestation.statement
-declaration: go/internal/reducer/container/image/identity/fact_bindings.go:50
+declaration: go/internal/reducer/container/image/identity/fact_bindings.go:58

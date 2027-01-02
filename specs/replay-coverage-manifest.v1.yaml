@@ -955,6 +955,7 @@ coverage:
   - {surface: projection:incident_repository_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/incident_repository_correlation_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:package_source_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/package_source_correlation_cost_test.go, proof_gate: go-test-race}
   - {surface: projection:reducer_derived_findings, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:multi_cloud_runtime_drift, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
   # config_state_drift (#6416): closes the coverage gap the removed cost
   # exemption hid — TerraformConfigStateDriftHandler has a Writer field, the
   # default production wiring sets it
@@ -1022,6 +1023,22 @@ exemptions:
       this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL,
       and 256 KiB response budgeting are owned by eshu-api after API/collector
       extraction (the unused in-tree security/cloudtrail leaf packages were retired).
+
+  # eshu-hq/eshu#13821: code_dataflow family read surface (POST /api/v0/code/flow/taint-path).
+  # Value-flow emission is gated behind ESHU_EMIT_DATAFLOW (off in the default
+  # golden-corpus fixture so snapshots stay byte-identical when value-flow is
+  # disabled); live code_flow.{cfg_summary,pdg_summary,taint_path} proofs run
+  # under specs/remote-validation-proofs.v1.yaml and capability-inventory.
+  - surface: read_surface:POST /api/v0/code/flow/taint-path
+    reason: >-
+      Opt-in value-flow emission (ESHU_EMIT_DATAFLOW) is disabled in the default
+      offline golden-corpus snapshot so repositories stay byte-identical when
+      dataflow analysis is off; the four code_flow.* capabilities are covered by
+      capability_claim entries in this manifest and remote validation proofs
+      (prod-code-flow-cfg-summary, prod-code-flow-pdg-summary,
+      prod-code-flow-taint-path), and code_taint_evidence /
+      code_interproc_evidence reducer materialization is covered by unit and
+      catalog Odu tests.
 
   # eshu-hq/eshu#5393 Phase 1: the ref_overlay contract-only kinds declare
   # the ref_overlay_isolation reducer domain, but no projection writer

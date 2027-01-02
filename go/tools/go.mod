@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
 	github.com/eshu-hq/eshu-sdk/collector v0.6.2
-	github.com/eshu-hq/eshu-sdk/factschema v0.4.0
+	github.com/eshu-hq/eshu-sdk/factschema v0.5.0
 	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/rulepack v0.2.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.6.1

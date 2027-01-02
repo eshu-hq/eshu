@@ -50,6 +50,11 @@ func TestNonCarriedServicesAlignWithKindRules(t *testing.T) {
 		cloud.AWSServiceAttemptFactKind:            {},
 		cloud.AWSCloudTrailActivitySummaryFactKind: {},
 		cloud.AWSTagObservationFactKind:            {},
+		cloud.ResourceFactKind:                     {},
+		cloud.RelationshipFactKind:                 {},
+		cloud.DNSRecordFactKind:                    {},
+		cloud.TagObservationFactKind:               {},
+		cloud.WarningFactKind:                      {},
 	}
 	for kind, rule := range kindRules {
 		if rule.key != "" {

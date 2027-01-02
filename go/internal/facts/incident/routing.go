@@ -31,6 +31,21 @@ const (
 	// IncidentRoutingObservedPagerDutyServiceDependencyFactKind identifies one
 	// live PagerDuty service dependency observed from the PagerDuty REST API.
 	IncidentRoutingObservedPagerDutyServiceDependencyFactKind = "incident_routing.observed_pagerduty_service_dependency"
+	// IncidentRoutingObservedServiceFactKind identifies one live service
+	// observed from any incident-routing provider API (#13821).
+	IncidentRoutingObservedServiceFactKind = "incident_routing.observed_service"
+	// IncidentRoutingObservedIntegrationFactKind identifies one live service
+	// integration observed from any incident-routing provider API (#13821).
+	IncidentRoutingObservedIntegrationFactKind = "incident_routing.observed_integration"
+	// IncidentRoutingObservedEscalationPolicyFactKind identifies one live
+	// escalation policy observed from any incident-routing provider API (#13821).
+	IncidentRoutingObservedEscalationPolicyFactKind = "incident_routing.observed_escalation_policy"
+	// IncidentRoutingObservedScheduleFactKind identifies one live on-call
+	// schedule observed from any incident-routing provider API (#13821).
+	IncidentRoutingObservedScheduleFactKind = "incident_routing.observed_schedule"
+	// IncidentRoutingObservedServiceDependencyFactKind identifies one live
+	// service dependency observed from any incident-routing provider API (#13821).
+	IncidentRoutingObservedServiceDependencyFactKind = "incident_routing.observed_service_dependency"
 	// IncidentRoutingCoverageWarningFactKind identifies bounded coverage gaps
 	// while collecting incident-routing evidence.
 	IncidentRoutingCoverageWarningFactKind = "incident_routing.coverage_warning"
@@ -48,6 +63,11 @@ var incidentRoutingFactKinds = []string{
 	IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
 	IncidentRoutingObservedPagerDutyScheduleFactKind,
 	IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+	IncidentRoutingObservedServiceFactKind,
+	IncidentRoutingObservedIntegrationFactKind,
+	IncidentRoutingObservedEscalationPolicyFactKind,
+	IncidentRoutingObservedScheduleFactKind,
+	IncidentRoutingObservedServiceDependencyFactKind,
 	IncidentRoutingCoverageWarningFactKind,
 }
 
@@ -59,6 +79,11 @@ var incidentRoutingSchemaVersions = map[string]string{
 	IncidentRoutingObservedPagerDutyEscalationPolicyFactKind:  IncidentRoutingSchemaVersionV1,
 	IncidentRoutingObservedPagerDutyScheduleFactKind:          IncidentRoutingSchemaVersionV1,
 	IncidentRoutingObservedPagerDutyServiceDependencyFactKind: IncidentRoutingSchemaVersionV1,
+	IncidentRoutingObservedServiceFactKind:                    IncidentRoutingSchemaVersionV1,
+	IncidentRoutingObservedIntegrationFactKind:                IncidentRoutingSchemaVersionV1,
+	IncidentRoutingObservedEscalationPolicyFactKind:           IncidentRoutingSchemaVersionV1,
+	IncidentRoutingObservedScheduleFactKind:                   IncidentRoutingSchemaVersionV1,
+	IncidentRoutingObservedServiceDependencyFactKind:          IncidentRoutingSchemaVersionV1,
 	IncidentRoutingCoverageWarningFactKind:                    IncidentRoutingSchemaVersionV1,
 }
 
@@ -95,14 +120,19 @@ var IncidentRoutingFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "incident_routing.applied_alert_route", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_alert_route.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"},
 		{Kind: "incident_routing.applied_pagerduty_resource", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_pagerduty_resource.v1.schema.json"},
 		{Kind: "incident_routing.coverage_warning", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.coverage_warning.v1.schema.json"},
+		{Kind: "incident_routing.observed_escalation_policy", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_escalation_policy.v1.schema.json"},
+		{Kind: "incident_routing.observed_integration", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_integration.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_escalation_policy", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_integration", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_integration.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_schedule", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_schedule.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_service", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_service_dependency", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service_dependency.v1.schema.json"},
+		{Kind: "incident_routing.observed_schedule", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_schedule.v1.schema.json"},
+		{Kind: "incident_routing.observed_service", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service.v1.schema.json"},
+		{Kind: "incident_routing.observed_service_dependency", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service_dependency.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-pagerduty", Repository: "eshu-hq/eshu-collector-pagerduty", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"incident_routing.coverage_warning", "incident_routing.observed_pagerduty_escalation_policy", "incident_routing.observed_pagerduty_integration", "incident_routing.observed_pagerduty_schedule", "incident_routing.observed_pagerduty_service", "incident_routing.observed_pagerduty_service_dependency"}},
+		{ID: "collector-pagerduty", Repository: "eshu-hq/eshu-collector-pagerduty", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"incident_routing.coverage_warning", "incident_routing.observed_escalation_policy", "incident_routing.observed_integration", "incident_routing.observed_pagerduty_escalation_policy", "incident_routing.observed_pagerduty_integration", "incident_routing.observed_pagerduty_schedule", "incident_routing.observed_pagerduty_service", "incident_routing.observed_pagerduty_service_dependency", "incident_routing.observed_schedule", "incident_routing.observed_service", "incident_routing.observed_service_dependency"}},
 		{ID: "collector-terraform-state", Repository: "eshu-hq/eshu-collector-terraform-state", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"incident_routing.applied_alert_route", "incident_routing.applied_pagerduty_resource", "incident_routing.coverage_warning"}},
 	},
 })

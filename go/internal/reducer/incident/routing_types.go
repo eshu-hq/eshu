@@ -56,10 +56,12 @@ type IncidentRoutingAppliedEvidence struct {
 	ObservedAt                string
 }
 
-// IncidentRoutingObservedEvidence is live PagerDuty routing evidence from
-// incident_routing.observed_pagerduty_service facts.
+// IncidentRoutingObservedEvidence is live incident-routing evidence from
+// incident_routing.observed_pagerduty_service or canonical
+// incident_routing.observed_service facts.
 type IncidentRoutingObservedEvidence struct {
 	FactID                    string
+	FactKind                  string
 	SourceClass               string
 	SourceKind                string
 	Outcome                   string

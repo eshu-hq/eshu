@@ -13,8 +13,8 @@ github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ3
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/eshu-hq/eshu-sdk/collector v0.6.2 h1:TI/oNKgL7avaa0duRsmlZ5+k5NrgIFOEAp3XNJKImDQ=
 github.com/eshu-hq/eshu-sdk/collector v0.6.2/go.mod h1:Qk5C32THibALhE9cPtQrQ48S0DAxtStJobU2ApqI2MI=
-github.com/eshu-hq/eshu-sdk/factschema v0.4.0 h1:jCDYZlXPYv5eSgh/9gQyVYlLaq1OnXQRGxVYlsFi3fY=
-github.com/eshu-hq/eshu-sdk/factschema v0.4.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
+github.com/eshu-hq/eshu-sdk/factschema v0.5.0 h1:FbiV4m6vT87tBxAnOFC/bbaVkP9UYoNnnfVpwPEOcGo=
+github.com/eshu-hq/eshu-sdk/factschema v0.5.0/go.mod h1:4c9IutOBr9AEZWeBx8AJejafz80Cq2vTf2KfIJ7pr/Y=
 github.com/eshu-hq/eshu-sdk/otel v0.1.0 h1:gXqS0S4Pn7/PEAQtzCiXGZP/wKY5M7L5wPENO2tRZ1E=
 github.com/eshu-hq/eshu-sdk/otel v0.1.0/go.mod h1:H5peLjXe09AINeknQTGITr/vezdHdG7BxjapuLeUBvk=
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 h1:QgvfGGxwN+GuuELwQbbZRr2GvQVGSwq02fVW9xq5H0w=

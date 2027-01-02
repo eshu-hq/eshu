@@ -174,9 +174,17 @@ func extractSQLMappedKinds(t *testing.T, migrationSQL string) []string {
 func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	ctx, db := openFactDomainFamilyLiveDB(t)
 
-	// The baseline already carries the latest fact_domain_family(TEXT)
-	// definition (CREATE OR REPLACE FUNCTION is part of 001_baseline.sql).
-	migration542SQL := baselineSQLForTest()
+	// Locate the latest fact_domain_family(TEXT) migration SQL in bootstrap
+	// order (001_baseline.sql or any newer CREATE OR REPLACE FUNCTION migration).
+	var latestFactDomainFamilySQL string
+	for _, def := range postgres.BootstrapDefinitions() {
+		if strings.Contains(def.SQL, "CREATE OR REPLACE FUNCTION fact_domain_family") {
+			latestFactDomainFamilySQL = def.SQL
+		}
+	}
+	if latestFactDomainFamilySQL == "" {
+		t.Fatal("no bootstrap definition contains CREATE OR REPLACE FUNCTION fact_domain_family")
+	}
 
 	// 1. Verify pg_proc attributes for fact_domain_family(text).
 	var provolatile, proparallel string
@@ -205,7 +213,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		}
 	}
 
-	sqlKinds := extractSQLMappedKinds(t, migration542SQL)
+	sqlKinds := extractSQLMappedKinds(t, latestFactDomainFamilySQL)
 	if !slices.Equal(allKinds, sqlKinds) {
 		t.Fatalf("SQL mapped kind set (%d) differs from Go expected kind set (%d)", len(sqlKinds), len(allKinds))
 	}

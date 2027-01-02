@@ -127,3 +127,58 @@ func DecodeIncidentAlert(env facts.Envelope) (incidentv1.IncidentAlert, error) {
 	}
 	return alert, nil
 }
+
+// DecodeIncidentRoutingObservedService decodes one vendor-neutral
+// incident_routing.observed_service envelope into the typed
+// incidentv1.ObservedService struct through the contracts seam.
+func DecodeIncidentRoutingObservedService(env facts.Envelope) (incidentv1.ObservedService, error) {
+	service, err := factschema.DecodeIncidentRoutingObservedService(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedService{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedService, err)
+	}
+	return service, nil
+}
+
+// DecodeIncidentRoutingObservedIntegration decodes one vendor-neutral
+// incident_routing.observed_integration envelope into the typed
+// incidentv1.ObservedIntegration struct through the contracts seam.
+func DecodeIncidentRoutingObservedIntegration(env facts.Envelope) (incidentv1.ObservedIntegration, error) {
+	integration, err := factschema.DecodeIncidentRoutingObservedIntegration(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedIntegration{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedIntegration, err)
+	}
+	return integration, nil
+}
+
+// DecodeIncidentRoutingObservedEscalationPolicy decodes one vendor-neutral
+// incident_routing.observed_escalation_policy envelope into the typed
+// incidentv1.ObservedEscalationPolicy struct through the contracts seam.
+func DecodeIncidentRoutingObservedEscalationPolicy(env facts.Envelope) (incidentv1.ObservedEscalationPolicy, error) {
+	policy, err := factschema.DecodeIncidentRoutingObservedEscalationPolicy(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedEscalationPolicy{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedEscalationPolicy, err)
+	}
+	return policy, nil
+}
+
+// DecodeIncidentRoutingObservedSchedule decodes one vendor-neutral
+// incident_routing.observed_schedule envelope into the typed
+// incidentv1.ObservedSchedule struct through the contracts seam.
+func DecodeIncidentRoutingObservedSchedule(env facts.Envelope) (incidentv1.ObservedSchedule, error) {
+	schedule, err := factschema.DecodeIncidentRoutingObservedSchedule(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedSchedule{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedSchedule, err)
+	}
+	return schedule, nil
+}
+
+// DecodeIncidentRoutingObservedServiceDependency decodes one vendor-neutral
+// incident_routing.observed_service_dependency envelope into the typed
+// incidentv1.ObservedServiceDependency struct through the contracts seam.
+func DecodeIncidentRoutingObservedServiceDependency(env facts.Envelope) (incidentv1.ObservedServiceDependency, error) {
+	dep, err := factschema.DecodeIncidentRoutingObservedServiceDependency(FactschemaEnvelope(env))
+	if err != nil {
+		return incidentv1.ObservedServiceDependency{}, decode.NewFactDecodeError(factschema.FactKindIncidentRoutingObservedServiceDependency, err)
+	}
+	return dep, nil
+}

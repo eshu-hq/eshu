@@ -9,4 +9,4 @@ producers:
     - collector-pagerduty
 reducer_bindings:
     - readmodel/project_routing
-declaration: go/internal/facts/incident/routing.go:99
+declaration: go/internal/facts/incident/routing.go:126

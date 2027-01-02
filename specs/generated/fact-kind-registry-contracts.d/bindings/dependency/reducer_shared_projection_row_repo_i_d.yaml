@@ -6,4 +6,4 @@ symbol: buildCodeImportOwnerIndex
 kinds:
     - reducer_package_ownership_correlation
     - reducer_package_publication_correlation
-declaration: go/internal/reducer/code/dependency/fact_bindings.go:29
+declaration: go/internal/reducer/code/dependency/fact_bindings.go:37

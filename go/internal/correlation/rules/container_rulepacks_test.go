@@ -30,7 +30,6 @@ func TestShippedFirstPartyPacksCoverSupportedFamilies(t *testing.T) {
 		AnsibleRulePack(),
 		CloudFormationRulePack(),
 		TerraformConfigStateDriftRulePack(),
-		AWSCloudRuntimeDriftRulePack(),
 		MultiCloudRuntimeDriftRulePack(),
 	}
 
@@ -90,7 +89,6 @@ func TestEmbeddedYAMLRulePacksDecodeStrictlyAndMatchShippedLoaders(t *testing.T)
 		AnsibleRulePack(),
 		CloudFormationRulePack(),
 		TerraformConfigStateDriftRulePack(),
-		AWSCloudRuntimeDriftRulePack(),
 		MultiCloudRuntimeDriftRulePack(),
 	}
 	if len(yamlNames) != len(shipped) {

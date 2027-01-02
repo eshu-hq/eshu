@@ -6,4 +6,4 @@ symbol: Projector
 kinds:
     - incident.alert
     - incident.record
-declaration: go/internal/reducer/incident/readmodel/fact_bindings.go:30
+declaration: go/internal/reducer/incident/readmodel/fact_bindings.go:35

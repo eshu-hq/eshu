@@ -200,7 +200,9 @@ func incidentRoutingObservedDecision(
 		slot:    incidentRoutingSlotLive,
 		outcome: incidentRoutingTruthExact,
 		row: incidentRoutingBaseRow(input.Incident, incidentUID, incidentRoutingSlotLive,
-			payload.FirstNonBlank(item.SourceClass, "observed"), "incident_routing.observed_pagerduty_service", item.FactID, map[string]any{
+			payload.FirstNonBlank(item.SourceClass, "observed"),
+			payload.FirstNonBlank(item.FactKind, "incident_routing.observed_pagerduty_service"),
+			item.FactID, map[string]any{
 				"source_kind":            item.SourceKind,
 				"provider_object_id":     payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID),
 				"status":                 item.Status,

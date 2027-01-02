@@ -4,6 +4,8 @@
 package incident
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,7 +66,14 @@ func buildIncidentRoutingEvidenceInputs(
 
 	incidents := make([]IncidentRoutingIncident, 0)
 	applied := make([]IncidentRoutingAppliedEvidence, 0)
-	observed := make([]IncidentRoutingObservedEvidence, 0)
+	// During dual-emission cutover (#13821), a collector can emit both
+	// incident_routing.observed_pagerduty_service and the vendor-neutral
+	// incident_routing.observed_service mirror for the same (provider, service_id).
+	// Collect each kind per (provider, service_id) before deciding what to retain
+	// so output is deterministic and independent of input slice order, genuine
+	// same-kind ambiguity always surfaces, and single mirrors collapse only when
+	// all semantic fields agree.
+	observedBuckets := make(map[observedServiceKey]observedServiceBucket)
 	warnings := make([]IncidentRoutingCoverageWarning, 0)
 
 	for _, env := range raw.Facts {
@@ -122,7 +131,34 @@ func buildIncidentRoutingEvidenceInputs(
 				}
 				continue
 			}
-			observed = append(observed, incidentRoutingObservedFromDecoded(env, service))
+			item := incidentRoutingObservedFromDecoded(env, service)
+			key := observedServiceKey{
+				provider:  normalizeTopologyProvider(service.Provider),
+				serviceID: strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID))),
+			}
+			bucket := observedBuckets[key]
+			bucket.legacy = append(bucket.legacy, item)
+			observedBuckets[key] = bucket
+		case factsincident.IncidentRoutingObservedServiceFactKind:
+			service, err := schema.DecodeIncidentRoutingObservedService(env)
+			if err != nil {
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
+				if fatal != nil {
+					return nil, nil, fatal
+				}
+				if ok {
+					quarantined = append(quarantined, q)
+				}
+				continue
+			}
+			item := incidentRoutingObservedFromDecoded(env, incidentv1.ObservedPagerDutyService(service))
+			key := observedServiceKey{
+				provider:  normalizeTopologyProvider(service.Provider),
+				serviceID: strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(item.ServiceID, item.ProviderObjectID))),
+			}
+			bucket := observedBuckets[key]
+			bucket.canonical = append(bucket.canonical, item)
+			observedBuckets[key] = bucket
 		case factsincident.IncidentRoutingCoverageWarningFactKind:
 			warning, err := schema.DecodeIncidentRoutingCoverageWarning(env)
 			if err != nil {
@@ -143,6 +179,7 @@ func buildIncidentRoutingEvidenceInputs(
 		return nil, quarantined, nil
 	}
 
+	observed := resolveObservedServices(observedBuckets)
 	inputs := make([]IncidentRoutingEvidenceInput, 0, len(incidents))
 	for _, incident := range incidents {
 		inputs = append(inputs, IncidentRoutingEvidenceInput{
@@ -154,6 +191,58 @@ func buildIncidentRoutingEvidenceInputs(
 		})
 	}
 	return inputs, quarantined, nil
+}
+
+type observedServiceKey struct {
+	provider  string
+	serviceID string
+}
+
+type observedServiceBucket struct {
+	legacy    []IncidentRoutingObservedEvidence
+	canonical []IncidentRoutingObservedEvidence
+}
+
+func resolveObservedServices(
+	buckets map[observedServiceKey]observedServiceBucket,
+) []IncidentRoutingObservedEvidence {
+	keys := make([]observedServiceKey, 0, len(buckets))
+	for key := range buckets {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b observedServiceKey) int {
+		if c := cmp.Compare(a.provider, b.provider); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.serviceID, b.serviceID)
+	})
+
+	observed := make([]IncidentRoutingObservedEvidence, 0, len(buckets))
+	for _, key := range keys {
+		bucket := buckets[key]
+		slices.SortFunc(bucket.legacy, compareObservedEvidence)
+		slices.SortFunc(bucket.canonical, compareObservedEvidence)
+		if len(bucket.legacy) == 1 && len(bucket.canonical) == 1 &&
+			observedServiceMirrorsEqual(bucket.legacy[0], bucket.canonical[0]) {
+			observed = append(observed, bucket.canonical[0])
+			continue
+		}
+		observed = append(observed, bucket.legacy...)
+		observed = append(observed, bucket.canonical...)
+	}
+	return observed
+}
+
+func compareObservedEvidence(a, b IncidentRoutingObservedEvidence) int {
+	return cmp.Compare(a.FactID, b.FactID)
+}
+
+func observedServiceMirrorsEqual(legacy, canonical IncidentRoutingObservedEvidence) bool {
+	legacy.FactID = ""
+	legacy.FactKind = ""
+	canonical.FactID = ""
+	canonical.FactKind = ""
+	return legacy == canonical
 }
 
 // incidentRoutingIncidentFromDecoded maps a decoded incident.record payload plus
@@ -229,6 +318,7 @@ func incidentRoutingObservedFromDecoded(
 ) IncidentRoutingObservedEvidence {
 	return IncidentRoutingObservedEvidence{
 		FactID:                    env.FactID,
+		FactKind:                  strings.TrimSpace(env.FactKind),
 		SourceClass:               strings.TrimSpace(service.SourceClass),
 		SourceKind:                strings.TrimSpace(service.SourceKind),
 		Outcome:                   strings.TrimSpace(service.Outcome),

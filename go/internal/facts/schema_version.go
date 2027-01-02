@@ -11,6 +11,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
@@ -79,11 +80,13 @@ type schemaVersionFamily struct {
 // central registry, classifier, and drift guard see it.
 var schemaVersionFamilies = []schemaVersionFamily{
 	{docs.FactKinds, docs.SchemaVersion},
+	{cloud.FactKinds, cloud.SchemaVersion},
 	{cloud.AWSFactKinds, cloud.AWSSchemaVersion},
 	{cloud.AzureFactKinds, cloud.AzureSchemaVersion},
 	{CICDRunFactKinds, CICDRunSchemaVersion},
 	{cloud.CloudflareFactKinds, cloud.CloudflareSchemaVersion},
 	{cloud.SecurityFindingFactKinds, cloud.SecurityFindingSchemaVersion},
+	{code.DataflowFactKinds, code.DataflowSchemaVersion},
 	{CodeownersFactKinds, CodeownersSchemaVersion},
 	{cloud.EC2InstancePostureFactKinds, cloud.EC2InstancePostureSchemaVersion},
 	{cloud.GCPFactKinds, cloud.GCPSchemaVersion},

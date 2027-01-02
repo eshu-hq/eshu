@@ -175,13 +175,13 @@ func TestYAMLLanguageServerHeadersResolve(t *testing.T) {
 		t.Errorf("checked %d bundled packs, want 13", bundledCount)
 	}
 
-	// Check all 14 first-party correlation/rules/packs YAML files.
+	// Check all 13 first-party correlation/rules/packs YAML files.
 	rulePackPaths, err := filepath.Glob(filepath.Join(legacyRulesPacksRoot, "*.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rulePackPaths) != 14 {
-		t.Errorf("found %d rules/packs YAML files, want 14", len(rulePackPaths))
+	if len(rulePackPaths) != 13 {
+		t.Errorf("found %d rules/packs YAML files, want 13", len(rulePackPaths))
 	}
 	for _, path := range rulePackPaths {
 		checkHeader(path, wantPackSchema, false)

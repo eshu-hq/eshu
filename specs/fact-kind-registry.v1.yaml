@@ -61,6 +61,20 @@ families:
         provider_key_independent: false
         payload_schema_overrides: {ci.artifact: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.artifact.v1.schema.json, ci.deployment_event: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.deployment_event.v1.schema.json, ci.environment_observation: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.environment_observation.v1.schema.json, ci.run: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.run.v1.schema.json, ci.step: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.step.v1.schema.json, ci.trigger_edge: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.trigger_edge.v1.schema.json, ci.workflow_image_evidence: github.com/eshu-hq/eshu-sdk/factschema/schema/ci.workflow_image_evidence.v1.schema.json}
         kinds: [ci.artifact, ci.deployment_event, ci.environment_observation, ci.job, ci.pipeline_definition, ci.run, ci.step, ci.trigger_edge, ci.warning, ci.workflow_image_evidence]
+    cloud:
+        lifecycle_owner: go/internal/facts
+        schema_version: 1.0.0
+        reducer_domain: multi_cloud_runtime_drift
+        reducer_domain_overrides: {cloud.dns_record: dns_record_materialization}
+        projection_hook: multi_cloud_runtime_drift
+        projection_hook_overrides: {cloud.dns_record: dns_record_materialization}
+        admission_hook: facts.ValidateSchemaVersion
+        read_surface: "GET /api/v0/cloud/inventory"
+        read_surface_overrides: {cloud.dns_record: "GET /api/v0/cloud/dns-records", cloud.warning: "none"}
+        truth_profile: provider_gated
+        provider_key_independent: false
+        payload_schema_overrides: {cloud.dns_record: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud.dns_record.v1.schema.json, cloud.relationship: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud.relationship.v1.schema.json, cloud.resource: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud.resource.v1.schema.json, cloud.tag_observation: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud.tag_observation.v1.schema.json, cloud.warning: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud.warning.v1.schema.json}
+        kinds: [cloud.dns_record, cloud.relationship, cloud.resource, cloud.tag_observation, cloud.warning]
     cloud_security_finding:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
@@ -98,7 +112,21 @@ families:
         truth_profile: deterministic
         provider_key_independent: true
         payload_schema_overrides: {file: github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json, repository: github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json}
-        kinds: [file, repository]
+        kinds: [content, content_entity, file, repository, shared_followup]
+    code_dataflow:
+        lifecycle_owner: go/internal/facts
+        schema_version: 1.0.0
+        reducer_domain: code_taint_evidence
+        reducer_domain_overrides: {code_function_source: code_function_summary, code_function_summary: code_function_summary, code_interproc_evidence: code_interproc_evidence}
+        projection_hook: code_taint_evidence
+        projection_hook_overrides: {code_function_source: code_function_summary, code_function_summary: code_function_summary, code_interproc_evidence: code_interproc_evidence}
+        admission_hook: facts.ValidateSchemaVersion
+        read_surface: "POST /api/v0/code/flow/taint-path"
+        read_surface_overrides: {code_dataflow_scanned: "none", code_function_source: "none", code_function_summary: "none"}
+        truth_profile: deterministic
+        provider_key_independent: true
+        payload_schema_overrides: {code_dataflow_function: github.com/eshu-hq/eshu-sdk/factschema/schema/code_dataflow_function.v1.schema.json, code_dataflow_scanned: github.com/eshu-hq/eshu-sdk/factschema/schema/code_dataflow_scanned.v1.schema.json, code_function_source: github.com/eshu-hq/eshu-sdk/factschema/schema/code_function_source.v1.schema.json, code_function_summary: github.com/eshu-hq/eshu-sdk/factschema/schema/code_function_summary.v1.schema.json, code_interproc_evidence: github.com/eshu-hq/eshu-sdk/factschema/schema/code_interproc_evidence.v1.schema.json, code_taint_evidence: github.com/eshu-hq/eshu-sdk/factschema/schema/code_taint_evidence.v1.schema.json}
+        kinds: [code_dataflow_function, code_dataflow_scanned, code_function_source, code_function_summary, code_interproc_evidence, code_taint_evidence]
     codeowners:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0
@@ -168,8 +196,8 @@ families:
         read_surface: "GET /api/v0/incidents/{incident_id}/context"
         truth_profile: provider_gated
         provider_key_independent: false
-        payload_schema_overrides: {incident_routing.applied_alert_route: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_alert_route.v1.schema.json, incident_routing.applied_pagerduty_resource: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_pagerduty_resource.v1.schema.json, incident_routing.coverage_warning: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.coverage_warning.v1.schema.json, incident_routing.observed_pagerduty_escalation_policy: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json, incident_routing.observed_pagerduty_integration: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_integration.v1.schema.json, incident_routing.observed_pagerduty_schedule: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_schedule.v1.schema.json, incident_routing.observed_pagerduty_service: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service.v1.schema.json, incident_routing.observed_pagerduty_service_dependency: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service_dependency.v1.schema.json}
-        kinds: [incident_routing.applied_alert_route, incident_routing.applied_pagerduty_resource, incident_routing.coverage_warning, incident_routing.observed_pagerduty_escalation_policy, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_schedule, incident_routing.observed_pagerduty_service, incident_routing.observed_pagerduty_service_dependency]
+        payload_schema_overrides: {incident_routing.applied_alert_route: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_alert_route.v1.schema.json, incident_routing.applied_pagerduty_resource: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_pagerduty_resource.v1.schema.json, incident_routing.coverage_warning: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.coverage_warning.v1.schema.json, incident_routing.observed_escalation_policy: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_escalation_policy.v1.schema.json, incident_routing.observed_integration: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_integration.v1.schema.json, incident_routing.observed_pagerduty_escalation_policy: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json, incident_routing.observed_pagerduty_integration: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_integration.v1.schema.json, incident_routing.observed_pagerduty_schedule: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_schedule.v1.schema.json, incident_routing.observed_pagerduty_service: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service.v1.schema.json, incident_routing.observed_pagerduty_service_dependency: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_pagerduty_service_dependency.v1.schema.json, incident_routing.observed_schedule: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_schedule.v1.schema.json, incident_routing.observed_service: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service.v1.schema.json, incident_routing.observed_service_dependency: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.observed_service_dependency.v1.schema.json}
+        kinds: [incident_routing.applied_alert_route, incident_routing.applied_pagerduty_resource, incident_routing.coverage_warning, incident_routing.observed_escalation_policy, incident_routing.observed_integration, incident_routing.observed_pagerduty_escalation_policy, incident_routing.observed_pagerduty_integration, incident_routing.observed_pagerduty_schedule, incident_routing.observed_pagerduty_service, incident_routing.observed_pagerduty_service_dependency, incident_routing.observed_schedule, incident_routing.observed_service, incident_routing.observed_service_dependency]
     kubernetes_live:
         lifecycle_owner: go/internal/facts
         schema_version: 1.0.0

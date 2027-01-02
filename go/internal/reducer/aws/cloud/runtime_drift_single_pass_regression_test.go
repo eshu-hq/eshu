@@ -40,7 +40,7 @@ func TestEvaluateAWSCloudRuntimeDriftRulePackAbstainsOnCompetingSameARNCandidate
 	}
 
 	evaluation, totalEvaluated, _, err := evaluateAWSCloudRuntimeDriftRulePack(
-		rules.AWSCloudRuntimeDriftRulePack(),
+		rules.MultiCloudRuntimeDriftRulePack(),
 		rows,
 		"aws:123456789012:us-east-1",
 	)
@@ -110,7 +110,7 @@ func TestEvaluateAWSCloudRuntimeDriftRulePackEvaluatesSingleCoherentSortedPass(t
 	}
 
 	evaluation, totalEvaluated, _, err := evaluateAWSCloudRuntimeDriftRulePack(
-		rules.AWSCloudRuntimeDriftRulePack(),
+		rules.MultiCloudRuntimeDriftRulePack(),
 		rows,
 		"aws:123456789012:us-east-1",
 	)
@@ -123,6 +123,47 @@ func TestEvaluateAWSCloudRuntimeDriftRulePackEvaluatesSingleCoherentSortedPass(t
 	if evaluation.Results[0].Candidate.CorrelationKey > evaluation.Results[1].Candidate.CorrelationKey {
 		t.Fatalf("Results not coherently sorted in single pass: [0]=%q [1]=%q",
 			evaluation.Results[0].Candidate.CorrelationKey, evaluation.Results[1].Candidate.CorrelationKey)
+	}
+}
+
+func TestUnifiedMultiCloudPackSeparatesFindingAxesOnSameARN(t *testing.T) {
+	t.Parallel()
+
+	const launchARN = "arn:aws:ec2:us-east-1:123456789012:launch-template/lt-axis-sep"
+	versionsReg := `[{"version_number":1,"ami_id":"ami-1","ami_creation_date":"2026-03-01T00:00:00Z"},{"version_number":2,"ami_id":"ami-2","ami_creation_date":"2025-01-01T00:00:00Z"}]`
+
+	rows := []cloudruntime.AddressedRow{
+		{
+			ARN:          launchARN,
+			ResourceType: "aws_ec2_launch_template",
+			FindingKind:  cloudruntime.FindingKindOrphanedCloudResource,
+			Cloud: &cloudruntime.ResourceRow{
+				ARN:          launchARN,
+				ResourceID:   "lt-axis-sep",
+				ResourceType: "aws_ec2_launch_template",
+				ScopeID:      "aws:123456789012:us-east-1",
+				Attributes: map[string]string{
+					"default_version_number":   "2",
+					"launch_template_versions": versionsReg,
+				},
+			},
+		},
+	}
+
+	evaluation, totalEvaluated, _, err := evaluateAWSCloudRuntimeDriftRulePack(
+		rules.MultiCloudRuntimeDriftRulePack(),
+		rows,
+		"aws:123456789012:us-east-1",
+	)
+	if err != nil {
+		t.Fatalf("evaluateAWSCloudRuntimeDriftRulePack() error = %v", err)
+	}
+	if totalEvaluated != 2 {
+		t.Fatalf("totalEvaluated = %d, want 2 (runtime_drift + launch_template_ami_regression)", totalEvaluated)
+	}
+	admitted := admittedAWSCloudRuntimeDriftCandidates(evaluation)
+	if len(admitted) != 2 {
+		t.Fatalf("admitted = %d, want 2 (finding_axis group_by must keep runtime_drift and launch_template_ami_regression distinct on same ARN)", len(admitted))
 	}
 }
 

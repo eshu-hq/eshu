@@ -28,7 +28,7 @@ func extractRepositoryBridges(inputs []IncidentRoutingEvidenceInput, edges *[]ma
 			if repoID == "" {
 				continue
 			}
-			sourceUID := pagerdutyNodeUID(topologyLabelPagerDutyService, serviceID)
+			sourceUID := pagerdutyNodeUID(topologyLabelPagerDutyService, input.Incident.Provider, serviceID)
 			*edges = append(*edges, map[string]any{
 				"relationship_type": "OWNED_BY_REPO",
 				"source_label":      topologyLabelPagerDutyService,

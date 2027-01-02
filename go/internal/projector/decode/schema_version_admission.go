@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	factscode "github.com/eshu-hq/eshu/go/internal/facts/code"
 	factenvelope "github.com/eshu-hq/eshu/go/internal/facts/envelope"
 )
 
@@ -25,10 +26,31 @@ func ValidateFactSchemaVersion(fact facts.Envelope) error {
 	if err := validateCodegraphFactSchemaVersion(fact); err != nil {
 		return fmt.Errorf("fact %q: %w", fact.FactID, err)
 	}
+	if isVersionlessCodeDataflowTransition(fact) {
+		return nil
+	}
 	if err := facts.ValidateSchemaVersion(fact.FactKind, fact.SchemaVersion); err != nil {
 		return fmt.Errorf("fact %q: %w", fact.FactID, err)
 	}
 	return nil
+}
+
+// isVersionlessCodeDataflowTransition admits collector-emitted "" and
+// Postgres-persisted "0.0.0" schema versions for the six code_dataflow kinds
+// during the #13821 transition window so historical persisted rows can be
+// re-projected without failing schema-version admission. Any non-empty,
+// non-"0.0.0" version continues through facts.ValidateSchemaVersion so "1.0.0"
+// is accepted and unsupported versions (such as "2.0.0" or "1.1.0") fail closed.
+func isVersionlessCodeDataflowTransition(fact facts.Envelope) bool {
+	if _, ok := factscode.DataflowSchemaVersion(strings.TrimSpace(fact.FactKind)); !ok {
+		return false
+	}
+	switch strings.TrimSpace(fact.SchemaVersion) {
+	case "", projectorPersistedVersionlessSchemaVersion:
+		return true
+	default:
+		return false
+	}
 }
 
 func validateCodegraphFactSchemaVersion(fact facts.Envelope) error {

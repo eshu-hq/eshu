@@ -26,8 +26,9 @@
 // 029_relationship_reference_salt_gitfs_nonempty.sql,
 // 030_shared_projection_intents_projection_epoch.sql,
 // 031_shared_projection_intents_repo_dep_epoch_idx.sql,
-// 032_relationship_reference_structured_iac_nonempty.sql, and
-// 033_rule_pack_registry.sql).
+// 032_relationship_reference_structured_iac_nonempty.sql,
+// 033_rule_pack_registry.sql, and
+// 034_fact_domain_family_canonical_cloud_incident.sql).
 // Regenerate with scripts/generate-postgres-v1-baseline.sh; never hand-edit
 // a shipped baseline. It also exports single-source
 // index-expression helpers (CloudResourceOwnerSearchTextSQL,

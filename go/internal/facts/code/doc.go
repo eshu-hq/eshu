@@ -21,17 +21,12 @@
 // these destuttered names, was deleted in #6950 once the last caller
 // moved off it. Callers use the code.<Name> spelling directly.
 //
-// Unlike the cloud package, these kinds are NOT part of the facts root's
-// schema-version admission regime: none of them appears in
-// go/internal/facts/schema_version.go's schemaVersionFamilies table, and
-// none is registered in specs/fact-kind-registry.v1.yaml (that file's
-// "code" family is a distinct, admission-exempt entry for the legacy git
-// file/repository kinds, not these). They carry no schema-version constant
-// and classify as facts.CompatibilityUnknownKind under
-// facts.ClassifySchemaVersion. That file's own comment names these kinds
-// ("code_dataflow_*, taint, interproc, function_summary") as
-// version-less by design, with the admission-exempt pattern available if
-// they are registered later.
+// Every kind here is enrolled in the facts root's schema-version admission
+// regime (`code_dataflow` family in specs/fact-kind-registry.v1.yaml, schema
+// version 1.0.0, wired into go/internal/facts/schema_version.go via
+// DataflowFactKinds and DataflowSchemaVersion), matching the schema versions
+// emitted by eshu-collector-git (`gitsatellite/contract.go`) and backed by
+// checked-in JSON Schemas in github.com/eshu-hq/eshu-sdk/factschema.
 //
 // FlowReadFactKinds() is the one cross-cutting accessor: it returns the
 // ordered subset (TaintEvidenceFactKind, InterprocEvidenceFactKind,
@@ -42,8 +37,7 @@
 // to this function without updating both SQL sites leaves the index
 // silently short of a kind the read still queries.
 //
-// This is a leaf declaration package: string constants and one ordering
-// accessor, no I/O, no collector or reducer logic. It has no _test.go
-// files of its own; its constants are exercised through the collector,
-// reducer, projector, and query/postgres packages that consume them.
+// This is a leaf declaration package: string constants, schema-version
+// accessors, contract.Declare metadata, and the flow-read ordering accessor;
+// no I/O, no collector or reducer logic.
 package code

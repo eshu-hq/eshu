@@ -234,7 +234,7 @@ repository under
      reducers in `go/internal/reducer/`. Tier 2 (exists in part, evolving
      direction) builds user-loadable declarative correlation rule packs on
      sibling packages under `go/internal/correlation/` (`rules`, `engine`,
-     `model`, and `admission`, shipping 14 first-party rule packs across
+     `model`, and `admission`, shipping 13 first-party rule packs across
      container, IaC, CI/CD, Terraform drift, and cloud-runtime drift;
      `tests/fixtures/correlation_dsl/` is currently a verification fixture
      suite, not a standalone user DSL runtime). Tier 3 (Decision Gate 3

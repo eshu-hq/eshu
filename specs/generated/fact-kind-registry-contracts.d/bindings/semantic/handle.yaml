@@ -4,5 +4,6 @@ family_id: code
 reducer_dir: go/internal/reducer/code/semantic
 symbol: Handle
 kinds:
+    - content_entity
     - repository
 declaration: go/internal/reducer/code/semantic/fact_bindings.go:10

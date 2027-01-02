@@ -18,6 +18,9 @@ the kind and schema-version constants declared here.
 
 ## Exported surface
 
+- `FactKinds`/`SchemaVersion` (`FamilyDeclaration`) — canonical provider-neutral
+  `cloud.resource`, `cloud.relationship`, `cloud.dns_record`,
+  `cloud.tag_observation`, and `cloud.warning` evidence contracts
 - `AWSFactKinds`/`AWSSchemaVersion` — resource, relationship, tag, DNS,
   image-reference, security-group-rule, derived IAM permission, derived
   resource-policy permission, warning, service-attempt, and bounded

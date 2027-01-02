@@ -12,13 +12,29 @@ truth_profile: deterministic
 provider_key_independent: true
 declaration: go/internal/facts/legacy_git_kinds.go:12
 kinds:
+    - content
+    - content_entity
     - file
     - repository
+    - shared_followup
 producers:
+    - id: collector-git
+      repository: eshu-hq/eshu-collector-git
+      path: .
+      authority_mode: core_issued_grant
+      kinds:
+        - content
+        - content_entity
+        - file
+        - repository
+        - shared_followup
     - id: git-parser-core
       repository: eshu-hq/eshu
       path: go/internal/parser
       authority_mode: core_owned
       kinds:
+        - content
+        - content_entity
         - file
         - repository
+        - shared_followup

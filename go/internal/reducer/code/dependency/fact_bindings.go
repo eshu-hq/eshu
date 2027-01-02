@@ -13,6 +13,14 @@ var CodeBuildCodeImportRepoDependencyIntentsBinding = contract.Bind(contract.Bin
 	Kinds: []string{"file", "repository"},
 })
 
+// CodeExtractRationaleEdgeRowsBinding declares this package's verified reducer consumption of
+// content_entity facts for rationale EXPLAINS edge materialization. Build-time metadata only.
+var CodeExtractRationaleEdgeRowsBinding = contract.Bind(contract.Binding{
+	ID: "dependency/reducer_extract_rationale_edge_rows", FamilyID: "code",
+	ReducerDir: "go/internal/reducer/code/dependency", Symbol: "ExtractRationaleEdgeRows",
+	Kinds: []string{"content_entity"},
+})
+
 // DocumentationHandleBinding declares this package's verified reducer consumption of
 // documentation kinds (issue #6629). Build-time metadata only.
 var DocumentationHandleBinding = contract.Bind(contract.Binding{

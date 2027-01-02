@@ -7,6 +7,7 @@ payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.sche
 payload_schema_registered: true
 admission_exempt: true
 producers:
+    - collector-git
     - git-parser-core
 reducer_bindings:
     - correlation/build_package_source_decisions
@@ -14,4 +15,4 @@ reducer_bindings:
     - materialization/handle
     - semantic/handle
     - shell/handle
-declaration: go/internal/facts/legacy_git_kinds.go:26
+declaration: go/internal/facts/legacy_git_kinds.go:39

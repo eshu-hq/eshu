@@ -171,16 +171,18 @@ func unionIntentInput(t *testing.T) (scope.IngestionScope, scope.ScopeGeneration
 		}
 	}
 	input := fileFacts(unionIntentBaseID, baseAt, "other.go", "package p\nfunc other() {}\n", "other")
+	dataflowScanned := unionIntentFactEnvelope(code.DataflowScannedFactKind, unionIntentScopeID, unionIntentBaseID, baseAt,
+		code.DataflowScannedFactKind+":"+repo.ID, map[string]any{
+			"reason": "value-flow gate scanned the repository snapshot", "repo_id": repo.ID,
+		}, repoPath)
+	dataflowScanned.SchemaVersion = code.DataflowSchemaVersionV1
 	input = append(input,
 		unionIntentFactEnvelope("shared_followup", unionIntentScopeID, unionIntentBaseID, baseAt,
 			"shared_followup:"+repo.ID+":workload_identity", map[string]any{
 				"reducer_domain": "workload_identity", "entity_key": "workload:" + repo.ID,
 				"reason": "repository snapshot emitted shared workload identity follow-up", "repo_id": repo.ID,
 			}, repoPath),
-		unionIntentFactEnvelope(code.DataflowScannedFactKind, unionIntentScopeID, unionIntentBaseID, baseAt,
-			code.DataflowScannedFactKind+":"+repo.ID, map[string]any{
-				"reason": "value-flow gate scanned the repository snapshot", "repo_id": repo.ID,
-			}, repoPath),
+		dataflowScanned,
 		unionIntentRepositoryFactEnvelope(repoPath, repo, "run-delta", unionIntentScopeID, unionIntentDeltaID, deltaAt, 1,
 			"main", true, []string{"keep.go"}),
 		unionIntentFactEnvelope("shared_followup", unionIntentScopeID, unionIntentDeltaID, deltaAt,

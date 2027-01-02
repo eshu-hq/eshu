@@ -32,7 +32,7 @@ fixtures, and a 5-minute walkthrough.
 | `specs/schemas/correlation-pack.v1.schema.json` | Draft 2020-12 JSON Schema for `correlation-pack/v1` documents (`$id: https://eshu.dev/schemas/correlation-pack/v1/correlation-pack.v1.schema.json`). |
 | `specs/schemas/rule-pack-manifest.v1.schema.json` | Draft 2020-12 JSON Schema for `rule-pack-manifest/v1` manifests (`$id: https://eshu.dev/schemas/rule-pack-manifest/v1/rule-pack-manifest.v1.schema.json`). |
 | `go/internal/correlation/pack/bundled/` | 13 first-party bundled packs (11 AWS infrastructure and posture packs under `aws/` and 2 code-metadata packs under `code/`) wired via `manifest.yaml`. |
-| `go/internal/correlation/rules/packs/` | 14 first-party correlation packs covering IaC, container, and runtime drift domains. |
+| `go/internal/correlation/rules/packs/` | 13 first-party correlation packs covering IaC, container, and unified multi-cloud runtime drift domains. |
 | `templates/rule-pack/` | Copy-and-customize starter pack, manifest, fixtures, and cookbook. |
 
 Add a `# yaml-language-server: $schema=<path-to-schema>` comment on line 1 of

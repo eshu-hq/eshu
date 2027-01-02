@@ -14,6 +14,11 @@ func TestIncidentRoutingFactKindsAndSchemaVersions(t *testing.T) {
 		IncidentRoutingObservedPagerDutyEscalationPolicyFactKind,
 		IncidentRoutingObservedPagerDutyScheduleFactKind,
 		IncidentRoutingObservedPagerDutyServiceDependencyFactKind,
+		IncidentRoutingObservedServiceFactKind,
+		IncidentRoutingObservedIntegrationFactKind,
+		IncidentRoutingObservedEscalationPolicyFactKind,
+		IncidentRoutingObservedScheduleFactKind,
+		IncidentRoutingObservedServiceDependencyFactKind,
 		IncidentRoutingCoverageWarningFactKind,
 	}
 

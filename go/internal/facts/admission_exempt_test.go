@@ -6,23 +6,27 @@ package facts
 import "testing"
 
 // admissionExemptGitKinds are the legacy git code-graph fact kinds registered
-// with a payload_schema reference but deliberately kept out of the
-// schema-version admission regime. Registering them records their contract
-// (payload_schema) in the fact-kind registry without flipping their runtime
-// admission behavior, which must stay identical to an unregistered kind
-// (CompatibilityUnknownKind). See issue #4752.
-var admissionExemptGitKinds = []string{"file", "repository"}
+// in the admission-exempt `code` family without enrolling them in
+// schema-version admission. Registering them records their contract
+// (`payload_schema` or `internal_exempt` disposition) in the fact-kind
+// registry without flipping their runtime admission behavior, which must stay
+// identical to an unregistered kind (CompatibilityUnknownKind). See issues
+// #4752 and #13821.
+var admissionExemptGitKinds = []string{"content", "content_entity", "file", "repository", "shared_followup"}
 
 // TestAdmissionExemptKindsAreRegisteredWithPayloadSchema proves the file and
-// repository kinds are present in the generated registry and carry the
-// checked-in JSON Schema reference S1 generated, while being flagged
-// admission-exempt.
+// repository kinds carry checked-in JSON Schema references while content,
+// content_entity, and shared_followup remain registered as admission-exempt
+// internal git kinds without schema-version admission.
 func TestAdmissionExemptKindsAreRegisteredWithPayloadSchema(t *testing.T) {
 	t.Parallel()
 
 	wantSchema := map[string]string{
-		"file":       "github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json",
-		"repository": "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json",
+		"content":         "",
+		"content_entity":  "",
+		"file":            "github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json",
+		"repository":      "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json",
+		"shared_followup": "",
 	}
 	for _, kind := range admissionExemptGitKinds {
 		entry, ok := FactKindRegistryEntryFor(kind)
