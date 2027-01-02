@@ -415,8 +415,8 @@ enabled, and claim-capable remain separate states, and community-index
 membership never changes the trust verdict.
 
 The first verifier is offline and deterministic. It rejects malformed index
-metadata, duplicate component IDs, duplicate fact-kind claims (outside `eshu-hq`
-first-party entries sharing canonical core kinds), mutable artifact
+metadata, duplicate component IDs, duplicate fact-kind claims (outside distinct
+`eshu-hq` first-party entries), mutable artifact
 tags, malformed digests, unsupported lifecycle channels, core-owned or
 non-namespaced fact-kind claims on non-first-party entries, invalid schema versions, unsupported source
 confidence values, missing reducer consumer contracts, missing signature

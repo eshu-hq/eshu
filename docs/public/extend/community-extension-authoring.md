@@ -352,9 +352,8 @@ Use this checklist when triaging an extension PR.
   and prior successful verification.
 - Review schema-collision behavior: core-owned fact kinds and non-namespaced
   fact kinds on non-first-party entries, incompatible schema-version majors,
-  undeclared emitted facts, and duplicate fact-kind ownership (outside `eshu-hq`
-  first-party entries sharing canonical core kinds) fail before publication or
-  hosted activation.
+  undeclared emitted facts, and duplicate fact-kind ownership (outside distinct
+  `eshu-hq` first-party entries) fail before publication or hosted activation.
 - Confirm hosted enablement is reviewed separately from local experimental
   install, including egress, resource limits, credential references, isolation
   profile, tenant scope, and revocation response.

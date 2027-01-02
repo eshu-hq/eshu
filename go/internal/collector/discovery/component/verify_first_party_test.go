@@ -94,6 +94,20 @@ func TestValidateFirstPartyCoreAndSharedFactKinds(t *testing.T) {
 	if report.Valid || !hasIssueAt(report.Issues, IssueDuplicateFactKind, "entries[1].emittedFacts[0].kind") {
 		t.Fatalf("Validate(community + first-party duplicate) = %+v, want duplicate_fact_kind on entries[1].emittedFacts[0].kind", report)
 	}
+	// Negative 4: a single first-party entry repeating the same emitted fact kind fails.
+	dupSelf := aws
+	dupSelf.EmittedFacts = []FactClaim{
+		{Kind: "aws_resource", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+		{Kind: "aws_resource", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	}
+	report = Validate(Index{
+		APIVersion: indexAPIVersion,
+		Kind:       indexKind,
+		Entries:    []Entry{dupSelf},
+	})
+	if report.Valid || !hasIssueAt(report.Issues, IssueDuplicateFactKind, "entries[0].emittedFacts[1].kind") {
+		t.Fatalf("Validate(first-party self duplicate) = %+v, want duplicate_fact_kind on entries[0].emittedFacts[1].kind", report)
+	}
 }
 
 func hasIssueAt(issues []Issue, code IssueCode, field string) bool {

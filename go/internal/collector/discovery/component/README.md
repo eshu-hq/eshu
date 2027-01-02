@@ -47,8 +47,9 @@ spans, logs, or status fields.
 - Artifact references must be digest pinned; mutable tags are metadata failures,
   not warnings.
 - Non-first-party entries cannot share an emitted fact kind with any other
-  entry in the v1 index (`eshu-hq` `first-party` entries may share canonical
-  core fact kinds with one another, but never with non-first-party entries).
+  entry in the v1 index (`eshu-hq` `first-party` entries may share emitted fact
+  kinds across distinct entries, but a single entry cannot repeat a kind and no
+  entry may collide with a non-first-party entry).
 - Emitted fact kinds for non-first-party entries must be namespaced and must
   not claim core-owned Eshu fact kinds (`eshu-hq` `first-party` entries may
   declare canonical core-owned fact kinds; `first-party` itself is reserved to

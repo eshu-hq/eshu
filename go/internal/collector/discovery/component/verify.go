@@ -59,8 +59,9 @@ const (
 	// IssueDuplicateComponentID reports two index entries claim the same
 	// component ID.
 	IssueDuplicateComponentID = sdkregistry.IssueDuplicateComponentID
-	// IssueDuplicateFactKind reports two entries claim the same emitted fact
-	// kind (outside eshu-hq first-party entries sharing canonical core kinds).
+	// IssueDuplicateFactKind reports an entry repeats an emitted fact kind or
+	// two entries claim the same emitted fact kind (outside distinct eshu-hq
+	// first-party entries).
 	IssueDuplicateFactKind = sdkregistry.IssueDuplicateFactKind
 	// IssueMalformedDigest reports a digest field is present but malformed.
 	IssueMalformedDigest = sdkregistry.IssueMalformedDigest
@@ -168,7 +169,8 @@ type Report = sdkregistry.Report
 // Validate checks a static community extension index for deterministic
 // contract, namespace, provenance, badge, and conformance errors while
 // reserving core-owned fact kinds via facts.IsCoreFactKind for non-first-party
-// entries (eshu-hq first-party entries may declare and share core kinds).
+// entries (distinct eshu-hq first-party entries may declare core-owned kinds
+// and share emitted fact kinds).
 func Validate(index Index) Report {
 	return sdkregistry.ValidateWithOptions(index, sdkregistry.Options{
 		ReservedFactKinds: facts.IsCoreFactKind,
